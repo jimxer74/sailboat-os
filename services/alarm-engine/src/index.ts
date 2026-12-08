@@ -1,0 +1,113 @@
+import { mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadBoatConfig } from "@sailboat/boat-config";
+import { AlarmRunner, type Notification } from "./runner.js";
+import { fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
+import { createApp } from "./server.js";
+import { SignalKClient } from "./signalk.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const port = Number(process.env.PORT ?? 8787);
+const configPath =
+  process.env.BOAT_CONFIG ?? join(here, "../../../packages/boat-config/boats/hr38.json");
+const httpBase = process.env.SIGNALK_HTTP ?? "http://127.0.0.1:3000";
+const wsUrl = process.env.SIGNALK_WS ?? `${httpBase.replace(/^http/, "ws")}/signalk/v1/stream?subscribe=self`;
+const simulated = process.env.SIMULATED === "1";
+const queuePath = process.env.QUEUE_PATH ?? join(tmpdir(), "sailboat-os", "ntfy-queue.jsonl");
+
+const config = loadBoatConfig(configPath);
+const local = new LocalNotifier();
+const remote: Notifier[] = [];
+
+const ntfyUrl = process.env.NTFY_URL || config.notifiers.ntfy.url;
+if (config.notifiers.ntfy.enabled && ntfyUrl) {
+  const ntfy = new NtfyNotifier(ntfyUrl);
+  remote.push(config.notifiers.ntfy.queueWhenOffline ? new QueueingNotifier(ntfy, queuePath) : ntfy);
+} else if (config.notifiers.ntfy.enabled) {
+  console.log("ntfy uplink is enabled in the boat file, but NTFY_URL is not set. Local alarms still run.");
+}
+
+const outbound = remote.length > 0 ? fanout(remote) : null;
+for (const notifier of remote) {
+  if (notifier instanceof QueueingNotifier) notifier.startRetry();
+}
+const runner = new AlarmRunner(config, (notification: Notification) => {
+  // Local delivery is synchronous up to the first await, so the inbox
+  // is updated before listeners see the new state.
+  if (config.notifiers.local.enabled) void local.send(notification);
+  if (outbound) void outbound.send(notification);
+});
+
+if (process.env.AUTO_ANCHOR_FILE) {
+  const anchor = JSON.parse(readFileSync(process.env.AUTO_ANCHOR_FILE, "utf8")) as {
+    latitude?: number;
+    longitude?: number;
+    rodeOut_m?: number;
+  };
+  if (
+    typeof anchor.latitude === "number" &&
+    typeof anchor.longitude === "number" &&
+    typeof anchor.rodeOut_m === "number"
+  ) {
+    runner.setAnchor({
+      latitude: anchor.latitude,
+      longitude: anchor.longitude,
+      rodeOutM: anchor.rodeOut_m,
+      setAt: new Date().toISOString(),
+    });
+    console.log(
+      `Anchor watch armed at ${anchor.latitude.toFixed(5)}, ${anchor.longitude.toFixed(5)} with ${anchor.rodeOut_m} m of rode.`,
+    );
+  }
+}
+
+let signalkConnected = false;
+const signalk = new SignalKClient({
+  httpBase,
+  wsUrl,
+  onUpdate: (snapshot) => {
+    signalkConnected = snapshot.connected;
+    runner.ingest({
+      now: Date.now(),
+      readings: snapshot.readings,
+      streamReceivedAt: snapshot.streamReceivedAt,
+    });
+  },
+});
+
+// Stale alarms have to fire even when the stream goes quiet.
+const tick = setInterval(() => {
+  const snapshot = signalk.snapshot();
+  signalkConnected = snapshot.connected;
+  runner.ingest({
+    now: Date.now(),
+    readings: snapshot.readings,
+    streamReceivedAt: snapshot.streamReceivedAt,
+  });
+}, 1000);
+tick.unref();
+
+const server = createApp({
+  config,
+  runner,
+  local,
+  simulated,
+  signalkConnected: () => signalkConnected,
+});
+
+mkdirSync(dirname(queuePath), { recursive: true });
+server.listen(port, "0.0.0.0", () => {
+  console.log(`Sailboat OS alarm engine for ${config.boat.id} listening on ${port}`);
+  console.log(`Signal K at ${wsUrl}`);
+});
+signalk.start();
+
+function shutdown(): void {
+  clearInterval(tick);
+  signalk.stop();
+  server.close();
+}
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

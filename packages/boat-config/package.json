@@ -1,0 +1,19 @@
+{
+  "name": "@sailboat/boat-config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Boat-agnostic Sailboat OS configuration schema and the HR38 example.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}

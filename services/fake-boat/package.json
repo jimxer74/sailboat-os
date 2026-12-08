@@ -1,0 +1,10 @@
+{
+  "name": "@sailboat/fake-boat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generates the multiplexed Signal K log the home fake boat plays back.",
+  "scripts": {
+    "generate": "tsx src/generate.ts"
+  }
+}

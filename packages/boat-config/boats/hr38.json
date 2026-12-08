@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "boat": {
+    "id": "hr38",
+    "name": "HR38",
+    "builder": "Hallberg-Rassy",
+    "model": "38",
+    "year": 1980,
+    "homeWaters": "Greece",
+    "notes": "Ashore in Greece until spring. The owner's name for the boat was not recorded, so the id is the model. Hull dimensions are not in this file because they were not measured for it. Equipment below is only what was recorded."
+  },
+  "safety": {
+    "role": "observe-and-advise",
+    "commandedSystems": []
+  },
+  "equipment": {
+    "houseBank": {
+      "status": "present",
+      "id": "house",
+      "chemistry": "LiFePO4",
+      "capacityAh": 400,
+      "monitor": { "make": "Victron", "model": "SmartShunt" }
+    },
+    "starterBattery": {
+      "status": "present",
+      "id": "starter",
+      "make": "Optima",
+      "model": "BlueTop",
+      "chemistry": "AGM",
+      "notes": "Recorded as BluTop. Optima's spelling of this AGM line is BlueTop. Capacity was not recorded."
+    },
+    "thrusterBattery": {
+      "status": "present",
+      "id": "bow-thruster",
+      "chemistry": "unknown",
+      "notes": "A separate bow-thruster battery is fitted. Chemistry, capacity, and any monitor were not recorded, so v0 does not alarm on it."
+    },
+    "mppts": [
+      { "status": "present", "make": "Victron", "model": "MPPT 100/20" },
+      { "status": "present", "make": "Victron", "model": "MPPT 100/20" }
+    ],
+    "inverter": {
+      "status": "present",
+      "make": "Renogy",
+      "model": "3000W",
+      "continuousW": 3000
+    },
+    "alternator": { "status": "present", "ratingA": 115 },
+    "fuel": {
+      "status": "present",
+      "kind": "diesel",
+      "capacityL": 220,
+      "approximate": true,
+      "preFilter": { "status": "present", "make": "Racor", "model": "500" },
+      "notes": "Tank volume is about 220 L. No tank sender is recorded, so v0 does not track fuel level."
+    },
+    "depthSpeedTemperature": {
+      "status": "present",
+      "make": "Airmar",
+      "model": "DST810"
+    },
+    "display": { "status": "present", "make": "Raymarine", "model": "Axiom" },
+    "gps": {
+      "status": "unknown",
+      "notes": "No separate GPS was recorded. A fix may still arrive from the Axiom or another device. Alarms watch navigation.position either way."
+    },
+    "ais": { "status": "absent" },
+    "radar": { "status": "absent" },
+    "wind": {
+      "status": "unknown",
+      "notes": "No wind instrument was recorded."
+    },
+    "autopilot": {
+      "status": "absent",
+      "notes": "Not recorded as fitted. Sailboat OS does not command an autopilot even if one is added later."
+    },
+    "bilge": {
+      "manualPump": {
+        "status": "present",
+        "make": "Johnson",
+        "model": "4000",
+        "operation": "manual"
+      },
+      "floatSwitch": {
+        "status": "present",
+        "operation": "automatic-contact",
+        "notes": "The float is a contact we observe. Nothing in this system runs the pump."
+      },
+      "notes": "The Johnson 4000 is a manual pump. The alarm is the automatic float switch, not a pump command."
+    },
+    "uplink": { "status": "present", "make": "Starlink", "model": "Mini" },
+    "groundTackle": {
+      "status": "present",
+      "chainM": 50,
+      "ropeM": 40,
+      "notes": "50 m of chain plus 40 m of rope. Rode out is chosen at each drop and cannot exceed 90 m."
+    },
+    "cameras": [
+      {
+        "id": "forward-deck",
+        "status": "planned",
+        "location": "forward deck",
+        "power": "poe",
+        "protocols": ["rtsp", "onvif"],
+        "notes": "Not installed yet. A later go2rtc relay can list this stream. v0 does not open a camera."
+      }
+    ]
+  },
+  "signalk": {
+    "paths": {
+      "position": "navigation.position",
+      "depth": "environment.depth.belowTransducer",
+      "houseSoc": "electrical.batteries.house.capacity.stateOfCharge",
+      "starterVoltage": "electrical.batteries.starter.voltage",
+      "bilgeFloat": "sensors.bilge.float"
+    }
+  },
+  "alarms": {
+    "anchorDrag": {
+      "enabled": true,
+      "swingToleranceM": 15
+    },
+    "stale": {
+      "enabled": true,
+      "gpsMaxAgeS": 15,
+      "streamMaxAgeS": 20
+    },
+    "houseBattery": {
+      "enabled": true,
+      "warnBelow": 0.3,
+      "alarmBelow": 0.2
+    },
+    "starterBattery": {
+      "enabled": true,
+      "warnBelowV": 12.4,
+      "alarmBelowV": 12.1
+    },
+    "bilge": { "enabled": true }
+  },
+  "notifiers": {
+    "local": { "enabled": true },
+    "ntfy": {
+      "enabled": true,
+      "queueWhenOffline": true
+    }
+  }
+}

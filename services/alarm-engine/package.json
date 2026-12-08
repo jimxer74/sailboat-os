@@ -1,0 +1,19 @@
+{
+  "name": "@sailboat/alarm-engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Onboard alarm rules. Local, offline, and never in the command path.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@sailboat/boat-config": "*",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}

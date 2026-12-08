@@ -1,0 +1,12 @@
+# Play Signal K's own NMEA 0183 sample (samples/plaka.log inside the server image)
+# instead of the HR38 anchorage log. Battery, bilge, and the auto anchor watch
+# are not in that sample, so this is for browsing navigation data.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.sample.yml up --build
+
+services:
+  signalk:
+    command: ["--sample-nmea0183-data"]
+  alarm-engine:
+    environment:
+      AUTO_ANCHOR_FILE: ""

@@ -1,0 +1,35 @@
+# Roadmap
+
+v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
+
+## Energy balance
+
+The HR38 file already names the 400 Ah LiFePO4 house bank, the SmartShunt, two Victron MPPT 100/20s, the Renogy 3000 W inverter, and the 115 A alternator. A later screen can show voltage, current, and power for each of those once `signalk-victron-ble` (and an alternator path, if one is measured) is publishing. The useful question is whether the bank is charging or discharging, and by how much, not a second copy of the shunt's state of charge.
+
+## Fuel
+
+About 220 L of diesel and a Racor 500 are recorded. There is no tank sender yet, so v0 does not invent a level. Fuel tracking starts when a level or a flow path exists: liters remaining, a rough burn, and a note when the Racor needs a look. Still read-only.
+
+## Cameras
+
+One forward-deck PoE camera is planned, RTSP and ONVIF, and not installed. The boat file already lists it as `planned`. A go2rtc relay on the Pi can expose that stream, and the PWA can list the streams from config. Video stays on the boat network. It is not an uplink feature.
+
+## Tablet navigation
+
+Freeboard-SK and KIP are Signal K webapps. The full Signal K image already knows how to serve them. A tablet layout in Sailboat OS should link to them, or host them beside this PWA, rather than draw its own chart. The phone PWA stays the alarm and instrument surface.
+
+## AIS and radar targets
+
+AIS and radar are marked absent on the HR38. When a receiver or a radar is actually fitted, target alarms are another local rule: closest point of approach, or a target inside a radius, from Signal K's AIS and radar paths. Same notifier path as the anchor alarm. No autopilot reaction.
+
+## Uplink, for real
+
+The ntfy notifier and its offline queue are the seam. The next step is a Tailscale or WireGuard interface on the Pi, fed by the Starlink Mini when it has sky, and by marina Wi-Fi when it does not. The tunnel carries alerts out. It is not a path back into the bus.
+
+## More boats
+
+A new boat is a new JSON file that passes the schema. Shared code should not gain hull-specific branches. If a rule needs a fact that is not in the file, add the fact to the schema.
+
+## Still out of scope
+
+Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.

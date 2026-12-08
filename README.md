@@ -1,3 +1,142 @@
-# New repo
+# Sailboat OS
 
-This repo was created by a Cursor cloud agent.
+Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. Everything in this repository runs at home, on a fake boat, with no hardware.
+
+The core does not know that hull. A boat is a JSON file. v0 ships the file for the HR38 and the pieces that have to exist before anything else is worth building: a config schema, a Signal K playback, an alarm engine, and an installable web app.
+
+License: to be decided
+
+## Principles
+
+- **Observe and advise only.** The software does not steer, engage the autopilot, start the engine, run the windlass, run the bilge pump, or move a seacock. Screens are read-only. Setting an anchor watch records a position. Acknowledging an alarm marks that alarm. Neither one is a command to the boat.
+- **Alarms are local.** Rules run on the boat, against Signal K. They do not call the internet, a cloud, or a language model. An uplink (Starlink Mini, a phone hotspot, marina Wi-Fi) only carries an alert outward, for example as an ntfy POST over a Tailscale or WireGuard tunnel. If the uplink is down, the alarm still exists on board and the outward copy waits in a queue.
+- **Signal K is the bus.** The Pi runs OpenPlotter and Signal K. SeaTalk NG (NMEA 2000) comes in through a MacArthur HAT. Victron devices come in over Bluetooth with `signalk-victron-ble`. Phones are clients of Signal K and of a small HTTP API. They are not a second bus.
+- **The boat is a config file.** Paths, thresholds, and the equipment list live in JSON. Another boat is another file, not a fork.
+- **Open protocols, no product lock.** NMEA 2000, NMEA 0183, and Signal K. No accounts, no license server, no telemetry, no paywall.
+- **It has to work with no internet.** The app is a PWA. On the boat's Wi-Fi it talks to the Pi. The shell is cached so it still opens when the phone has no route to the wider internet.
+- **It has to be testable ashore.** `docker compose up --build` plays a log through a real Signal K server. The HR38 does not need to be in the water, or even in the country.
+
+## Architecture
+
+On board, the Raspberry Pi 4 is the only computer this system adds. Signal K holds the live model. The alarm engine subscribes to it. Phones open the PWA.
+
+```mermaid
+flowchart LR
+  subgraph boat [On board]
+    backbone[SeaTalk NG]
+    hat[MacArthur HAT]
+    ble[Victron BLE]
+    sk[Signal K]
+    alarms[Alarm engine]
+    backbone --> hat --> sk
+    ble --> sk
+    sk --> alarms
+  end
+  phone[PWA]
+  sk --> phone
+  alarms --> phone
+  alarms --> uplink[ntfy when a tunnel is up]
+```
+
+At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). Later work is listed in [ROADMAP.md](ROADMAP.md).
+
+## The HR38, as recorded
+
+`packages/boat-config/boats/hr38.json` is only the equipment that was written down:
+
+- 400 Ah LiFePO4 house bank with a Victron SmartShunt
+- Optima BlueTop AGM starter battery, and a separate bow-thruster battery whose chemistry was not recorded
+- two Victron MPPT 100/20
+- Renogy 3000 W inverter
+- 115 A alternator
+- diesel tank of about 220 L, with a Racor 500 pre-filter
+- Airmar DST810 depth, speed, and temperature
+- Raymarine Axiom display
+- Johnson 4000 manual bilge pump, plus an automatic bilge float switch
+- Starlink Mini
+- anchor rode of 50 m chain and 40 m rope
+- one forward-deck PoE RTSP/ONVIF camera, planned, not installed
+
+GPS and wind are unknown. AIS, radar, and the autopilot are not present. v0 does not invent them. The alarm engine still watches `navigation.position`, because a fix can arrive from the Axiom or from somewhere else without a dedicated GPS being on the list.
+
+## Quickstart
+
+Docker is the only dependency for the fake boat. Node.js 22 is only needed to run the tests outside Docker.
+
+```bash
+docker compose up --build
+```
+
+Then open:
+
+- [http://localhost:8080](http://localhost:8080) — the PWA. Add it to the home screen from the browser if you want the installed shell.
+- [http://localhost:3000](http://localhost:3000) — Signal K's own UI and data browser.
+- [http://localhost:8789/inbox](http://localhost:8789/inbox) — alerts the ntfy stub accepted.
+
+The first start pulls the Signal K image, which is large. `docker compose down` stops it.
+
+The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated.
+
+| Seconds | What you should see |
+| --- | --- |
+| 0–25 | Quiet swing. No active alarms. House battery near 78%, starter near 12.7 V, depth near 6.5 m. |
+| 25–45 | House battery alarm, state of charge 18%. |
+| 45–65 | Starter voltage alarm, about 11.9 V. House battery recovers. |
+| 65–85 | Bilge float alarm. |
+| 85–115 | GPS sentences stop. Stale GPS alarm. Depth and batteries keep updating. |
+| 115–145 | The fix walks south of the drop. Anchor drag alarm. |
+| 145–160 | Back inside the watch circle, then the log repeats. |
+
+To hold the outward notifier and watch the queue, tell the stub to fail and then let it recover:
+
+```bash
+curl -X POST http://localhost:8789/control -d '{"online":false}' -H 'content-type: application/json'
+curl -X POST http://localhost:8789/control -d '{"online":true}' -H 'content-type: application/json'
+curl http://localhost:8789/inbox
+```
+
+Signal K's own NMEA sample (`samples/plaka.log` in the server image) is a different track, without the house bank or the bilge. Play that instead with:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.sample.yml up --build
+```
+
+## Tests
+
+```bash
+npm ci
+npm test
+```
+
+`npm test` validates the HR38 file, the alarm rules, the notifier queue, the HTTP API, and the playback log. GitHub Actions runs that, plus the TypeScript check and the PWA build, on every push.
+
+Regenerate the log after changing the fake-boat timeline:
+
+```bash
+npm run generate:log
+```
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `packages/boat-config` | Schema, validation, and `boats/hr38.json`. |
+| `services/alarm-engine` | Signal K subscriber, rules, local and ntfy notifiers. |
+| `services/fake-boat` | Generator for the multiplexed playback log. |
+| `services/ntfy-stub` | ntfy-compatible endpoint that can be taken offline. |
+| `apps/web` | Mobile-first PWA. |
+| `deploy/signalk` | The log and the simulated drop point Compose mounts. |
+| `docs/architecture.md` | Longer version of the diagram above. |
+
+## Development without the full stack
+
+The alarm engine and the PWA can run on the host against a Signal K already on port 3000:
+
+```bash
+npm ci
+npm test
+npm run dev:alarm
+npm run dev:web
+```
+
+The web dev server proxies `/api` to port 8787 and `/signalk` to port 3000. Set `BOAT_CONFIG`, `SIGNALK_HTTP`, `NTFY_URL`, and `AUTO_ANCHOR_FILE` the same way Compose does if you want the fake-boat behavior.

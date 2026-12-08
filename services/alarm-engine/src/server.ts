@@ -1,0 +1,205 @@
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+
+class HttpError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
+import { maxRodeM, type BoatConfig } from "@sailboat/boat-config";
+import type { AlarmId } from "./engine.js";
+import { LocalNotifier } from "./notifiers.js";
+import type { AlarmRunner } from "./runner.js";
+
+const ALARM_IDS: readonly AlarmId[] = [
+  "anchor-drag",
+  "stale-gps",
+  "stale-data",
+  "house-soc",
+  "starter-voltage",
+  "bilge-float",
+];
+
+export type AppDeps = {
+  config: BoatConfig;
+  runner: AlarmRunner;
+  local: LocalNotifier;
+  simulated: boolean;
+  signalkConnected: () => boolean;
+};
+
+export function createApp(deps: AppDeps): Server {
+  return createServer((request, response) => {
+    void handle(deps, request, response).catch((error: unknown) => {
+      if (error instanceof HttpError) {
+        sendJson(response, error.status, { error: error.message });
+        return;
+      }
+      const message = error instanceof Error ? error.message : "Internal error";
+      sendJson(response, 500, { error: message });
+    });
+  });
+}
+
+async function handle(deps: AppDeps, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const url = new URL(request.url ?? "/", "http://localhost");
+  const method = request.method ?? "GET";
+  response.setHeader("access-control-allow-origin", "*");
+  response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+  response.setHeader("access-control-allow-headers", "content-type");
+  if (method === "OPTIONS") {
+    response.writeHead(204);
+    response.end();
+    return;
+  }
+
+  if (method === "GET" && url.pathname === "/api/health") {
+    sendJson(response, 200, health(deps));
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/state") {
+    sendJson(response, 200, state(deps));
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/events") {
+    streamEvents(deps, request, response);
+    return;
+  }
+  if (method === "POST" && url.pathname === "/api/anchor") {
+    const body = await readJson(request);
+    const error = validateAnchor(deps.config, body);
+    if (error) {
+      sendJson(response, 400, { error });
+      return;
+    }
+    const anchor = body as { latitude: number; longitude: number; rodeOut_m: number };
+    deps.runner.setAnchor({
+      latitude: anchor.latitude,
+      longitude: anchor.longitude,
+      rodeOutM: anchor.rodeOut_m,
+      setAt: new Date().toISOString(),
+    });
+    sendJson(response, 200, state(deps));
+    return;
+  }
+  if (method === "DELETE" && url.pathname === "/api/anchor") {
+    deps.runner.clearAnchor();
+    sendJson(response, 200, state(deps));
+    return;
+  }
+  const ack = /^\/api\/alarms\/([a-z0-9-]+)\/acknowledge$/.exec(url.pathname);
+  if (method === "POST" && ack) {
+    const id = ack[1] as AlarmId;
+    if (!ALARM_IDS.includes(id)) {
+      sendJson(response, 404, { error: "Unknown alarm." });
+      return;
+    }
+    if (!deps.runner.acknowledge(id)) {
+      sendJson(response, 409, { error: "That alarm is not active." });
+      return;
+    }
+    sendJson(response, 200, state(deps));
+    return;
+  }
+
+  sendJson(response, 404, { error: "Not found." });
+}
+
+function health(deps: AppDeps) {
+  return {
+    ok: true,
+    boatId: deps.config.boat.id,
+    simulated: deps.simulated,
+    signalk: deps.signalkConnected() ? "connected" : "disconnected",
+  };
+}
+
+function state(deps: AppDeps) {
+  return {
+    boat: {
+      id: deps.config.boat.id,
+      name: deps.config.boat.name,
+      builder: deps.config.boat.builder,
+      model: deps.config.boat.model,
+      year: deps.config.boat.year,
+    },
+    simulated: deps.simulated,
+    signalkConnected: deps.signalkConnected(),
+    paths: deps.config.signalk.paths,
+    maxRode_m: maxRodeM(deps.config),
+    swingTolerance_m: deps.config.alarms.anchorDrag.swingToleranceM,
+    thresholds: {
+      houseWarn: deps.config.alarms.houseBattery.warnBelow,
+      houseAlarm: deps.config.alarms.houseBattery.alarmBelow,
+      starterWarnV: deps.config.alarms.starterBattery.warnBelowV,
+      starterAlarmV: deps.config.alarms.starterBattery.alarmBelowV,
+    },
+    alarms: deps.runner.alarms(),
+    anchor: deps.runner.anchorStatus(),
+    notifications: deps.local.inbox.slice(0, 20),
+  };
+}
+
+function streamEvents(deps: AppDeps, request: IncomingMessage, response: ServerResponse): void {
+  response.writeHead(200, {
+    "content-type": "text/event-stream",
+    "cache-control": "no-cache",
+    connection: "keep-alive",
+  });
+  const send = () => {
+    response.write(`event: state\ndata: ${JSON.stringify(state(deps))}\n\n`);
+  };
+  send();
+  const unsubscribe = deps.runner.onChange(send);
+  const ping = setInterval(() => response.write(": ping\n\n"), 15_000);
+  request.on("close", () => {
+    clearInterval(ping);
+    unsubscribe();
+  });
+}
+
+function validateAnchor(config: BoatConfig, body: unknown): string | null {
+  if (!body || typeof body !== "object") return "Expected a JSON object.";
+  const record = body as { latitude?: unknown; longitude?: unknown; rodeOut_m?: unknown };
+  if (typeof record.latitude !== "number" || record.latitude < -90 || record.latitude > 90) {
+    return "Latitude must be a number from -90 to 90.";
+  }
+  if (typeof record.longitude !== "number" || record.longitude < -180 || record.longitude > 180) {
+    return "Longitude must be a number from -180 to 180.";
+  }
+  if (typeof record.rodeOut_m !== "number" || !Number.isFinite(record.rodeOut_m) || record.rodeOut_m <= 0) {
+    return "Rode out must be a positive number of meters.";
+  }
+  const max = maxRodeM(config);
+  if (max != null && record.rodeOut_m > max + 1e-6) {
+    return `Rode out cannot exceed the ${max} m of chain and rope on board.`;
+  }
+  return null;
+}
+
+function sendJson(response: ServerResponse, status: number, body: unknown): void {
+  if (response.headersSent) return;
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  response.end(JSON.stringify(body));
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+    size += buffer.length;
+    if (size > 16_384) throw new HttpError("Request body is too large.", 413);
+    chunks.push(buffer);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8").trim();
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new HttpError("Request body is not valid JSON.", 400);
+  }
+}

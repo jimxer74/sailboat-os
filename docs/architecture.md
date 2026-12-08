@@ -1,0 +1,92 @@
+# Architecture
+
+Sailboat OS sits beside a Signal K server. Signal K is the data bus. The alarm engine and the phone app are clients of that bus. They do not replace OpenPlotter, and they do not drive the boat.
+
+## On the boat
+
+The onboard computer is a Raspberry Pi 4 running OpenPlotter and Signal K. A MacArthur HAT joins the Pi to the Raymarine SeaTalk NG backbone, which is NMEA 2000. Victron devices (the SmartShunt and the two MPPT 100/20s) arrive over Bluetooth through `signalk-victron-ble`. The Airmar DST810 reaches Signal K through the backbone, via the Axiom or a converter already on the bus. That wiring is the boat's job. This repository does not talk to the HAT directly.
+
+```mermaid
+flowchart LR
+  subgraph bus [Boat network]
+    backbone[SeaTalk NG]
+    hat[MacArthur HAT]
+    ble[Victron BLE]
+    sk[Signal K]
+    alarms[Alarm engine]
+    backbone --> hat --> sk
+    ble --> sk
+    sk --> alarms
+  end
+  phone[Phone or tablet PWA]
+  sk --> phone
+  alarms --> phone
+  alarms --> uplink[ntfy over a tunnel]
+```
+
+Phones and tablets join the boat's Wi-Fi and open the PWA. The page is same-origin with two upstreams:
+
+- `/signalk` is the Signal K HTTP and WebSocket API. Instruments read position, depth, house state of charge, and starter voltage from here.
+- `/api` is the small Sailboat OS API. It serves alarm state, acknowledgement, and the anchor watch.
+
+The PWA is installed on the phone and its shell is cached. On the boat it needs the Pi, not the internet. Charts, account servers, and language models are not on this path.
+
+## Alarms stay on board
+
+Rules run in the alarm engine, next to Signal K. A rule is a pure function of the latest values, how old they are, and the anchor watch. The engine subscribes to Signal K and re-evaluates as time passes, so a quiet bus still becomes a stale-data alarm.
+
+Active rules in v0:
+
+| Rule | Raises when |
+| --- | --- |
+| Anchor drag | A watch is set and the fix is outside the watch circle. |
+| Stale GPS | Other data is arriving, but `navigation.position` is missing or older than the configured age. |
+| Stale data | Nothing has arrived on the stream within the configured age. |
+| House battery | State of charge is under the warning or alarm ratio. Values from 0 to 1 and from 0 to 100 are both accepted. |
+| Starter voltage | Voltage is under the warning or alarm threshold. |
+| Bilge float | The configured switch path is on. |
+
+The anchor circle is centered on the drop point, which is the fix at the moment the watch is set. Its radius is the horizontal reach of the rode at the current depth, `sqrt(rode² − depth²)` when the rode is longer than the depth, otherwise the rode itself when depth is unknown. The boat file adds a swing tolerance on top of that, for GPS wander, catenary, and the fact that the drop point is the boat and not the anchor. A stale fix does not raise drag. The stale-GPS rule covers that case.
+
+Acknowledgement silences the current episode. If the condition clears and returns, or if a warning becomes an alarm, it notifies again.
+
+## Notifiers
+
+Raising and clearing an alarm calls a notifier. Two ship in v0:
+
+- **Local.** An in-process inbox and a Server-Sent Events stream. The PWA uses this. It does not leave the boat.
+- **ntfy.** An HTTP POST in the [ntfy](https://ntfy.sh) shape, for a phone that is off the boat. The boat file can enable it. The URL comes from `NTFY_URL`, so the endpoint is not baked into the boat. If the POST fails, the notification is appended to a queue on disk and retried in order. Starlink, marina Wi-Fi, or a phone hotspot are only this outward path. A Tailscale or WireGuard tunnel is how that POST should reach a receiver later. The alarm still exists if the tunnel is down.
+
+Nothing in the notifier path is allowed to publish a command back onto Signal K.
+
+## What the system will not do
+
+`safety.role` is `observe-and-advise`, and `commandedSystems` must be an empty list. The schema rejects a boat file that tries to add one. There is no client in this repository that puts a value to steering, the autopilot, the engine, the windlass, the bilge pump, or a seacock. The anchor watch records a position. Acknowledge marks an alarm. Neither of those is a boat command. The Johnson pump stays manual. The float switch is an input.
+
+## Boat files
+
+The core does not mention the Hallberg-Rassy. `packages/boat-config` validates a versioned JSON file. Paths, thresholds, and the equipment list live there. A second boat is a second file. The HR38 file is `packages/boat-config/boats/hr38.json`. GPS, wind, AIS, radar, and the autopilot are marked unknown or absent there, matching what was actually recorded.
+
+## Home, with no boat
+
+`docker compose up --build` runs the same shapes on a laptop:
+
+```mermaid
+flowchart LR
+  log["hr38.log playback"]
+  sk[Signal K server]
+  alarms[Alarm engine]
+  stub[ntfy stub]
+  web[PWA]
+  log --> sk
+  sk --> alarms
+  sk --> web
+  alarms --> web
+  alarms --> stub
+```
+
+Signal K is the upstream server image. It is started with `--data`, which disables other inputs and plays a multiplexed log: the same raw format Signal K writes for its own recordings, and the same mechanism as `--sample-nmea0183-data`. The log mixes NMEA 0183 sentences (position, depth, water temperature) with Signal K deltas for the house bank, the starter, and the bilge float, because the upstream NMEA sample does not carry those paths. `docker-compose.sample.yml` switches the server to Signal K's bundled `plaka.log` when you want that sample instead.
+
+The log is a 160 second loop of a simulated anchorage. It is not the boat's position ashore in Greece. The alarm engine arms a watch on the log's drop point so the drag phase is visible without tapping the screen. Clear the watch in the app if you want to set a different drop.
+
+The ntfy stub stores posts in memory. `POST /control` with `{"online": false}` makes it answer 503 so the queue can be watched. `GET /inbox` shows what was delivered.

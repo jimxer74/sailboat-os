@@ -1,0 +1,203 @@
+import { z } from "zod";
+
+/**
+ * A boat file describes equipment and alarm thresholds.
+ * It must not name any system Sailboat OS is allowed to command.
+ * The core stays boat-agnostic; only this file changes between boats.
+ */
+export const presenceSchema = z.enum(["present", "absent", "unknown", "planned"]);
+
+const notes = z.string().min(1).optional();
+
+const trackedGearSchema = z.object({
+  status: presenceSchema,
+  make: z.string().min(1).optional(),
+  model: z.string().min(1).optional(),
+  notes,
+});
+
+export const boatConfigSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    boat: z.object({
+      id: z
+        .string()
+        .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+        .describe("Stable id used in logs and notification topics."),
+      name: z.string().min(1),
+      builder: z.string().min(1),
+      model: z.string().min(1),
+      year: z.number().int().gte(1900).lte(2100),
+      homeWaters: z.string().min(1).optional(),
+      notes,
+    }),
+    safety: z.object({
+      role: z.literal("observe-and-advise"),
+      commandedSystems: z.array(z.string()).max(0, {
+        message:
+          "Sailboat OS only observes and advises. commandedSystems must stay empty.",
+      }),
+    }),
+    equipment: z.object({
+      houseBank: z.discriminatedUnion("status", [
+        z.object({
+          status: z.literal("present"),
+          id: z.string().min(1),
+          chemistry: z.enum(["LiFePO4", "AGM", "lead-acid", "gel"]),
+          capacityAh: z.number().positive(),
+          monitor: z
+            .object({
+              make: z.string().min(1),
+              model: z.string().min(1),
+            })
+            .optional(),
+          notes,
+        }),
+        z.object({ status: z.literal("absent"), notes }),
+        z.object({ status: z.literal("unknown"), notes }),
+      ]),
+      starterBattery: z.object({
+        status: presenceSchema,
+        id: z.string().min(1).optional(),
+        chemistry: z.enum(["AGM", "lead-acid", "gel", "LiFePO4", "unknown"]).optional(),
+        model: z.string().min(1).optional(),
+        make: z.string().min(1).optional(),
+        notes,
+      }),
+      thrusterBattery: z.object({
+        status: presenceSchema,
+        id: z.string().min(1).optional(),
+        chemistry: z.enum(["AGM", "lead-acid", "gel", "LiFePO4", "unknown"]).optional(),
+        capacityAh: z.number().positive().optional(),
+        notes,
+      }),
+      mppts: z.array(
+        z.object({
+          status: presenceSchema,
+          make: z.string().min(1).optional(),
+          model: z.string().min(1).optional(),
+          notes,
+        }),
+      ),
+      inverter: trackedGearSchema.extend({
+        continuousW: z.number().positive().optional(),
+      }),
+      alternator: z.object({
+        status: presenceSchema,
+        ratingA: z.number().positive().optional(),
+        notes,
+      }),
+      fuel: z.object({
+        status: presenceSchema,
+        kind: z.enum(["diesel", "gasoline", "none"]).optional(),
+        capacityL: z.number().positive().optional(),
+        approximate: z.boolean().optional(),
+        preFilter: trackedGearSchema.optional(),
+        notes,
+      }),
+      depthSpeedTemperature: trackedGearSchema,
+      display: trackedGearSchema,
+      gps: trackedGearSchema,
+      ais: trackedGearSchema,
+      radar: trackedGearSchema,
+      wind: trackedGearSchema,
+      autopilot: trackedGearSchema,
+      bilge: z.object({
+        manualPump: trackedGearSchema.extend({
+          operation: z.enum(["manual", "electric", "unknown"]).optional(),
+        }),
+        floatSwitch: z.object({
+          status: presenceSchema,
+          operation: z.enum(["automatic-contact", "unknown"]).optional(),
+          notes,
+        }),
+        notes,
+      }),
+      uplink: trackedGearSchema,
+      groundTackle: z.object({
+        status: presenceSchema,
+        chainM: z.number().nonnegative().optional(),
+        ropeM: z.number().nonnegative().optional(),
+        notes,
+      }),
+      cameras: z.array(
+        z.object({
+          id: z.string().min(1),
+          status: presenceSchema,
+          location: z.string().min(1).optional(),
+          power: z.enum(["poe", "12v", "unknown"]).optional(),
+          protocols: z.array(z.enum(["rtsp", "onvif"])).optional(),
+          notes,
+        }),
+      ),
+    }),
+    signalk: z.object({
+      paths: z.object({
+        position: z.string().min(1),
+        depth: z.string().min(1),
+        houseSoc: z.string().min(1),
+        starterVoltage: z.string().min(1),
+        bilgeFloat: z.string().min(1),
+      }),
+    }),
+    alarms: z.object({
+      anchorDrag: z.object({
+        enabled: z.boolean(),
+        swingToleranceM: z.number().nonnegative(),
+      }),
+      stale: z.object({
+        enabled: z.boolean(),
+        gpsMaxAgeS: z.number().positive(),
+        streamMaxAgeS: z.number().positive(),
+      }),
+      houseBattery: z.object({
+        enabled: z.boolean(),
+        warnBelow: z.number().gt(0).lt(1),
+        alarmBelow: z.number().gt(0).lt(1),
+      }),
+      starterBattery: z.object({
+        enabled: z.boolean(),
+        warnBelowV: z.number().positive(),
+        alarmBelowV: z.number().positive(),
+      }),
+      bilge: z.object({
+        enabled: z.boolean(),
+      }),
+    }),
+    notifiers: z.object({
+      local: z.object({
+        enabled: z.boolean(),
+      }),
+      ntfy: z.object({
+        enabled: z.boolean(),
+        url: z.string().url().optional(),
+        queueWhenOffline: z.boolean(),
+      }),
+    }),
+  })
+  .superRefine((config, ctx) => {
+    const house = config.alarms.houseBattery;
+    if (house.alarmBelow >= house.warnBelow) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["alarms", "houseBattery", "alarmBelow"],
+        message: "alarmBelow must be lower than warnBelow.",
+      });
+    }
+    const starter = config.alarms.starterBattery;
+    if (starter.alarmBelowV >= starter.warnBelowV) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["alarms", "starterBattery", "alarmBelowV"],
+        message: "alarmBelowV must be lower than warnBelowV.",
+      });
+    }
+  });
+
+export type BoatConfig = z.infer<typeof boatConfigSchema>;
+
+export function maxRodeM(config: BoatConfig): number | null {
+  const tackle = config.equipment.groundTackle;
+  if (tackle.chainM == null && tackle.ropeM == null) return null;
+  return (tackle.chainM ?? 0) + (tackle.ropeM ?? 0);
+}

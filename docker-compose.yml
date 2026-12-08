@@ -1,0 +1,80 @@
+# Home fake boat. No Raspberry Pi, no NMEA 2000 bus, no internet.
+# Signal K plays deploy/signalk/hr38.log, a multiplexed NMEA 0183 and Signal K log.
+# The same server flag (--data) plays back Signal K's own raw logs.
+
+services:
+  signalk:
+    image: cr.signalk.io/signalk/signalk-server:latest
+    init: true
+    entrypoint: ["/home/node/signalk/node_modules/.bin/signalk-server"]
+    command: ["--data", "/data/hr38.log", "--override-timestamps"]
+    volumes:
+      - ./deploy/signalk/hr38.log:/data/hr38.log:ro
+    ports:
+      - "3000:3000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/signalk').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  ntfy-stub:
+    build:
+      context: .
+      dockerfile: services/ntfy-stub/Dockerfile
+    ports:
+      - "8789:8789"
+
+  alarm-engine:
+    build:
+      context: .
+      dockerfile: services/alarm-engine/Dockerfile
+    depends_on:
+      signalk:
+        condition: service_healthy
+    environment:
+      PORT: "8787"
+      BOAT_CONFIG: /app/packages/boat-config/boats/hr38.json
+      SIGNALK_HTTP: http://signalk:3000
+      SIGNALK_WS: ws://signalk:3000/signalk/v1/stream?subscribe=self
+      NTFY_URL: http://ntfy-stub:8789/sailboat-hr38
+      AUTO_ANCHOR_FILE: /scenario/anchor.json
+      SIMULATED: "1"
+      QUEUE_PATH: /data/ntfy-queue.jsonl
+    volumes:
+      - ./deploy/signalk/anchor.json:/scenario/anchor.json:ro
+      - alarm-queue:/data
+    ports:
+      - "8787:8787"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:8787/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    depends_on:
+      alarm-engine:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  alarm-queue:
