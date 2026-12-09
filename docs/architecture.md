@@ -31,6 +31,8 @@ Phones and tablets join the boat's Wi-Fi and open the PWA. The page is same-orig
 
 The PWA is installed on the phone and its shell is cached. On the boat it needs the Pi, not the internet. Charts, account servers, and language models are not on this path.
 
+The four fixed pages are what v0 ships. A later design for owner-built pages, templates, and read-only widgets is in [configurable-views.md](configurable-views.md). That spec is planned and not built. Layouts would not raise alarms and would not command the boat.
+
 ## Alarms stay on board
 
 Rules run in the alarm engine, next to Signal K. A rule is a pure function of the latest values, how old they are, and the anchor watch. The engine subscribes to Signal K and re-evaluates as time passes, so a quiet bus still becomes a stale-data alarm.
