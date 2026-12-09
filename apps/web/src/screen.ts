@@ -3,6 +3,7 @@ import {
   deviceClassForWidth,
   reflow,
   resolveBinding,
+  slotPlacement,
   type DeviceClass,
   type Layout,
   type Page,
@@ -115,12 +116,12 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       }
       continue;
     }
-    if (type === "activeAlarms" || type === "alarmHistory") {
+    if (type === "alarms") {
       const tools = article.querySelector(".widget-tools");
-      const body = type === "alarmHistory" ? alarmsBody(model, true) : alarmsBody(model, false);
+      const widget = findWidget(model, article.dataset.widget ?? "");
       article.replaceChildren();
       if (tools) article.append(tools);
-      article.append(body);
+      article.append(alarmsCompound(model, widget));
       continue;
     }
     const value = article.querySelector(".widget-value");
@@ -154,8 +155,6 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
   root.className = "layout-page";
   root.dataset.template = plan.template;
   root.dataset.night = nightMode(effective.night, model.appNight);
-  if (plan.template === "grid") root.style.setProperty("--cols", String(plan.columns));
-  if (plan.template === "dashboard") root.style.setProperty("--cols", String(plan.tileColumns));
   if (plan.template === "split") root.dataset.stacked = plan.stacked ? "true" : "false";
   if (plan.template === "dashboard") root.dataset.heroStacked = plan.heroStacked ? "true" : "false";
   if (plan.template === "tv") root.dataset.tv = "true";
@@ -167,7 +166,16 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
     const slot = document.createElement("div");
     slot.className = `layout-slot slot-${name}`;
     slot.dataset.slot = name;
-    const columns = plan.template === "grid" ? plan.columns : plan.template === "dashboard" ? plan.tileColumns : 1;
+    const placement = slotPlacement(plan, name);
+    const columns = placement?.columns ?? 1;
+    if (placement) {
+      slot.dataset.columns = String(placement.columns);
+      slot.style.setProperty("--cols", String(placement.columns));
+      if (placement.rows) {
+        slot.dataset.rows = String(placement.rows);
+        slot.style.setProperty("--rows", String(placement.rows));
+      }
+    }
     for (const widget of effective.slots[name] ?? []) {
       slot.append(renderWidget(widget, model, columns));
     }
@@ -193,19 +201,28 @@ function renderWidget(widget: Widget, model: ScreenModel, columns: number): HTML
   article.dataset.type = widget.type;
   const span = clampSpan(numberSetting(widget.settings, "colSpan", 1), columns);
   if (span > 1) article.style.gridColumn = `span ${span}`;
+  article.dataset.kind = widget.kind;
   if (model.editing) {
     const tools = document.createElement("div");
     tools.className = "widget-tools";
-    tools.append(iconButton(`data-bind-widget`, widget.id, "Binding"), iconButton("data-remove-widget", widget.id, "Remove"));
+    const header = document.createElement("input");
+    header.className = "widget-header-input";
+    header.dataset.headerWidget = widget.id;
+    header.value = widget.header ?? widget.title ?? "";
+    header.placeholder = catalogEntry(widget.type)?.title ?? "Header";
+    header.setAttribute("aria-label", "Widget header");
+    tools.append(header);
+    if (widget.kind === "simple") tools.append(iconButton("data-bind-widget", widget.id, "Binding"));
+    tools.append(iconButton("data-remove-widget", widget.id, "Remove"));
     article.append(tools);
   }
   if (!IMPLEMENTED.has(widget.type)) {
     article.classList.add("placeholder");
     const label = document.createElement("p");
     label.className = "meta";
-    label.textContent = "Coming later";
+    label.textContent = widget.kind === "compound" ? "Compound · Coming later" : "Coming later";
     const title = document.createElement("h2");
-    title.textContent = widget.title || catalogEntry(widget.type)?.title || widget.type;
+    title.textContent = displayHeader(widget);
     const note = document.createElement("p");
     note.textContent = "This widget is in the catalog and is not built yet. It does not show estimated data.";
     article.append(label, title, note);
@@ -215,23 +232,58 @@ function renderWidget(widget: Widget, model: ScreenModel, columns: number): HTML
   return article;
 }
 
+function displayHeader(widget: Widget): string {
+  const header = widget.header?.trim();
+  if (header) return header;
+  const title = widget.title?.trim();
+  if (title) return title;
+  return catalogEntry(widget.type)?.title || widget.type;
+}
+
 function widgetBody(widget: Widget, model: ScreenModel): HTMLElement {
-  if (widget.type === "windDial") return windBody();
-  if (widget.type === "anchorWatch") return anchorBody(model);
-  if (widget.type === "activeAlarms") return alarmsBody(model, false);
-  if (widget.type === "alarmHistory") return alarmsBody(model, true);
+  if (widget.kind === "compound") return compoundBody(widget, model);
   const wrap = document.createElement("div");
   const title = document.createElement("h2");
-  title.textContent = widget.title || catalogEntry(widget.type)?.title || widget.type;
+  title.textContent = displayHeader(widget);
   wrap.append(title);
   wrap.append(valueBlock(widget, model));
   return wrap;
 }
 
+function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
+  if (widget.type === "windDial") {
+    const wrap = document.createElement("div");
+    wrap.append(heading(widget), windBody());
+    return wrap;
+  }
+  if (widget.type === "anchorWatch") return anchorBody(model, displayHeader(widget));
+  if (widget.type === "alarms") return alarmsCompound(model, widget);
+  const wrap = document.createElement("div");
+  wrap.append(heading(widget));
+  const note = document.createElement("p");
+  note.textContent = "Coming later. This compound widget does not show estimated data.";
+  wrap.append(note);
+  return wrap;
+}
+
+function alarmsCompound(model: ScreenModel, widget: Widget | undefined): HTMLElement {
+  const wrap = document.createElement("div");
+  if (widget) wrap.append(heading(widget));
+  wrap.append(alarmsBody(model, false), alarmsBody(model, true));
+  return wrap;
+}
+
+function heading(widget: Widget): HTMLElement {
+  const title = document.createElement("h2");
+  title.className = "widget-header";
+  title.textContent = displayHeader(widget);
+  return title;
+}
+
 function valueBlock(widget: Widget, model: ScreenModel): HTMLElement {
   const block = document.createElement("div");
   block.className = "widget-value";
-  const binding = widget.bindings[0];
+  const binding = widget.kind === "simple" ? widget.bindings[0] : undefined;
   const resolved = binding ? resolveBinding(binding, model.now, (path) => model.readings.get(path)) : { status: "missing" as const };
   const stale = resolved.status !== "ok";
   const text = document.createElement("p");
@@ -298,12 +350,12 @@ function windBody(): HTMLElement {
   return wrap;
 }
 
-function anchorBody(model: ScreenModel): HTMLElement {
+function anchorBody(model: ScreenModel, label: string): HTMLElement {
   const anchor = model.anchor;
   const wrap = document.createElement("div");
   wrap.className = "panel";
   const title = document.createElement("h2");
-  title.textContent = "Anchor watch";
+  title.textContent = label;
   const summary = document.createElement("p");
   summary.id = "anchor-summary";
   summary.className = "value";
@@ -370,6 +422,8 @@ function alarmsBody(model: ScreenModel, history: boolean): HTMLElement {
     wrap.append(title, list);
     return wrap;
   }
+  const title = document.createElement("h2");
+  title.textContent = "Active";
   const list = document.createElement("div");
   if (model.alarms.length === 0) {
     const empty = document.createElement("p");
@@ -396,13 +450,13 @@ function alarmsBody(model: ScreenModel, history: boolean): HTMLElement {
     }
     list.append(card);
   }
-  wrap.append(list);
+  wrap.append(title, list);
   return wrap;
 }
 
 function formatResolved(widget: Widget, value: unknown, model: ScreenModel): string {
   const decimals = numberSetting(widget.settings, "decimals", widget.type === "number" ? 1 : 0);
-  const unit = widget.bindings[0]?.unit;
+  const unit = widget.kind === "simple" ? widget.bindings[0]?.unit : undefined;
   if (widget.type === "switchState" || widget.type === "statusLight") {
     if (typeof value === "boolean") return value ? "On" : "Off";
     if (value === 1 || value === "on" || value === "true") return "On";

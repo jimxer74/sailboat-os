@@ -1,4 +1,4 @@
-import type { Layout, Page, TemplateId, Widget } from "@sailboat/layout";
+import { isCompoundType, type Binding, type Layout, type Page, type TemplateId, type Widget } from "@sailboat/layout";
 
 const PRIMARY: Record<TemplateId, string> = {
   single: "main",
@@ -90,14 +90,25 @@ export function addWidget(layout: Layout, pageId: string, slot: string, type: st
     Object.values(page.slots).flat().map((widget) => widget.id),
     slugId(type),
   );
-  page.slots[slot].push({
-    id,
-    type,
-    title,
-    bindings: [],
-    settings: {},
-    night: "follow",
-  });
+  if (isCompoundType(type)) {
+    page.slots[slot].push({ id, kind: "compound", type, title, settings: {}, night: "follow" });
+  } else {
+    page.slots[slot].push({ id, kind: "simple", type, title, bindings: [], settings: {}, night: "follow" });
+  }
+  return next;
+}
+
+export function setWidgetHeader(layout: Layout, pageId: string, widgetId: string, header: string): Layout {
+  const next = structuredClone(layout);
+  const widget = findWidget(next, pageId, widgetId);
+  if (!widget) return layout;
+  const trimmed = header.trim();
+  if (!trimmed) {
+    delete widget.header;
+    delete widget.title;
+    return next;
+  }
+  widget.header = trimmed;
   return next;
 }
 
@@ -123,11 +134,11 @@ export function setWidgetBinding(
   pageId: string,
   widgetId: string,
   path: string,
-  unit: Widget["bindings"][number]["unit"],
+  unit: Binding["unit"],
 ): Layout {
   const next = structuredClone(layout);
   const widget = findWidget(next, pageId, widgetId);
-  if (!widget) return layout;
+  if (!widget || widget.kind !== "simple") return layout;
   if (!path) {
     widget.bindings = [];
     return next;

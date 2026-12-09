@@ -23,15 +23,40 @@ export const bindingSchema = z.object({
 });
 export type Binding = z.infer<typeof bindingSchema>;
 
-export const widgetSchema = z.object({
-  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  type: z.string().min(1),
+const widgetIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+
+/** One catalog entry whose insides are fixed. No per-field bindings. */
+export const compoundTypeSchema = z.enum(["windDial", "alarms", "anchorWatch", "miniMap"]);
+export type CompoundType = z.infer<typeof compoundTypeSchema>;
+
+const widgetFields = {
+  id: widgetIdSchema,
+  /** User-defined name shown above the widget. Empty means the catalog label. */
+  header: z.string().optional(),
   title: z.string().optional(),
-  bindings: z.array(bindingSchema).default([]),
   settings: z.record(z.unknown()).default({}),
   night: nightSchema.default("follow"),
+};
+
+export const simpleWidgetSchema = z.object({
+  ...widgetFields,
+  kind: z.literal("simple"),
+  type: z.string().min(1),
+  bindings: z.array(bindingSchema).default([]),
 });
+
+export const compoundWidgetSchema = z.object({
+  ...widgetFields,
+  kind: z.literal("compound"),
+  type: compoundTypeSchema,
+});
+
+export const widgetSchema = z.discriminatedUnion("kind", [simpleWidgetSchema, compoundWidgetSchema]);
 export type Widget = z.infer<typeof widgetSchema>;
+
+export function isCompoundType(type: string): type is CompoundType {
+  return compoundTypeSchema.safeParse(type).success;
+}
 
 const slotOverrideSchema = z.object({
   template: templateSchema.optional(),
@@ -61,7 +86,7 @@ export const pageSchema = z.object({
 export type Page = z.infer<typeof pageSchema>;
 
 export const layoutSchema = z.object({
-  layoutSchemaVersion: z.literal(1),
+  layoutSchemaVersion: z.literal(2),
   pages: z.array(pageSchema).min(1),
   userTemplates: z
     .array(z.object({ id: z.string().min(1), name: z.string().min(1), page: pageSchema }))
@@ -73,9 +98,99 @@ export function formatLayoutError(error: z.ZodError): string {
   return error.issues.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`).join("\n");
 }
 
+/**
+ * Version 1 files have no header field and no kind. A non-empty title becomes
+ * the header so a name the owner already set still shows. Wind, the alarm
+ * lists, the map, and anchor watch become compound widgets and lose any
+ * per-field bindings. The two old alarm widgets collapse into one. The file
+ * is not required to change on disk until the next save.
+ */
+export function migrateLayout(input: unknown): unknown {
+  if (!input || typeof input !== "object") return input;
+  const raw = input as { layoutSchemaVersion?: unknown; pages?: unknown; userTemplates?: unknown };
+  if (raw.layoutSchemaVersion !== 1) return input;
+  return {
+    ...raw,
+    layoutSchemaVersion: 2,
+    pages: Array.isArray(raw.pages) ? raw.pages.map(migratePage) : raw.pages,
+    userTemplates: Array.isArray(raw.userTemplates) ? raw.userTemplates.map(migrateTemplate) : raw.userTemplates,
+  };
+}
+
+function migratePage(page: unknown): unknown {
+  if (!page || typeof page !== "object") return page;
+  const record = page as { slots?: unknown; deviceOverride?: unknown };
+  return {
+    ...record,
+    slots: migrateSlots(record.slots),
+    deviceOverride: migrateOverrides(record.deviceOverride),
+  };
+}
+
+function migrateTemplate(template: unknown): unknown {
+  if (!template || typeof template !== "object") return template;
+  const record = template as { page?: unknown };
+  return { ...record, page: migratePage(record.page) };
+}
+
+function migrateOverrides(overrides: unknown): unknown {
+  if (!overrides || typeof overrides !== "object") return overrides;
+  const next: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(overrides)) {
+    if (!value || typeof value !== "object") {
+      next[key] = value;
+      continue;
+    }
+    const record = value as { slots?: unknown };
+    next[key] = { ...record, slots: migrateSlots(record.slots) };
+  }
+  return next;
+}
+
+function migrateSlots(slots: unknown): unknown {
+  if (!slots || typeof slots !== "object") return slots;
+  const next: Record<string, unknown> = {};
+  for (const [key, widgets] of Object.entries(slots)) {
+    if (!Array.isArray(widgets)) {
+      next[key] = widgets;
+      continue;
+    }
+    const migrated = widgets.map(migrateWidget);
+    let keptAlarms = false;
+    next[key] = migrated.filter((widget) => {
+      if (!widget || typeof widget !== "object") return true;
+      const record = widget as { kind?: unknown; type?: unknown };
+      if (record.kind === "compound" && record.type === "alarms") {
+        if (keptAlarms) return false;
+        keptAlarms = true;
+      }
+      return true;
+    });
+  }
+  return next;
+}
+
+function migrateWidget(widget: unknown): unknown {
+  if (!widget || typeof widget !== "object") return widget;
+  const record = { ...(widget as Record<string, unknown>) };
+  let type = typeof record.type === "string" ? record.type : "";
+  if (type === "activeAlarms" || type === "alarmHistory") type = "alarms";
+  const header =
+    typeof record.header === "string"
+      ? record.header
+      : typeof record.title === "string" && record.title.trim()
+        ? record.title
+        : undefined;
+  if (isCompoundType(type)) {
+    delete record.bindings;
+    return { ...record, type, kind: "compound", header };
+  }
+  return { ...record, type, kind: "simple", header };
+}
+
 /** A valid layout, or the built-in pages when the file cannot be trusted. */
 export function loadLayout(input: unknown): { layout: Layout; fallback: boolean; error?: string } {
-  const parsed = layoutSchema.safeParse(input);
+  const parsed = layoutSchema.safeParse(migrateLayout(input));
   if (!parsed.success) {
     return { layout: defaultLayout(), fallback: true, error: formatLayoutError(parsed.error) };
   }
@@ -89,7 +204,7 @@ export function defaultLayout(): Layout {
 const navAll = { phone: true, tablet: true, laptop: true, tv: true };
 
 const defaultLayoutInput = {
-  layoutSchemaVersion: 1,
+  layoutSchemaVersion: 2,
   pages: [
     {
       id: "now",
@@ -105,6 +220,7 @@ const defaultLayoutInput = {
           {
             id: "position",
             type: "multiValue",
+            kind: "simple",
             title: "Position",
             bindings: [{ paths: ["navigation.position"], unit: "deg" }],
           },
@@ -113,6 +229,7 @@ const defaultLayoutInput = {
           {
             id: "depth",
             type: "number",
+            kind: "simple",
             title: "Depth",
             settings: { colSpan: 2, decimals: 1, suffix: "m", detail: "below transducer" },
             bindings: [{ paths: ["environment.depth.belowTransducer"], unit: "m" }],
@@ -120,6 +237,7 @@ const defaultLayoutInput = {
           {
             id: "soc",
             type: "socBattery",
+            kind: "simple",
             title: "House battery",
             settings: { colSpan: 2 },
             bindings: [{ paths: ["electrical.batteries.house.capacity.stateOfCharge"], unit: "percent" }],
@@ -127,6 +245,7 @@ const defaultLayoutInput = {
           {
             id: "starter",
             type: "number",
+            kind: "simple",
             title: "Starter battery",
             settings: { colSpan: 2, decimals: 2, suffix: "V" },
             bindings: [{ paths: ["electrical.batteries.starter.voltage"], unit: "V" }],
@@ -142,7 +261,7 @@ const defaultLayoutInput = {
       nav: navAll,
       template: "single",
       slots: {
-        main: [{ id: "wind-dial", type: "windDial", title: "Wind" }],
+        main: [{ id: "wind-dial", type: "windDial", title: "Wind", kind: "compound" }],
       },
     },
     {
@@ -153,10 +272,7 @@ const defaultLayoutInput = {
       nav: { phone: true, tablet: true, laptop: true, tv: false },
       template: "stack",
       slots: {
-        list: [
-          { id: "active", type: "activeAlarms", title: "Active" },
-          { id: "history", type: "alarmHistory", title: "Recent" },
-        ],
+        list: [{ id: "alarms", type: "alarms", title: "Alarms", kind: "compound" }],
       },
     },
     {
@@ -167,7 +283,7 @@ const defaultLayoutInput = {
       nav: navAll,
       template: "split",
       slots: {
-        main: [{ id: "watch", type: "anchorWatch", title: "Anchor watch" }],
+        main: [{ id: "watch", type: "anchorWatch", title: "Anchor watch", kind: "compound" }],
         side: [],
       },
     },

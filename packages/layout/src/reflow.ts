@@ -40,6 +40,19 @@ export function reflow(
   return { template: "dashboard", tileColumns: 4, heroStacked: false };
 }
 
+/**
+ * Column count for the slot that actually holds the widgets.
+ * The page element often has a single slot child, so setting columns on the
+ * page does not create a widget grid. Grid and TV widgets live in `cells`.
+ * Dashboard tiles live in `tiles`.
+ */
+export function slotPlacement(plan: Reflow, slotName: string): { columns: number; rows?: number } | null {
+  if (plan.template === "grid" && slotName === "cells") return { columns: plan.columns };
+  if (plan.template === "tv" && slotName === "cells") return { columns: plan.columns, rows: plan.rows };
+  if (plan.template === "dashboard" && slotName === "tiles") return { columns: plan.tileColumns };
+  return null;
+}
+
 export function clampSpan(span: number, columns: number): number {
   if (!Number.isFinite(span) || span < 1) return 1;
   return Math.min(Math.floor(span), Math.max(1, columns));

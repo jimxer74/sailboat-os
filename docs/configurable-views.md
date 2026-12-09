@@ -1,6 +1,12 @@
 # Configurable views
 
-**Phases 1 and 2 are built.** The app renders pages from a layout file, and edit mode can change that file. Phase 3, the rest of the catalog, is still placeholders labeled "Coming later". Phase 4, TV auto-cycle and saving user templates, is not built. The tv template does render.
+**Phases 1 and 2 are built.** The app renders pages from a layout file. Page and widget management lives in Manage, opened from the grid icon in the header. A normal page does not show add, remove, or binding controls. Phase 3, the rest of the catalog, is still placeholders labeled "Coming later". Phase 4, TV auto-cycle and saving user templates, is not built. The tv template does render.
+
+Manage asks before it opens. Lock ignores that gesture. Leaving Manage, including with Done, returns to the page that was open when Manage started. Manage can place, move, resize, remove, and name a widget. A simple widget (a tile or a gauge) can also change its Signal K binding. A compound widget is one catalog entry. Wind, Alarms, Map, and Anchor watch are compound. Their internals are fixed: Manage does not show per-field bindings or an internal layout for them. The map is a compound "Coming later" placeholder and does not draw a fake chart. The layout file is schema version 2. A version 1 file still opens: a title becomes the header, and the old active-alarm and alarm-history widgets become one Alarms compound widget with no bindings.
+
+A grid's column count is applied to the `cells` slot, the element that holds the widgets. Phone width uses `phoneColumns`, tablet width uses 2, and a laptop uses the page's 2, 3, or 4. The TV template's 4 by 2 grid is applied to its `cells` slot the same way. Dashboard tile counts are applied to the `tiles` slot.
+
+Every widget has an optional `header`. When it is empty, the screen uses `title`, then the catalog label.
 
 Layouts are saved by the alarm engine on the boat (`LAYOUT_DIR`, under the data directory) and cached in the phone's `localStorage` when the server cannot be reached. An invalid file falls back to the built-in pages. Alarms do not read the layout.
 
@@ -18,7 +24,7 @@ Four objects make a screen.
 
 **Template.** A layout skeleton. It names slots and says how those slots reflow. Templates do not contain live values. Built-in templates ship with the app. A user template is a saved copy of a page's skeleton, slot spans, and widget settings, stored in the layout file so another page can start from it.
 
-**Widget.** A visual or data block. It has a type from the catalog, settings (title, decimals, color bands, and so on), and one or more bindings. A widget instance lives in a slot.
+**Widget.** A visual or data block. A simple widget has a type from the catalog, settings, and one or more bindings. A compound widget is one catalog entry with no bindings field. A widget instance lives in a slot.
 
 **Binding.** How a widget reads the boat. It names one or more Signal K paths, a display unit, an optional transform, a staleness threshold, and a source preference. Transforms are `avg`, `min`, `max`, `sum`, and `difference` over a time window, or a derived value such as VMG. Source preference is an ordered list of Signal K `$source` labels. The first source that is still fresh wins. If none is fresh, the binding is stale.
 
@@ -131,7 +137,7 @@ These four are the default pages. They are ordinary pages expressed with the tem
 | --- | --- | --- |
 | Now | dashboard | hero: position (`multiValue`). Tiles: depth (`number`), house battery (`socBattery`), starter voltage (`number`). |
 | Wind | single | `windDial` in `main`. This widget already exists. |
-| Alarms | stack | `activeAlarms`, then `alarmHistory`. |
+| Alarms | stack | one compound `alarms` widget. |
 | Anchor | split | `main`: `anchorWatch`. `side`: depth, distance, and rode as `number` tiles. |
 
 ## Widget catalog
@@ -277,14 +283,28 @@ A control previews the same page as phone, tablet, laptop, or TV, using that cla
 The file is JSON. `layoutSchemaVersion` is its own number, not the boat file's `schemaVersion`. This sketch matches the repo's Zod style. It is not code in the repo yet.
 
 ```typescript
-const widgetSchema = z.object({
+const simpleWidgetSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  kind: z.literal("simple"),
   type: z.string().min(1),
+  header: z.string().optional(),
   title: z.string().optional(),
   bindings: z.array(bindingSchema).default([]),
   settings: z.record(z.unknown()).default({}),
   night: z.enum(["follow", "off", "red", "dim"]).default("follow"),
 });
+
+const compoundWidgetSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  kind: z.literal("compound"),
+  type: z.enum(["windDial", "alarms", "anchorWatch", "miniMap"]),
+  header: z.string().optional(),
+  title: z.string().optional(),
+  settings: z.record(z.unknown()).default({}),
+  night: z.enum(["follow", "off", "red", "dim"]).default("follow"),
+});
+
+const widgetSchema = z.discriminatedUnion("kind", [simpleWidgetSchema, compoundWidgetSchema]);
 
 const pageSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
@@ -312,7 +332,7 @@ const pageSchema = z.object({
 });
 
 const layoutSchema = z.object({
-  layoutSchemaVersion: z.literal(1),
+  layoutSchemaVersion: z.literal(2),
   pages: z.array(pageSchema).min(1),
   userTemplates: z.array(z.object({ id: z.string(), name: z.string(), page: pageSchema })).default([]),
 });
@@ -322,7 +342,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
 
 ```json
 {
-  "layoutSchemaVersion": 1,
+  "layoutSchemaVersion": 2,
   "pages": [
     {
       "id": "now",
@@ -335,6 +355,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
         "hero": [
           {
             "id": "position",
+            "kind": "simple",
             "type": "multiValue",
             "title": "Position",
             "bindings": [
@@ -345,6 +366,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
         "tiles": [
           {
             "id": "depth",
+            "kind": "simple",
             "type": "number",
             "title": "Depth",
             "bindings": [
@@ -353,6 +375,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
           },
           {
             "id": "soc",
+            "kind": "simple",
             "type": "socBattery",
             "bindings": [
               { "paths": ["electrical.batteries.house.capacity.stateOfCharge"], "unit": "percent" }
@@ -370,7 +393,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
       "template": "single",
       "slots": {
         "main": [
-          { "id": "wind-dial", "type": "windDial", "bindings": [] }
+          { "id": "wind-dial", "kind": "compound", "type": "windDial", "header": "Wind" }
         ]
       }
     },
@@ -383,8 +406,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
       "template": "stack",
       "slots": {
         "list": [
-          { "id": "active", "type": "activeAlarms", "bindings": [] },
-          { "id": "history", "type": "alarmHistory", "bindings": [] }
+          { "id": "alarms", "kind": "compound", "type": "alarms", "header": "Alarms" }
         ]
       }
     },
@@ -397,11 +419,12 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
       "template": "split",
       "slots": {
         "main": [
-          { "id": "watch", "type": "anchorWatch", "bindings": [] }
+          { "id": "watch", "kind": "compound", "type": "anchorWatch", "header": "Anchor watch" }
         ],
         "side": [
           {
             "id": "distance",
+            "kind": "simple",
             "type": "number",
             "title": "Distance",
             "bindings": [{ "paths": ["navigation.position"], "unit": "m" }]
@@ -414,7 +437,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
 }
 ```
 
-`windDial` and `anchorWatch` keep their own path list from the boat file, which is why the example bindings are empty. A `number` tile always names its path.
+A compound widget (`windDial`, `alarms`, `anchorWatch`, `miniMap`) has no `bindings` field. It keeps the paths built into that widget. A simple widget, such as a `number` tile, names its path.
 
 ### Storage
 

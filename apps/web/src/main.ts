@@ -18,6 +18,7 @@ import {
   setColumns,
   setTemplate,
   setWidgetBinding,
+  setWidgetHeader,
 } from "./layout-edit";
 import { connectSignalk, flattenSignalk, type LinkStatus } from "./signalk";
 import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
@@ -53,6 +54,7 @@ let layout: Layout = defaultLayout();
 let saved: Layout = layout;
 let undo: Layout[] = [];
 let editing = false;
+let returnPageId = "now";
 let locked = false;
 let activePageId = "now";
 let preview: DeviceClass | null = null;
@@ -76,7 +78,14 @@ app.innerHTML = `
     <div class="header-actions">
       <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
       <button type="button" id="lock-toggle" class="night">Lock</button>
-      <button type="button" id="edit-toggle" class="night">Edit</button>
+      <button type="button" id="manage-toggle" class="icon-button" aria-label="Manage" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect x="3" y="3" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+          <rect x="14" y="3" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+          <rect x="3" y="14" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+          <rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
+        </svg>
+      </button>
       <p id="link-status" class="status">Looking for the boat</p>
     </div>
   </header>
@@ -86,9 +95,9 @@ app.innerHTML = `
   <div id="page-root"></div>
   <nav id="page-nav"></nav>
   <dialog id="edit-confirm">
-    <p>Edit the layout? Widgets stay read-only, and alarms keep running in the alarm engine.</p>
+    <p>Open Manage? You can place widgets and set headers. Simple widgets can change their Signal K path. Compound widgets stay one piece. Alarms keep running in the alarm engine.</p>
     <div class="dialog-actions">
-      <button type="button" id="edit-yes" class="action">Edit</button>
+      <button type="button" id="edit-yes" class="action">Manage</button>
       <button type="button" id="edit-no" class="action secondary">Cancel</button>
     </div>
   </dialog>
@@ -136,6 +145,12 @@ app.addEventListener("click", (event) => {
   if (bind?.dataset.bindWidget) openBinding(bind.dataset.bindWidget);
 });
 
+app.addEventListener("change", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement) || !target.dataset.headerWidget) return;
+  changeLayout(setWidgetHeader(layout, activePageId, target.dataset.headerWidget, target.value));
+});
+
 app.addEventListener("submit", (event) => {
   const form = event.target;
   if (!(form instanceof HTMLFormElement) || form.id !== "anchor-form") return;
@@ -143,19 +158,17 @@ app.addEventListener("submit", (event) => {
   void setAnchor();
 });
 
-byId("edit-toggle").addEventListener("click", () => {
-  if (locked) return;
+byId("manage-toggle").addEventListener("click", () => {
   if (editing) {
-    editing = false;
-    preview = null;
-    builtKey = "";
-    paint();
+    leaveManage();
     return;
   }
+  if (locked) return;
   byId<HTMLDialogElement>("edit-confirm").showModal();
 });
 byId("edit-yes").addEventListener("click", () => {
   byId<HTMLDialogElement>("edit-confirm").close();
+  returnPageId = activePageId;
   editing = true;
   undo = [];
   builtKey = "";
@@ -169,7 +182,11 @@ byId("lock-toggle").addEventListener("click", () => {
   } catch {
     // The lock still applies until reload.
   }
-  if (locked && editing) editing = false;
+  if (locked && editing) {
+    editing = false;
+    preview = null;
+    if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
+  }
   syncLockButton();
   builtKey = "";
   paint();
@@ -231,6 +248,7 @@ async function boot(): Promise<void> {
 }
 
 function paint(): void {
+  syncLockButton();
   paintStatus();
   const device = preview ?? deviceClassForWidth(window.innerWidth);
   const pages = pagesForDevice(layout, device);
@@ -303,6 +321,9 @@ function paintEditBar(): void {
   if (editBar.childElementCount > 0 && document.activeElement && editBar.contains(document.activeElement)) return;
   const page = layout.pages.find((item) => item.id === activePageId);
   editBar.replaceChildren();
+  const title = document.createElement("p");
+  title.className = "eyebrow";
+  title.textContent = "Manage";
   const row = document.createElement("div");
   row.className = "edit-row";
   row.append(
@@ -362,6 +383,7 @@ function paintEditBar(): void {
   const row3 = document.createElement("div");
   row3.className = "edit-row";
   row3.append(
+    button("Done", leaveManage),
     button("Undo", () => {
       const previous = undo.pop();
       if (!previous) return;
@@ -374,7 +396,7 @@ function paintEditBar(): void {
     button("Export", exportLayout),
     button("Import", importLayout),
   );
-  editBar.append(row, row2, row3);
+  editBar.append(title, row, row2, row3);
 }
 
 function changeLayout(next: Layout): void {
@@ -404,7 +426,9 @@ function renderCatalog(): void {
     const name = document.createElement("strong");
     name.textContent = entry.title;
     const meta = document.createElement("span");
-    meta.textContent = entry.implemented ? entry.group : `${entry.group} · Coming later`;
+    const marks: string[] = [entry.compound ? "Compound" : entry.group];
+    if (!entry.implemented) marks.push("Coming later");
+    meta.textContent = marks.join(" · ");
     row.append(name, meta);
     if (entry.implemented) {
       row.addEventListener("click", () => {
@@ -421,7 +445,8 @@ function openBinding(widgetId: string): void {
   input.dataset.widget = widgetId;
   const page = layout.pages.find((item) => item.id === activePageId);
   const widget = page ? Object.values(page.slots).flat().find((item) => item.id === widgetId) : undefined;
-  input.value = widget?.bindings[0]?.paths[0] ?? "";
+  if (!widget || widget.kind !== "simple") return;
+  input.value = widget.bindings[0]?.paths[0] ?? "";
   const list = byId("path-list");
   list.replaceChildren();
   for (const path of [...live.keys()].sort()) {
@@ -555,7 +580,18 @@ function syncLockButton(): void {
   const button = byId<HTMLButtonElement>("lock-toggle");
   button.textContent = locked ? "Unlock" : "Lock";
   button.setAttribute("aria-pressed", locked ? "true" : "false");
-  byId<HTMLButtonElement>("edit-toggle").disabled = locked;
+  const manage = byId<HTMLButtonElement>("manage-toggle");
+  manage.disabled = locked;
+  manage.setAttribute("aria-pressed", editing ? "true" : "false");
+}
+
+function leaveManage(): void {
+  editing = false;
+  preview = null;
+  if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
+  builtKey = "";
+  paint();
+  syncLockButton();
 }
 
 function remember(path: string, value: unknown): void {

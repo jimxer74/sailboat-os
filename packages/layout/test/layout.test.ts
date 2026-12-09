@@ -6,18 +6,86 @@ import {
   loadLayout,
   reflow,
   resolveBinding,
+  slotPlacement,
   type Reading,
 } from "../src/index.ts";
 
 test("the default layout is valid and keeps the four built-in pages", () => {
   const layout = defaultLayout();
-  assert.equal(layout.layoutSchemaVersion, 1);
+  assert.equal(layout.layoutSchemaVersion, 2);
   assert.deepEqual(
     layout.pages.map((page) => page.id),
     ["now", "wind", "alarms", "anchor"],
   );
   assert.equal(layout.pages[1]?.template, "single");
-  assert.equal(layout.pages[1]?.slots.main[0]?.type, "windDial");
+  const wind = layout.pages[1]?.slots.main[0];
+  assert.equal(wind?.type, "windDial");
+  assert.equal(wind?.kind, "compound");
+  assert.equal(wind && "bindings" in wind, false);
+  const alarms = layout.pages[2]?.slots.list ?? [];
+  assert.equal(alarms.length, 1);
+  assert.equal(alarms[0]?.type, "alarms");
+  assert.equal(alarms[0]?.kind, "compound");
+  const depth = layout.pages[0]?.slots.tiles[0];
+  assert.equal(depth?.kind, "simple");
+  if (depth?.kind === "simple") assert.ok(depth.bindings.length > 0);
+});
+
+test("version 1 layouts gain a header and drop bindings on compound widgets", () => {
+  const loaded = loadLayout({
+    layoutSchemaVersion: 1,
+    pages: [
+      {
+        id: "wind",
+        name: "Wind",
+        icon: "wind",
+        order: 0,
+        nav: { phone: true, tablet: true, laptop: true, tv: true },
+        template: "stack",
+        slots: {
+          list: [
+            {
+              id: "wind-dial",
+              type: "windDial",
+              title: "Breeze",
+              bindings: [{ paths: ["environment.wind.angleApparent"] }],
+            },
+            { id: "active", type: "activeAlarms", title: "Active" },
+            { id: "history", type: "alarmHistory", title: "Recent" },
+            {
+              id: "depth",
+              type: "number",
+              title: "Depth",
+              bindings: [{ paths: ["environment.depth.belowTransducer"], unit: "m" }],
+            },
+          ],
+        },
+      },
+    ],
+  });
+  assert.equal(loaded.fallback, false);
+  assert.equal(loaded.layout.layoutSchemaVersion, 2);
+  const widgets = loaded.layout.pages[0]?.slots.list ?? [];
+  assert.equal(widgets.length, 3);
+  assert.equal(widgets[0]?.kind, "compound");
+  assert.equal(widgets[0]?.type, "windDial");
+  assert.equal(widgets[0]?.header, "Breeze");
+  assert.equal("bindings" in (widgets[0] ?? {}), false);
+  assert.equal(widgets[1]?.kind, "compound");
+  assert.equal(widgets[1]?.type, "alarms");
+  assert.equal(widgets[2]?.kind, "simple");
+  if (widgets[2]?.kind === "simple") assert.equal(widgets[2].bindings[0]?.paths[0], "environment.depth.belowTransducer");
+});
+
+test("grid columns are stored on the cells slot, not on an empty page wrapper", () => {
+  const wide = reflow("grid", 1280, 3, 1);
+  assert.deepEqual(slotPlacement(wide, "cells"), { columns: 3 });
+  assert.equal(slotPlacement(wide, "main"), null);
+  assert.deepEqual(slotPlacement(reflow("grid", 390, 3, 1), "cells"), { columns: 1 });
+  assert.deepEqual(slotPlacement(reflow("grid", 800, 4, 1), "cells"), { columns: 2 });
+  assert.deepEqual(slotPlacement(reflow("tv", 1920), "cells"), { columns: 4, rows: 2 });
+  assert.deepEqual(slotPlacement(reflow("dashboard", 1280), "tiles"), { columns: 4 });
+  assert.equal(slotPlacement(reflow("dashboard", 1280), "hero"), null);
 });
 
 test("an invalid layout falls back to the built-in pages", () => {
@@ -36,6 +104,7 @@ test("an unknown widget type stays in a valid layout for the placeholder", () =>
   const layout = defaultLayout();
   layout.pages[0]?.slots.tiles.push({
     id: "later",
+    kind: "simple",
     type: "polarTarget",
     title: "Target",
     bindings: [],

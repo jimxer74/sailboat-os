@@ -1,4 +1,5 @@
 export type WidgetGroup =
+  | "Compound"
   | "Data tiles"
   | "Gauges"
   | "Navigation"
@@ -14,15 +15,17 @@ export type CatalogEntry = {
   title: string;
   group: WidgetGroup;
   implemented: boolean;
+  compound: boolean;
   minSpan: number;
 };
 
-function entries(group: WidgetGroup, implemented: string[], later: string[]): CatalogEntry[] {
+function entries(group: WidgetGroup, implemented: string[], later: string[], compound = false): CatalogEntry[] {
   const row = (type: string, built: boolean): CatalogEntry => ({
     type,
     title: titleFor(type),
     group,
     implemented: built,
+    compound,
     minSpan: minSpanFor(type),
   });
   return [...implemented.map((type) => row(type, true)), ...later.map((type) => row(type, false))];
@@ -81,8 +84,7 @@ const TITLES: Record<string, string> = {
   forecast: "Forecast",
   cameraLive: "Camera",
   cameraSnapshot: "Camera snapshot",
-  activeAlarms: "Active alarms",
-  alarmHistory: "Alarm history",
+  alarms: "Alarms",
   checklist: "Checklist",
   markdown: "Text",
   logbook: "Logbook",
@@ -111,8 +113,7 @@ const MIN_SPAN: Record<string, number> = {
   maintenance: 2,
   forecast: 2,
   cameraLive: 2,
-  activeAlarms: 2,
-  alarmHistory: 2,
+  alarms: 2,
   checklist: 2,
   logbook: 2,
   dailySummary: 2,
@@ -128,6 +129,7 @@ function minSpanFor(type: string): number {
 }
 
 export const CATALOG: CatalogEntry[] = [
+  ...entries("Compound", ["windDial", "alarms", "anchorWatch"], ["miniMap"], true),
   ...entries(
     "Data tiles",
     ["number", "multiValue", "minMaxAvg", "delta", "stopwatch", "countdown", "clock", "statusLight", "switchState"],
@@ -140,8 +142,8 @@ export const CATALOG: CatalogEntry[] = [
   ),
   ...entries(
     "Navigation",
-    ["windDial", "compass", "cogSog", "anchorWatch"],
-    ["xteWaypoint", "laylinesVmg", "polarTarget", "miniMap", "aisTargets", "cpaTcpa", "tideCurrent"],
+    ["compass", "cogSog"],
+    ["xteWaypoint", "laylinesVmg", "polarTarget", "aisTargets", "cpaTcpa", "tideCurrent"],
   ),
   ...entries("Charts", [], ["trend", "sparkline", "energyBar", "windHistogram", "polarPlot", "windRose"]),
   ...entries("Energy", [], ["energyBalance", "batteryBank", "mppt", "inverter", "fuelRange"]),
@@ -149,7 +151,7 @@ export const CATALOG: CatalogEntry[] = [
   ...entries("Environment", [], ["barometer", "airWaterTemp", "humidity", "sunMoon", "forecast"]),
   ...entries(
     "Media and info",
-    ["activeAlarms", "alarmHistory"],
+    [],
     ["cameraLive", "cameraSnapshot", "checklist", "markdown", "logbook", "pageLink"],
   ),
   ...entries("Advice", [], ["dailySummary", "askTheBoat", "routingSuggestion"]),

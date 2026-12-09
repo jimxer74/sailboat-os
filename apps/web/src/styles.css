@@ -409,12 +409,35 @@ button.mini, .edit-row select {
   padding: 0.2rem 0.7rem;
 }
 .layout-page { display: grid; gap: 0.75rem; }
-.layout-page[data-template="grid"],
-.layout-page[data-template="dashboard"] .slot-tiles,
-.layout-page[data-template="tv"] .slot-cells {
+button.icon-button {
   display: grid;
-  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-  gap: 0.75rem;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-raise);
+  color: var(--text);
+}
+button.icon-button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+.widget-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.widget-header-input {
+  min-height: 36px;
+  width: 100%;
+  max-width: 12rem;
+  box-sizing: border-box;
+  border-radius: 0.5rem;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.2rem 0.5rem;
+}
+.layout-slot[data-columns] {
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+}
+.layout-slot[data-rows] {
+  grid-template-rows: repeat(var(--rows, 2), minmax(8rem, auto));
 }
 .layout-page[data-template="split"][data-stacked="false"] {
   grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
