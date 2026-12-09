@@ -8,6 +8,8 @@ import {
 } from "@sailboat/layout";
 import { registerSW } from "virtual:pwa-register";
 import { CATALOG } from "./catalog";
+import { paintHeader } from "./header";
+import { HEADER_STALE_MS } from "./header-status";
 import {
   addPage,
   addWidget,
@@ -30,6 +32,8 @@ type BoatState = {
   simulated: boolean;
   signalkConnected: boolean;
   paths?: Record<string, string | undefined>;
+  house?: { soc?: string; voltage?: string | null };
+  staleAfterS?: number;
   units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
   depthReference?: "belowTransducer" | "belowSurface";
   alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
@@ -68,9 +72,35 @@ try {
 
 app.innerHTML = `
   <header>
-    <div>
+    <div class="brand">
       <p class="eyebrow">Sailboat OS</p>
       <h1 id="boat-name">Connecting</h1>
+    </div>
+    <div id="status-strip" class="status-strip" aria-label="Boat status">
+      <button type="button" id="header-alarms" class="chip chip-alarms" data-open-page="alarms" data-severity="none">
+        <span class="k"><span class="long">Alarms</span><span class="short">Alm</span></span>
+        <strong id="header-alarm-count">0</strong>
+      </button>
+      <span class="chip">
+        <span class="k"><span class="long">House</span><span class="short">H</span></span>
+        <strong id="header-soc" class="is-stale">--</strong>
+        <span id="header-volts" class="volts is-stale" hidden>--</span>
+      </span>
+      <span class="chip">
+        <span class="k">Pos</span>
+        <strong id="header-position" class="is-stale">--</strong>
+      </span>
+      <span class="chip" id="header-wind">
+        <span class="k" id="header-wind-speed-label">AWS</span>
+        <strong id="header-wind-speed" class="is-stale">--</strong>
+        <span class="k" id="header-wind-angle-label">AWA</span>
+        <strong id="header-wind-angle" class="is-stale">--</strong>
+        <span id="header-wind-note" class="wind-note" hidden>comp</span>
+      </span>
+      <span class="chip">
+        <span class="k">COG</span>
+        <strong id="header-cog" class="is-stale">--</strong>
+      </span>
     </div>
     <div class="header-actions">
       <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
@@ -117,9 +147,10 @@ syncManageButton();
 app.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  const pageButton = target.closest<HTMLButtonElement>("nav button[data-page]");
-  if (pageButton?.dataset.page) {
-    activePageId = pageButton.dataset.page;
+  const pageButton = target.closest<HTMLButtonElement>("nav button[data-page], button[data-open-page]");
+  const nextPage = pageButton?.dataset.page ?? pageButton?.dataset.openPage;
+  if (nextPage) {
+    activePageId = nextPage;
     builtKey = "";
     paint();
     return;
@@ -237,7 +268,31 @@ function paint(): void {
     if (rode instanceof HTMLInputElement && boat?.anchor?.rodeOut_m) rode.value = String(boat.anchor.rodeOut_m);
   }
   updateLive(pageRoot, model());
+  paintHeaderStrip();
   paintEditBar();
+}
+
+function paintHeaderStrip(): void {
+  const paths = boat?.paths ?? {};
+  paintHeader({
+    now: Date.now(),
+    staleAfterMs: (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000,
+    speedUnit: boat?.units?.speed ?? "kn",
+    alarms: boat?.alarms ?? [],
+    readings: live,
+    paths: {
+      position: paths.position,
+      soc: boat?.house?.soc ?? paths.houseSoc,
+      voltage: boat?.house?.voltage ?? null,
+      awa: paths.awa,
+      aws: paths.aws,
+      twaWater: paths.twaWater,
+      twaGround: paths.twaGround,
+      tws: paths.tws,
+      stw: paths.stw,
+      cog: paths.cog,
+    },
+  });
 }
 
 function model(): ScreenModel {

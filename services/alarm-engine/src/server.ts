@@ -9,7 +9,7 @@ class HttpError extends Error {
     this.name = "HttpError";
   }
 }
-import { maxRodeM, type BoatConfig } from "@sailboat/boat-config";
+import { houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
 import { loadLayout } from "@sailboat/layout";
 import { createLayoutStore } from "./layouts.js";
 import type { AlarmId } from "./engine.js";
@@ -160,6 +160,10 @@ function state(deps: AppDeps) {
     simulated: deps.simulated,
     signalkConnected: deps.signalkConnected(),
     paths: deps.config.signalk.paths,
+    house: {
+      soc: deps.config.signalk.paths.houseSoc,
+      voltage: houseVoltagePath(deps.config),
+    },
     units: deps.config.units,
     depthReference: deps.config.display.depthReference,
     staleAfterS: deps.config.alarms.stale.gpsMaxAgeS,

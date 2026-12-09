@@ -223,3 +223,10 @@ export function maxRodeM(config: BoatConfig): number | null {
   if (tackle.chainM == null && tackle.ropeM == null) return null;
   return (tackle.chainM ?? 0) + (tackle.ropeM ?? 0);
 }
+
+/** Signal K voltage for the house bank only. The starter bank is never used. */
+export function houseVoltagePath(config: BoatConfig): string | null {
+  const bank = config.equipment.houseBank;
+  if (bank.status !== "present") return null;
+  return `electrical.batteries.${bank.id}.voltage`;
+}

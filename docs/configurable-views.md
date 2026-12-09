@@ -10,6 +10,8 @@ A grid's column count is applied to the `cells` slot, the element that holds the
 
 Every widget has an optional `header`. When it is empty, the screen uses `title`, then the catalog label.
 
+The app header is not a layout widget. It always shows the house bank (state of charge, and voltage when it fits), the active-alarm count, position, wind, and course over ground, next to Night and Manage. Manage cannot edit it. A missing value, or one older than 15 seconds, shows `--`. Wind uses true wind when a published pair or the dial's computed true wind is fresh, and apparent wind otherwise.
+
 Layouts are saved by the alarm engine on the boat (`LAYOUT_DIR`, under the data directory) and cached in the phone's `localStorage` when the server cannot be reached. An invalid file falls back to the built-in pages. Alarms do not read the layout.
 
 The spec below is still the design. Where this note and the later sections disagree, the note is what the code does today.

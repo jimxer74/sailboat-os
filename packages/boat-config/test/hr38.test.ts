@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { maxRodeM, parseBoatConfig } from "../src/index.ts";
+import { houseVoltagePath, maxRodeM, parseBoatConfig } from "../src/index.ts";
 import hr38 from "../boats/hr38.json" with { type: "json" };
 
 test("the HR38 file is a valid boat config", () => {
@@ -20,7 +20,12 @@ test("recorded gear is present and unknown gear stays unknown", () => {
     assert.equal(boat.equipment.houseBank.capacityAh, 400);
     assert.equal(boat.equipment.houseBank.chemistry, "LiFePO4");
     assert.equal(boat.equipment.houseBank.monitor?.model, "SmartShunt");
+    assert.equal(houseVoltagePath(boat), "electrical.batteries.house.voltage");
+    assert.notEqual(houseVoltagePath(boat), boat.signalk.paths.starterVoltage);
   }
+  const withoutHouse = structuredClone(boat);
+  withoutHouse.equipment.houseBank = { status: "absent" };
+  assert.equal(houseVoltagePath(withoutHouse), null);
   assert.equal(boat.equipment.mppts.length, 2);
   assert.equal(boat.equipment.depthSpeedTemperature.model, "DST810");
   assert.equal(boat.equipment.display.model, "Axiom");
