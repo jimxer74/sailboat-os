@@ -31,7 +31,6 @@ test("header wind prefers true wind, including the dial's computed true wind", (
   const published = chooseHeaderWind({
     now,
     speedUnit: "kn",
-    twaWater: fresh(0.5),
     tws: fresh(4),
     awa: fresh(1),
     aws: fresh(9),
@@ -39,7 +38,7 @@ test("header wind prefers true wind, including the dial's computed true wind", (
   assert.equal(published.source, "true");
   assert.equal(published.computed, false);
   assert.equal(published.speedLabel, "TWS");
-  assert.equal(published.angleLabel, "TWA");
+  assert.equal("angle" in published, false);
 
   const awa = 0.4;
   const aws = 6;
@@ -48,7 +47,6 @@ test("header wind prefers true wind, including the dial's computed true wind", (
   const computed = chooseHeaderWind({
     now,
     speedUnit: "m/s",
-    twaWater: { value: 0.5, at: now - HEADER_STALE_MS - 1 },
     tws: { value: 4, at: now - HEADER_STALE_MS - 1 },
     awa: fresh(awa),
     aws: fresh(aws),
@@ -66,13 +64,15 @@ test("header wind prefers true wind, including the dial's computed true wind", (
   });
   assert.equal(apparent.source, "apparent");
   assert.equal(apparent.speedLabel, "AWS");
-  assert.equal(apparent.angleLabel, "AWA");
-  assert.equal(apparent.staleSpeed, false);
+  assert.equal(apparent.stale, false);
+
+  const speedOnly = chooseHeaderWind({ now, speedUnit: "kn", tws: fresh(5) });
+  assert.equal(speedOnly.speedLabel, "TWS");
+  assert.equal(speedOnly.computed, false);
 
   const quiet = chooseHeaderWind({ now, speedUnit: "kn" });
   assert.equal(quiet.source, "apparent");
+  assert.equal(quiet.speedLabel, "AWS");
   assert.equal(quiet.speed, "--");
-  assert.equal(quiet.angle, "--");
-  assert.equal(quiet.staleSpeed, true);
-  assert.equal(quiet.staleAngle, true);
+  assert.equal(quiet.stale, true);
 });

@@ -1,4 +1,4 @@
-import { metersPerSecondToKnots, radiansToDegrees, trueWindFromApparent, wrapDegrees } from "./units";
+import { metersPerSecondToKnots, trueWindFromApparent } from "./units";
 
 /** Same 15 second limit the wind dial and layout bindings use. */
 export const HEADER_STALE_MS = 15_000;
@@ -50,11 +50,6 @@ export function formatHousePercent(value: number | null): { text: string; stale:
   return { text: `${Math.round(ratio * 100)}%`, stale: false };
 }
 
-export function formatVolts(value: number | null): { text: string; stale: boolean } {
-  if (value == null) return { text: "--", stale: true };
-  return { text: `${value.toFixed(1)}V`, stale: false };
-}
-
 export function headerAlarms(alarms: { severity: string }[]): { count: number; severity: "none" | "warning" | "alarm" } {
   let severity: "none" | "warning" | "alarm" = "none";
   for (const alarm of alarms) {
@@ -68,11 +63,8 @@ export type HeaderWind = {
   source: "true" | "apparent";
   computed: boolean;
   speedLabel: "TWS" | "AWS";
-  angleLabel: "TWA" | "AWA";
   speed: string;
-  angle: string;
-  staleSpeed: boolean;
-  staleAngle: boolean;
+  stale: boolean;
 };
 
 export type WindInput = {
@@ -81,62 +73,44 @@ export type WindInput = {
   speedUnit: SpeedUnit;
   awa?: Stamp;
   aws?: Stamp;
-  twaWater?: Stamp;
-  twaGround?: Stamp;
   tws?: Stamp;
   stw?: Stamp;
 };
 
 /**
- * True wind when a published pair or the same computed true wind as the dial
- * is fresh. Otherwise apparent wind. A stale true-wind sample does not block
- * a fresh apparent pair.
+ * True-wind speed when a fresh published true-wind speed exists, or when the
+ * dial's computed true wind can be made from apparent wind and boat speed.
+ * Otherwise apparent speed. No angle is shown.
  */
 export function chooseHeaderWind(input: WindInput): HeaderWind {
   const limit = input.staleAfterMs ?? HEADER_STALE_MS;
   const fresh = (reading: Stamp | undefined) => readNumber(reading, input.now, limit);
-  const water = fresh(input.twaWater);
-  const ground = fresh(input.twaGround);
   const publishedSpeed = fresh(input.tws);
   const awa = fresh(input.awa);
   const aws = fresh(input.aws);
   const stw = fresh(input.stw);
 
-  if (water != null && publishedSpeed != null) return trueWind(water, publishedSpeed, input.speedUnit, false);
-  if (ground != null && publishedSpeed != null) return trueWind(ground, publishedSpeed, input.speedUnit, false);
+  if (publishedSpeed != null) return windSpeed("TWS", publishedSpeed, input.speedUnit, false);
   if (awa != null && aws != null && stw != null) {
     const derived = trueWindFromApparent(awa, aws, stw);
-    return trueWind(derived.twaRad, derived.twsMps, input.speedUnit, true);
+    return windSpeed("TWS", derived.twsMps, input.speedUnit, true);
   }
   return {
     source: "apparent",
     computed: false,
     speedLabel: "AWS",
-    angleLabel: "AWA",
     speed: formatSpeed(aws, input.speedUnit),
-    angle: formatSignedAngle(awa),
-    staleSpeed: aws == null,
-    staleAngle: awa == null,
+    stale: aws == null,
   };
 }
 
-export function formatCourse(radians: number | null): { text: string; stale: boolean } {
-  if (radians == null) return { text: "--", stale: true };
-  let degrees = Math.round(radiansToDegrees(radians) % 360);
-  if (degrees < 0) degrees += 360;
-  return { text: `${degrees}°`, stale: false };
-}
-
-function trueWind(angleRad: number, speedMps: number, unit: SpeedUnit, computed: boolean): HeaderWind {
+function windSpeed(label: "TWS" | "AWS", metersPerSecond: number, unit: SpeedUnit, computed: boolean): HeaderWind {
   return {
-    source: "true",
+    source: label === "TWS" ? "true" : "apparent",
     computed,
-    speedLabel: "TWS",
-    angleLabel: "TWA",
-    speed: formatSpeed(speedMps, unit),
-    angle: formatSignedAngle(angleRad),
-    staleSpeed: false,
-    staleAngle: false,
+    speedLabel: label,
+    speed: formatSpeed(metersPerSecond, unit),
+    stale: false,
   };
 }
 
@@ -144,11 +118,4 @@ function formatSpeed(metersPerSecond: number | null, unit: SpeedUnit): string {
   if (metersPerSecond == null) return "--";
   const value = unit === "kn" ? metersPerSecondToKnots(metersPerSecond) : metersPerSecond;
   return unit === "kn" ? `${value.toFixed(1)}kn` : `${value.toFixed(1)}m/s`;
-}
-
-function formatSignedAngle(radians: number | null): string {
-  if (radians == null) return "--";
-  const degrees = Math.round(wrapDegrees(radiansToDegrees(radians)));
-  if (degrees > 0) return `+${degrees}°`;
-  return `${degrees}°`;
 }

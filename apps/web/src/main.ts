@@ -84,7 +84,6 @@ app.innerHTML = `
       <span class="chip">
         <span class="k"><span class="long">House</span><span class="short">H</span></span>
         <strong id="header-soc" class="is-stale">--</strong>
-        <span id="header-volts" class="volts is-stale" hidden>--</span>
       </span>
       <span class="chip">
         <span class="k">Pos</span>
@@ -93,13 +92,6 @@ app.innerHTML = `
       <span class="chip" id="header-wind">
         <span class="k" id="header-wind-speed-label">AWS</span>
         <strong id="header-wind-speed" class="is-stale">--</strong>
-        <span class="k" id="header-wind-angle-label">AWA</span>
-        <strong id="header-wind-angle" class="is-stale">--</strong>
-        <span id="header-wind-note" class="wind-note" hidden>comp</span>
-      </span>
-      <span class="chip">
-        <span class="k">COG</span>
-        <strong id="header-cog" class="is-stale">--</strong>
       </span>
     </div>
     <div class="header-actions">
@@ -283,14 +275,10 @@ function paintHeaderStrip(): void {
     paths: {
       position: paths.position,
       soc: boat?.house?.soc ?? paths.houseSoc,
-      voltage: boat?.house?.voltage ?? null,
       awa: paths.awa,
       aws: paths.aws,
-      twaWater: paths.twaWater,
-      twaGround: paths.twaGround,
       tws: paths.tws,
       stw: paths.stw,
-      cog: paths.cog,
     },
   });
 }

@@ -474,7 +474,6 @@ header button.icon-button { width: 2rem; height: 2rem; flex-shrink: 0; }
 }
 .chip strong { font-weight: 650; }
 .chip .is-stale { color: var(--muted); font-weight: 500; }
-.wind-note { color: var(--muted); font-size: 0.66rem; }
 button.chip-alarms {
   border: 1px solid var(--line);
   background: transparent;
@@ -487,26 +486,12 @@ button.chip-alarms {
 button.chip-alarms[data-severity="none"] { color: var(--muted); }
 button.chip-alarms[data-severity="warning"] { color: var(--warn); border-color: var(--warn); }
 button.chip-alarms[data-severity="alarm"] { color: var(--alarm); border-color: var(--alarm); }
-.volts[hidden] { display: none; }
 .long { display: none; }
 .short { display: inline; }
-@media (max-width: 399px) {
-  .volts { display: none; }
-}
 @media (min-width: 640px) {
-  header {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 0.75rem;
-    width: 100vw;
-    margin-left: calc(50% - 50vw);
-    padding: 0.15rem 1rem 0.35rem;
-  }
   h1 { font-size: 1.15rem; }
-  .status-strip { flex: 1 1 auto; flex-wrap: nowrap; justify-content: flex-end; }
   .long { display: inline; }
   .short { display: none; }
-  .volts { display: inline; }
 }
 .edit-bar { display: grid; gap: 0.45rem; margin: 0 0 0.8rem; }
 .edit-row { display: flex; flex-wrap: wrap; gap: 0.35rem; align-items: center; }
