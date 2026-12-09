@@ -69,7 +69,7 @@ The core does not mention the Hallberg-Rassy. `packages/boat-config` validates a
 
 ## Home, with no boat
 
-`docker compose up --build` runs the same shapes on a laptop:
+`npm run local` runs the same shapes on a laptop with Node alone. `docker compose up --build` does the same thing in containers:
 
 ```mermaid
 flowchart LR

@@ -14,7 +14,7 @@ License: to be decided
 - **The boat is a config file.** Paths, thresholds, and the equipment list live in JSON. Another boat is another file, not a fork.
 - **Open protocols, no product lock.** NMEA 2000, NMEA 0183, and Signal K. No accounts, no license server, no telemetry, no paywall.
 - **It has to work with no internet.** The app is a PWA. On the boat's Wi-Fi it talks to the Pi. The shell is cached so it still opens when the phone has no route to the wider internet.
-- **It has to be testable ashore.** `docker compose up --build` plays a log through a real Signal K server. The HR38 does not need to be in the water, or even in the country.
+- **It has to be testable ashore.** `npm run local` plays a log through a real Signal K server, with no Docker. `docker compose up --build` does the same thing in containers. The HR38 does not need to be in the water, or even in the country.
 
 ## Architecture
 
@@ -61,7 +61,33 @@ GPS and wind are unknown. AIS, radar, and the autopilot are not present. v0 does
 
 ## Quickstart
 
-Docker is the only dependency for the fake boat. Node.js 22 is only needed to run the tests outside Docker.
+Node.js 22 or newer runs the fake boat directly. Node 24 works. Docker is optional.
+
+### Windows, macOS, or Linux, without Docker
+
+On the Windows 11 PC, PowerShell is enough. The same two commands work in Git Bash, Terminal, or any other shell. Unpack the repo, then from its root:
+
+```powershell
+npm ci
+npm run local
+```
+
+`npm ci` installs the Signal K server and the rest of the dependencies. That first install is the slow step. `npm run local` builds the app, plays `deploy/signalk/hr38.log`, arms the simulated anchor drop, and serves the phone UI.
+
+Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process.
+
+| Port | What it is |
+| --- | --- |
+| 8080 | The PWA. `/signalk` and `/api` are proxied here, same as the Docker nginx config. |
+| 3000 | Signal K's own UI and data browser. |
+| 8787 | The alarm engine. The app reaches it through `http://localhost:8080/api`. |
+| 8789 | The ntfy stub. [http://localhost:8789/inbox](http://localhost:8789/inbox) shows alerts that were delivered. |
+
+`npm ci` may warn that an optional native module failed to build (serial port or Bluetooth). Those modules are for a real MacArthur HAT and Victron radio. The fake boat does not use them, and the install still succeeds.
+
+The log is the same 160 second loop described below. The anchor watch is already armed on its drop point.
+
+### Docker
 
 ```bash
 docker compose up --build
@@ -125,7 +151,8 @@ npm run generate:log
 | `services/fake-boat` | Generator for the multiplexed playback log. |
 | `services/ntfy-stub` | ntfy-compatible endpoint that can be taken offline. |
 | `apps/web` | Mobile-first PWA. |
-| `deploy/signalk` | The log and the simulated drop point Compose mounts. |
+| `scripts` | `npm run local`, the no-Docker process supervisor and the localhost proxy. |
+| `deploy/signalk` | The log and the simulated drop point. |
 | `docs/architecture.md` | Longer version of the diagram above. |
 
 ## Development without the full stack
