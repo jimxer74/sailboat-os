@@ -1,13 +1,12 @@
 import {
+  addSlotCells,
   clampSpan,
+  columnsForWidth,
   deviceClassForWidth,
-  nextGridCell,
-  reflow,
-  resolveBinding,
-  slotPlacement,
   type Layout,
   type Page,
   type Reading,
+  type Row,
   type Widget,
 } from "@sailboat/layout";
 import type { AisContact, AisLimits } from "./ais";
@@ -15,8 +14,8 @@ import { DEFAULT_AIS_LIMITS } from "./ais";
 import { aisBody } from "./ais-view";
 import { historySectionOpen, setHistorySectionOpen } from "./alarm-history-pref";
 import { CATALOG, IMPLEMENTED, catalogEntry } from "./catalog";
+import { genericBody } from "./generic-view";
 import { pagesForDevice } from "./pages";
-import { metersPerSecondToKnots, radiansToDegrees, wrapDegrees } from "./units";
 import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 
 export type ScreenReading = Reading & { history?: { value: unknown; at: number }[] };
@@ -118,6 +117,14 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       }
       continue;
     }
+    if (type === "generic") {
+      const tools = article.querySelector(".widget-tools");
+      const widget = findWidget(model, article.dataset.widget ?? "");
+      article.replaceChildren();
+      if (tools) article.append(tools);
+      if (widget) article.append(genericBody(widget, model));
+      continue;
+    }
     if (type === "aisTargets") {
       if (article.querySelector(".ais-sort-menu:not([hidden])")) continue;
       const tools = article.querySelector(".widget-tools");
@@ -133,20 +140,14 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       article.replaceChildren();
       if (tools) article.append(tools);
       article.append(alarmsCompound(model, widget));
-      continue;
     }
-    const value = article.querySelector(".widget-value");
-    if (!value) continue;
-    const widget = findWidget(model, article.dataset.widget ?? "");
-    if (!widget) continue;
-    value.replaceWith(valueBlock(widget, model));
   }
 }
 
 function findWidget(model: ScreenModel, id: string): Widget | undefined {
   for (const page of model.layout.pages) {
-    for (const widgets of Object.values(page.slots)) {
-      const found = widgets.find((widget) => widget.id === id);
+    for (const row of page.rows) {
+      const found = row.widgets.find((widget) => widget.id === id);
       if (found) return found;
     }
   }
@@ -158,58 +159,101 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
   const page = pages.find((item) => item.id === model.activePageId) ?? pages[0];
   host.replaceChildren();
   if (!page) return;
-  const plan = reflow(page.template, model.width, page.columns);
   const root = document.createElement("div");
   root.className = "layout-page";
-  root.dataset.template = plan.template;
   root.dataset.night = nightMode(page.night, model.appNight);
-  const slots = slotOrder(page);
-  for (const name of slots) {
+  page.rows.forEach((row, index) => {
+    const block = document.createElement("section");
+    block.className = "layout-row";
+    block.dataset.row = row.id;
+    if (model.editing) block.append(rowControls(row, index, page.rows.length));
+    const columns = columnsForWidth(row.columns, model.width);
     const slot = document.createElement("div");
-    slot.className = `layout-slot slot-${name}`;
-    slot.dataset.slot = name;
-    const placement = slotPlacement(plan, name);
-    const columns = placement?.columns ?? 1;
-    if (placement) {
-      slot.dataset.columns = String(placement.columns);
-      slot.style.setProperty("--cols", String(placement.columns));
-    }
-    const widgets = page.slots[name] ?? [];
-    for (const widget of widgets) {
-      slot.append(renderWidget(widget, model, columns, page.template, name));
-    }
+    slot.className = "layout-slot";
+    slot.dataset.columns = String(columns);
+    slot.style.setProperty("--cols", String(columns));
+    row.widgets.forEach((widget, widgetIndex) => {
+      slot.append(
+        renderWidget(widget, model, columns, {
+          left: widgetIndex > 0,
+          right: widgetIndex < row.widgets.length - 1,
+          up: index > 0,
+          down: index < page.rows.length - 1,
+        }),
+      );
+    });
     if (model.editing) {
-      const add = document.createElement("button");
-      add.type = "button";
-      add.className = "add-widget";
-      add.dataset.addWidget = name;
-      add.textContent = "Add widget";
-      const spans = widgets.map((widget) => clampSpan(numberSetting(widget.settings, "colSpan", 1), columns));
-      const cell = nextGridCell(spans, columns);
-      add.dataset.gridRow = String(cell.row);
-      add.dataset.gridColumn = String(cell.column);
-      add.style.gridRow = String(cell.row);
-      add.style.gridColumn = `${cell.column} / span 1`;
-      slot.append(add);
+      const spans = row.widgets.map((widget) => clampSpan(numberSetting(widget.settings, "colSpan", 1), columns));
+      for (const cell of addSlotCells(spans, columns)) {
+        const add = document.createElement("button");
+        add.type = "button";
+        add.className = "add-widget";
+        add.dataset.addWidget = row.id;
+        add.textContent = "Add widget";
+        add.dataset.gridRow = String(cell.row);
+        add.dataset.gridColumn = String(cell.column);
+        add.style.gridRow = String(cell.row);
+        add.style.gridColumn = `${cell.column} / span 1`;
+        slot.append(add);
+      }
     }
-    if (page.template === "dashboard" && name === "grid") {
-      const divider = document.createElement("hr");
-      divider.className = "slot-divider";
-      root.append(divider);
-    }
-    root.append(slot);
+    block.append(slot);
+    root.append(block);
+  });
+  if (model.editing) {
+    const addRow = document.createElement("button");
+    addRow.type = "button";
+    addRow.className = "add-row";
+    addRow.dataset.addRow = "true";
+    addRow.textContent = "Add row";
+    root.append(addRow);
   }
   host.append(root);
   const wind = host.querySelector(".widget-wind");
   if (wind) paintWind(windModel(model), wind);
 }
 
+function rowControls(row: Row, index: number, count: number): HTMLElement {
+  const strip = document.createElement("div");
+  strip.className = "row-controls";
+  const columns = document.createElement("select");
+  columns.dataset.rowColumns = row.id;
+  columns.setAttribute("aria-label", "Columns");
+  for (const countOption of [1, 2, 3, 4, 5, 6] as const) {
+    const option = document.createElement("option");
+    option.value = String(countOption);
+    option.textContent = String(countOption);
+    if (row.columns === countOption) option.selected = true;
+    columns.append(option);
+  }
+  strip.append(columns);
+  strip.append(rowButton("Up", row.id, "up", index === 0));
+  strip.append(rowButton("Down", row.id, "down", index === count - 1));
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "mini";
+  remove.dataset.deleteRow = row.id;
+  remove.textContent = "Delete";
+  strip.append(remove);
+  return strip;
+}
+
+function rowButton(label: string, rowId: string, direction: "up" | "down", disabled: boolean): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "mini";
+  button.dataset.moveRow = rowId;
+  button.dataset.move = direction;
+  button.textContent = label;
+  button.disabled = disabled;
+  return button;
+}
+
 function renderWidget(
   widget: Widget,
   model: ScreenModel,
   columns: number,
-  template: Page["template"],
-  slot: string,
+  moves: { left: boolean; right: boolean; up: boolean; down: boolean },
 ): HTMLElement {
   const article = document.createElement("article");
   article.className = "widget";
@@ -228,13 +272,11 @@ function renderWidget(
     header.placeholder = catalogEntry(widget.type)?.title ?? "Header";
     header.setAttribute("aria-label", "Widget header");
     tools.append(header);
-    if (widget.kind === "simple") tools.append(iconButton("data-bind-widget", widget.id, "Binding"));
-    if (template === "dashboard") {
-      const target = slot === "top" ? "grid" : "top";
-      const move = iconButton("data-move-widget", widget.id, target === "top" ? "To top" : "To grid");
-      move.dataset.moveSlot = target;
-      tools.append(move);
-    }
+    if (widget.kind === "simple") tools.append(iconButton("data-bind-widget", widget.id, "Settings"));
+    if (moves.left) tools.append(moveButton(widget.id, "left", "Left"));
+    if (moves.right) tools.append(moveButton(widget.id, "right", "Right"));
+    if (moves.up) tools.append(moveButton(widget.id, "up", "Up"));
+    if (moves.down) tools.append(moveButton(widget.id, "down", "Down"));
     tools.append(iconButton("data-remove-widget", widget.id, "Remove"));
     article.append(tools);
   }
@@ -264,12 +306,7 @@ function displayHeader(widget: Widget): string {
 
 function widgetBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.kind === "compound") return compoundBody(widget, model);
-  const wrap = document.createElement("div");
-  const title = document.createElement("h2");
-  title.textContent = displayHeader(widget);
-  wrap.append(title);
-  wrap.append(valueBlock(widget, model));
-  return wrap;
+  return genericBody(widget, model);
 }
 
 function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
@@ -337,51 +374,6 @@ function heading(widget: Widget): HTMLElement {
   title.className = "widget-header";
   title.textContent = displayHeader(widget);
   return title;
-}
-
-function valueBlock(widget: Widget, model: ScreenModel): HTMLElement {
-  const block = document.createElement("div");
-  block.className = "widget-value";
-  const binding = widget.kind === "simple" ? widget.bindings[0] : undefined;
-  const resolved = binding ? resolveBinding(binding, model.now, (path) => model.readings.get(path)) : { status: "missing" as const };
-  const stale = resolved.status !== "ok";
-  const text = document.createElement("p");
-  text.className = stale ? "is-stale" : "";
-  if (widget.type === "clock") {
-    text.className = "";
-    const utc = widget.settings.utc === true;
-    text.textContent = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-      second: "2-digit",
-      timeZone: utc ? "UTC" : undefined,
-    }).format(new Date(model.now));
-    block.append(text);
-    return block;
-  }
-  if (widget.type === "stopwatch" || widget.type === "countdown") {
-    text.textContent = timerText(widget, model.now);
-    text.className = text.textContent === "--" ? "is-stale" : "";
-    block.append(text);
-    return block;
-  }
-  if (resolved.status !== "ok") {
-    text.textContent = "--";
-    block.append(text);
-    return block;
-  }
-  text.textContent = formatResolved(widget, resolved.value, model);
-  block.append(text);
-  if (widget.type === "socBattery" || widget.type === "linearBar" || widget.type === "tankLevel") {
-    const bar = document.createElement("div");
-    bar.className = "bar";
-    const fill = document.createElement("div");
-    const ratio = ratioOf(resolved.value);
-    fill.style.width = ratio == null ? "0" : `${Math.round(ratio * 100)}%`;
-    bar.append(fill);
-    block.append(bar);
-  }
-  return block;
 }
 
 function windBody(): HTMLElement {
@@ -538,67 +530,6 @@ function alarmsBody(model: ScreenModel): HTMLElement {
   return wrap;
 }
 
-function formatResolved(widget: Widget, value: unknown, model: ScreenModel): string {
-  const decimals = numberSetting(widget.settings, "decimals", widget.type === "number" ? 1 : 0);
-  const unit = widget.kind === "simple" ? widget.bindings[0]?.unit : undefined;
-  if (widget.type === "switchState" || widget.type === "statusLight") {
-    if (typeof value === "boolean") return value ? "On" : "Off";
-    if (value === 1 || value === "on" || value === "true") return "On";
-    if (value === 0 || value === "off" || value === "false") return "Off";
-    return String(value);
-  }
-  if (value && typeof value === "object" && "latitude" in value && "longitude" in value) {
-    const position = value as { latitude: number; longitude: number };
-    return `${position.latitude.toFixed(5)}°   ${position.longitude.toFixed(5)}°`;
-  }
-  if (typeof value !== "number" || !Number.isFinite(value)) return "--";
-  if (widget.type === "socBattery" || unit === "percent") {
-    const ratio = value > 1 ? value / 100 : value;
-    return `${Math.round(ratio * 100)}%`;
-  }
-  if (unit === "kn") return metersPerSecondToKnots(value).toFixed(decimals);
-  if (unit === "deg") {
-    const degrees = wrapDegrees(radiansToDegrees(value));
-    return `${degrees.toFixed(0)}°`;
-  }
-  if (widget.type === "compass") {
-    let degrees = Math.round(radiansToDegrees(value) % 360);
-    if (degrees < 0) degrees += 360;
-    return `${degrees}°`;
-  }
-  const suffix = typeof widget.settings.suffix === "string" ? ` ${widget.settings.suffix}` : "";
-  return `${value.toFixed(decimals)}${suffix}`;
-}
-
-function timerText(widget: Widget, now: number): string {
-  if (widget.type === "countdown") {
-    const target = widget.settings.target;
-    if (typeof target !== "string") return "--";
-    const end = Date.parse(target);
-    if (Number.isNaN(end)) return "--";
-    return formatDuration(end - now);
-  }
-  const started = widget.settings.started;
-  if (typeof started !== "number") return "--";
-  return formatDuration(now - started);
-}
-
-function formatDuration(ms: number): string {
-  const sign = ms < 0 ? "-" : "";
-  const total = Math.abs(Math.floor(ms / 1000));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const seconds = total % 60;
-  const clock = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
-  return hours > 0 ? `${sign}${hours}:${clock}` : `${sign}${clock}`;
-}
-
-function ratioOf(value: unknown): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value)) return null;
-  const ratio = value > 1 ? value / 100 : value;
-  return Math.min(1, Math.max(0, ratio));
-}
-
 function windModel(model: ScreenModel): WindModel {
   const pick = (key: keyof WindModel["readings"]) => {
     const path = model.paths[key] ?? PATHS[key];
@@ -631,13 +562,14 @@ function nightMode(mode: Page["night"], appNight: boolean): string {
   return mode;
 }
 
-function slotOrder(page: Page): string[] {
-  if (page.template === "dashboard") return ["top", "grid"];
-  return ["cells"];
+function moveButton(id: string, direction: "left" | "right" | "up" | "down", label: string): HTMLButtonElement {
+  const button = iconButton("data-move-widget", id, label);
+  button.dataset.move = direction;
+  return button;
 }
 
-function numberSetting(settings: Record<string, unknown>, key: string, fallback: number): number {
-  const value = settings[key];
+function numberSetting(settings: object, key: string, fallback: number): number {
+  const value = (settings as Record<string, unknown>)[key];
   return typeof value === "number" && Number.isFinite(value) ? value : fallback;
 }
 

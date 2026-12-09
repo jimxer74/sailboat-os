@@ -1,8 +1,4 @@
-import type { DeviceClass, TemplateId } from "./schema.js";
-
-export type Reflow =
-  | { template: "grid"; columns: number }
-  | { template: "dashboard"; columns: number };
+import type { DeviceClass } from "./schema.js";
 
 export function deviceClassForWidth(width: number): DeviceClass {
   if (width < 640) return "phone";
@@ -23,30 +19,11 @@ export function columnsForWidth(columnsPerRow: number, width: number): number {
   return n;
 }
 
-/** How many rows N columns need for this many widgets. */
+/** How many lines N columns need for this many widgets. Widgets stay; they wrap. */
 export function rowsForWidgets(widgetCount: number, columnsPerRow: number): number {
   const columns = Math.max(1, Math.floor(columnsPerRow));
   if (widgetCount <= 0) return 0;
   return Math.ceil(widgetCount / columns);
-}
-
-/** How a template places its slots at a viewport width. */
-export function reflow(template: TemplateId, width: number, columnsPerRow = 2): Reflow {
-  const columns = columnsForWidth(columnsPerRow, width);
-  if (template === "dashboard") return { template: "dashboard", columns };
-  return { template: "grid", columns };
-}
-
-/**
- * Column count for the slot that holds the widgets.
- * A grid page uses `cells`. A dashboard's bottom section uses `grid`.
- * The dashboard top section is one full-width widget per row.
- */
-export function slotPlacement(plan: Reflow, slotName: string): { columns: number } | null {
-  if (plan.template === "grid" && slotName === "cells") return { columns: plan.columns };
-  if (plan.template === "dashboard" && slotName === "grid") return { columns: plan.columns };
-  if (plan.template === "dashboard" && slotName === "top") return { columns: 1 };
-  return null;
 }
 
 export function clampSpan(span: number, columns: number): number {
@@ -76,4 +53,16 @@ export function nextGridCell(spans: number[], columns: number): { row: number; c
     }
   }
   return { row, column };
+}
+
+/**
+ * Every empty cell on the line that holds the first gap, left to right.
+ * A line that is already full gains one more line of empty cells.
+ */
+export function addSlotCells(spans: number[], columns: number): { row: number; column: number }[] {
+  const width = Math.max(1, Math.floor(columns));
+  const first = nextGridCell(spans, width);
+  const cells: { row: number; column: number }[] = [];
+  for (let column = first.column; column <= width; column += 1) cells.push({ row: first.row, column });
+  return cells;
 }

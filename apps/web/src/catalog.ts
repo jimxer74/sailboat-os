@@ -1,14 +1,8 @@
-export type WidgetGroup =
-  | "Compound"
-  | "Data tiles"
-  | "Gauges"
-  | "Navigation"
-  | "Charts"
-  | "Energy"
-  | "Systems"
-  | "Environment"
-  | "Media and info"
-  | "Advice";
+import type { GenericSettings, QuantityUnit } from "@sailboat/layout";
+
+export type WidgetGroup = "Compound" | "Generic";
+
+export type GenericPresetId = "soc" | "depth" | "sog" | "voltage";
 
 export type CatalogEntry = {
   type: string;
@@ -16,149 +10,83 @@ export type CatalogEntry = {
   group: WidgetGroup;
   implemented: boolean;
   compound: boolean;
-  minSpan: number;
+  preset?: GenericPresetId;
 };
 
-function entries(group: WidgetGroup, implemented: string[], later: string[], compound = false): CatalogEntry[] {
-  const row = (type: string, built: boolean): CatalogEntry => ({
-    type,
-    title: titleFor(type),
-    group,
-    implemented: built,
-    compound,
-    minSpan: minSpanFor(type),
-  });
-  return [...implemented.map((type) => row(type, true)), ...later.map((type) => row(type, false))];
-}
-
-const TITLES: Record<string, string> = {
-  number: "Number",
-  multiValue: "Several values",
-  minMaxAvg: "Min, max, average",
-  delta: "Change",
-  stopwatch: "Stopwatch",
-  countdown: "Countdown",
-  clock: "Clock",
-  statusLight: "Status light",
-  switchState: "Switch state",
-  roundDial: "Round dial",
-  linearBar: "Bar",
-  tankLevel: "Tank level",
-  socBattery: "State of charge",
-  analogNeedle: "Center needle",
-  rpm: "RPM",
-  rudderAngle: "Rudder angle",
-  attitude: "Heel and pitch",
-  windDial: "Wind dial",
-  compass: "Compass",
-  cogSog: "Course and speed",
-  xteWaypoint: "Waypoint",
-  laylinesVmg: "Laylines and VMG",
-  polarTarget: "Polar target",
-  miniMap: "Map",
-  anchorWatch: "Anchor watch",
-  aisTargets: "AIS targets",
-  cpaTcpa: "CPA / TCPA",
-  tideCurrent: "Tide and current",
-  trend: "Trend",
-  sparkline: "Sparkline",
-  energyBar: "Daily energy",
-  windHistogram: "Wind histogram",
-  polarPlot: "Polar plot",
-  windRose: "Wind rose",
-  energyBalance: "Energy balance",
-  batteryBank: "Battery bank",
-  mppt: "Solar controller",
-  inverter: "Inverter",
-  fuelRange: "Fuel and range",
-  bilge: "Bilge",
-  temperatures: "Temperatures",
-  engineHours: "Engine hours",
-  maintenance: "Maintenance",
-  piHealth: "Pi health",
-  uplink: "Uplink",
-  barometer: "Barometer",
-  airWaterTemp: "Air and water",
-  humidity: "Humidity",
-  sunMoon: "Sun and moon",
-  forecast: "Forecast",
-  cameraLive: "Camera",
-  cameraSnapshot: "Camera snapshot",
-  alarms: "Alarms",
-  checklist: "Checklist",
-  markdown: "Text",
-  logbook: "Logbook",
-  pageLink: "Page link",
-  dailySummary: "Daily summary",
-  askTheBoat: "Ask the boat",
-  routingSuggestion: "Routing suggestion",
+export type GenericPreset = {
+  title: string;
+  path: string;
+  unit: QuantityUnit;
+  settings: GenericSettings;
 };
 
-const MIN_SPAN: Record<string, number> = {
-  windDial: 2,
-  roundDial: 2,
-  analogNeedle: 2,
-  attitude: 2,
-  anchorWatch: 2,
-  aisTargets: 2,
-  laylinesVmg: 2,
-  miniMap: 2,
-  trend: 2,
-  energyBar: 2,
-  windHistogram: 2,
-  polarPlot: 2,
-  windRose: 2,
-  energyBalance: 2,
-  temperatures: 2,
-  maintenance: 2,
-  forecast: 2,
-  cameraLive: 2,
-  alarms: 2,
-  checklist: 2,
-  logbook: 2,
-  dailySummary: 2,
-  askTheBoat: 2,
+export const GENERIC_PRESETS: Record<GenericPresetId, GenericPreset> = {
+  soc: {
+    title: "House battery",
+    path: "electrical.batteries.house.capacity.stateOfCharge",
+    unit: "percent",
+    settings: {
+      format: "percentage",
+      decimals: 1,
+      style: "gauge",
+      min: 0,
+      max: 100,
+      thresholdSide: "low",
+      warn: 30,
+      alarm: 20,
+      sourceUnit: "ratio",
+    },
+  },
+  depth: {
+    title: "Depth",
+    path: "environment.depth.belowTransducer",
+    unit: "m",
+    settings: { format: "decimal", decimals: 1, style: "number", thresholdSide: "low", sourceUnit: "m" },
+  },
+  sog: {
+    title: "SOG",
+    path: "navigation.speedOverGround",
+    unit: "kn",
+    settings: { format: "integer", decimals: 1, style: "number", thresholdSide: "high", sourceUnit: "m/s" },
+  },
+  voltage: {
+    title: "Battery voltage",
+    path: "electrical.batteries.starter.voltage",
+    unit: "V",
+    settings: {
+      format: "decimal",
+      decimals: 2,
+      style: "bar",
+      min: 10,
+      max: 15,
+      thresholdSide: "low",
+      warn: 12.2,
+      alarm: 11.8,
+      sourceUnit: "V",
+    },
+  },
 };
 
-function titleFor(type: string): string {
-  return TITLES[type] ?? type;
-}
-
-function minSpanFor(type: string): number {
-  return MIN_SPAN[type] ?? 1;
-}
-
-export const CATALOG: CatalogEntry[] = [
-  ...entries("Compound", ["windDial", "alarms", "anchorWatch", "aisTargets"], ["miniMap"], true),
-  ...entries(
-    "Data tiles",
-    ["number", "multiValue", "minMaxAvg", "delta", "stopwatch", "countdown", "clock", "statusLight", "switchState"],
-    [],
-  ),
-  ...entries(
-    "Gauges",
-    ["roundDial", "linearBar", "tankLevel", "socBattery", "analogNeedle", "rpm", "rudderAngle", "attitude"],
-    [],
-  ),
-  ...entries(
-    "Navigation",
-    ["compass", "cogSog"],
-    ["xteWaypoint", "laylinesVmg", "polarTarget", "cpaTcpa", "tideCurrent"],
-  ),
-  ...entries("Charts", [], ["trend", "sparkline", "energyBar", "windHistogram", "polarPlot", "windRose"]),
-  ...entries("Energy", [], ["energyBalance", "batteryBank", "mppt", "inverter", "fuelRange"]),
-  ...entries("Systems", [], ["bilge", "temperatures", "engineHours", "maintenance", "piHealth", "uplink"]),
-  ...entries("Environment", [], ["barometer", "airWaterTemp", "humidity", "sunMoon", "forecast"]),
-  ...entries(
-    "Media and info",
-    [],
-    ["cameraLive", "cameraSnapshot", "checklist", "markdown", "logbook", "pageLink"],
-  ),
-  ...entries("Advice", [], ["dailySummary", "askTheBoat", "routingSuggestion"]),
+const COMPOUNDS: CatalogEntry[] = [
+  { type: "windDial", title: "Wind dial", group: "Compound", implemented: true, compound: true },
+  { type: "alarms", title: "Alarms", group: "Compound", implemented: true, compound: true },
+  { type: "anchorWatch", title: "Anchor watch", group: "Compound", implemented: true, compound: true },
+  { type: "aisTargets", title: "AIS targets", group: "Compound", implemented: true, compound: true },
+  { type: "miniMap", title: "Map", group: "Compound", implemented: false, compound: true },
 ];
+
+const GENERICS: CatalogEntry[] = [
+  { type: "generic", title: "Generic (number / bar / gauge)", group: "Generic", implemented: true, compound: false },
+  { type: "generic", title: "House SoC", group: "Generic", implemented: true, compound: false, preset: "soc" },
+  { type: "generic", title: "Depth", group: "Generic", implemented: true, compound: false, preset: "depth" },
+  { type: "generic", title: "SOG", group: "Generic", implemented: true, compound: false, preset: "sog" },
+  { type: "generic", title: "Battery voltage", group: "Generic", implemented: true, compound: false, preset: "voltage" },
+];
+
+export const CATALOG: CatalogEntry[] = [...COMPOUNDS, ...GENERICS];
 
 export const IMPLEMENTED = new Set(CATALOG.filter((entry) => entry.implemented).map((entry) => entry.type));
 
 export function catalogEntry(type: string): CatalogEntry | undefined {
-  return CATALOG.find((entry) => entry.type === type);
+  return CATALOG.find((entry) => entry.type === type && !entry.preset);
 }

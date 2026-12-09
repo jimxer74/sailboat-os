@@ -158,6 +158,25 @@ article.wide { grid-column: 1 / -1; }
 
 .bar > div.warn { background: var(--warn); }
 .bar > div.alarm { background: var(--alarm); }
+.generic { min-width: 0; }
+.generic .value { font-size: clamp(1.15rem, 7vw, 2.2rem); }
+.generic.is-stale .value,
+.generic.is-stale .gauge-readout { color: var(--muted); fill: var(--muted); }
+.gauge { width: 100%; height: auto; display: block; }
+.gauge-track { fill: none; stroke: var(--line); stroke-width: 8; stroke-linecap: round; }
+.gauge-value { fill: none; stroke: var(--ok); stroke-width: 8; stroke-linecap: round; }
+.gauge-value.warn { stroke: var(--warn); }
+.gauge-value.alarm { stroke: var(--alarm); }
+.gauge-readout { fill: var(--text); font-size: 14px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.gauge-readout.warn { fill: var(--warn); }
+.gauge-readout.alarm { fill: var(--alarm); }
+#generic-range[hidden],
+#generic-decimals-label[hidden] { display: none; }
+#generic-form { display: grid; gap: 0.45rem; }
+#generic-form label { display: grid; gap: 0.2rem; font-size: 0.78rem; color: var(--muted); }
+#generic-form input, #generic-form select { width: 100%; }
+#path-choices { max-height: 11rem; overflow: auto; }
+#generic-range label, #generic-form .edit-row label { min-width: 5rem; flex: 1; }
 
 .alarm {
   display: grid;
@@ -514,6 +533,25 @@ button.mini, .edit-row select {
   padding: 0.2rem 0.7rem;
 }
 .layout-page { display: grid; gap: 0.75rem; }
+.layout-row { display: grid; gap: 0.3rem; min-width: 0; }
+.row-controls { display: flex; flex-wrap: wrap; gap: 0.25rem; align-items: center; }
+.row-controls select,
+.row-controls button {
+  min-height: 1.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  padding: 0 0.5rem;
+  font-size: 0.75rem;
+}
+.add-row {
+  min-height: 2.4rem;
+  border: 1px dashed var(--line);
+  border-radius: 1rem;
+  background: transparent;
+  color: var(--muted);
+}
 button.icon-button {
   display: grid;
   place-items: center;
@@ -553,12 +591,6 @@ button.icon-button[aria-pressed="true"] { background: var(--text); color: var(--
   .legend { gap: 0.45rem; font-size: 0.75rem; }
   #wind-dial { width: 100%; }
   .alarm { padding: 0.55rem 0.65rem; }
-}
-.slot-divider {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 0.15rem 0;
-  height: 0;
 }
 .widget-tools { margin-bottom: 0.35rem; }
 .ais-sort { position: relative; display: flex; gap: 0.35rem; align-items: center; margin: 0.2rem 0 0.45rem; }

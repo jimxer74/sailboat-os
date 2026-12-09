@@ -1,8 +1,15 @@
 import {
+  allowedDisplayUnits,
   defaultLayout,
+  defaultRange,
+  friendlyPathName,
   loadLayout,
+  unitForPath,
+  QUANTITY_UNITS,
+  type ColumnsPerRow,
+  type GenericSettings,
   type Layout,
-  type TemplateId,
+  type QuantityUnit,
 } from "@sailboat/layout";
 import { registerSW } from "virtual:pwa-register";
 import { DEFAULT_AIS_LIMITS, type AisContact, type AisLimits } from "./ais";
@@ -11,15 +18,18 @@ import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import {
   addPage,
+  addRow,
   addWidget,
   deletePage,
+  deleteRow,
   movePage,
-  moveWidget,
+  moveRow,
+  moveWidgetToRow,
+  moveWidgetWithin,
   removeWidget,
   renamePage,
-  setColumns,
-  setTemplate,
-  setWidgetBinding,
+  setGenericConfig,
+  setRowColumns,
   setWidgetHeader,
 } from "./layout-edit";
 import { connectSignalk, flattenSignalk, type LinkStatus } from "./signalk";
@@ -119,12 +129,54 @@ app.innerHTML = `
     <button type="button" id="catalog-close" class="action secondary">Close</button>
   </dialog>
   <dialog id="binding-dialog">
-    <label>Signal K path <input id="binding-path" list="path-list" /></label>
-    <datalist id="path-list"></datalist>
-    <div class="dialog-actions">
-      <button type="button" id="binding-save" class="action">Use path</button>
-      <button type="button" id="binding-close" class="action secondary">Close</button>
-    </div>
+    <form id="generic-form">
+      <p class="eyebrow">Generic widget</p>
+      <label>Label <input id="generic-label" placeholder="From the path name" /></label>
+      <label>Signal K path <input id="binding-path" autocomplete="off" placeholder="Search or type a path" /></label>
+      <div id="path-choices"></div>
+      <label>Unit <select id="generic-unit"></select></label>
+      <label>Format
+        <select id="generic-format">
+          <option value="integer">Integer</option>
+          <option value="decimal">Decimal</option>
+          <option value="percentage">Percentage</option>
+        </select>
+      </label>
+      <label id="generic-decimals-label">Decimals
+        <select id="generic-decimals">
+          <option value="1">1</option>
+          <option value="2">2</option>
+          <option value="3">3</option>
+        </select>
+      </label>
+      <label>Style
+        <select id="generic-style">
+          <option value="number">Number</option>
+          <option value="bar">Bar</option>
+          <option value="gauge">Gauge</option>
+        </select>
+      </label>
+      <div id="generic-range" class="edit-row">
+        <label>Min <input id="generic-min" inputmode="decimal" /></label>
+        <label>Max <input id="generic-max" inputmode="decimal" /></label>
+      </div>
+      <div class="edit-row">
+        <label>Warn <input id="generic-warn" inputmode="decimal" placeholder="optional" /></label>
+        <label>Alarm <input id="generic-alarm" inputmode="decimal" placeholder="optional" /></label>
+        <label>Colour when
+          <select id="generic-side">
+            <option value="high">At or above</option>
+            <option value="low">At or below</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint">Colour only. This does not create an alarm.</p>
+      <p id="generic-error" class="error" role="alert"></p>
+      <div class="dialog-actions">
+        <button type="submit" id="binding-save" class="action">Save</button>
+        <button type="button" id="binding-close" class="action secondary">Close</button>
+      </div>
+    </form>
   </dialog>
 `;
 
@@ -152,11 +204,31 @@ app.addEventListener("click", (event) => {
   if (ack?.dataset.ack) void acknowledge(ack.dataset.ack);
   const add = target.closest<HTMLButtonElement>("button[data-add-widget]");
   if (add?.dataset.addWidget) openCatalog(add.dataset.addWidget);
+  const addRowButton = target.closest<HTMLButtonElement>("button[data-add-row]");
+  if (addRowButton) {
+    changeLayout(addRow(layout, activePageId));
+    return;
+  }
   const remove = target.closest<HTMLButtonElement>("button[data-remove-widget]");
   if (remove?.dataset.removeWidget) changeLayout(removeWidget(layout, activePageId, remove.dataset.removeWidget));
+  const removeRow = target.closest<HTMLButtonElement>("button[data-delete-row]");
+  if (removeRow?.dataset.deleteRow) {
+    const page = layout.pages.find((item) => item.id === activePageId);
+    const row = page?.rows.find((item) => item.id === removeRow.dataset.deleteRow);
+    if (row && row.widgets.length > 0 && !window.confirm("Delete this row and its widgets? You can add the widgets again.")) return;
+    changeLayout(deleteRow(layout, activePageId, removeRow.dataset.deleteRow));
+  }
+  const shiftRow = target.closest<HTMLButtonElement>("button[data-move-row]");
+  if (shiftRow?.dataset.moveRow && (shiftRow.dataset.move === "up" || shiftRow.dataset.move === "down")) {
+    changeLayout(moveRow(layout, activePageId, shiftRow.dataset.moveRow, shiftRow.dataset.move === "up" ? -1 : 1));
+  }
   const move = target.closest<HTMLButtonElement>("button[data-move-widget]");
-  if (move?.dataset.moveWidget && move.dataset.moveSlot) {
-    changeLayout(moveWidget(layout, activePageId, move.dataset.moveWidget, move.dataset.moveSlot));
+  if (move?.dataset.moveWidget && move.dataset.move) {
+    const widgetId = move.dataset.moveWidget;
+    if (move.dataset.move === "left") changeLayout(moveWidgetWithin(layout, activePageId, widgetId, -1));
+    if (move.dataset.move === "right") changeLayout(moveWidgetWithin(layout, activePageId, widgetId, 1));
+    if (move.dataset.move === "up") changeLayout(moveWidgetToRow(layout, activePageId, widgetId, -1));
+    if (move.dataset.move === "down") changeLayout(moveWidgetToRow(layout, activePageId, widgetId, 1));
   }
   const bind = target.closest<HTMLButtonElement>("button[data-bind-widget]");
   if (bind?.dataset.bindWidget) openBinding(bind.dataset.bindWidget);
@@ -164,6 +236,13 @@ app.addEventListener("click", (event) => {
 
 app.addEventListener("change", (event) => {
   const target = event.target;
+  if (target instanceof HTMLSelectElement && target.dataset.rowColumns) {
+    const columns = Number(target.value);
+    if (columns === 1 || columns === 2 || columns === 3 || columns === 4 || columns === 5 || columns === 6) {
+      changeLayout(setRowColumns(layout, activePageId, target.dataset.rowColumns, columns as ColumnsPerRow));
+    }
+    return;
+  }
   if (!(target instanceof HTMLInputElement) || !target.dataset.headerWidget) return;
   changeLayout(setWidgetHeader(layout, activePageId, target.dataset.headerWidget, target.value));
 });
@@ -206,12 +285,13 @@ pageRoot.addEventListener("click", (event) => {
 byId("catalog-close").addEventListener("click", () => byId<HTMLDialogElement>("catalog-dialog").close());
 byId<HTMLInputElement>("catalog-search").addEventListener("input", renderCatalog);
 byId("binding-close").addEventListener("click", () => byId<HTMLDialogElement>("binding-dialog").close());
-byId("binding-save").addEventListener("click", () => {
-  const widgetId = byId<HTMLInputElement>("binding-path").dataset.widget ?? "";
-  const path = byId<HTMLInputElement>("binding-path").value.trim();
-  changeLayout(setWidgetBinding(layout, activePageId, widgetId, path, undefined));
-  byId<HTMLDialogElement>("binding-dialog").close();
+byId<HTMLFormElement>("generic-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  saveGenericConfig();
 });
+byId<HTMLInputElement>("binding-path").addEventListener("input", renderPathChoices);
+byId<HTMLSelectElement>("generic-format").addEventListener("change", syncGenericFields);
+byId<HTMLSelectElement>("generic-style").addEventListener("change", syncGenericFields);
 
 window.addEventListener("resize", () => {
   builtKey = "";
@@ -372,37 +452,7 @@ function paintEditBar(): void {
   );
   const row2 = document.createElement("div");
   row2.className = "edit-row";
-  const template = document.createElement("select");
-  template.ariaLabel = "Template";
-  for (const name of ["dashboard", "grid"] as const) {
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name === "dashboard" ? "Dashboard" : "Grid";
-    if (page?.template === name) option.selected = true;
-    template.append(option);
-  }
-  template.addEventListener("change", () => changeLayout(setTemplate(layout, activePageId, template.value as TemplateId)));
-  const columns = document.createElement("select");
-  columns.ariaLabel = "Columns per row";
-  for (const count of [1, 2, 3, 4, 5, 6] as const) {
-    const option = document.createElement("option");
-    option.value = String(count);
-    option.textContent = String(count);
-    if (page?.columns === count) option.selected = true;
-    columns.append(option);
-  }
-  columns.addEventListener("change", () =>
-    changeLayout(setColumns(layout, activePageId, Number(columns.value) as 1 | 2 | 3 | 4 | 5 | 6)),
-  );
-  const columnsLabel = document.createElement("label");
-  columnsLabel.append(document.createTextNode("Columns per row "), columns);
-  const columnsHint = document.createElement("span");
-  columnsHint.className = "hint";
-  columnsHint.textContent = "Phone uses at most 2. Tablet uses at most 3. 1 is one full-width widget per row.";
-  row2.append(template, columnsLabel, columnsHint);
-  const row3 = document.createElement("div");
-  row3.className = "edit-row";
-  row3.append(
+  row2.append(
     button("Done", leaveManage),
     button("Undo", () => {
       const previous = undo.pop();
@@ -416,7 +466,7 @@ function paintEditBar(): void {
     button("Export", exportLayout),
     button("Import", importLayout),
   );
-  editBar.append(title, row, row2, row3);
+  editBar.append(title, row, row2);
 }
 
 function changeLayout(next: Layout): void {
@@ -437,8 +487,16 @@ function renderCatalog(): void {
   const query = byId<HTMLInputElement>("catalog-search").value.trim().toLowerCase();
   const results = byId("catalog-results");
   results.replaceChildren();
+  let group = "";
   for (const entry of CATALOG) {
     if (query && !`${entry.title} ${entry.type} ${entry.group}`.toLowerCase().includes(query)) continue;
+    if (entry.group !== group) {
+      group = entry.group;
+      const heading = document.createElement("p");
+      heading.className = "eyebrow";
+      heading.textContent = group;
+      results.append(heading);
+    }
     const row = document.createElement("button");
     row.type = "button";
     row.className = "catalog-item";
@@ -446,13 +504,13 @@ function renderCatalog(): void {
     const name = document.createElement("strong");
     name.textContent = entry.title;
     const meta = document.createElement("span");
-    const marks: string[] = [entry.compound ? "Compound" : entry.group];
+    const marks: string[] = [entry.preset ? "Preset" : entry.group];
     if (!entry.implemented) marks.push("Coming later");
     meta.textContent = marks.join(" · ");
     row.append(name, meta);
     if (entry.implemented) {
       row.addEventListener("click", () => {
-        changeLayout(addWidget(layout, activePageId, pendingSlot, entry.type, entry.title));
+        changeLayout(addWidget(layout, activePageId, pendingSlot, entry.type, entry.title, entry.preset));
         byId<HTMLDialogElement>("catalog-dialog").close();
       });
     }
@@ -464,17 +522,152 @@ function openBinding(widgetId: string): void {
   const input = byId<HTMLInputElement>("binding-path");
   input.dataset.widget = widgetId;
   const page = layout.pages.find((item) => item.id === activePageId);
-  const widget = page ? Object.values(page.slots).flat().find((item) => item.id === widgetId) : undefined;
+  const widget = page?.rows.flatMap((row) => row.widgets).find((item) => item.id === widgetId);
   if (!widget || widget.kind !== "simple") return;
   input.value = widget.bindings[0]?.paths[0] ?? "";
-  const list = byId("path-list");
-  list.replaceChildren();
-  for (const path of [...live.keys()].sort()) {
-    const option = document.createElement("option");
-    option.value = path;
-    list.append(option);
-  }
+  byId<HTMLInputElement>("generic-label").value = widget.header ?? widget.title ?? "";
+  byId<HTMLSelectElement>("generic-format").value = widget.settings.format;
+  byId<HTMLSelectElement>("generic-decimals").value = String(widget.settings.decimals);
+  byId<HTMLSelectElement>("generic-style").value = widget.settings.style;
+  byId<HTMLInputElement>("generic-min").value = widget.settings.min == null ? "" : String(widget.settings.min);
+  byId<HTMLInputElement>("generic-max").value = widget.settings.max == null ? "" : String(widget.settings.max);
+  byId<HTMLInputElement>("generic-warn").value = widget.settings.warn == null ? "" : String(widget.settings.warn);
+  byId<HTMLInputElement>("generic-alarm").value = widget.settings.alarm == null ? "" : String(widget.settings.alarm);
+  byId<HTMLSelectElement>("generic-side").value = widget.settings.thresholdSide;
+  byId("generic-error").textContent = "";
+  fillUnitSelect(widget.bindings[0]?.unit);
+  syncGenericFields();
+  renderPathChoices();
   byId<HTMLDialogElement>("binding-dialog").showModal();
+}
+
+function renderPathChoices(): void {
+  const query = byId<HTMLInputElement>("binding-path").value.trim().toLowerCase();
+  const list = byId("path-choices");
+  list.replaceChildren();
+  const paths = [...live.keys()].filter((path) => !path.startsWith("notifications.")).sort();
+  const shown = paths.filter((path) => !query || path.toLowerCase().includes(query)).slice(0, 12);
+  if (shown.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = paths.length === 0 ? "No paths yet. You can type one." : "No matching path. The text above is still saved.";
+    list.append(empty);
+    return;
+  }
+  for (const path of shown) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "catalog-item";
+    const name = document.createElement("strong");
+    name.textContent = friendlyPathName(path);
+    const meta = document.createElement("span");
+    meta.textContent = path;
+    button.append(name, meta);
+    button.addEventListener("click", () => {
+      byId<HTMLInputElement>("binding-path").value = path;
+      if (!byId<HTMLInputElement>("generic-label").value.trim()) {
+        byId<HTMLInputElement>("generic-label").placeholder = friendlyPathName(path);
+      }
+      fillUnitSelect(byId<HTMLSelectElement>("generic-unit").value);
+      renderPathChoices();
+    });
+    list.append(button);
+  }
+}
+
+function fillUnitSelect(selected: string | undefined): void {
+  const path = byId<HTMLInputElement>("binding-path").value.trim();
+  const source = unitForPath(path);
+  const units = allowedDisplayUnits(source);
+  const select = byId<HTMLSelectElement>("generic-unit");
+  select.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = source ? `As published (${source})` : "As published";
+  select.append(blank);
+  for (const unit of units) {
+    const option = document.createElement("option");
+    option.value = unit;
+    option.textContent = unit;
+    select.append(option);
+  }
+  if (selected && [...select.options].some((option) => option.value === selected)) select.value = selected;
+}
+
+function syncGenericFields(): void {
+  const format = byId<HTMLSelectElement>("generic-format").value;
+  const style = byId<HTMLSelectElement>("generic-style").value;
+  byId("generic-decimals-label").hidden = format !== "decimal";
+  byId("generic-range").hidden = style === "number";
+  if (style !== "number") {
+    const min = byId<HTMLInputElement>("generic-min");
+    const max = byId<HTMLInputElement>("generic-max");
+    if (!min.value || !max.value) {
+      const path = byId<HTMLInputElement>("binding-path").value.trim();
+      const source = unitForPath(path);
+      const unit = byId<HTMLSelectElement>("generic-unit").value;
+      const range = defaultRange(format === "integer" || format === "percentage" ? format : "decimal", isUnit(unit) ? unit : undefined, source);
+      if (!min.value) min.value = String(range.min);
+      if (!max.value) max.value = String(range.max);
+    }
+  }
+}
+
+function saveGenericConfig(): void {
+  const widgetId = byId<HTMLInputElement>("binding-path").dataset.widget ?? "";
+  const path = byId<HTMLInputElement>("binding-path").value.trim();
+  const format = byId<HTMLSelectElement>("generic-format").value;
+  const style = byId<HTMLSelectElement>("generic-style").value;
+  const decimals = Number(byId<HTMLSelectElement>("generic-decimals").value);
+  const min = numberOrUndefined(byId<HTMLInputElement>("generic-min").value);
+  const max = numberOrUndefined(byId<HTMLInputElement>("generic-max").value);
+  const error = byId("generic-error");
+  if ((style === "bar" || style === "gauge") && (min == null || max == null || !(min < max))) {
+    error.textContent = "Min must be less than max.";
+    return;
+  }
+  if (min != null && max != null && !(min < max)) {
+    error.textContent = "Min must be less than max.";
+    return;
+  }
+  const source = path ? unitForPath(path) : undefined;
+  const unitValue = byId<HTMLSelectElement>("generic-unit").value;
+  const settings: GenericSettings = {
+    format: format === "integer" || format === "percentage" ? format : "decimal",
+    decimals: decimals === 2 || decimals === 3 ? decimals : 1,
+    style: style === "bar" || style === "gauge" ? style : "number",
+    thresholdSide: byId<HTMLSelectElement>("generic-side").value === "low" ? "low" : "high",
+    ...(min != null ? { min } : {}),
+    ...(max != null ? { max } : {}),
+    ...optionalNumber("warn", byId<HTMLInputElement>("generic-warn").value),
+    ...optionalNumber("alarm", byId<HTMLInputElement>("generic-alarm").value),
+    ...(source ? { sourceUnit: source } : {}),
+  };
+  changeLayout(
+    setGenericConfig(layout, activePageId, widgetId, {
+      header: byId<HTMLInputElement>("generic-label").value,
+      path,
+      unit: isUnit(unitValue) ? unitValue : undefined,
+      settings,
+    }),
+  );
+  byId<HTMLDialogElement>("binding-dialog").close();
+}
+
+function optionalNumber(key: "warn" | "alarm", raw: string): Partial<GenericSettings> {
+  const value = numberOrUndefined(raw);
+  return value == null ? {} : { [key]: value };
+}
+
+function numberOrUndefined(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function isUnit(value: string): value is QuantityUnit {
+  return (QUANTITY_UNITS as readonly string[]).includes(value);
 }
 
 async function persist(next: Layout): Promise<void> {
