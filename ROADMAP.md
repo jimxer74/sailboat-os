@@ -70,6 +70,12 @@ Layouts would live in an open, versionable config file. It could be copied to an
 
 Widgets stay read-only. Alarms stay in the alarm engine. A layout does not decide when something is wrong, and it does not command the boat.
 
+### Weather routing agent
+
+An agent could plan a passage from a weather forecast and the boat's polars. It would start from the designer's polars, and later use measured polars from the [time-series log](#time-series-log): target boat speed for a true wind angle and true wind speed. During the passage it would watch progress. When a new forecast arrives, or the boat is slower than the plan, or the wind shifts, it would propose a route change with a short reason.
+
+The skipper accepts or rejects each proposal. The agent never commands the autopilot or any other equipment. It runs in the cloud while the uplink is up. Offline, the last accepted plan stays on the boat. Onboard alarms never read the plan or the forecast. They keep running on the live bus alone.
+
 ## Still out of scope
 
 Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.
