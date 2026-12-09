@@ -538,18 +538,22 @@ button.icon-button[aria-pressed="true"] { background: var(--text); color: var(--
   color: var(--text);
   padding: 0.2rem 0.5rem;
 }
+.layout-slot { display: grid; gap: 0.75rem; align-content: start; grid-auto-flow: row; }
 .layout-slot[data-columns] {
   grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
 }
-.layout-slot[data-rows] {
-  grid-template-rows: repeat(var(--rows, 2), minmax(8rem, auto));
+.widget { position: relative; min-width: 0; }
+.widget h2, .widget .value, .widget .meta { overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 639px) {
+  article, .panel { padding: 0.55rem 0.65rem 0.65rem; }
+  .value, .wind-readouts p { font-size: 1.05rem; }
+  .hdg-row { gap: 0.35rem; }
+  .hdg-row strong { font-size: 1.05rem; }
+  .wind-readouts { gap: 0.35rem; }
+  .legend { gap: 0.45rem; font-size: 0.75rem; }
+  #wind-dial { width: 100%; }
+  .alarm { padding: 0.55rem 0.65rem; }
 }
-.layout-page[data-template="split"][data-stacked="false"] {
-  grid-template-columns: minmax(0, 2fr) minmax(12rem, 1fr);
-}
-.layout-page[data-template="tv"] { font-size: 1.25rem; }
-.layout-slot { display: grid; gap: 0.75rem; align-content: start; }
-.widget { position: relative; }
 .widget-tools, .add-widget { margin-bottom: 0.35rem; }
 .placeholder { border-style: dashed; }
 .catalog-item, dialog {

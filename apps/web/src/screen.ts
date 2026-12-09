@@ -148,14 +148,8 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
   root.className = "layout-page";
   root.dataset.template = plan.template;
   root.dataset.night = nightMode(page.night, model.appNight);
-  if (plan.template === "split") root.dataset.stacked = plan.stacked ? "true" : "false";
-  if (plan.template === "dashboard") root.dataset.heroStacked = plan.heroStacked ? "true" : "false";
-  if (plan.template === "tv") root.dataset.tv = "true";
-
   const slots = slotOrder(page);
-  const splitEmpty = page.template === "split" && (page.slots.side?.length ?? 0) === 0;
   for (const name of slots) {
-    if (splitEmpty && name === "side") continue;
     const slot = document.createElement("div");
     slot.className = `layout-slot slot-${name}`;
     slot.dataset.slot = name;
@@ -164,13 +158,15 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
     if (placement) {
       slot.dataset.columns = String(placement.columns);
       slot.style.setProperty("--cols", String(placement.columns));
-      if (placement.rows) {
-        slot.dataset.rows = String(placement.rows);
-        slot.style.setProperty("--rows", String(placement.rows));
-      }
+    }
+    if (model.editing && page.template === "dashboard") {
+      const label = document.createElement("p");
+      label.className = "meta";
+      label.textContent = name === "top" ? "Top" : "Grid";
+      slot.append(label);
     }
     for (const widget of page.slots[name] ?? []) {
-      slot.append(renderWidget(widget, model, columns));
+      slot.append(renderWidget(widget, model, columns, page.template, name));
     }
     if (model.editing) {
       const add = document.createElement("button");
@@ -187,7 +183,13 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
   if (wind) paintWind(windModel(model), wind);
 }
 
-function renderWidget(widget: Widget, model: ScreenModel, columns: number): HTMLElement {
+function renderWidget(
+  widget: Widget,
+  model: ScreenModel,
+  columns: number,
+  template: Page["template"],
+  slot: string,
+): HTMLElement {
   const article = document.createElement("article");
   article.className = "widget";
   article.dataset.widget = widget.id;
@@ -206,6 +208,12 @@ function renderWidget(widget: Widget, model: ScreenModel, columns: number): HTML
     header.setAttribute("aria-label", "Widget header");
     tools.append(header);
     if (widget.kind === "simple") tools.append(iconButton("data-bind-widget", widget.id, "Binding"));
+    if (template === "dashboard") {
+      const target = slot === "top" ? "grid" : "top";
+      const move = iconButton("data-move-widget", widget.id, target === "top" ? "To top" : "To grid");
+      move.dataset.moveSlot = target;
+      tools.append(move);
+    }
     tools.append(iconButton("data-remove-widget", widget.id, "Remove"));
     article.append(tools);
   }
@@ -566,10 +574,7 @@ function nightMode(mode: Page["night"], appNight: boolean): string {
 }
 
 function slotOrder(page: Page): string[] {
-  if (page.template === "split") return ["main", "side"];
-  if (page.template === "dashboard") return ["hero", "tiles"];
-  if (page.template === "single") return ["main"];
-  if (page.template === "stack") return ["list"];
+  if (page.template === "dashboard") return ["top", "grid"];
   return ["cells"];
 }
 

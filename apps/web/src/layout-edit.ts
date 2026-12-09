@@ -1,13 +1,6 @@
 import { isCompoundType, type Binding, type Layout, type Page, type TemplateId, type Widget } from "@sailboat/layout";
 
-const PRIMARY: Record<TemplateId, string> = {
-  single: "main",
-  grid: "cells",
-  split: "main",
-  stack: "list",
-  dashboard: "tiles",
-  tv: "cells",
-};
+export type ColumnsPerRow = 1 | 2 | 3 | 4 | 5 | 6;
 
 export function slugId(name: string): string {
   const slug = name
@@ -25,10 +18,10 @@ export function addPage(layout: Layout, name: string): Layout {
     name: name.trim() || "Page",
     icon: "page",
     order: next.pages.length,
-    template: "stack",
+    template: "grid",
     night: "follow",
     columns: 2,
-    slots: { list: [] },
+    slots: { cells: [] },
   });
   return next;
 }
@@ -64,14 +57,19 @@ export function setTemplate(layout: Layout, pageId: string, template: TemplateId
   const next = structuredClone(layout);
   const page = next.pages.find((item) => item.id === pageId);
   if (!page || page.template === template) return next;
-  const widgets = Object.values(page.slots).flat();
+  const widgets = orderedWidgets(page);
   page.template = template;
   page.slots = emptySlots(template);
-  page.slots[PRIMARY[template]] = widgets;
+  if (template === "dashboard") {
+    page.slots.top = widgets.slice(0, 1);
+    page.slots.grid = widgets.slice(1);
+  } else {
+    page.slots.cells = widgets;
+  }
   return next;
 }
 
-export function setColumns(layout: Layout, pageId: string, columns: 2 | 3 | 4): Layout {
+export function setColumns(layout: Layout, pageId: string, columns: ColumnsPerRow): Layout {
   const next = structuredClone(layout);
   const page = next.pages.find((item) => item.id === pageId);
   if (page) page.columns = columns;
@@ -153,11 +151,23 @@ export function setWidgetBinding(
   return next;
 }
 
+export function moveWidget(layout: Layout, pageId: string, widgetId: string, slot: string): Layout {
+  const next = structuredClone(layout);
+  const page = next.pages.find((item) => item.id === pageId);
+  if (!page) return layout;
+  let moved: Widget | undefined;
+  for (const name of Object.keys(page.slots)) {
+    const index = page.slots[name].findIndex((widget) => widget.id === widgetId);
+    if (index >= 0) moved = page.slots[name].splice(index, 1)[0];
+  }
+  if (!moved) return layout;
+  if (!page.slots[slot]) page.slots[slot] = [];
+  page.slots[slot].push(moved);
+  return next;
+}
+
 export function slotNames(page: Page): string[] {
-  if (page.template === "split") return ["main", "side"];
-  if (page.template === "dashboard") return ["hero", "tiles"];
-  if (page.template === "single") return ["main"];
-  if (page.template === "stack") return ["list"];
+  if (page.template === "dashboard") return ["top", "grid"];
   return ["cells"];
 }
 
@@ -167,10 +177,14 @@ function findWidget(layout: Layout, pageId: string, widgetId: string): Widget | 
   return Object.values(page.slots).flat().find((widget) => widget.id === widgetId);
 }
 
+function orderedWidgets(page: Page): Widget[] {
+  if (page.template === "dashboard") return [...(page.slots.top ?? []), ...(page.slots.grid ?? [])];
+  return Object.values(page.slots).flat();
+}
+
 function emptySlots(template: TemplateId): Record<string, Widget[]> {
-  if (template === "split") return { main: [], side: [] };
-  if (template === "dashboard") return { hero: [], tiles: [] };
-  return { [PRIMARY[template]]: [] };
+  if (template === "dashboard") return { top: [], grid: [] };
+  return { cells: [] };
 }
 
 function unique(existing: string[], base: string): string {

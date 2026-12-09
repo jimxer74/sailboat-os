@@ -13,6 +13,7 @@ import {
   addWidget,
   deletePage,
   movePage,
+  moveWidget,
   removeWidget,
   renamePage,
   setColumns,
@@ -150,6 +151,10 @@ app.addEventListener("click", (event) => {
   if (add?.dataset.addWidget) openCatalog(add.dataset.addWidget);
   const remove = target.closest<HTMLButtonElement>("button[data-remove-widget]");
   if (remove?.dataset.removeWidget) changeLayout(removeWidget(layout, activePageId, remove.dataset.removeWidget));
+  const move = target.closest<HTMLButtonElement>("button[data-move-widget]");
+  if (move?.dataset.moveWidget && move.dataset.moveSlot) {
+    changeLayout(moveWidget(layout, activePageId, move.dataset.moveWidget, move.dataset.moveSlot));
+  }
   const bind = target.closest<HTMLButtonElement>("button[data-bind-widget]");
   if (bind?.dataset.bindWidget) openBinding(bind.dataset.bindWidget);
 });
@@ -363,29 +368,31 @@ function paintEditBar(): void {
   row2.className = "edit-row";
   const template = document.createElement("select");
   template.ariaLabel = "Template";
-  for (const name of ["single", "grid", "split", "stack", "dashboard", "tv"] as const) {
+  for (const name of ["dashboard", "grid"] as const) {
     const option = document.createElement("option");
     option.value = name;
-    option.textContent = name;
+    option.textContent = name === "dashboard" ? "Dashboard" : "Grid";
     if (page?.template === name) option.selected = true;
     template.append(option);
   }
   template.addEventListener("change", () => changeLayout(setTemplate(layout, activePageId, template.value as TemplateId)));
   const columns = document.createElement("select");
-  columns.ariaLabel = "Max columns";
-  for (const count of [2, 3, 4] as const) {
+  columns.ariaLabel = "Columns per row";
+  for (const count of [1, 2, 3, 4, 5, 6] as const) {
     const option = document.createElement("option");
     option.value = String(count);
     option.textContent = String(count);
     if (page?.columns === count) option.selected = true;
     columns.append(option);
   }
-  columns.addEventListener("change", () => changeLayout(setColumns(layout, activePageId, Number(columns.value) as 2 | 3 | 4)));
+  columns.addEventListener("change", () =>
+    changeLayout(setColumns(layout, activePageId, Number(columns.value) as 1 | 2 | 3 | 4 | 5 | 6)),
+  );
   const columnsLabel = document.createElement("label");
-  columnsLabel.append(document.createTextNode("Max columns "), columns);
+  columnsLabel.append(document.createTextNode("Columns per row "), columns);
   const columnsHint = document.createElement("span");
   columnsHint.className = "hint";
-  columnsHint.textContent = "Adapts automatically on smaller screens.";
+  columnsHint.textContent = "Phone uses at most 2. Tablet uses at most 3. 1 is one full-width widget per row.";
   row2.append(template, columnsLabel, columnsHint);
   const row3 = document.createElement("div");
   row3.className = "edit-row";

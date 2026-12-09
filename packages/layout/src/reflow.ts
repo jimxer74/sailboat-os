@@ -1,15 +1,8 @@
 import type { DeviceClass, TemplateId } from "./schema.js";
 
 export type Reflow =
-  | { template: "single" }
   | { template: "grid"; columns: number }
-  | { template: "split"; stacked: boolean }
-  | { template: "stack" }
-  | { template: "dashboard"; tileColumns: number; heroStacked: boolean }
-  | { template: "tv"; columns: number; rows?: number };
-
-/** About 300px keeps a widget readable. Column counts never go below one. */
-export const MIN_COLUMN_PX = 300;
+  | { template: "dashboard"; columns: number };
 
 export function deviceClassForWidth(width: number): DeviceClass {
   if (width < 640) return "phone";
@@ -19,44 +12,40 @@ export function deviceClassForWidth(width: number): DeviceClass {
 }
 
 /**
- * How many columns fit. `maxColumns` is the large-screen count.
- * Under 640px the page is one column. Under 1200px it is at most two.
- * A column is also kept at least {@link MIN_COLUMN_PX} wide.
+ * Columns per row at a window width.
+ * Under 640px the page uses at most 2. From 640px to 1199px it uses at most 3.
+ * At 1200px or more it uses N. One column stays one column at every width.
  */
-export function columnsForWidth(maxColumns: number, width: number): number {
-  const cap = maxColumns >= 4 ? 4 : maxColumns === 3 ? 3 : Math.max(1, maxColumns);
-  const fit = Math.max(1, Math.floor(width / MIN_COLUMN_PX));
-  const stepped = width < 640 ? 1 : width < 1200 ? Math.min(2, cap) : cap;
-  return Math.max(1, Math.min(cap, stepped, fit));
+export function columnsForWidth(columnsPerRow: number, width: number): number {
+  const n = Math.min(6, Math.max(1, Math.floor(columnsPerRow)));
+  if (width < 640) return Math.min(n, 2);
+  if (width < 1200) return Math.min(n, 3);
+  return n;
+}
+
+/** How many rows N columns need for this many widgets. */
+export function rowsForWidgets(widgetCount: number, columnsPerRow: number): number {
+  const columns = Math.max(1, Math.floor(columnsPerRow));
+  if (widgetCount <= 0) return 0;
+  return Math.ceil(widgetCount / columns);
+}
+
+/** How a template places its slots at a viewport width. */
+export function reflow(template: TemplateId, width: number, columnsPerRow = 2): Reflow {
+  const columns = columnsForWidth(columnsPerRow, width);
+  if (template === "dashboard") return { template: "dashboard", columns };
+  return { template: "grid", columns };
 }
 
 /**
- * How a template places its slots at a viewport width.
- * Column counts are a maximum. Narrower windows use fewer columns, in order.
+ * Column count for the slot that holds the widgets.
+ * A grid page uses `cells`. A dashboard's bottom section uses `grid`.
+ * The dashboard top section is one full-width widget per row.
  */
-export function reflow(template: TemplateId, width: number, maxColumns: 2 | 3 | 4 = 2): Reflow {
-  if (template === "single") return { template: "single" };
-  if (template === "stack") return { template: "stack" };
-  if (template === "split") return { template: "split", stacked: width < 800 };
-  const columns = columnsForWidth(maxColumns, width);
-  if (template === "grid") return { template: "grid", columns };
-  if (template === "tv") {
-    if (width >= 1200) return { template: "tv", columns, rows: 2 };
-    return { template: "tv", columns };
-  }
-  return { template: "dashboard", tileColumns: columns, heroStacked: width < 640 };
-}
-
-/**
- * Column count for the slot that actually holds the widgets.
- * The page element often has a single slot child, so setting columns on the
- * page does not create a widget grid. Grid and TV widgets live in `cells`.
- * Dashboard tiles live in `tiles`.
- */
-export function slotPlacement(plan: Reflow, slotName: string): { columns: number; rows?: number } | null {
+export function slotPlacement(plan: Reflow, slotName: string): { columns: number } | null {
   if (plan.template === "grid" && slotName === "cells") return { columns: plan.columns };
-  if (plan.template === "tv" && slotName === "cells") return { columns: plan.columns, rows: plan.rows };
-  if (plan.template === "dashboard" && slotName === "tiles") return { columns: plan.tileColumns };
+  if (plan.template === "dashboard" && slotName === "grid") return { columns: plan.columns };
+  if (plan.template === "dashboard" && slotName === "top") return { columns: 1 };
   return null;
 }
 
