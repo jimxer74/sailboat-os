@@ -54,6 +54,14 @@ The manual switches always work and override the module. Navigation lights and t
 
 Building it requires an explicit change to the observe-only principle, and to the boat-config rule that rejects commandable gear. Until that change is made on purpose, this stays an idea.
 
+### Temperature sensors
+
+Several temperatures around the boat, for example the LiFePO4 house bank, the fridge, and the engine room. DS18B20 1-Wire probes, or something similar, would run into the Pi and be published on Signal K, on paths such as `environment.inside.*` and `electrical.batteries.*.temperature`.
+
+Each sensor would have its own warning and alarm, high and low, set in the boat config. Alerts would use the existing local alarm path and the ntfy uplink, and they would still fire with no internet. The feature only observes. It does not switch anything.
+
+The engine-room cable should be pulled before the E1 insulation closes, so the probe can be added without opening that work again.
+
 ## Still out of scope
 
 Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.
