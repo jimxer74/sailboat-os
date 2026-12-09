@@ -554,7 +554,12 @@ button.icon-button[aria-pressed="true"] { background: var(--text); color: var(--
   #wind-dial { width: 100%; }
   .alarm { padding: 0.55rem 0.65rem; }
 }
-.slot-block > .meta { margin: 0 0 0.35rem; }
+.slot-divider {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.15rem 0;
+  height: 0;
+}
 .widget-tools { margin-bottom: 0.35rem; }
 .add-widget {
   min-width: 0;

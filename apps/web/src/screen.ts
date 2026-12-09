@@ -178,17 +178,12 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
       add.style.gridColumn = `${cell.column} / span 1`;
       slot.append(add);
     }
-    if (model.editing && page.template === "dashboard") {
-      const block = document.createElement("div");
-      block.className = "slot-block";
-      const label = document.createElement("p");
-      label.className = "meta";
-      label.textContent = name === "top" ? "Top" : "Grid";
-      block.append(label, slot);
-      root.append(block);
-    } else {
-      root.append(slot);
+    if (page.template === "dashboard" && name === "grid") {
+      const divider = document.createElement("hr");
+      divider.className = "slot-divider";
+      root.append(divider);
     }
+    root.append(slot);
   }
   host.append(root);
   const wind = host.querySelector(".widget-wind");
