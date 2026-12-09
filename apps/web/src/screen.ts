@@ -10,7 +10,9 @@ import {
   type Reading,
   type Widget,
 } from "@sailboat/layout";
+import { historySectionOpen, setHistorySectionOpen } from "./alarm-history-pref";
 import { CATALOG, IMPLEMENTED, catalogEntry } from "./catalog";
+import { pagesForDevice } from "./pages";
 import { metersPerSecondToKnots, radiansToDegrees, wrapDegrees } from "./units";
 import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 
@@ -56,11 +58,7 @@ const PATHS: Record<keyof WindModel["readings"], string> = {
   depthSurface: "environment.depth.belowSurface",
 };
 
-export function pagesForDevice(layout: Layout, device: DeviceClass): Page[] {
-  const sorted = [...layout.pages].sort((a, b) => a.order - b.order);
-  const visible = sorted.filter((page) => page.nav[device]);
-  return visible.length > 0 ? visible : sorted;
-}
+export { pagesForDevice } from "./pages";
 
 export function renderNav(nav: HTMLElement, pages: Page[], activeId: string, alarmCount: number): void {
   nav.replaceChildren();
@@ -269,7 +267,7 @@ function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
 function alarmsCompound(model: ScreenModel, widget: Widget | undefined): HTMLElement {
   const wrap = document.createElement("div");
   if (widget) wrap.append(heading(widget));
-  wrap.append(alarmsBody(model, false), alarmsBody(model, true));
+  wrap.append(alarmsBody(model), recentAlarms(model));
   return wrap;
 }
 
@@ -400,28 +398,53 @@ function anchorBody(model: ScreenModel, label: string): HTMLElement {
   return wrap;
 }
 
-function alarmsBody(model: ScreenModel, history: boolean): HTMLElement {
+function recentAlarms(model: ScreenModel): HTMLElement {
+  const device = model.preview ?? deviceClassForWidth(model.width);
+  const open = historySectionOpen(device);
   const wrap = document.createElement("div");
-  if (history) {
-    const title = document.createElement("h2");
-    title.textContent = "Recent";
-    const list = document.createElement("ul");
-    list.className = "recent";
-    if (model.notices.length === 0) {
-      const item = document.createElement("li");
-      item.textContent = "Nothing sent yet.";
-      list.append(item);
-    }
-    for (const notice of model.notices) {
-      const item = document.createElement("li");
-      const when = document.createElement("time");
-      when.textContent = notice.at;
-      item.append(when, document.createTextNode(notice.message));
-      list.append(item);
-    }
-    wrap.append(title, list);
-    return wrap;
+  wrap.className = "recent-alarms";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "history-toggle";
+  button.setAttribute("aria-expanded", open ? "true" : "false");
+  button.setAttribute("aria-controls", "recent-alarms");
+  const chevron = document.createElement("span");
+  chevron.className = "chevron";
+  chevron.setAttribute("aria-hidden", "true");
+  const label = document.createElement("span");
+  label.textContent = "Recent";
+  const count = document.createElement("span");
+  count.className = "history-count";
+  count.textContent = String(model.notices.length);
+  button.append(chevron, label, count);
+  const list = document.createElement("ul");
+  list.id = "recent-alarms";
+  list.className = "recent";
+  list.hidden = !open;
+  if (model.notices.length === 0) {
+    const item = document.createElement("li");
+    item.textContent = "Nothing sent yet.";
+    list.append(item);
   }
+  for (const notice of model.notices) {
+    const item = document.createElement("li");
+    const when = document.createElement("time");
+    when.textContent = notice.at;
+    item.append(when, document.createTextNode(notice.message));
+    list.append(item);
+  }
+  button.addEventListener("click", () => {
+    const next = button.getAttribute("aria-expanded") !== "true";
+    setHistorySectionOpen(device, next);
+    button.setAttribute("aria-expanded", next ? "true" : "false");
+    list.hidden = !next;
+  });
+  wrap.append(button, list);
+  return wrap;
+}
+
+function alarmsBody(model: ScreenModel): HTMLElement {
+  const wrap = document.createElement("div");
   const title = document.createElement("h2");
   title.textContent = "Active";
   const list = document.createElement("div");

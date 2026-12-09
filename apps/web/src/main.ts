@@ -40,7 +40,6 @@ type BoatState = {
 
 const LOCAL_KEY = "sailboat-layout";
 const HISTORY_KEY = "sailboat-layout-history";
-const LOCK_KEY = "sailboat-layout-lock";
 
 const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
@@ -55,7 +54,6 @@ let saved: Layout = layout;
 let undo: Layout[] = [];
 let editing = false;
 let returnPageId = "now";
-let locked = false;
 let activePageId = "now";
 let preview: DeviceClass | null = null;
 let appNight = false;
@@ -63,10 +61,9 @@ let builtKey = "";
 let pendingSlot = "list";
 
 try {
-  locked = localStorage.getItem(LOCK_KEY) === "1";
   appNight = localStorage.getItem("sailboat-theme") === "night";
 } catch {
-  locked = false;
+  appNight = false;
 }
 
 app.innerHTML = `
@@ -77,7 +74,6 @@ app.innerHTML = `
     </div>
     <div class="header-actions">
       <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
-      <button type="button" id="lock-toggle" class="night">Lock</button>
       <button type="button" id="manage-toggle" class="icon-button" aria-label="Manage" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <rect x="3" y="3" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
@@ -94,13 +90,6 @@ app.innerHTML = `
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
   <nav id="page-nav"></nav>
-  <dialog id="edit-confirm">
-    <p>Open Manage? You can place widgets and set headers. Simple widgets can change their Signal K path. Compound widgets stay one piece. Alarms keep running in the alarm engine.</p>
-    <div class="dialog-actions">
-      <button type="button" id="edit-yes" class="action">Manage</button>
-      <button type="button" id="edit-no" class="action secondary">Cancel</button>
-    </div>
-  </dialog>
   <dialog id="catalog-dialog">
     <input id="catalog-search" placeholder="Search widgets" aria-label="Search widgets" />
     <div id="catalog-results"></div>
@@ -123,7 +112,7 @@ const nav = byId<HTMLElement>("page-nav");
 document.documentElement.dataset.theme = appNight ? "night" : "day";
 byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
 byId<HTMLButtonElement>("night-toggle").textContent = appNight ? "Day" : "Night";
-syncLockButton();
+syncManageButton();
 
 app.addEventListener("click", (event) => {
   const target = event.target;
@@ -163,31 +152,9 @@ byId("manage-toggle").addEventListener("click", () => {
     leaveManage();
     return;
   }
-  if (locked) return;
-  byId<HTMLDialogElement>("edit-confirm").showModal();
-});
-byId("edit-yes").addEventListener("click", () => {
-  byId<HTMLDialogElement>("edit-confirm").close();
   returnPageId = activePageId;
   editing = true;
   undo = [];
-  builtKey = "";
-  paint();
-});
-byId("edit-no").addEventListener("click", () => byId<HTMLDialogElement>("edit-confirm").close());
-byId("lock-toggle").addEventListener("click", () => {
-  locked = !locked;
-  try {
-    localStorage.setItem(LOCK_KEY, locked ? "1" : "0");
-  } catch {
-    // The lock still applies until reload.
-  }
-  if (locked && editing) {
-    editing = false;
-    preview = null;
-    if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
-  }
-  syncLockButton();
   builtKey = "";
   paint();
 });
@@ -248,11 +215,11 @@ async function boot(): Promise<void> {
 }
 
 function paint(): void {
-  syncLockButton();
+  syncManageButton();
   paintStatus();
   const device = preview ?? deviceClassForWidth(window.innerWidth);
   const pages = pagesForDevice(layout, device);
-  if (!pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
+  if (!layout.pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
   renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
   const key = JSON.stringify({
     layout,
@@ -576,13 +543,8 @@ function readHistory(): { id: string; savedAt: string; layout: unknown }[] {
   }
 }
 
-function syncLockButton(): void {
-  const button = byId<HTMLButtonElement>("lock-toggle");
-  button.textContent = locked ? "Unlock" : "Lock";
-  button.setAttribute("aria-pressed", locked ? "true" : "false");
-  const manage = byId<HTMLButtonElement>("manage-toggle");
-  manage.disabled = locked;
-  manage.setAttribute("aria-pressed", editing ? "true" : "false");
+function syncManageButton(): void {
+  byId<HTMLButtonElement>("manage-toggle").setAttribute("aria-pressed", editing ? "true" : "false");
 }
 
 function leaveManage(): void {
@@ -591,7 +553,6 @@ function leaveManage(): void {
   if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
   builtKey = "";
   paint();
-  syncLockButton();
 }
 
 function remember(path: string, value: unknown): void {

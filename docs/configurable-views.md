@@ -2,7 +2,9 @@
 
 **Phases 1 and 2 are built.** The app renders pages from a layout file. Page and widget management lives in Manage, opened from the grid icon in the header. A normal page does not show add, remove, or binding controls. Phase 3, the rest of the catalog, is still placeholders labeled "Coming later". Phase 4, TV auto-cycle and saving user templates, is not built. The tv template does render.
 
-Manage asks before it opens. Lock ignores that gesture. Leaving Manage, including with Done, returns to the page that was open when Manage started. Manage can place, move, resize, remove, and name a widget. A simple widget (a tile or a gauge) can also change its Signal K binding. A compound widget is one catalog entry. Wind, Alarms, Map, and Anchor watch are compound. Their internals are fixed: Manage does not show per-field bindings or an internal layout for them. The map is a compound "Coming later" placeholder and does not draw a fake chart. The layout file is schema version 2. A version 1 file still opens: a title becomes the header, and the old active-alarm and alarm-history widgets become one Alarms compound widget with no bindings.
+The Manage icon opens editing directly. On 9 Dec 2026 Jani decided against a sailing lock and against a confirmation before Manage. Deleting a page still asks. Leaving Manage, including with Done, returns to the page that was open when Manage started. Manage can place, move, resize, remove, and name a widget. A simple widget (a tile or a gauge) can also change its Signal K binding. A compound widget is one catalog entry. Wind, Alarms, Map, and Anchor watch are compound. Their internals are fixed: Manage does not show per-field bindings or an internal layout for them. The map is a compound "Coming later" placeholder and does not draw a fake chart. The layout file is schema version 2. A version 1 file still opens: a title becomes the header, and the old active-alarm and alarm-history widgets become one Alarms compound widget with no bindings.
+
+The Alarms page stays in the nav on every screen until it is deleted in Manage. A window at least 1600px wide is classed as TV, and older layout files stored Alarms with `nav.tv: false`. Applying that flag hid the page on a wide PC and whenever Manage previewed TV, even though the page was still in the file. Those flags remain stored for a later per-device editor. They do not hide pages. Inside the Alarms widget, Recent folds open and closed. The header shows a chevron and the count. That open or closed choice is remembered per device in `localStorage`. It is a view preference, not a layout edit. Active alarms stay visible and are never collapsed.
 
 A grid's column count is applied to the `cells` slot, the element that holds the widgets. Phone width uses `phoneColumns`, tablet width uses 2, and a laptop uses the page's 2, 3, or 4. The TV template's 4 by 2 grid is applied to its `cells` slot the same way. Dashboard tile counts are applied to the `tiles` slot.
 
@@ -272,7 +274,7 @@ Every widget accepts these settings. They are presentation and navigation, not b
 
 ## Editing
 
-Edit mode is a separate state on the phone. Entering it asks for a confirmation so a bump at sea does not rearrange the screen. While sailing, the owner can lock layouts. A locked layout ignores edit gestures. The lock is local to the app. It is not an autopilot mode.
+Manage is a separate view, opened from the header icon. On 9 Dec 2026 Jani decided against a sailing lock and against an extra confirmation before editing. Deleting a page still asks. There is no lock control and no lock setting in the layout.
 
 The add-widget control opens the catalog with search by name and by group. The owner drags a widget into a slot, or picks a slot when drag is awkward on a phone. Resize changes the span, and the template refuses a span below the widget's minimum. The binding picker lists paths the boat has actually sent, read from the Signal K tree, not every path in the specification. A path can still be typed when the sensor is not powered. Live preview uses the current Signal K stream behind the editor. Save writes the layout file. Undo reverts the last edit in the session, and rollback restores an older saved file.
 
@@ -462,6 +464,6 @@ Widgets only read. No widget writes to Signal K. No widget starts a pump, a ligh
 ## Phased implementation
 
 1. **Layout file and renderer.** Parse the file, fall back safely, and render the built-in Now, Wind, Alarms, and Anchor pages through templates and widgets. The wind dial and the anchor watch are the first real widgets. The others on those pages can be `number`, `multiValue`, `socBattery`, `activeAlarms`, and `alarmHistory`.
-2. **Edit mode.** Catalog, search, drag, resize, slot picking, binding picker, preview, save, undo, the sailing lock, and per-device preview.
+2. **Edit mode.** Catalog, search, drag, resize, slot picking, binding picker, preview, save, undo, and per-device preview. The sailing lock was dropped on 9 Dec 2026.
 3. **Extended catalog.** The remaining widgets, in the groups above, as paths exist on the boat.
 4. **TV mode and user templates.** The 16:9 cycle, and saving a page as a template other pages can start from.

@@ -269,7 +269,7 @@ const defaultLayoutInput = {
       name: "Alarms",
       icon: "alarm",
       order: 2,
-      nav: { phone: true, tablet: true, laptop: true, tv: false },
+      nav: navAll,
       template: "stack",
       slots: {
         list: [{ id: "alarms", type: "alarms", title: "Alarms", kind: "compound" }],
