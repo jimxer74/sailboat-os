@@ -20,7 +20,7 @@ function walk(node: unknown, prefix: string, out: Record<string, unknown>): void
 }
 
 export function connectSignalk(
-  onValue: (path: string, value: unknown) => void,
+  onValue: (path: string, value: unknown, context?: string) => void,
   onStatus: (status: LinkStatus) => void,
 ): () => void {
   let stopped = false;
@@ -30,7 +30,7 @@ export function connectSignalk(
   const open = () => {
     if (stopped) return;
     const protocol = location.protocol === "https:" ? "wss" : "ws";
-    socket = new WebSocket(`${protocol}://${location.host}/signalk/v1/stream?subscribe=self`);
+    socket = new WebSocket(`${protocol}://${location.host}/signalk/v1/stream?subscribe=all`);
     socket.addEventListener("open", () => onStatus("live"));
     socket.addEventListener("message", (event) => {
       if (typeof event.data !== "string") return;
@@ -41,6 +41,8 @@ export function connectSignalk(
         return;
       }
       if (!message || typeof message !== "object" || !("updates" in message)) return;
+      const context = (message as { context?: unknown }).context;
+      const vessel = typeof context === "string" ? context : "vessels.self";
       const updates = (message as { updates?: unknown }).updates;
       if (!Array.isArray(updates)) return;
       for (const update of updates) {
@@ -51,7 +53,7 @@ export function connectSignalk(
           if (!entry || typeof entry !== "object") continue;
           const path = (entry as { path?: unknown }).path;
           if (typeof path !== "string") continue;
-          onValue(path, (entry as { value?: unknown }).value);
+          onValue(path, (entry as { value?: unknown }).value, vessel);
         }
       }
     });

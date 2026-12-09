@@ -5,6 +5,7 @@ import {
   type TemplateId,
 } from "@sailboat/layout";
 import { registerSW } from "virtual:pwa-register";
+import { DEFAULT_AIS_LIMITS, type AisContact, type AisLimits } from "./ais";
 import { CATALOG } from "./catalog";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
@@ -33,6 +34,7 @@ type BoatState = {
   paths?: Record<string, string | undefined>;
   house?: { soc?: string; voltage?: string | null };
   staleAfterS?: number;
+  ais?: AisLimits;
   units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
   depthReference?: "belowTransducer" | "belowSurface";
   alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
@@ -48,6 +50,7 @@ const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
 
 const live = new Map<string, ScreenReading>();
+const aisTargets = new Map<string, AisContact>();
 let boat: BoatState | null = null;
 let link: LinkStatus = "reconnecting";
 let apiOnline = false;
@@ -224,8 +227,9 @@ async function boot(): Promise<void> {
   void seedSignalk();
   listenForState();
   connectSignalk(
-    (path, value) => {
-      remember(path, value);
+    (path, value, context) => {
+      if (!context || context === "vessels.self") remember(path, value);
+      else rememberTarget(context, path, value);
       paint();
     },
     (status) => {
@@ -305,6 +309,8 @@ function model(): ScreenModel {
     alarms: boat?.alarms ?? [],
     notices: boat?.notifications ?? [],
     anchor: boat?.anchor ?? null,
+    ais: [...aisTargets.values()],
+    aisLimits: boat?.ais ?? DEFAULT_AIS_LIMITS,
   };
 }
 
@@ -599,6 +605,24 @@ function leaveManage(): void {
   if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
   builtKey = "";
   paint();
+}
+
+function rememberTarget(context: string, path: string, value: unknown): void {
+  const mmsi = context.match(/^vessels\.urn:mrn:imo:mmsi:(\d+)$/)?.[1];
+  if (!mmsi) return;
+  const current = aisTargets.get(context) ?? { id: context, mmsi, updatedAt: Date.now() };
+  current.updatedAt = Date.now();
+  if (mmsi) current.mmsi = mmsi;
+  if (path === "name" && typeof value === "string") current.name = value;
+  if (path === "mmsi" && (typeof value === "string" || typeof value === "number")) current.mmsi = String(value);
+  if (path === "navigation.position" && value && typeof value === "object") {
+    const position = value as { latitude?: unknown; longitude?: unknown };
+    if (typeof position.latitude === "number") current.latitude = position.latitude;
+    if (typeof position.longitude === "number") current.longitude = position.longitude;
+  }
+  if (path === "navigation.courseOverGroundTrue" && typeof value === "number") current.cogRad = value;
+  if (path === "navigation.speedOverGround" && typeof value === "number") current.sogMps = value;
+  aisTargets.set(context, current);
 }
 
 function remember(path: string, value: unknown): void {

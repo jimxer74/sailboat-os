@@ -57,7 +57,7 @@ At home the same processes run in Docker. A multiplexed log stands in for the ba
 - anchor rode of 50 m chain and 40 m rope
 - one forward-deck PoE RTSP/ONVIF camera, planned, not installed
 
-GPS and wind are unknown. AIS, radar, and the autopilot are not present. v0 does not invent them. The alarm engine still watches `navigation.position`, because a fix can arrive from the Axiom or from somewhere else without a dedicated GPS being on the list.
+GPS and wind are unknown. AIS and radar are not fitted; the local playback still publishes a handful of simulated targets so the AIS list can be tried ashore. The autopilot is not present. v0 does not invent a receiver on the boat. The alarm engine still watches `navigation.position`, because a fix can arrive from the Axiom or from somewhere else without a dedicated GPS being on the list.
 
 ## Quickstart
 

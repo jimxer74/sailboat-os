@@ -153,7 +153,15 @@
       "warnBelowV": 12.4,
       "alarmBelowV": 12.1
     },
-    "bilge": { "enabled": true }
+    "bilge": { "enabled": true },
+    "ais": {
+      "cpaWarnNm": 1,
+      "cpaAlarmNm": 0.5,
+      "tcpaWarnS": 1200,
+      "tcpaAlarmS": 600,
+      "staleAfterS": 180,
+      "dropAfterS": 600
+    }
   },
   "notifiers": {
     "local": { "enabled": true },

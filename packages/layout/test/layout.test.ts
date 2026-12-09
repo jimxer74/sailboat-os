@@ -28,8 +28,10 @@ test("the default layout is valid and keeps the four built-in pages", () => {
   assert.equal(wind?.kind, "compound");
   assert.equal(wind && "bindings" in wind, false);
   const alarms = layout.pages[2]?.slots.cells ?? [];
-  assert.equal(alarms.length, 1);
+  assert.equal(alarms.length, 2);
   assert.equal(alarms[0]?.type, "alarms");
+  assert.equal(alarms[1]?.type, "aisTargets");
+  assert.equal(alarms[1]?.kind, "compound");
   assert.equal(alarms[0]?.kind, "compound");
   const depth = layout.pages[0]?.slots.grid[0];
   assert.equal(depth?.kind, "simple");

@@ -185,6 +185,16 @@ export const boatConfigSchema = z
       bilge: z.object({
         enabled: z.boolean(),
       }),
+      ais: z
+        .object({
+          cpaWarnNm: z.number().positive().default(1),
+          cpaAlarmNm: z.number().positive().default(0.5),
+          tcpaWarnS: z.number().positive().default(20 * 60),
+          tcpaAlarmS: z.number().positive().default(10 * 60),
+          staleAfterS: z.number().positive().default(3 * 60),
+          dropAfterS: z.number().positive().default(10 * 60),
+        })
+        .default({}),
     }),
     notifiers: z.object({
       local: z.object({
@@ -204,6 +214,21 @@ export const boatConfigSchema = z
         code: z.ZodIssueCode.custom,
         path: ["alarms", "houseBattery", "alarmBelow"],
         message: "alarmBelow must be lower than warnBelow.",
+      });
+    }
+    const ais = config.alarms.ais;
+    if (ais.cpaAlarmNm >= ais.cpaWarnNm) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["alarms", "ais", "cpaAlarmNm"],
+        message: "cpaAlarmNm must be lower than cpaWarnNm.",
+      });
+    }
+    if (ais.tcpaAlarmS >= ais.tcpaWarnS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["alarms", "ais", "tcpaAlarmS"],
+        message: "tcpaAlarmS must be lower than tcpaWarnS.",
       });
     }
     const starter = config.alarms.starterBattery;

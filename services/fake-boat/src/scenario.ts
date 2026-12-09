@@ -98,6 +98,9 @@ export function renderLog(): string {
     lines.push(`${stamp};N;${dpt(sample)}`);
     lines.push(`${stamp};N;${mtw(sample)}`);
     lines.push(`${stamp};I;${JSON.stringify(delta(sample))}`);
+    if (t % 5 === 0) {
+      for (const target of aisTargetsAt(sample.t)) lines.push(`${stamp};I;${JSON.stringify(target)}`);
+    }
   }
   return `${lines.join("\n")}\n`;
 }
@@ -158,6 +161,39 @@ function dpt(sample: Sample): string {
 
 function mtw(sample: Sample): string {
   return nmea(`SDMTW,${sample.waterTempC.toFixed(1)},C`);
+}
+
+const AIS_SEEDS = [
+  { mmsi: "240111222", name: "Aegean Star", northNm: -0.85, eastNm: 0.12, cogDeg: 352, sogKn: 6.2 },
+  { mmsi: "240333444", name: "Blue Heron", northNm: -2.4, eastNm: 1.6, cogDeg: 330, sogKn: 5.1 },
+  { mmsi: "239555666", name: "Olympic", northNm: 1.1, eastNm: 0.2, cogDeg: 10, sogKn: 7.4 },
+  { mmsi: "241777888", name: "Katerina", northNm: 0.4, eastNm: -1.3, cogDeg: 0, sogKn: 0 },
+  { mmsi: "244123456", northNm: -1.5, eastNm: -1.1, cogDeg: 40, sogKn: 3.5 },
+] as const;
+
+function aisTargetsAt(tSec: number) {
+  return AIS_SEEDS.map((seed) => {
+    const cogRad = (seed.cogDeg * Math.PI) / 180;
+    const sogMps = (seed.sogKn * 1852) / 3600;
+    const northM = seed.northNm * 1852 + sogMps * Math.cos(cogRad) * tSec;
+    const eastM = seed.eastNm * 1852 + sogMps * Math.sin(cogRad) * tSec;
+    const position = metersToAnchor(northM, eastM);
+    const values: Array<{ path: string; value: unknown }> = [
+      { path: "navigation.position", value: position },
+      { path: "navigation.courseOverGroundTrue", value: round(cogRad, 4) },
+      { path: "navigation.speedOverGround", value: round(sogMps, 3) },
+    ];
+    if ("name" in seed) values.push({ path: "name", value: seed.name });
+    return { context: `vessels.urn:mrn:imo:mmsi:${seed.mmsi}`, updates: [{ values }] };
+  });
+}
+
+function metersToAnchor(northM: number, eastM: number): { latitude: number; longitude: number } {
+  const lat = (ANCHOR.latitude * Math.PI) / 180;
+  return {
+    latitude: round(ANCHOR.latitude + northM / 111_320, 6),
+    longitude: round(ANCHOR.longitude + eastM / (111_320 * Math.cos(lat)), 6),
+  };
 }
 
 function delta(sample: Sample) {

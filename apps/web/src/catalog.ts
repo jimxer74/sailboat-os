@@ -129,7 +129,7 @@ function minSpanFor(type: string): number {
 }
 
 export const CATALOG: CatalogEntry[] = [
-  ...entries("Compound", ["windDial", "alarms", "anchorWatch"], ["miniMap"], true),
+  ...entries("Compound", ["windDial", "alarms", "anchorWatch", "aisTargets"], ["miniMap"], true),
   ...entries(
     "Data tiles",
     ["number", "multiValue", "minMaxAvg", "delta", "stopwatch", "countdown", "clock", "statusLight", "switchState"],
@@ -143,7 +143,7 @@ export const CATALOG: CatalogEntry[] = [
   ...entries(
     "Navigation",
     ["compass", "cogSog"],
-    ["xteWaypoint", "laylinesVmg", "polarTarget", "aisTargets", "cpaTcpa", "tideCurrent"],
+    ["xteWaypoint", "laylinesVmg", "polarTarget", "cpaTcpa", "tideCurrent"],
   ),
   ...entries("Charts", [], ["trend", "sparkline", "energyBar", "windHistogram", "polarPlot", "windRose"]),
   ...entries("Energy", [], ["energyBalance", "batteryBank", "mppt", "inverter", "fuelRange"]),

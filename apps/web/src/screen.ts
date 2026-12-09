@@ -10,6 +10,9 @@ import {
   type Reading,
   type Widget,
 } from "@sailboat/layout";
+import type { AisContact, AisLimits } from "./ais";
+import { DEFAULT_AIS_LIMITS } from "./ais";
+import { aisBody } from "./ais-view";
 import { historySectionOpen, setHistorySectionOpen } from "./alarm-history-pref";
 import { CATALOG, IMPLEMENTED, catalogEntry } from "./catalog";
 import { pagesForDevice } from "./pages";
@@ -31,6 +34,8 @@ export type ScreenModel = {
   readings: Map<string, ScreenReading>;
   alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
   notices: { message: string; at: string }[];
+  ais: AisContact[];
+  aisLimits: AisLimits;
   anchor: {
     set: boolean;
     latitude: number | null;
@@ -111,6 +116,15 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
             ? `${anchor.latitude.toFixed(5)}°  ${anchor.longitude.toFixed(5)}°`
             : "--";
       }
+      continue;
+    }
+    if (type === "aisTargets") {
+      if (article.querySelector(".ais-sort-menu:not([hidden])")) continue;
+      const tools = article.querySelector(".widget-tools");
+      const widget = findWidget(model, article.dataset.widget ?? "");
+      article.replaceChildren();
+      if (tools) article.append(tools);
+      article.append(aisCompound(model, widget));
       continue;
     }
     if (type === "alarms") {
@@ -266,12 +280,49 @@ function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
   }
   if (widget.type === "anchorWatch") return anchorBody(model, displayHeader(widget));
   if (widget.type === "alarms") return alarmsCompound(model, widget);
+  if (widget.type === "aisTargets") return aisCompound(model, widget);
   const wrap = document.createElement("div");
   wrap.append(heading(widget));
   const note = document.createElement("p");
   note.textContent = "Coming later. This compound widget does not show estimated data.";
   wrap.append(note);
   return wrap;
+}
+
+function aisCompound(model: ScreenModel, widget: Widget | undefined): HTMLElement {
+  const wrap = document.createElement("div");
+  if (widget) wrap.append(heading(widget));
+  const position = asLatLon(model.readings.get(model.paths.position ?? "navigation.position"));
+  const cog = asNumber(model.readings.get(model.paths.cog ?? "navigation.courseOverGroundTrue"));
+  const sog = asNumber(model.readings.get(model.paths.sog ?? "navigation.speedOverGround"));
+  wrap.append(
+    aisBody(
+      model.ais,
+      {
+        latitude: position?.value.latitude,
+        longitude: position?.value.longitude,
+        cogRad: cog?.value,
+        sogMps: sog?.value,
+        fixAt: position?.at,
+      },
+      model.aisLimits ?? DEFAULT_AIS_LIMITS,
+      model.now,
+      deviceClassForWidth(model.width),
+    ),
+  );
+  return wrap;
+}
+
+function asLatLon(reading: { value: unknown; at: number } | undefined): { value: { latitude: number; longitude: number }; at: number } | undefined {
+  if (!reading || !reading.value || typeof reading.value !== "object") return undefined;
+  const value = reading.value as { latitude?: unknown; longitude?: unknown };
+  if (typeof value.latitude !== "number" || typeof value.longitude !== "number") return undefined;
+  return { value: { latitude: value.latitude, longitude: value.longitude }, at: reading.at };
+}
+
+function asNumber(reading: { value: unknown; at: number } | undefined): { value: number; at: number } | undefined {
+  if (!reading || typeof reading.value !== "number" || !Number.isFinite(reading.value)) return undefined;
+  return { value: reading.value, at: reading.at };
 }
 
 function alarmsCompound(model: ScreenModel, widget: Widget | undefined): HTMLElement {

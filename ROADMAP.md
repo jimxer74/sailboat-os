@@ -22,7 +22,7 @@ Freeboard-SK and KIP are Signal K webapps. The full Signal K image already knows
 
 ## AIS and radar targets
 
-AIS and radar are marked absent on the HR38. When a receiver or a radar is actually fitted, target alarms are another local rule: closest point of approach, or a target inside a radius, from Signal K's AIS and radar paths. Same notifier path as the anchor alarm. No autopilot reaction.
+AIS and radar are marked absent on the HR38. The app can already list AIS targets and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is actually fitted, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
 
 ## Uplink, for real
 
