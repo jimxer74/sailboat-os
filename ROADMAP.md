@@ -32,6 +32,20 @@ The ntfy notifier and its offline queue are the seam. The next step is a Tailsca
 
 A new boat is a new JSON file that passes the schema. Shared code should not gain hull-specific branches. If a rule needs a fact that is not in the file, add the fact to the schema.
 
+## Later / ideas
+
+Not planned yet. These are notes, not a commitment to build them.
+
+### Time-series log
+
+Keep a long-term record of every Signal K datapoint: wind, speeds, heading, depth, energy, and the rest. The Pi writes it first and keeps it locally, so a passage with no internet still produces a complete log.
+
+When an uplink is up (Starlink, marina Wi-Fi, or a phone hotspot), the log can sync to long-term storage. The data stays the owner's. The file format and the place it lands should both be open, in line with no accounts and no lock-in. A different disk, a different host, or a copy the owner keeps themselves should all be possible.
+
+From that history, later analysis could derive performance numbers and measured polars: target boat speed for a given true wind angle and true wind speed. Those polars could then feed weather routing against a wind and weather forecast. Routing is advice. It does not steer, and the onboard alarms never read the log or the forecast. They keep running on the live bus alone.
+
+The logger should draw as little power as practical, and stay a separate module. Heavy work, such as fitting polars or running a route, belongs on another computer, not on the Pi that is keeping the watch.
+
 ## Still out of scope
 
 Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.
