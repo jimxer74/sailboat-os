@@ -4,12 +4,19 @@ import {
   HEADER_STALE_MS,
   chooseHeaderWind,
   formatPosition,
+  headerAlarms,
   headerPosition,
   readNumber,
 } from "../src/header-status.ts";
 import { trueWindFromApparent } from "../src/units.ts";
 
 const now = 50_000;
+
+test("the header alarm count is active for any alarm and quiet when none are", () => {
+  assert.deepEqual(headerAlarms([]), { count: 0, active: false });
+  assert.deepEqual(headerAlarms([{ severity: "warning" }]), { count: 1, active: true });
+  assert.deepEqual(headerAlarms([{ severity: "warning" }, { severity: "alarm" }]), { count: 2, active: true });
+});
 
 test("position uses degrees and decimal minutes", () => {
   assert.equal(formatPosition(38 + 57.1 / 60, 20 + 45.3 / 60), "38°57.1'N 20°45.3'E");

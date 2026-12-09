@@ -8,6 +8,7 @@
   --ok: #8fd6b4;
   --warn: #f0c36a;
   --alarm: #ff7b7b;
+  --header-alarm: #ff5c4c;
   --sail: #d5efe4;
   --shadow: 0 12px 40px rgb(0 0 0 / 28%);
   font-family: "Segoe UI", "Helvetica Neue", sans-serif;
@@ -438,6 +439,7 @@ button.night {
   --ok: #ffb4a8;
   --warn: #ff8d78;
   --alarm: #ff5c4c;
+  --header-alarm: #ff8f86;
   --sail: #ffe4dc;
   --port: #ff6b5c;
   --stbd: #8fd6b4;
@@ -475,17 +477,25 @@ header button.icon-button { width: 2rem; height: 2rem; flex-shrink: 0; }
 .chip strong { font-weight: 650; }
 .chip .is-stale { color: var(--muted); font-weight: 500; }
 button.chip-alarms {
-  border: 1px solid var(--line);
-  background: transparent;
-  border-radius: 999px;
-  min-height: 28px;
-  padding: 0.05rem 0.45rem;
+  border: 0;
+  background: none;
+  border-radius: 0;
+  min-height: 0;
+  padding: 0;
+  box-shadow: none;
   cursor: pointer;
-  flex-shrink: 0;
+  color: inherit;
 }
-button.chip-alarms[data-severity="none"] { color: var(--muted); }
-button.chip-alarms[data-severity="warning"] { color: var(--warn); border-color: var(--warn); }
-button.chip-alarms[data-severity="alarm"] { color: var(--alarm); border-color: var(--alarm); }
+button.chip-alarms[data-active="true"],
+button.chip-alarms[data-active="true"] .k,
+button.chip-alarms[data-active="true"] strong {
+  color: var(--header-alarm);
+}
+button.chip-alarms:focus { outline: none; }
+button.chip-alarms:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 3px;
+}
 .long { display: none; }
 .short { display: inline; }
 @media (min-width: 640px) {

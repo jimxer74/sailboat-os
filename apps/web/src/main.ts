@@ -77,7 +77,7 @@ app.innerHTML = `
       <h1 id="boat-name">Connecting</h1>
     </div>
     <div id="status-strip" class="status-strip" aria-label="Boat status">
-      <button type="button" id="header-alarms" class="chip chip-alarms" data-open-page="alarms" data-severity="none">
+      <button type="button" id="header-alarms" class="chip chip-alarms" data-open-page="alarms" data-active="false" aria-label="No active alarms">
         <span class="k"><span class="long">Alarms</span><span class="short">Alm</span></span>
         <strong id="header-alarm-count">0</strong>
       </button>

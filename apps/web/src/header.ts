@@ -31,8 +31,9 @@ export function paintHeader(model: HeaderPaint): void {
   const alarmButton = document.getElementById("header-alarms");
   const alarmCount = document.getElementById("header-alarm-count");
   if (alarmButton) {
-    alarmButton.dataset.severity = alarms.severity;
-    alarmButton.setAttribute("aria-label", alarms.count === 0 ? "No active alarms" : `${alarms.count} active alarms`);
+    alarmButton.dataset.active = alarms.active ? "true" : "false";
+    const noun = alarms.count === 1 ? "alarm" : "alarms";
+    alarmButton.setAttribute("aria-label", alarms.count === 0 ? "No active alarms" : `${alarms.count} active ${noun}`);
   }
   if (alarmCount) alarmCount.textContent = String(alarms.count);
 

@@ -50,13 +50,9 @@ export function formatHousePercent(value: number | null): { text: string; stale:
   return { text: `${Math.round(ratio * 100)}%`, stale: false };
 }
 
-export function headerAlarms(alarms: { severity: string }[]): { count: number; severity: "none" | "warning" | "alarm" } {
-  let severity: "none" | "warning" | "alarm" = "none";
-  for (const alarm of alarms) {
-    if (alarm.severity === "alarm") severity = "alarm";
-    else if (alarm.severity === "warning" && severity !== "alarm") severity = "warning";
-  }
-  return { count: alarms.length, severity };
+/** Any active alarm, warning or alarm, marks the header. The color is not graded by severity. */
+export function headerAlarms(alarms: { severity: string }[]): { count: number; active: boolean } {
+  return { count: alarms.length, active: alarms.length > 0 };
 }
 
 export type HeaderWind = {

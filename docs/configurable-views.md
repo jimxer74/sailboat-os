@@ -10,7 +10,7 @@ A grid's column count is applied to the `cells` slot, the element that holds the
 
 Every widget has an optional `header`. When it is empty, the screen uses `title`, then the catalog label.
 
-The app header is not a layout widget, and it is the same width as the page content. It shows house state of charge, the active-alarm count, position, and wind speed, next to Night and Manage. Manage cannot edit it. A missing value, or one older than 15 seconds, shows `--`. Wind speed is labeled TWS when published true wind or the dial's computed true wind is fresh, and AWS otherwise. No wind angle or course is shown there.
+The app header is not a layout widget, and it is the same width as the page content. It shows house state of charge, the active-alarm count, position, and wind speed, next to Night and Manage. The alarm count is plain text in that same style. It turns red while any alarm is active, uses the ordinary text color when none are, and opens the Alarms page when tapped. Manage cannot edit it. A missing value, or one older than 15 seconds, shows `--`. Wind speed is labeled TWS when published true wind or the dial's computed true wind is fresh, and AWS otherwise. No wind angle or course is shown there.
 
 Layouts are saved by the alarm engine on the boat (`LAYOUT_DIR`, under the data directory) and cached in the phone's `localStorage` when the server cannot be reached. An invalid file falls back to the built-in pages. Alarms do not read the layout.
 
