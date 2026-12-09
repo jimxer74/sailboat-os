@@ -1,6 +1,7 @@
 import {
   clampSpan,
   deviceClassForWidth,
+  nextGridCell,
   reflow,
   resolveBinding,
   slotPlacement,
@@ -159,13 +160,8 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
       slot.dataset.columns = String(placement.columns);
       slot.style.setProperty("--cols", String(placement.columns));
     }
-    if (model.editing && page.template === "dashboard") {
-      const label = document.createElement("p");
-      label.className = "meta";
-      label.textContent = name === "top" ? "Top" : "Grid";
-      slot.append(label);
-    }
-    for (const widget of page.slots[name] ?? []) {
+    const widgets = page.slots[name] ?? [];
+    for (const widget of widgets) {
       slot.append(renderWidget(widget, model, columns, page.template, name));
     }
     if (model.editing) {
@@ -174,9 +170,25 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
       add.className = "add-widget";
       add.dataset.addWidget = name;
       add.textContent = "Add widget";
+      const spans = widgets.map((widget) => clampSpan(numberSetting(widget.settings, "colSpan", 1), columns));
+      const cell = nextGridCell(spans, columns);
+      add.dataset.gridRow = String(cell.row);
+      add.dataset.gridColumn = String(cell.column);
+      add.style.gridRow = String(cell.row);
+      add.style.gridColumn = `${cell.column} / span 1`;
       slot.append(add);
     }
-    root.append(slot);
+    if (model.editing && page.template === "dashboard") {
+      const block = document.createElement("div");
+      block.className = "slot-block";
+      const label = document.createElement("p");
+      label.className = "meta";
+      label.textContent = name === "top" ? "Top" : "Grid";
+      block.append(label, slot);
+      root.append(block);
+    } else {
+      root.append(slot);
+    }
   }
   host.append(root);
   const wind = host.querySelector(".widget-wind");

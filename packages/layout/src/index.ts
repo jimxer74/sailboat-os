@@ -22,6 +22,7 @@ export {
   clampSpan,
   columnsForWidth,
   deviceClassForWidth,
+  nextGridCell,
   reflow,
   rowsForWidgets,
   slotPlacement,

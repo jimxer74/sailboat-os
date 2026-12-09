@@ -53,3 +53,27 @@ export function clampSpan(span: number, columns: number): number {
   if (!Number.isFinite(span) || span < 1) return 1;
   return Math.min(Math.floor(span), Math.max(1, columns));
 }
+
+/**
+ * The first empty cell after these widget spans, in normal left-to-right flow.
+ * A span that does not fit on the current row starts the next row.
+ * Row and column are 1-based. The placeholder itself occupies one column.
+ */
+export function nextGridCell(spans: number[], columns: number): { row: number; column: number } {
+  const width = Math.max(1, Math.floor(columns));
+  let row = 1;
+  let column = 1;
+  for (const span of spans) {
+    const used = clampSpan(span, width);
+    if (column + used - 1 > width) {
+      row += 1;
+      column = 1;
+    }
+    column += used;
+    if (column > width) {
+      row += 1;
+      column = 1;
+    }
+  }
+  return { row, column };
+}

@@ -4,6 +4,7 @@ import {
   clampSpan,
   columnsForWidth,
   defaultLayout,
+  nextGridCell,
   rowsForWidgets,
   deviceClassForWidth,
   loadLayout,
@@ -105,6 +106,22 @@ test("columns per row wrap, and one column stays one column", () => {
   assert.deepEqual(slotPlacement(reflow("dashboard", 1440, 4), "top"), { columns: 1 });
   assert.equal(clampSpan(4, 2), 2);
   assert.equal(clampSpan(3, 1), 1);
+});
+
+test("the add-widget placeholder takes the first empty cell", () => {
+  assert.deepEqual(nextGridCell([], 3), { row: 1, column: 1 });
+  assert.deepEqual(nextGridCell([1], 3), { row: 1, column: 2 });
+  assert.deepEqual(nextGridCell([1, 1, 1, 1], 3), { row: 2, column: 2 });
+  assert.deepEqual(nextGridCell([1, 1, 1], 2), { row: 2, column: 2 });
+  assert.deepEqual(nextGridCell([1, 1, 1], 3), { row: 2, column: 1 });
+  assert.deepEqual(nextGridCell([1, 1], 1), { row: 3, column: 1 });
+  assert.deepEqual(nextGridCell([2, 2], 3), { row: 2, column: 3 });
+  assert.deepEqual(nextGridCell([2], 3), { row: 1, column: 3 });
+  const phoneColumns = columnsForWidth(4, 390);
+  assert.equal(phoneColumns, 2);
+  assert.deepEqual(nextGridCell([1, 1, 1], phoneColumns), { row: 2, column: 2 });
+  assert.deepEqual(nextGridCell([1, 1, 1], 4), { row: 1, column: 4 });
+  assert.deepEqual(nextGridCell([1], columnsForWidth(1, 1440)), { row: 2, column: 1 });
 });
 
 test("version 2 device overrides collapse to one maximum column count", () => {
