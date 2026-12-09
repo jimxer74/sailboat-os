@@ -1,81 +1,71 @@
+import {
+  defaultLayout,
+  deviceClassForWidth,
+  loadLayout,
+  type DeviceClass,
+  type Layout,
+  type TemplateId,
+} from "@sailboat/layout";
 import { registerSW } from "virtual:pwa-register";
+import { CATALOG } from "./catalog";
+import {
+  addPage,
+  addWidget,
+  deletePage,
+  movePage,
+  removeWidget,
+  renamePage,
+  setColumns,
+  setTemplate,
+  setWidgetBinding,
+} from "./layout-edit";
 import { connectSignalk, flattenSignalk, type LinkStatus } from "./signalk";
-import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type Stamped } from "./wind";
+import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
 
-type Severity = "warning" | "alarm";
-
-type Alarm = {
-  id: string;
-  severity: Severity;
-  message: string;
-  acknowledged: boolean;
-};
-
-type Anchor = {
-  set: boolean;
-  latitude: number | null;
-  longitude: number | null;
-  rodeOut_m: number | null;
-  distance_m: number | null;
-  radius_m: number | null;
-  dragging: boolean;
-  gpsFresh: boolean;
-};
-
-type Notice = { kind: string; message: string; at: string };
-
 type BoatState = {
-  boat: { name: string; builder: string; model: string; year: number };
+  boat: { builder: string; model: string };
   simulated: boolean;
   signalkConnected: boolean;
-  paths: {
-    position: string;
-    depth: string;
-    depthBelowSurface?: string;
-    houseSoc: string;
-    starterVoltage: string;
-    sog?: string;
-    stw?: string;
-    cog?: string;
-    heading?: string;
-    awa?: string;
-    aws?: string;
-    twaWater?: string;
-    twaGround?: string;
-    tws?: string;
-  };
-  units?: { speed: SpeedUnit; depth: DepthUnit; angle: "deg" };
-  depthReference?: DepthReference;
-  staleAfterS?: number;
-  maxRode_m: number | null;
-  swingTolerance_m: number;
-  thresholds: {
-    houseWarn: number;
-    houseAlarm: number;
-    starterWarnV: number;
-    starterAlarmV: number;
-  };
-  alarms: Alarm[];
-  anchor: Anchor;
-  notifications: Notice[];
+  paths?: Record<string, string | undefined>;
+  units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
+  depthReference?: "belowTransducer" | "belowSurface";
+  alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
+  anchor: ScreenModel["anchor"];
+  notifications: { message: string; at: string }[];
+  maxRode_m?: number | null;
 };
 
-type View = "now" | "wind" | "alarms" | "anchor";
+const LOCAL_KEY = "sailboat-layout";
+const HISTORY_KEY = "sailboat-layout-history";
+const LOCK_KEY = "sailboat-layout-lock";
 
 const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
 
-const live = new Map<string, Stamped>();
+const live = new Map<string, ScreenReading>();
 let boat: BoatState | null = null;
-let view: View = "now";
 let link: LinkStatus = "reconnecting";
 let apiOnline = false;
-let rodeTouched = false;
 let anchorError = "";
-let lastAlarmKey = "";
-let lastNoticeKey = "";
+let layout: Layout = defaultLayout();
+let saved: Layout = layout;
+let undo: Layout[] = [];
+let editing = false;
+let locked = false;
+let activePageId = "now";
+let preview: DeviceClass | null = null;
+let appNight = false;
+let builtKey = "";
+let pendingSlot = "list";
+
+try {
+  locked = localStorage.getItem(LOCK_KEY) === "1";
+  appNight = localStorage.getItem("sailboat-theme") === "night";
+} catch {
+  locked = false;
+}
 
 app.innerHTML = `
   <header>
@@ -83,198 +73,205 @@ app.innerHTML = `
       <p class="eyebrow">Sailboat OS</p>
       <h1 id="boat-name">Connecting</h1>
     </div>
-    <p id="link-status" class="status">Looking for the boat</p>
+    <div class="header-actions">
+      <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
+      <button type="button" id="lock-toggle" class="night">Lock</button>
+      <button type="button" id="edit-toggle" class="night">Edit</button>
+      <p id="link-status" class="status">Looking for the boat</p>
+    </div>
   </header>
   <p id="sim-banner" class="banner" hidden></p>
   <p class="safety">Watch only. This app does not steer, start the engine, or run pumps.</p>
-  <main>
-    <section id="view-now">
-      <div class="grid">
-        <article>
-          <h2>Latitude</h2>
-          <p id="lat" class="value">—</p>
-        </article>
-        <article>
-          <h2>Longitude</h2>
-          <p id="lon" class="value">—</p>
-        </article>
-        <article class="wide">
-          <h2>Depth</h2>
-          <p id="depth" class="value large">—</p>
-          <p class="unit">Below the transducer</p>
-        </article>
-        <article class="wide">
-          <h2>House battery</h2>
-          <p id="soc" class="value large">—</p>
-          <div class="bar" aria-hidden="true"><div id="soc-bar"></div></div>
-        </article>
-        <article class="wide">
-          <h2>Starter battery</h2>
-          <p id="starter" class="value large">—</p>
-          <p class="unit">Volts</p>
-        </article>
-      </div>
-    </section>
-    <section id="view-wind" hidden>
-      <div class="wind-bar">
-        <p id="wind-hint" class="hint"></p>
-        <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
-      </div>
-      <div class="hdg-row">
-        <p><span>HDG</span> <strong id="wind-hdg">--</strong></p>
-        <p><span>COG</span> <strong id="wind-cog">--</strong></p>
-      </div>
-      <div id="wind-dial"></div>
-      <p id="wind-summary" class="sr-only"></p>
-      <ul class="legend">
-        <li><i class="swatch apparent"></i> <span>Apparent</span></li>
-        <li><i class="swatch true"></i> <span id="legend-true">True</span></li>
-      </ul>
-      <div class="wind-readouts">
-        <article><h2>AWS</h2><p><strong id="wind-aws">--</strong> <span id="wind-aws-unit">kn</span></p></article>
-        <article><h2>TWS</h2><p><strong id="wind-tws">--</strong> <span id="wind-tws-unit">kn</span></p></article>
-        <article><h2>SOG</h2><p><strong id="wind-sog">--</strong> <span id="wind-sog-unit">kn</span></p></article>
-        <article><h2>STW</h2><p><strong id="wind-stw">--</strong> <span id="wind-stw-unit">kn</span></p></article>
-        <article class="wide"><h2>Depth</h2><p><strong id="wind-depth">--</strong> <span id="wind-depth-unit">m</span> <span id="wind-depth-ref">below transducer</span></p></article>
-      </div>
-    </section>
-    <section id="view-alarms" hidden>
-      <div id="alarm-list"></div>
-      <h2>Recent</h2>
-      <ul id="recent" class="recent"></ul>
-    </section>
-    <section id="view-anchor" hidden>
-      <article class="panel">
-        <h2>Anchor watch</h2>
-        <p id="anchor-summary" class="value">No watch set</p>
-        <dl>
-          <dt>Distance</dt><dd id="anchor-distance">—</dd>
-          <dt>Radius</dt><dd id="anchor-radius">—</dd>
-          <dt>Drop</dt><dd id="anchor-drop">—</dd>
-        </dl>
-        <form id="anchor-form">
-          <label>Rode out, meters
-            <input id="rode" name="rode" inputmode="decimal" min="1" step="0.5" value="30" required />
-          </label>
-          <button class="action" id="set-anchor" type="submit">Set anchor watch</button>
-        </form>
-        <button class="action secondary" id="clear-anchor" type="button">Clear watch</button>
-        <p id="anchor-error" class="error" role="alert"></p>
-        <p class="hint">The circle is the horizontal reach of the rode at the current depth, plus swing room. Setting a watch records the drop. It does not deploy the anchor.</p>
-      </article>
-    </section>
-  </main>
-  <nav>
-    <button type="button" data-view="now" aria-current="page">Now</button>
-    <button type="button" data-view="wind">Wind</button>
-    <button type="button" data-view="alarms">Alarms <span id="alarm-count" class="badge" hidden>0</span></button>
-    <button type="button" data-view="anchor">Anchor</button>
-  </nav>
+  <div id="edit-bar" class="edit-bar" hidden></div>
+  <div id="page-root"></div>
+  <nav id="page-nav"></nav>
+  <dialog id="edit-confirm">
+    <p>Edit the layout? Widgets stay read-only, and alarms keep running in the alarm engine.</p>
+    <div class="dialog-actions">
+      <button type="button" id="edit-yes" class="action">Edit</button>
+      <button type="button" id="edit-no" class="action secondary">Cancel</button>
+    </div>
+  </dialog>
+  <dialog id="catalog-dialog">
+    <input id="catalog-search" placeholder="Search widgets" aria-label="Search widgets" />
+    <div id="catalog-results"></div>
+    <button type="button" id="catalog-close" class="action secondary">Close</button>
+  </dialog>
+  <dialog id="binding-dialog">
+    <label>Signal K path <input id="binding-path" list="path-list" /></label>
+    <datalist id="path-list"></datalist>
+    <div class="dialog-actions">
+      <button type="button" id="binding-save" class="action">Use path</button>
+      <button type="button" id="binding-close" class="action secondary">Close</button>
+    </div>
+  </dialog>
 `;
 
-const byId = <T extends HTMLElement>(id: string) => {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`Missing #${id}`);
-  return node as T;
-};
+const pageRoot = byId<HTMLElement>("page-root");
+const editBar = byId<HTMLElement>("edit-bar");
+const nav = byId<HTMLElement>("page-nav");
+
+document.documentElement.dataset.theme = appNight ? "night" : "day";
+byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
+byId<HTMLButtonElement>("night-toggle").textContent = appNight ? "Day" : "Night";
+syncLockButton();
 
 app.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  const nav = target.closest<HTMLButtonElement>("nav button[data-view]");
-  if (
-    nav?.dataset.view === "now" ||
-    nav?.dataset.view === "wind" ||
-    nav?.dataset.view === "alarms" ||
-    nav?.dataset.view === "anchor"
-  ) {
-    view = nav.dataset.view;
-    paintView();
+  const pageButton = target.closest<HTMLButtonElement>("nav button[data-page]");
+  if (pageButton?.dataset.page) {
+    activePageId = pageButton.dataset.page;
+    builtKey = "";
+    paint();
     return;
   }
   const ack = target.closest<HTMLButtonElement>("button[data-ack]");
   if (ack?.dataset.ack) void acknowledge(ack.dataset.ack);
+  const add = target.closest<HTMLButtonElement>("button[data-add-widget]");
+  if (add?.dataset.addWidget) openCatalog(add.dataset.addWidget);
+  const remove = target.closest<HTMLButtonElement>("button[data-remove-widget]");
+  if (remove?.dataset.removeWidget) changeLayout(removeWidget(layout, activePageId, remove.dataset.removeWidget));
+  const bind = target.closest<HTMLButtonElement>("button[data-bind-widget]");
+  if (bind?.dataset.bindWidget) openBinding(bind.dataset.bindWidget);
 });
 
-byId<HTMLFormElement>("anchor-form").addEventListener("submit", (event) => {
+app.addEventListener("submit", (event) => {
+  const form = event.target;
+  if (!(form instanceof HTMLFormElement) || form.id !== "anchor-form") return;
   event.preventDefault();
   void setAnchor();
 });
-byId<HTMLButtonElement>("clear-anchor").addEventListener("click", () => {
-  void clearAnchor();
-});
-byId<HTMLInputElement>("rode").addEventListener("input", () => {
-  rodeTouched = true;
-});
 
-const nightToggle = byId<HTMLButtonElement>("night-toggle");
-function applyTheme(nightOn: boolean): void {
-  document.documentElement.dataset.theme = nightOn ? "night" : "day";
-  nightToggle.setAttribute("aria-pressed", nightOn ? "true" : "false");
-  nightToggle.textContent = nightOn ? "Day" : "Night";
-}
-try {
-  applyTheme(localStorage.getItem("sailboat-theme") === "night");
-} catch {
-  applyTheme(false);
-}
-nightToggle.addEventListener("click", () => {
-  const nightOn = document.documentElement.dataset.theme !== "night";
-  applyTheme(nightOn);
+byId("edit-toggle").addEventListener("click", () => {
+  if (locked) return;
+  if (editing) {
+    editing = false;
+    preview = null;
+    builtKey = "";
+    paint();
+    return;
+  }
+  byId<HTMLDialogElement>("edit-confirm").showModal();
+});
+byId("edit-yes").addEventListener("click", () => {
+  byId<HTMLDialogElement>("edit-confirm").close();
+  editing = true;
+  undo = [];
+  builtKey = "";
+  paint();
+});
+byId("edit-no").addEventListener("click", () => byId<HTMLDialogElement>("edit-confirm").close());
+byId("lock-toggle").addEventListener("click", () => {
+  locked = !locked;
   try {
-    localStorage.setItem("sailboat-theme", nightOn ? "night" : "day");
+    localStorage.setItem(LOCK_KEY, locked ? "1" : "0");
   } catch {
-    // Private browsing can refuse storage. The theme still applies for this visit.
+    // The lock still applies until reload.
   }
+  if (locked && editing) editing = false;
+  syncLockButton();
+  builtKey = "";
+  paint();
+});
+byId("night-toggle").addEventListener("click", () => {
+  appNight = !appNight;
+  document.documentElement.dataset.theme = appNight ? "night" : "day";
+  byId<HTMLButtonElement>("night-toggle").textContent = appNight ? "Day" : "Night";
+  byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
+  try {
+    localStorage.setItem("sailboat-theme", appNight ? "night" : "day");
+  } catch {
+    // The theme still applies for this visit.
+  }
+  builtKey = "";
+  paint();
+});
+pageRoot.addEventListener("click", (event) => {
+  const target = event.target;
+  if (target instanceof HTMLButtonElement && target.id === "clear-anchor") void clearAnchor();
+});
+byId("catalog-close").addEventListener("click", () => byId<HTMLDialogElement>("catalog-dialog").close());
+byId<HTMLInputElement>("catalog-search").addEventListener("input", renderCatalog);
+byId("binding-close").addEventListener("click", () => byId<HTMLDialogElement>("binding-dialog").close());
+byId("binding-save").addEventListener("click", () => {
+  const widgetId = byId<HTMLInputElement>("binding-path").dataset.widget ?? "";
+  const path = byId<HTMLInputElement>("binding-path").value.trim();
+  changeLayout(setWidgetBinding(layout, activePageId, widgetId, path, undefined));
+  byId<HTMLDialogElement>("binding-dialog").close();
 });
 
-function paintView(): void {
-  for (const name of ["now", "wind", "alarms", "anchor"] as const) {
-    byId<HTMLElement>(`view-${name}`).hidden = view !== name;
-  }
-  for (const button of document.querySelectorAll<HTMLButtonElement>("#app nav button[data-view]")) {
-    if (button.dataset.view === view) button.setAttribute("aria-current", "page");
-    else button.removeAttribute("aria-current");
-  }
+window.addEventListener("resize", () => {
+  builtKey = "";
+  paint();
+});
+
+void boot();
+
+async function boot(): Promise<void> {
+  layout = await loadStoredLayout();
+  saved = structuredClone(layout);
+  void refreshState();
+  void seedSignalk();
+  listenForState();
+  connectSignalk(
+    (path, value) => {
+      remember(path, value);
+      paint();
+    },
+    (status) => {
+      link = status;
+      paintStatus();
+    },
+  );
+  setInterval(() => {
+    if (!apiOnline) void refreshState();
+    else paint();
+  }, 1000);
 }
 
-function paintInstruments(): void {
-  const paths = boat?.paths;
-  const position = paths ? asPosition(valueOf(paths.position)) : null;
-  byId("lat").textContent = position ? formatCoord(position.latitude, true) : "—";
-  byId("lon").textContent = position ? formatCoord(position.longitude, false) : "—";
-
-  const depth = paths ? asNumber(valueOf(paths.depth)) : null;
-  byId("depth").textContent = depth == null ? "—" : `${formatNumber(depth, 1)} m`;
-
-  const soc = paths ? asRatio(valueOf(paths.houseSoc)) : null;
-  const socNode = byId("soc");
-  const socBar = byId("soc-bar");
-  if (soc == null) {
-    socNode.textContent = "—";
-    socNode.className = "value large";
-    socBar.style.width = "0";
-    socBar.className = "";
-  } else {
-    const level = levelFor(soc, boat?.thresholds.houseAlarm ?? 0.2, boat?.thresholds.houseWarn ?? 0.3);
-    socNode.textContent = formatPercent(soc);
-    socNode.className = `value large ${level}`;
-    socBar.style.width = `${Math.round(soc * 100)}%`;
-    socBar.className = level === "ok" ? "" : level;
+function paint(): void {
+  paintStatus();
+  const device = preview ?? deviceClassForWidth(window.innerWidth);
+  const pages = pagesForDevice(layout, device);
+  if (!pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
+  renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
+  const key = JSON.stringify({
+    layout,
+    editing,
+    activePageId,
+    preview,
+    appNight,
+    width: preview ? preview : deviceClassForWidth(window.innerWidth),
+    anchorSet: boat?.anchor?.set ?? false,
+  });
+  if (key !== builtKey) {
+    builtKey = key;
+    renderPage(pageRoot, model());
+    const rode = document.getElementById("rode");
+    if (rode instanceof HTMLInputElement && boat?.anchor?.rodeOut_m) rode.value = String(boat.anchor.rodeOut_m);
   }
+  updateLive(pageRoot, model());
+  paintEditBar();
+}
 
-  const starter = paths ? asNumber(valueOf(paths.starterVoltage)) : null;
-  const starterNode = byId("starter");
-  if (starter == null) {
-    starterNode.textContent = "—";
-    starterNode.className = "value large";
-  } else {
-    const low = boat?.thresholds.starterAlarmV ?? 12.1;
-    const warn = boat?.thresholds.starterWarnV ?? 12.4;
-    const level = starter < low ? "alarm" : starter < warn ? "warn" : "ok";
-    starterNode.textContent = `${formatNumber(starter, 2)} V`;
-    starterNode.className = `value large ${level}`;
-  }
+function model(): ScreenModel {
+  return {
+    layout,
+    editing,
+    activePageId,
+    preview,
+    width: window.innerWidth,
+    now: Date.now(),
+    appNight,
+    units: { speed: boat?.units?.speed ?? "kn", depth: boat?.units?.depth ?? "m" },
+    depthReference: boat?.depthReference ?? "belowTransducer",
+    paths: boat?.paths ?? {},
+    readings: live,
+    alarms: boat?.alarms ?? [],
+    notices: boat?.notifications ?? [],
+    anchor: boat?.anchor ?? null,
+  };
 }
 
 function paintStatus(): void {
@@ -289,158 +286,290 @@ function paintStatus(): void {
     status.textContent = "Signal K live";
     status.className = "status live";
   }
-  if (boat) {
-    byId("boat-name").textContent = `${boat.boat.builder} ${boat.boat.model}`;
-  }
+  if (boat) byId("boat-name").textContent = `${boat.boat.builder} ${boat.boat.model}`;
   const banner = byId("sim-banner");
   if (boat?.simulated) {
     banner.hidden = false;
     banner.textContent = "Simulated data. This is the fake boat, not a live fix.";
-  } else {
-    banner.hidden = true;
+  } else banner.hidden = true;
+}
+
+function paintEditBar(): void {
+  editBar.hidden = !editing;
+  if (!editing) {
+    editBar.replaceChildren();
+    return;
+  }
+  if (editBar.childElementCount > 0 && document.activeElement && editBar.contains(document.activeElement)) return;
+  const page = layout.pages.find((item) => item.id === activePageId);
+  editBar.replaceChildren();
+  const row = document.createElement("div");
+  row.className = "edit-row";
+  row.append(
+    labeled("Page", pageSelect(page?.id ?? "")),
+    button("Add page", () => {
+      const name = window.prompt("Page name", "Page");
+      if (!name) return;
+      const next = addPage(layout, name);
+      const created = next.pages[next.pages.length - 1];
+      changeLayout(next);
+      if (created) activePageId = created.id;
+    }),
+    button("Rename", () => {
+      const name = window.prompt("Page name", page?.name ?? "");
+      if (!name) return;
+      changeLayout(renamePage(layout, activePageId, name));
+    }),
+    button("Up", () => changeLayout(movePage(layout, activePageId, -1))),
+    button("Down", () => changeLayout(movePage(layout, activePageId, 1))),
+    button("Delete", () => {
+      if (!window.confirm("Delete this page?")) return;
+      changeLayout(deletePage(layout, activePageId));
+    }),
+  );
+  const row2 = document.createElement("div");
+  row2.className = "edit-row";
+  const template = document.createElement("select");
+  template.ariaLabel = "Template";
+  for (const name of ["single", "grid", "split", "stack", "dashboard", "tv"] as const) {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    if (page?.template === name) option.selected = true;
+    template.append(option);
+  }
+  template.addEventListener("change", () => changeLayout(setTemplate(layout, activePageId, template.value as TemplateId)));
+  const columns = document.createElement("select");
+  columns.ariaLabel = "Columns";
+  for (const count of [2, 3, 4] as const) {
+    const option = document.createElement("option");
+    option.value = String(count);
+    option.textContent = `${count} columns`;
+    if (page?.columns === count) option.selected = true;
+    columns.append(option);
+  }
+  columns.addEventListener("change", () => changeLayout(setColumns(layout, activePageId, Number(columns.value) as 2 | 3 | 4)));
+  row2.append(template, columns);
+  for (const device of ["phone", "tablet", "laptop", "tv"] as const) {
+    const previewButton = button(device, () => {
+      preview = preview === device ? null : device;
+      builtKey = "";
+      paint();
+    });
+    if (preview === device) previewButton.setAttribute("aria-current", "true");
+    row2.append(previewButton);
+  }
+  const row3 = document.createElement("div");
+  row3.className = "edit-row";
+  row3.append(
+    button("Undo", () => {
+      const previous = undo.pop();
+      if (!previous) return;
+      layout = previous;
+      builtKey = "";
+      paint();
+    }),
+    button("Save", () => void persist(layout)),
+    button("Roll back", () => void rollback()),
+    button("Export", exportLayout),
+    button("Import", importLayout),
+  );
+  editBar.append(row, row2, row3);
+}
+
+function changeLayout(next: Layout): void {
+  undo.push(structuredClone(layout));
+  layout = next;
+  builtKey = "";
+  paint();
+}
+
+function openCatalog(slot: string): void {
+  pendingSlot = slot;
+  byId<HTMLInputElement>("catalog-search").value = "";
+  renderCatalog();
+  byId<HTMLDialogElement>("catalog-dialog").showModal();
+}
+
+function renderCatalog(): void {
+  const query = byId<HTMLInputElement>("catalog-search").value.trim().toLowerCase();
+  const results = byId("catalog-results");
+  results.replaceChildren();
+  for (const entry of CATALOG) {
+    if (query && !`${entry.title} ${entry.type} ${entry.group}`.toLowerCase().includes(query)) continue;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "catalog-item";
+    row.disabled = !entry.implemented;
+    const name = document.createElement("strong");
+    name.textContent = entry.title;
+    const meta = document.createElement("span");
+    meta.textContent = entry.implemented ? entry.group : `${entry.group} · Coming later`;
+    row.append(name, meta);
+    if (entry.implemented) {
+      row.addEventListener("click", () => {
+        changeLayout(addWidget(layout, activePageId, pendingSlot, entry.type, entry.title));
+        byId<HTMLDialogElement>("catalog-dialog").close();
+      });
+    }
+    results.append(row);
   }
 }
 
-function paintAlarms(): void {
-  const alarms = boat?.alarms ?? [];
-  const key = JSON.stringify(alarms);
-  const list = byId("alarm-list");
-  if (key !== lastAlarmKey) {
-    lastAlarmKey = key;
-    list.replaceChildren();
-    if (alarms.length === 0) {
-      const empty = document.createElement("p");
-      empty.className = "empty";
-      empty.textContent = "No active alarms.";
-      list.append(empty);
-    }
-    for (const alarm of alarms) {
-      const card = document.createElement("article");
-      card.className = `alarm ${alarm.severity}${alarm.acknowledged ? " acked" : ""}`;
-      const meta = document.createElement("p");
-      meta.className = "meta";
-      meta.textContent = `${alarm.severity}${alarm.acknowledged ? " · acknowledged" : ""}`;
-      const message = document.createElement("p");
-      message.textContent = alarm.message;
-      card.append(meta, message);
-      if (!alarm.acknowledged) {
-        const button = document.createElement("button");
-        button.className = "action secondary";
-        button.type = "button";
-        button.dataset.ack = alarm.id;
-        button.textContent = "Acknowledge";
-        card.append(button);
+function openBinding(widgetId: string): void {
+  const input = byId<HTMLInputElement>("binding-path");
+  input.dataset.widget = widgetId;
+  const page = layout.pages.find((item) => item.id === activePageId);
+  const widget = page ? Object.values(page.slots).flat().find((item) => item.id === widgetId) : undefined;
+  input.value = widget?.bindings[0]?.paths[0] ?? "";
+  const list = byId("path-list");
+  list.replaceChildren();
+  for (const path of [...live.keys()].sort()) {
+    const option = document.createElement("option");
+    option.value = path;
+    list.append(option);
+  }
+  byId<HTMLDialogElement>("binding-dialog").showModal();
+}
+
+async function persist(next: Layout): Promise<void> {
+  saved = structuredClone(next);
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(next));
+    const history = readHistory();
+    history.unshift({ id: String(Date.now()), savedAt: new Date().toISOString(), layout: next });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(0, 20)));
+  } catch {
+    // The server copy can still succeed.
+  }
+  try {
+    const response = await fetch("/api/layout", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ layout: next }),
+    });
+    if (!response.ok) anchorError = "Could not save the layout on the boat.";
+  } catch {
+    anchorError = "Saved on this phone. The boat server was unreachable.";
+  }
+}
+
+async function rollback(): Promise<void> {
+  try {
+    const response = await fetch("/api/layout");
+    if (response.ok) {
+      const body = (await response.json()) as { history?: { id: string; savedAt: string }[] };
+      const latest = body.history?.[0];
+      if (latest) {
+        const restored = await fetch("/api/layout/rollback", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: latest.id }),
+        });
+        if (restored.ok) {
+          const payload = (await restored.json()) as { layout?: unknown };
+          const loaded = loadLayout(payload.layout);
+          layout = loaded.layout;
+          builtKey = "";
+          paint();
+          return;
+        }
       }
-      list.append(card);
     }
+  } catch {
+    // Fall through to the phone history.
   }
-  const badge = byId("alarm-count");
-  const unacked = alarms.filter((alarm) => !alarm.acknowledged).length;
-  badge.hidden = unacked === 0;
-  badge.textContent = String(unacked);
+  const history = readHistory();
+  const previous = history[1] ?? history[0];
+  if (!previous) return;
+  const loaded = loadLayout(previous.layout);
+  layout = loaded.layout;
+  builtKey = "";
+  paint();
+}
 
-  const notices = boat?.notifications ?? [];
-  const noticeKey = JSON.stringify(notices);
-  if (noticeKey !== lastNoticeKey) {
-    lastNoticeKey = noticeKey;
-    const recent = byId("recent");
-    recent.replaceChildren();
-    if (notices.length === 0) {
-      const item = document.createElement("li");
-      item.textContent = "Nothing sent yet.";
-      recent.append(item);
+function exportLayout(): void {
+  const blob = new Blob([JSON.stringify(layout, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "sailboat-layout.json";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function importLayout(): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "application/json";
+  input.addEventListener("change", () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    void file.text().then((text) => {
+      const loaded = loadLayout(JSON.parse(text));
+      if (loaded.fallback) {
+        window.alert(loaded.error || "That layout file is not valid. The current pages were kept.");
+        return;
+      }
+      changeLayout(loaded.layout);
+    }).catch(() => window.alert("That file is not JSON. The current pages were kept."));
+  });
+  input.click();
+}
+
+async function loadStoredLayout(): Promise<Layout> {
+  try {
+    const response = await fetch("/api/layout");
+    if (response.ok) {
+      const body = (await response.json()) as { layout?: unknown };
+      if (body.layout) {
+        const loaded = loadLayout(body.layout);
+        if (!loaded.fallback) return loaded.layout;
+      }
     }
-    for (const notice of notices) {
-      const item = document.createElement("li");
-      const when = document.createElement("time");
-      when.dateTime = notice.at;
-      when.textContent = formatTime(notice.at);
-      item.append(when, document.createTextNode(notice.message));
-      recent.append(item);
+  } catch {
+    // The phone cache is next.
+  }
+  try {
+    const raw = localStorage.getItem(LOCAL_KEY);
+    if (raw) {
+      const loaded = loadLayout(JSON.parse(raw));
+      if (!loaded.fallback) return loaded.layout;
     }
+  } catch {
+    // The built-in pages are next.
+  }
+  return defaultLayout();
+}
+
+function readHistory(): { id: string; savedAt: string; layout: unknown }[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]") as { id: string; savedAt: string; layout: unknown }[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
   }
 }
 
-function paintAnchor(): void {
-  const anchor = boat?.anchor;
-  const summary = byId("anchor-summary");
-  if (!anchor?.set) {
-    summary.textContent = "No watch set";
-    summary.className = "value";
-  } else if (!anchor.gpsFresh) {
-    summary.textContent = "Waiting for GPS";
-    summary.className = "value";
-  } else if (anchor.dragging) {
-    summary.textContent = "Dragging";
-    summary.className = "value dragging";
-  } else {
-    summary.textContent = "Holding";
-    summary.className = "value holding";
-  }
-  byId("anchor-distance").textContent =
-    anchor?.distance_m == null ? "—" : `${formatNumber(anchor.distance_m, 0)} m`;
-  byId("anchor-radius").textContent =
-    anchor?.radius_m == null ? "—" : `${formatNumber(anchor.radius_m, 0)} m`;
-  byId("anchor-drop").textContent =
-    anchor?.set && anchor.latitude != null && anchor.longitude != null
-      ? `${formatCoord(anchor.latitude, true)}  ${formatCoord(anchor.longitude, false)}`
-      : "—";
-  const rode = byId<HTMLInputElement>("rode");
-  if (!rodeTouched && anchor?.rodeOut_m && document.activeElement !== rode) {
-    const next = String(anchor.rodeOut_m);
-    if (rode.value !== next) rode.value = next;
-  }
-  if (boat?.maxRode_m) rode.max = String(boat.maxRode_m);
-  byId("anchor-error").textContent = anchorError;
-  const tolerance = boat?.swingTolerance_m;
-  const hint = document.querySelector("#view-anchor .hint");
-  if (hint && tolerance != null) {
-    hint.textContent = `The circle is the horizontal reach of the rode at the current depth, plus ${formatNumber(tolerance, 0)} m for swing and GPS wander. Setting a watch records the drop. It does not deploy the anchor.`;
-  }
+function syncLockButton(): void {
+  const button = byId<HTMLButtonElement>("lock-toggle");
+  button.textContent = locked ? "Unlock" : "Lock";
+  button.setAttribute("aria-pressed", locked ? "true" : "false");
+  byId<HTMLButtonElement>("edit-toggle").disabled = locked;
 }
 
-function paint(): void {
-  paintStatus();
-  paintInstruments();
-  paintWind(windModel());
-  paintAlarms();
-  paintAnchor();
-}
-
-function windModel() {
-  const paths = boat?.paths;
-  const pick = (path: string | undefined) => (path ? live.get(path) : undefined);
-  return {
-    now: Date.now(),
-    staleAfterMs: (boat?.staleAfterS ?? 15) * 1000,
-    speedUnit: boat?.units?.speed ?? "kn",
-    depthUnit: boat?.units?.depth ?? "m",
-    depthReference: boat?.depthReference ?? "belowTransducer",
-    readings: {
-      awa: pick(paths?.awa),
-      aws: pick(paths?.aws),
-      twaWater: pick(paths?.twaWater),
-      twaGround: pick(paths?.twaGround),
-      tws: pick(paths?.tws),
-      sog: pick(paths?.sog),
-      stw: pick(paths?.stw),
-      heading: pick(paths?.heading),
-      cog: pick(paths?.cog),
-      depth: pick(paths?.depth),
-      depthSurface: pick(paths?.depthBelowSurface),
-    },
-  };
-}
-
-function valueOf(path: string | undefined): unknown {
-  if (!path) return undefined;
-  return live.get(path)?.value;
+function remember(path: string, value: unknown): void {
+  const now = Date.now();
+  const previous = live.get(path);
+  const prior = previous?.history ?? [];
+  const history = previous ? [{ value: previous.value, at: previous.at }, ...prior].slice(0, 180) : [];
+  live.set(path, { value, at: now, history });
 }
 
 async function refreshState(): Promise<void> {
   try {
     const response = await fetch("/api/state");
-    if (!response.ok) throw new Error(`state ${response.status}`);
+    if (!response.ok) throw new Error(String(response.status));
     boat = (await response.json()) as BoatState;
     apiOnline = true;
   } catch {
@@ -450,59 +579,45 @@ async function refreshState(): Promise<void> {
 }
 
 async function acknowledge(id: string): Promise<void> {
-  anchorError = "";
-  const response = await fetch(`/api/alarms/${encodeURIComponent(id)}/acknowledge`, { method: "POST" });
-  if (!response.ok) {
-    anchorError = "Could not acknowledge that alarm.";
-  }
+  await fetch(`/api/alarms/${encodeURIComponent(id)}/acknowledge`, { method: "POST" });
   await refreshState();
 }
 
 async function setAnchor(): Promise<void> {
-  anchorError = "";
-  const paths = boat?.paths;
-  const position = paths ? asPosition(valueOf(paths.position)) : null;
+  const position = asPosition(live.get(boat?.paths?.position ?? "navigation.position")?.value);
+  const rode = document.getElementById("rode");
+  const rodeOut = rode instanceof HTMLInputElement ? Number(rode.value) : Number.NaN;
+  const error = document.getElementById("anchor-error");
   if (!position) {
-    anchorError = "No GPS fix to mark as the drop.";
-    paintAnchor();
+    if (error) error.textContent = "No GPS fix to mark as the drop.";
     return;
   }
-  const rodeOut = Number(byId<HTMLInputElement>("rode").value);
   if (!Number.isFinite(rodeOut) || rodeOut <= 0) {
-    anchorError = "Enter how much rode is out, in meters.";
-    paintAnchor();
+    if (error) error.textContent = "Enter how much rode is out, in meters.";
     return;
   }
   const response = await fetch("/api/anchor", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      latitude: position.latitude,
-      longitude: position.longitude,
-      rodeOut_m: rodeOut,
-    }),
+    body: JSON.stringify({ latitude: position.latitude, longitude: position.longitude, rodeOut_m: rodeOut }),
   });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    anchorError = body?.error ?? "Could not set the anchor watch.";
+    if (error) error.textContent = body?.error ?? "Could not set the anchor watch.";
+    return;
   }
+  if (error) error.textContent = "";
   await refreshState();
 }
 
 async function clearAnchor(): Promise<void> {
-  anchorError = "";
-  const response = await fetch("/api/anchor", { method: "DELETE" });
-  if (!response.ok) anchorError = "Could not clear the watch.";
+  await fetch("/api/anchor", { method: "DELETE" });
   await refreshState();
 }
 
 function applyTree(tree: unknown): void {
-  const stampedAt = Date.now();
-  for (const [path, value] of Object.entries(flattenSignalk(tree))) {
-    live.set(path, { value, at: stampedAt });
-  }
-  paintInstruments();
-  paintWind(windModel());
+  for (const [path, value] of Object.entries(flattenSignalk(tree))) remember(path, value);
+  paint();
 }
 
 async function seedSignalk(): Promise<void> {
@@ -511,7 +626,7 @@ async function seedSignalk(): Promise<void> {
     if (!response.ok) return;
     applyTree(await response.json());
   } catch {
-    // The stream will fill values in once Signal K is up.
+    // The stream fills values once Signal K is up.
   }
 }
 
@@ -534,35 +649,43 @@ function listenForState(): void {
   };
 }
 
-void refreshState();
-void seedSignalk();
-listenForState();
-connectSignalk(
-  (path, value) => {
-    live.set(path, { value, at: Date.now() });
-    paintInstruments();
-    paintWind(windModel());
-  },
-  (status) => {
-    link = status;
-    paintStatus();
-  },
-);
-setInterval(() => {
-  if (!apiOnline) void refreshState();
-}, 5000);
-paintView();
-
-function asNumber(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
+function pageSelect(selected: string): HTMLSelectElement {
+  const select = document.createElement("select");
+  select.ariaLabel = "Page";
+  for (const page of [...layout.pages].sort((a, b) => a.order - b.order)) {
+    const option = document.createElement("option");
+    option.value = page.id;
+    option.textContent = page.name;
+    option.selected = page.id === selected;
+    select.append(option);
+  }
+  select.addEventListener("change", () => {
+    activePageId = select.value;
+    builtKey = "";
+    paint();
+  });
+  return select;
 }
 
-function asRatio(value: unknown): number | null {
-  const number = asNumber(value);
-  if (number == null) return null;
-  if (number >= 0 && number <= 1) return number;
-  if (number > 1 && number <= 100) return number / 100;
-  return null;
+function button(label: string, onClick: () => void): HTMLButtonElement {
+  const node = document.createElement("button");
+  node.type = "button";
+  node.className = "mini";
+  node.textContent = label;
+  node.addEventListener("click", onClick);
+  return node;
+}
+
+function labeled(text: string, control: HTMLElement): HTMLLabelElement {
+  const label = document.createElement("label");
+  label.append(document.createTextNode(text), control);
+  return label;
+}
+
+function byId<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Missing #${id}`);
+  return node as T;
 }
 
 function asPosition(value: unknown): { latitude: number; longitude: number } | null {
@@ -570,32 +693,4 @@ function asPosition(value: unknown): { latitude: number; longitude: number } | n
   const record = value as { latitude?: unknown; longitude?: unknown };
   if (typeof record.latitude !== "number" || typeof record.longitude !== "number") return null;
   return { latitude: record.latitude, longitude: record.longitude };
-}
-
-function levelFor(value: number, alarm: number, warn: number): "ok" | "warn" | "alarm" {
-  if (value < alarm) return "alarm";
-  if (value < warn) return "warn";
-  return "ok";
-}
-
-function formatNumber(value: number, digits: number): string {
-  return new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
-}
-
-function formatPercent(ratio: number): string {
-  return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 }).format(ratio * 100)}%`;
-}
-
-function formatCoord(degrees: number, latitude: boolean): string {
-  const hemisphere = latitude ? (degrees >= 0 ? "N" : "S") : degrees >= 0 ? "E" : "W";
-  return `${formatNumber(Math.abs(degrees), 5)}° ${hemisphere}`;
-}
-
-function formatTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit" }).format(date);
 }

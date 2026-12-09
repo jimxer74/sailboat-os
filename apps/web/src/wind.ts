@@ -35,9 +35,14 @@ export type WindModel = {
 };
 
 const history: number[] = [];
-let dialReady = false;
+let scope: ParentNode = document;
 
-export function paintWind(model: WindModel): void {
+function el<T extends Element = HTMLElement>(id: string): T | null {
+  return scope.querySelector(`#${CSS.escape(id)}`);
+}
+
+export function paintWind(model: WindModel, root: ParentNode = document): void {
+  scope = root;
   ensureDial();
   const fresh = (reading: Stamped | undefined) => freshNumber(reading, model.now, model.staleAfterMs);
   const awa = fresh(model.readings.awa);
@@ -72,7 +77,7 @@ export function paintWind(model: WindModel): void {
   setPointer("awa-pointer", awa);
   setPointer("twa-pointer", twa);
   paintTrail(twa);
-  const ring = document.getElementById("compass-ring");
+  const ring = el("compass-ring");
   if (ring) {
     if (heading == null) {
       ring.setAttribute("visibility", "hidden");
@@ -101,9 +106,9 @@ export function paintWind(model: WindModel): void {
     model.depthReference === "belowSurface" ? "below surface" : "below transducer",
   );
 
-  const trueLabel = document.getElementById("legend-true");
+  const trueLabel = el("legend-true");
   if (trueLabel) trueLabel.textContent = computed ? "True, computed" : "True";
-  const hint = document.getElementById("wind-hint");
+  const hint = el("wind-hint");
   if (hint) {
     hint.textContent =
       awa == null && twa == null
@@ -113,7 +118,7 @@ export function paintWind(model: WindModel): void {
           : "";
   }
 
-  const summary = document.getElementById("wind-summary");
+  const summary = el("wind-summary");
   if (summary) {
     summary.textContent = [
       `Heading ${heading == null ? "missing" : formatCompass(heading)}.`,
@@ -124,9 +129,8 @@ export function paintWind(model: WindModel): void {
 }
 
 function ensureDial(): void {
-  if (dialReady) return;
-  const host = document.getElementById("wind-dial");
-  if (!host) return;
+  const host = el("wind-dial");
+  if (!host || host.querySelector("svg")) return;
   host.replaceChildren();
   const svg = svgEl("svg", { viewBox: "0 0 240 240", role: "img", "aria-hidden": "true" });
   svg.append(sector("port"), sector("stbd"));
@@ -173,11 +177,10 @@ function ensureDial(): void {
     }),
   );
   host.append(svg);
-  dialReady = true;
 }
 
 function paintTrail(twaRad: number | null): void {
-  const group = document.getElementById("twa-trail");
+  const group = el("twa-trail");
   if (!group) return;
   if (twaRad == null) {
     history.length = 0;
@@ -208,7 +211,7 @@ function paintTrail(twaRad: number | null): void {
 }
 
 function setPointer(id: string, radians: number | null): void {
-  const node = document.getElementById(id);
+  const node = el(id);
   if (!node) return;
   if (radians == null) {
     node.setAttribute("visibility", "hidden");
@@ -293,14 +296,14 @@ function formatSigned(radians: number): string {
 }
 
 function setReadout(id: string, text: string | null, stale: boolean): void {
-  const node = document.getElementById(id);
+  const node = el(id);
   if (!node) return;
   node.textContent = text ?? "--";
   node.classList.toggle("is-stale", stale || text == null || text === "--");
 }
 
 function setText(id: string, text: string): void {
-  const node = document.getElementById(id);
+  const node = el(id);
   if (node) node.textContent = text;
 }
 

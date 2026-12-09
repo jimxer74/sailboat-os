@@ -31,7 +31,7 @@ Phones and tablets join the boat's Wi-Fi and open the PWA. The page is same-orig
 
 The PWA is installed on the phone and its shell is cached. On the boat it needs the Pi, not the internet. Charts, account servers, and language models are not on this path.
 
-The four fixed pages are what v0 ships. A later design for owner-built pages, templates, and read-only widgets is in [configurable-views.md](configurable-views.md). That spec is planned and not built. Layouts would not raise alarms and would not command the boat.
+Pages are rendered from a layout file. The built-in Now, Wind, Alarms, and Anchor pages are that file's default. Edit mode can rearrange read-only widgets. The design, including widgets that are not built yet, is in [configurable-views.md](configurable-views.md). Layouts do not raise alarms and do not command the boat.
 
 ## Alarms stay on board
 

@@ -1,0 +1,19 @@
+{
+  "name": "@sailboat/layout",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Layout file schema, default pages, reflow, and binding rules for Sailboat OS views.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "zod": "^3.25.76"
+  }
+}

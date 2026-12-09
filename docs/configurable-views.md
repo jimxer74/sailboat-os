@@ -1,6 +1,10 @@
 # Configurable views
 
-**Future / planned. Not built.** This is a design spec for a later version of the phone app. v0 still ships four fixed pages: Now, Wind, Alarms, and Anchor. Nothing in this document is implemented, and the alarm engine does not read a layout file.
+**Phases 1 and 2 are built.** The app renders pages from a layout file, and edit mode can change that file. Phase 3, the rest of the catalog, is still placeholders labeled "Coming later". Phase 4, TV auto-cycle and saving user templates, is not built. The tv template does render.
+
+Layouts are saved by the alarm engine on the boat (`LAYOUT_DIR`, under the data directory) and cached in the phone's `localStorage` when the server cannot be reached. An invalid file falls back to the built-in pages. Alarms do not read the layout.
+
+The spec below is still the design. Where this note and the later sections disagree, the note is what the code does today.
 
 The spec defines **6 layout templates**, the **night modifier**, and **61 widgets**.
 

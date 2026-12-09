@@ -48,6 +48,7 @@ services:
       AUTO_ANCHOR_FILE: /scenario/anchor.json
       SIMULATED: "1"
       QUEUE_PATH: /data/ntfy-queue.jsonl
+      LAYOUT_DIR: /data/layouts
     volumes:
       - ./deploy/signalk/anchor.json:/scenario/anchor.json:ro
       - alarm-queue:/data

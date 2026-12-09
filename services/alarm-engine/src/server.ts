@@ -10,6 +10,8 @@ class HttpError extends Error {
   }
 }
 import { maxRodeM, type BoatConfig } from "@sailboat/boat-config";
+import { loadLayout } from "@sailboat/layout";
+import { createLayoutStore } from "./layouts.js";
 import type { AlarmId } from "./engine.js";
 import { LocalNotifier } from "./notifiers.js";
 import type { AlarmRunner } from "./runner.js";
@@ -48,7 +50,7 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
   const url = new URL(request.url ?? "/", "http://localhost");
   const method = request.method ?? "GET";
   response.setHeader("access-control-allow-origin", "*");
-  response.setHeader("access-control-allow-methods", "GET, POST, DELETE, OPTIONS");
+  response.setHeader("access-control-allow-methods", "GET, POST, PUT, DELETE, OPTIONS");
   response.setHeader("access-control-allow-headers", "content-type");
   if (method === "OPTIONS") {
     response.writeHead(204);
@@ -56,6 +58,35 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     return;
   }
 
+  if (method === "GET" && url.pathname === "/api/layout") {
+    sendJson(response, 200, layoutStore().read());
+    return;
+  }
+  if (method === "PUT" && url.pathname === "/api/layout") {
+    const body = (await readJson(request, 512_000)) as { layout?: unknown };
+    const loaded = loadLayout(body?.layout);
+    if (loaded.fallback) {
+      sendJson(response, 400, { error: loaded.error ?? "Invalid layout." });
+      return;
+    }
+    layoutStore().write(loaded.layout);
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  if (method === "POST" && url.pathname === "/api/layout/rollback") {
+    const body = (await readJson(request)) as { id?: unknown };
+    if (typeof body?.id !== "string") {
+      sendJson(response, 400, { error: "Missing history id." });
+      return;
+    }
+    const layout = layoutStore().rollback(body.id);
+    if (!layout) {
+      sendJson(response, 404, { error: "That layout history entry was not found." });
+      return;
+    }
+    sendJson(response, 200, { layout });
+    return;
+  }
   if (method === "GET" && url.pathname === "/api/health") {
     sendJson(response, 200, health(deps));
     return;
@@ -189,13 +220,17 @@ function sendJson(response: ServerResponse, status: number, body: unknown): void
   response.end(JSON.stringify(body));
 }
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
+function layoutStore() {
+  return createLayoutStore(process.env.LAYOUT_DIR ?? "data/layouts");
+}
+
+async function readJson(request: IncomingMessage, limit = 16_384): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const buffer = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
     size += buffer.length;
-    if (size > 16_384) throw new HttpError("Request body is too large.", 413);
+    if (size > limit) throw new HttpError("Request body is too large.", 413);
     chunks.push(buffer);
   }
   const raw = Buffer.concat(chunks).toString("utf8").trim();

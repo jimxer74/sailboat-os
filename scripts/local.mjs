@@ -31,6 +31,7 @@ async function main() {
   process.on("SIGTERM", () => shutdown(0));
   try {
     runNode(tsc, ["-p", "packages/boat-config"]);
+    runNode(tsc, ["-p", "packages/layout"]);
     runNode(tsc, ["-p", "services/alarm-engine"]);
     runNode(vite, ["build"], path.join(root, "apps", "web"));
     await assertPortFree(ports.web);
@@ -80,6 +81,7 @@ start("alarm", [path.join(root, "services", "alarm-engine", "dist", "index.js")]
   AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
   SIMULATED: "1",
   QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
+  LAYOUT_DIR: path.join(dataDir, "layouts"),
 });
 
 start("web", [path.join(root, "scripts", "serve.mjs")], {

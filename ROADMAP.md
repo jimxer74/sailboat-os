@@ -64,7 +64,7 @@ The engine-room cable should be pulled before the E1 insulation closes, so the p
 
 ### Configurable app views
 
-The design is written down in [docs/configurable-views.md](docs/configurable-views.md). It is future work and is not built. The owner could add pages. Each page would start from a template, such as a grid, a single dial, or a split view, and then be filled with widgets: dials such as the wind dial, numeric tiles, graphs, gauges, a map, and a camera. Each widget would bind to Signal K paths.
+Phases 1 and 2 of [docs/configurable-views.md](docs/configurable-views.md) are built: the app renders a validated layout, and edit mode can change pages and widgets. The rest of the catalog and TV auto-cycle are still ideas. The owner could add pages. Each page would start from a template, such as a grid, a single dial, or a split view, and then be filled with widgets: dials such as the wind dial, numeric tiles, graphs, gauges, a map, and a camera. Each widget would bind to Signal K paths.
 
 Layouts would live in an open, versionable config file. It could be copied to another boat, kept in git, and used with no internet. The current Now, Wind, Alarms, and Anchor pages would become the default templates.
 
