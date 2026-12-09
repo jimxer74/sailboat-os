@@ -23,7 +23,19 @@ export const PATHS = {
   houseVoltage: "electrical.batteries.house.voltage",
   starterVoltage: "electrical.batteries.starter.voltage",
   bilgeFloat: "sensors.bilge.float",
+  awa: "environment.wind.angleApparent",
+  aws: "environment.wind.speedApparent",
+  twaWater: "environment.wind.angleTrueWater",
+  tws: "environment.wind.speedTrue",
+  stw: "navigation.speedThroughWater",
+  sog: "navigation.speedOverGround",
+  cog: "navigation.courseOverGroundTrue",
+  heading: "navigation.headingTrue",
+  depthBelowSurface: "environment.depth.belowSurface",
 } as const;
+
+/** Transducer is this far below the waterline in the fake-boat log. */
+export const TRANSDUCER_OFFSET_M = 0.55;
 
 export type Sample = {
   t: number;
@@ -31,11 +43,20 @@ export type Sample = {
   longitude: number;
   gps: boolean;
   depthM: number;
+  depthSurfaceM: number;
   waterTempC: number;
   soc: number;
   houseVoltage: number;
   starterVoltage: number;
   bilge: boolean;
+  sogMps: number;
+  stwMps: number;
+  cogRad: number;
+  headingRad: number;
+  awaRad: number;
+  awsMps: number;
+  twaRad: number;
+  twsMps: number;
 };
 
 export function sampleAt(tSec: number): Sample {
@@ -43,17 +64,28 @@ export function sampleAt(tSec: number): Sample {
   const soc = t >= 25 && t < 45 ? 0.18 : 0.78;
   const starterVoltage = t >= 45 && t < 65 ? 11.85 : 12.72;
   const moved = offset(swingNorth(t) - dragSouthMeters(t), swingEast(t));
+  const velocity = motion(t);
+  const sogMps = Math.hypot(velocity.northMps, velocity.eastMps);
+  const stwMps = 0.35 + 0.45 * sogMps;
+  const wind = windAt(t, stwMps);
+  const depthM = DEPTH_M + 0.35 * Math.sin(t / 7);
   return {
     t,
     latitude: moved.latitude,
     longitude: moved.longitude,
     gps: t < 85 || t >= 115,
-    depthM: DEPTH_M + 0.1 * Math.sin(t / 5),
+    depthM,
+    depthSurfaceM: depthM + TRANSDUCER_OFFSET_M,
     waterTempC: WATER_TEMP_C,
     soc,
     houseVoltage: soc > 0.5 ? 13.28 : 12.9,
     starterVoltage,
     bilge: t >= 65 && t < 85,
+    sogMps,
+    stwMps,
+    cogRad: Math.atan2(velocity.eastMps, velocity.northMps),
+    headingRad: (8 * Math.sin(t / 6) + 14 * Math.sin(t / 2.4)) * (Math.PI / 180),
+    ...wind,
   };
 }
 
@@ -113,9 +145,10 @@ function rmc(sample: Sample): string {
   const lon = nmeaCoord(sample.longitude, false);
   const total = 9 * 3600 + sample.t;
   const hms = `${pad(Math.floor(total / 3600) % 24)}${pad(Math.floor(total / 60) % 60)}${pad(total % 60)}.00`;
-  const sog = sample.t >= 115 && sample.t < 145 ? "2.7" : "0.1";
+  const sogKn = (sample.sogMps * 3600) / 1852;
+  const cogDeg = ((sample.cogRad * 180) / Math.PI + 360) % 360;
   return nmea(
-    `GPRMC,${hms},A,${lat.field},${lat.hem},${lon.field},${lon.hem},${sog},180.0,210626,,,A`,
+    `GPRMC,${hms},A,${lat.field},${lat.hem},${lon.field},${lon.hem},${sogKn.toFixed(1)},${cogDeg.toFixed(1)},210626,,,A`,
   );
 }
 
@@ -128,19 +161,55 @@ function mtw(sample: Sample): string {
 }
 
 function delta(sample: Sample) {
+  const values: Array<{ path: string; value: number }> = [
+    { path: PATHS.houseSoc, value: round(sample.soc, 2) },
+    { path: PATHS.houseVoltage, value: round(sample.houseVoltage, 2) },
+    { path: PATHS.starterVoltage, value: round(sample.starterVoltage, 2) },
+    { path: PATHS.bilgeFloat, value: sample.bilge ? 1 : 0 },
+    { path: PATHS.awa, value: round(sample.awaRad, 4) },
+    { path: PATHS.aws, value: round(sample.awsMps, 3) },
+    { path: PATHS.twaWater, value: round(sample.twaRad, 4) },
+    { path: PATHS.tws, value: round(sample.twsMps, 3) },
+    { path: PATHS.stw, value: round(sample.stwMps, 3) },
+    { path: PATHS.heading, value: round(sample.headingRad, 4) },
+    { path: PATHS.depthBelowSurface, value: round(sample.depthSurfaceM, 2) },
+  ];
+  if (sample.gps) {
+    values.push(
+      { path: PATHS.sog, value: round(sample.sogMps, 3) },
+      { path: PATHS.cog, value: round(sample.cogRad, 4) },
+    );
+  }
+  return { context: "vessels.self", updates: [{ values }] };
+}
+
+function motion(t: number): { northMps: number; eastMps: number } {
   return {
-    context: "vessels.self",
-    updates: [
-      {
-        values: [
-          { path: PATHS.houseSoc, value: round(sample.soc, 2) },
-          { path: PATHS.houseVoltage, value: round(sample.houseVoltage, 2) },
-          { path: PATHS.starterVoltage, value: round(sample.starterVoltage, 2) },
-          { path: PATHS.bilgeFloat, value: sample.bilge ? 1 : 0 },
-        ],
-      },
-    ],
+    northMps: 2 * Math.cos(t / 4) + northFromDrag(t),
+    eastMps: -1.2 * Math.sin(t / 5),
   };
+}
+
+function northFromDrag(t: number): number {
+  if (t >= 115 && t < 145) return -(70 / 30);
+  if (t >= 145) return 70 / 15;
+  return 0;
+}
+
+/**
+ * A shifting breeze, boat-relative, plus the apparent wind that breeze makes
+ * at the current speed through the water. Same vector split as the display's
+ * true-wind helper: apparent velocity is true velocity minus boat velocity.
+ */
+function windAt(t: number, stwMps: number): Pick<Sample, "awaRad" | "awsMps" | "twaRad" | "twsMps"> {
+  const twaDeg = 55 * Math.sin(t / 8) + 18 * Math.sin(t / 2.7);
+  const twaRad = (twaDeg * Math.PI) / 180;
+  const twsMps = 5.4 + 1.3 * Math.sin(t / 6);
+  const appX = -twsMps * Math.cos(twaRad) - stwMps;
+  const appY = -twsMps * Math.sin(twaRad);
+  const awsMps = Math.hypot(appX, appY);
+  const awaRad = awsMps === 0 ? 0 : Math.atan2(-appY, -appX);
+  return { awaRad, awsMps, twaRad, twsMps };
 }
 
 function nmeaCoord(degrees: number, latitude: boolean): { field: string; hem: string } {

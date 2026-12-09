@@ -1,5 +1,6 @@
 import { registerSW } from "virtual:pwa-register";
 import { connectSignalk, flattenSignalk, type LinkStatus } from "./signalk";
+import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type Stamped } from "./wind";
 
 registerSW({ immediate: true });
 
@@ -32,9 +33,22 @@ type BoatState = {
   paths: {
     position: string;
     depth: string;
+    depthBelowSurface?: string;
     houseSoc: string;
     starterVoltage: string;
+    sog?: string;
+    stw?: string;
+    cog?: string;
+    heading?: string;
+    awa?: string;
+    aws?: string;
+    twaWater?: string;
+    twaGround?: string;
+    tws?: string;
   };
+  units?: { speed: SpeedUnit; depth: DepthUnit; angle: "deg" };
+  depthReference?: DepthReference;
+  staleAfterS?: number;
   maxRode_m: number | null;
   swingTolerance_m: number;
   thresholds: {
@@ -48,12 +62,12 @@ type BoatState = {
   notifications: Notice[];
 };
 
-type View = "now" | "alarms" | "anchor";
+type View = "now" | "wind" | "alarms" | "anchor";
 
 const app = document.querySelector<HTMLElement>("#app");
 if (!app) throw new Error("Missing #app");
 
-const live = new Map<string, unknown>();
+const live = new Map<string, Stamped>();
 let boat: BoatState | null = null;
 let view: View = "now";
 let link: LinkStatus = "reconnecting";
@@ -101,6 +115,29 @@ app.innerHTML = `
         </article>
       </div>
     </section>
+    <section id="view-wind" hidden>
+      <div class="wind-bar">
+        <p id="wind-hint" class="hint"></p>
+        <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
+      </div>
+      <div class="hdg-row">
+        <p><span>HDG</span> <strong id="wind-hdg">--</strong></p>
+        <p><span>COG</span> <strong id="wind-cog">--</strong></p>
+      </div>
+      <div id="wind-dial"></div>
+      <p id="wind-summary" class="sr-only"></p>
+      <ul class="legend">
+        <li><i class="swatch apparent"></i> <span>Apparent</span></li>
+        <li><i class="swatch true"></i> <span id="legend-true">True</span></li>
+      </ul>
+      <div class="wind-readouts">
+        <article><h2>AWS</h2><p><strong id="wind-aws">--</strong> <span id="wind-aws-unit">kn</span></p></article>
+        <article><h2>TWS</h2><p><strong id="wind-tws">--</strong> <span id="wind-tws-unit">kn</span></p></article>
+        <article><h2>SOG</h2><p><strong id="wind-sog">--</strong> <span id="wind-sog-unit">kn</span></p></article>
+        <article><h2>STW</h2><p><strong id="wind-stw">--</strong> <span id="wind-stw-unit">kn</span></p></article>
+        <article class="wide"><h2>Depth</h2><p><strong id="wind-depth">--</strong> <span id="wind-depth-unit">m</span> <span id="wind-depth-ref">below transducer</span></p></article>
+      </div>
+    </section>
     <section id="view-alarms" hidden>
       <div id="alarm-list"></div>
       <h2>Recent</h2>
@@ -129,6 +166,7 @@ app.innerHTML = `
   </main>
   <nav>
     <button type="button" data-view="now" aria-current="page">Now</button>
+    <button type="button" data-view="wind">Wind</button>
     <button type="button" data-view="alarms">Alarms <span id="alarm-count" class="badge" hidden>0</span></button>
     <button type="button" data-view="anchor">Anchor</button>
   </nav>
@@ -144,7 +182,12 @@ app.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   const nav = target.closest<HTMLButtonElement>("nav button[data-view]");
-  if (nav?.dataset.view === "now" || nav?.dataset.view === "alarms" || nav?.dataset.view === "anchor") {
+  if (
+    nav?.dataset.view === "now" ||
+    nav?.dataset.view === "wind" ||
+    nav?.dataset.view === "alarms" ||
+    nav?.dataset.view === "anchor"
+  ) {
     view = nav.dataset.view;
     paintView();
     return;
@@ -164,8 +207,29 @@ byId<HTMLInputElement>("rode").addEventListener("input", () => {
   rodeTouched = true;
 });
 
+const nightToggle = byId<HTMLButtonElement>("night-toggle");
+function applyTheme(nightOn: boolean): void {
+  document.documentElement.dataset.theme = nightOn ? "night" : "day";
+  nightToggle.setAttribute("aria-pressed", nightOn ? "true" : "false");
+  nightToggle.textContent = nightOn ? "Day" : "Night";
+}
+try {
+  applyTheme(localStorage.getItem("sailboat-theme") === "night");
+} catch {
+  applyTheme(false);
+}
+nightToggle.addEventListener("click", () => {
+  const nightOn = document.documentElement.dataset.theme !== "night";
+  applyTheme(nightOn);
+  try {
+    localStorage.setItem("sailboat-theme", nightOn ? "night" : "day");
+  } catch {
+    // Private browsing can refuse storage. The theme still applies for this visit.
+  }
+});
+
 function paintView(): void {
-  for (const name of ["now", "alarms", "anchor"] as const) {
+  for (const name of ["now", "wind", "alarms", "anchor"] as const) {
     byId<HTMLElement>(`view-${name}`).hidden = view !== name;
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>("#app nav button[data-view]")) {
@@ -176,14 +240,14 @@ function paintView(): void {
 
 function paintInstruments(): void {
   const paths = boat?.paths;
-  const position = paths ? asPosition(live.get(paths.position)) : null;
+  const position = paths ? asPosition(valueOf(paths.position)) : null;
   byId("lat").textContent = position ? formatCoord(position.latitude, true) : "—";
   byId("lon").textContent = position ? formatCoord(position.longitude, false) : "—";
 
-  const depth = paths ? asNumber(live.get(paths.depth)) : null;
+  const depth = paths ? asNumber(valueOf(paths.depth)) : null;
   byId("depth").textContent = depth == null ? "—" : `${formatNumber(depth, 1)} m`;
 
-  const soc = paths ? asRatio(live.get(paths.houseSoc)) : null;
+  const soc = paths ? asRatio(valueOf(paths.houseSoc)) : null;
   const socNode = byId("soc");
   const socBar = byId("soc-bar");
   if (soc == null) {
@@ -199,7 +263,7 @@ function paintInstruments(): void {
     socBar.className = level === "ok" ? "" : level;
   }
 
-  const starter = paths ? asNumber(live.get(paths.starterVoltage)) : null;
+  const starter = paths ? asNumber(valueOf(paths.starterVoltage)) : null;
   const starterNode = byId("starter");
   if (starter == null) {
     starterNode.textContent = "—";
@@ -338,8 +402,39 @@ function paintAnchor(): void {
 function paint(): void {
   paintStatus();
   paintInstruments();
+  paintWind(windModel());
   paintAlarms();
   paintAnchor();
+}
+
+function windModel() {
+  const paths = boat?.paths;
+  const pick = (path: string | undefined) => (path ? live.get(path) : undefined);
+  return {
+    now: Date.now(),
+    staleAfterMs: (boat?.staleAfterS ?? 15) * 1000,
+    speedUnit: boat?.units?.speed ?? "kn",
+    depthUnit: boat?.units?.depth ?? "m",
+    depthReference: boat?.depthReference ?? "belowTransducer",
+    readings: {
+      awa: pick(paths?.awa),
+      aws: pick(paths?.aws),
+      twaWater: pick(paths?.twaWater),
+      twaGround: pick(paths?.twaGround),
+      tws: pick(paths?.tws),
+      sog: pick(paths?.sog),
+      stw: pick(paths?.stw),
+      heading: pick(paths?.heading),
+      cog: pick(paths?.cog),
+      depth: pick(paths?.depth),
+      depthSurface: pick(paths?.depthBelowSurface),
+    },
+  };
+}
+
+function valueOf(path: string | undefined): unknown {
+  if (!path) return undefined;
+  return live.get(path)?.value;
 }
 
 async function refreshState(): Promise<void> {
@@ -366,7 +461,7 @@ async function acknowledge(id: string): Promise<void> {
 async function setAnchor(): Promise<void> {
   anchorError = "";
   const paths = boat?.paths;
-  const position = paths ? asPosition(live.get(paths.position)) : null;
+  const position = paths ? asPosition(valueOf(paths.position)) : null;
   if (!position) {
     anchorError = "No GPS fix to mark as the drop.";
     paintAnchor();
@@ -402,8 +497,12 @@ async function clearAnchor(): Promise<void> {
 }
 
 function applyTree(tree: unknown): void {
-  for (const [path, value] of Object.entries(flattenSignalk(tree))) live.set(path, value);
+  const stampedAt = Date.now();
+  for (const [path, value] of Object.entries(flattenSignalk(tree))) {
+    live.set(path, { value, at: stampedAt });
+  }
   paintInstruments();
+  paintWind(windModel());
 }
 
 async function seedSignalk(): Promise<void> {
@@ -440,8 +539,9 @@ void seedSignalk();
 listenForState();
 connectSignalk(
   (path, value) => {
-    live.set(path, value);
+    live.set(path, { value, at: Date.now() });
     paintInstruments();
+    paintWind(windModel());
   },
   (status) => {
     link = status;

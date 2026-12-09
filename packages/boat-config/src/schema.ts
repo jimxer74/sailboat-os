@@ -131,13 +131,35 @@ export const boatConfigSchema = z
         }),
       ),
     }),
+    units: z
+      .object({
+        speed: z.enum(["kn", "m/s"]).default("kn"),
+        depth: z.enum(["m", "ft"]).default("m"),
+        angle: z.enum(["deg"]).default("deg"),
+      })
+      .default({ speed: "kn", depth: "m", angle: "deg" }),
+    display: z
+      .object({
+        depthReference: z.enum(["belowTransducer", "belowSurface"]).default("belowTransducer"),
+      })
+      .default({ depthReference: "belowTransducer" }),
     signalk: z.object({
       paths: z.object({
         position: z.string().min(1),
         depth: z.string().min(1),
+        depthBelowSurface: z.string().min(1).default("environment.depth.belowSurface"),
         houseSoc: z.string().min(1),
         starterVoltage: z.string().min(1),
         bilgeFloat: z.string().min(1),
+        sog: z.string().min(1).default("navigation.speedOverGround"),
+        stw: z.string().min(1).default("navigation.speedThroughWater"),
+        cog: z.string().min(1).default("navigation.courseOverGroundTrue"),
+        heading: z.string().min(1).default("navigation.headingTrue"),
+        awa: z.string().min(1).default("environment.wind.angleApparent"),
+        aws: z.string().min(1).default("environment.wind.speedApparent"),
+        twaWater: z.string().min(1).default("environment.wind.angleTrueWater"),
+        twaGround: z.string().min(1).default("environment.wind.angleTrueGround"),
+        tws: z.string().min(1).default("environment.wind.speedTrue"),
       }),
     }),
     alarms: z.object({

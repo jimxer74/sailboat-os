@@ -1,6 +1,8 @@
 # Roadmap
 
-v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
+v0 is the bus, the boat file, local alarms, and a phone shell, including a read-only wind dial. The pieces below should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
+
+The HR38 wind instrument is still unknown. The dial is ready for `environment.wind.*` and shows a blank `--` until those paths arrive. A masthead sensor, when one is fitted, is only another publisher on Signal K.
 
 ## Energy balance
 

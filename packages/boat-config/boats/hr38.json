@@ -106,13 +106,31 @@
       }
     ]
   },
+  "units": {
+    "speed": "kn",
+    "depth": "m",
+    "angle": "deg"
+  },
+  "display": {
+    "depthReference": "belowTransducer"
+  },
   "signalk": {
     "paths": {
       "position": "navigation.position",
       "depth": "environment.depth.belowTransducer",
+      "depthBelowSurface": "environment.depth.belowSurface",
       "houseSoc": "electrical.batteries.house.capacity.stateOfCharge",
       "starterVoltage": "electrical.batteries.starter.voltage",
-      "bilgeFloat": "sensors.bilge.float"
+      "bilgeFloat": "sensors.bilge.float",
+      "sog": "navigation.speedOverGround",
+      "stw": "navigation.speedThroughWater",
+      "cog": "navigation.courseOverGroundTrue",
+      "heading": "navigation.headingTrue",
+      "awa": "environment.wind.angleApparent",
+      "aws": "environment.wind.speedApparent",
+      "twaWater": "environment.wind.angleTrueWater",
+      "twaGround": "environment.wind.angleTrueGround",
+      "tws": "environment.wind.speedTrue"
     }
   },
   "alarms": {

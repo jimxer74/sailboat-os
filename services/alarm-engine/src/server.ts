@@ -129,6 +129,9 @@ function state(deps: AppDeps) {
     simulated: deps.simulated,
     signalkConnected: deps.signalkConnected(),
     paths: deps.config.signalk.paths,
+    units: deps.config.units,
+    depthReference: deps.config.display.depthReference,
+    staleAfterS: deps.config.alarms.stale.gpsMaxAgeS,
     maxRode_m: maxRodeM(deps.config),
     swingTolerance_m: deps.config.alarms.anchorDrag.swingToleranceM,
     thresholds: {

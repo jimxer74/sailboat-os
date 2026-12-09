@@ -101,7 +101,7 @@ Then open:
 
 The first start pulls the Signal K image, which is large. `docker compose down` stops it.
 
-The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated.
+The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated. The Wind tab is a boat-up compass: apparent and true wind, heading when it exists, and speed and depth in the units from the boat file. The HR38 has no confirmed wind instrument, so a quiet bus shows `--` rather than a fake zero. The fake-boat log publishes a shifting breeze so the dial moves ashore.
 
 | Seconds | What you should see |
 | --- | --- |
