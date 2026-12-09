@@ -62,6 +62,14 @@ Each sensor would have its own warning and alarm, high and low, set in the boat 
 
 The engine-room cable should be pulled before the E1 insulation closes, so the probe can be added without opening that work again.
 
+### Configurable app views
+
+The owner could add pages. Each page would start from a template, such as a grid, a single dial, or a split view, and then be filled with widgets: dials such as the wind dial, numeric tiles, graphs, gauges, a map, and a camera. Each widget would bind to Signal K paths.
+
+Layouts would live in an open, versionable config file. It could be copied to another boat, kept in git, and used with no internet. The current Now, Wind, Alarms, and Anchor pages would become the default templates.
+
+Widgets stay read-only. Alarms stay in the alarm engine. A layout does not decide when something is wrong, and it does not command the boat.
+
 ## Still out of scope
 
 Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.
