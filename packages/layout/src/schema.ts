@@ -58,35 +58,23 @@ export function isCompoundType(type: string): type is CompoundType {
   return compoundTypeSchema.safeParse(type).success;
 }
 
-const slotOverrideSchema = z.object({
-  template: templateSchema.optional(),
-  slots: z.record(z.array(widgetSchema)).optional(),
-  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).optional(),
-  phoneColumns: z.union([z.literal(1), z.literal(2)]).optional(),
-});
+const maxColumnsSchema = z.union([z.literal(2), z.literal(3), z.literal(4)]);
 
 export const pageSchema = z.object({
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   name: z.string().min(1),
   icon: z.string().min(1),
   order: z.number().int(),
-  nav: z.object({
-    phone: z.boolean(),
-    tablet: z.boolean(),
-    laptop: z.boolean(),
-    tv: z.boolean(),
-  }),
   template: templateSchema,
   night: nightSchema.default("follow"),
-  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(2),
-  phoneColumns: z.union([z.literal(1), z.literal(2)]).default(1),
+  /** Maximum columns. Smaller screens use fewer. */
+  columns: maxColumnsSchema.default(2),
   slots: z.record(z.array(widgetSchema)),
-  deviceOverride: z.record(deviceClassSchema, slotOverrideSchema).optional(),
 });
 export type Page = z.infer<typeof pageSchema>;
 
 export const layoutSchema = z.object({
-  layoutSchemaVersion: z.literal(2),
+  layoutSchemaVersion: z.literal(3),
   pages: z.array(pageSchema).min(1),
   userTemplates: z
     .array(z.object({ id: z.string().min(1), name: z.string().min(1), page: pageSchema }))
@@ -102,19 +90,73 @@ export function formatLayoutError(error: z.ZodError): string {
  * Version 1 files have no header field and no kind. A non-empty title becomes
  * the header so a name the owner already set still shows. Wind, the alarm
  * lists, the map, and anchor watch become compound widgets and lose any
- * per-field bindings. The two old alarm widgets collapse into one. The file
+ * per-field bindings. The two old alarm widgets collapse into one.
+ * Version 1 and 2 files can also name a layout per device. Those become one
+ * layout: `columns` is the largest column count stored on the page. The file
  * is not required to change on disk until the next save.
  */
 export function migrateLayout(input: unknown): unknown {
   if (!input || typeof input !== "object") return input;
-  const raw = input as { layoutSchemaVersion?: unknown; pages?: unknown; userTemplates?: unknown };
-  if (raw.layoutSchemaVersion !== 1) return input;
+  const raw = input as { layoutSchemaVersion?: unknown };
+  if (raw.layoutSchemaVersion === 1) return collapseToSingleLayout(migrateV1(input));
+  if (raw.layoutSchemaVersion === 2) return collapseToSingleLayout(input);
+  return input;
+}
+
+function migrateV1(input: unknown): unknown {
+  const raw = input as { pages?: unknown; userTemplates?: unknown };
   return {
-    ...raw,
+    ...(input as object),
     layoutSchemaVersion: 2,
     pages: Array.isArray(raw.pages) ? raw.pages.map(migratePage) : raw.pages,
     userTemplates: Array.isArray(raw.userTemplates) ? raw.userTemplates.map(migrateTemplate) : raw.userTemplates,
   };
+}
+
+function collapseToSingleLayout(input: unknown): unknown {
+  const raw = input as { pages?: unknown; userTemplates?: unknown };
+  return {
+    ...(input as object),
+    layoutSchemaVersion: 3,
+    pages: Array.isArray(raw.pages) ? raw.pages.map(collapsePage) : raw.pages,
+    userTemplates: Array.isArray(raw.userTemplates) ? raw.userTemplates.map(collapseTemplate) : raw.userTemplates,
+  };
+}
+
+function collapseTemplate(template: unknown): unknown {
+  if (!template || typeof template !== "object") return template;
+  const record = template as { page?: unknown };
+  return { ...record, page: collapsePage(record.page) };
+}
+
+function collapsePage(page: unknown): unknown {
+  if (!page || typeof page !== "object") return page;
+  const record = { ...(page as Record<string, unknown>) };
+  const columns = maxColumnCount(record);
+  delete record.nav;
+  delete record.phoneColumns;
+  delete record.deviceOverride;
+  return { ...record, columns };
+}
+
+function maxColumnCount(page: Record<string, unknown>): 2 | 3 | 4 {
+  const found: number[] = [];
+  pushColumn(found, page.columns);
+  pushColumn(found, page.phoneColumns);
+  const overrides = page.deviceOverride;
+  if (overrides && typeof overrides === "object") {
+    for (const value of Object.values(overrides as Record<string, unknown>)) {
+      if (value && typeof value === "object") pushColumn(found, (value as { columns?: unknown }).columns);
+    }
+  }
+  const max = found.reduce((best, value) => Math.max(best, value), 2);
+  if (max >= 4) return 4;
+  if (max === 3) return 3;
+  return 2;
+}
+
+function pushColumn(found: number[], value: unknown): void {
+  if (value === 2 || value === 3 || value === 4) found.push(value);
 }
 
 function migratePage(page: unknown): unknown {
@@ -201,20 +243,16 @@ export function defaultLayout(): Layout {
   return layoutSchema.parse(defaultLayoutInput);
 }
 
-const navAll = { phone: true, tablet: true, laptop: true, tv: true };
-
 const defaultLayoutInput = {
-  layoutSchemaVersion: 2,
+  layoutSchemaVersion: 3,
   pages: [
     {
       id: "now",
       name: "Now",
       icon: "boat",
       order: 0,
-      nav: navAll,
       template: "dashboard",
       columns: 2,
-      phoneColumns: 2,
       slots: {
         hero: [
           {
@@ -258,7 +296,6 @@ const defaultLayoutInput = {
       name: "Wind",
       icon: "wind",
       order: 1,
-      nav: navAll,
       template: "single",
       slots: {
         main: [{ id: "wind-dial", type: "windDial", title: "Wind", kind: "compound" }],
@@ -269,7 +306,6 @@ const defaultLayoutInput = {
       name: "Alarms",
       icon: "alarm",
       order: 2,
-      nav: navAll,
       template: "stack",
       slots: {
         list: [{ id: "alarms", type: "alarms", title: "Alarms", kind: "compound" }],
@@ -280,7 +316,6 @@ const defaultLayoutInput = {
       name: "Anchor",
       icon: "anchor",
       order: 3,
-      nav: navAll,
       template: "split",
       slots: {
         main: [{ id: "watch", type: "anchorWatch", title: "Anchor watch", kind: "compound" }],

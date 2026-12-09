@@ -2,11 +2,11 @@
 
 **Phases 1 and 2 are built.** The app renders pages from a layout file. Page and widget management lives in Manage, opened from the grid icon in the header. A normal page does not show add, remove, or binding controls. Phase 3, the rest of the catalog, is still placeholders labeled "Coming later". Phase 4, TV auto-cycle and saving user templates, is not built. The tv template does render.
 
-The Manage icon opens editing directly. On 9 Dec 2026 Jani decided against a sailing lock and against a confirmation before Manage. Deleting a page still asks. Leaving Manage, including with Done, returns to the page that was open when Manage started. Manage can place, move, resize, remove, and name a widget. A simple widget (a tile or a gauge) can also change its Signal K binding. A compound widget is one catalog entry. Wind, Alarms, Map, and Anchor watch are compound. Their internals are fixed: Manage does not show per-field bindings or an internal layout for them. The map is a compound "Coming later" placeholder and does not draw a fake chart. The layout file is schema version 2. A version 1 file still opens: a title becomes the header, and the old active-alarm and alarm-history widgets become one Alarms compound widget with no bindings.
+The Manage icon opens editing directly. On 9 Dec 2026 Jani decided against a sailing lock and against a confirmation before Manage. Deleting a page still asks. Leaving Manage, including with Done, returns to the page that was open when Manage started. Manage can place, move, resize, remove, and name a widget. A simple widget (a tile or a gauge) can also change its Signal K binding. A compound widget is one catalog entry. Wind, Alarms, Map, and Anchor watch are compound. Their internals are fixed: Manage does not show per-field bindings or an internal layout for them. The map is a compound "Coming later" placeholder and does not draw a fake chart. The layout file is schema version 3. A version 1 file still opens: a title becomes the header, and the old active-alarm and alarm-history widgets become one Alarms compound widget with no bindings. A version 1 or 2 file that stored a layout per device opens as one layout, using the largest column count as the maximum.
 
-The Alarms page stays in the nav on every screen until it is deleted in Manage. A window at least 1600px wide is classed as TV, and older layout files stored Alarms with `nav.tv: false`. Applying that flag hid the page on a wide PC and whenever Manage previewed TV, even though the page was still in the file. Those flags remain stored for a later per-device editor. They do not hide pages. Inside the Alarms widget, Recent folds open and closed. The header shows a chevron and the count. That open or closed choice is remembered per device in `localStorage`. It is a view preference, not a layout edit. Active alarms stay visible and are never collapsed.
+The Alarms page stays in the nav on every screen until it is deleted in Manage. There is no device picker and no per-device layout. Every page uses one layout and shows at every width. Inside the Alarms widget, Recent folds open and closed. The header shows a chevron and the count. That open or closed choice is remembered per device in `localStorage`. It is a view preference, not a layout edit. Active alarms stay visible and are never collapsed.
 
-A grid's column count is applied to the `cells` slot, the element that holds the widgets. Phone width uses `phoneColumns`, tablet width uses 2, and a laptop uses the page's 2, 3, or 4. The TV template's 4 by 2 grid is applied to its `cells` slot the same way. Dashboard tile counts are applied to the `tiles` slot.
+Manage sets **Max columns**. That number is the most columns a grid, dashboard, or tv page uses, from 1200px wide upward. Under 1200px the page uses at most two, and under 640px it uses one, also keeping about 300px per column. Widgets stay in order, and a span wider than the current columns shrinks to fit. The column count is applied to the slot that holds the widgets (`cells` for grid and tv, `tiles` for dashboard). On a large screen the tv template is still two rows. Night mode is the header toggle, not a device class.
 
 Every widget has an optional `header`. When it is empty, the screen uses `title`, then the catalog label.
 
@@ -24,7 +24,7 @@ A layout is data. It chooses which read-only widgets appear, where they sit, and
 
 Four objects make a screen.
 
-**Page.** One entry in the nav. It has an id, a name, an icon, an order, and whether it is visible for each device class: phone, tablet, laptop, and TV. A page names one template and fills that template's slots. A device-specific override can swap the template or the slot contents for one class without changing the others. A phone can keep a stack while the saloon TV uses the tv template for the same page id.
+**Page.** One entry in the nav. It has an id, a name, an icon, and an order. A page names one template and fills that template's slots. The same layout is used at every width. Columns are a maximum and the window reduces them.
 
 **Template.** A layout skeleton. It names slots and says how those slots reflow. Templates do not contain live values. Built-in templates ship with the app. A user template is a saved copy of a page's skeleton, slot spans, and widget settings, stored in the layout file so another page can start from it.
 
@@ -280,7 +280,7 @@ Manage is a separate view, opened from the header icon. On 9 Dec 2026 Jani decid
 
 The add-widget control opens the catalog with search by name and by group. The owner drags a widget into a slot, or picks a slot when drag is awkward on a phone. Resize changes the span, and the template refuses a span below the widget's minimum. The binding picker lists paths the boat has actually sent, read from the Signal K tree, not every path in the specification. A path can still be typed when the sensor is not powered. Live preview uses the current Signal K stream behind the editor. Save writes the layout file. Undo reverts the last edit in the session, and rollback restores an older saved file.
 
-A control previews the same page as phone, tablet, laptop, or TV, using that class's override or the default reflow.
+There is no phone, tablet, laptop, or TV preview. The page on the screen is the layout, and it reflows with the window. Manage labels the column control Max columns and notes that smaller screens adapt automatically.
 
 ## Layout file
 
@@ -336,7 +336,7 @@ const pageSchema = z.object({
 });
 
 const layoutSchema = z.object({
-  layoutSchemaVersion: z.literal(2),
+  layoutSchemaVersion: z.literal(3),
   pages: z.array(pageSchema).min(1),
   userTemplates: z.array(z.object({ id: z.string(), name: z.string(), page: pageSchema })).default([]),
 });
@@ -346,7 +346,7 @@ A short example of the built-in pages, plus one extra grid page. Units and stale
 
 ```json
 {
-  "layoutSchemaVersion": 2,
+  "layoutSchemaVersion": 3,
   "pages": [
     {
       "id": "now",
@@ -466,6 +466,6 @@ Widgets only read. No widget writes to Signal K. No widget starts a pump, a ligh
 ## Phased implementation
 
 1. **Layout file and renderer.** Parse the file, fall back safely, and render the built-in Now, Wind, Alarms, and Anchor pages through templates and widgets. The wind dial and the anchor watch are the first real widgets. The others on those pages can be `number`, `multiValue`, `socBattery`, `activeAlarms`, and `alarmHistory`.
-2. **Edit mode.** Catalog, search, drag, resize, slot picking, binding picker, preview, save, undo, and per-device preview. The sailing lock was dropped on 9 Dec 2026.
+2. **Edit mode.** Catalog, search, drag, resize, slot picking, binding picker, save, and undo. The sailing lock was dropped on 9 Dec 2026. The device picker was dropped in favour of one responsive layout per page.
 3. **Extended catalog.** The remaining widgets, in the groups above, as paths exist on the boat.
 4. **TV mode and user templates.** The 16:9 cycle, and saving a page as a template other pages can start from.

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  clampSpan,
+  columnsForWidth,
   defaultLayout,
   deviceClassForWidth,
   loadLayout,
@@ -12,7 +14,7 @@ import {
 
 test("the default layout is valid and keeps the four built-in pages", () => {
   const layout = defaultLayout();
-  assert.equal(layout.layoutSchemaVersion, 2);
+  assert.equal(layout.layoutSchemaVersion, 3);
   assert.deepEqual(
     layout.pages.map((page) => page.id),
     ["now", "wind", "alarms", "anchor"],
@@ -64,7 +66,7 @@ test("version 1 layouts gain a header and drop bindings on compound widgets", ()
     ],
   });
   assert.equal(loaded.fallback, false);
-  assert.equal(loaded.layout.layoutSchemaVersion, 2);
+  assert.equal(loaded.layout.layoutSchemaVersion, 3);
   const widgets = loaded.layout.pages[0]?.slots.list ?? [];
   assert.equal(widgets.length, 3);
   assert.equal(widgets[0]?.kind, "compound");
@@ -78,14 +80,65 @@ test("version 1 layouts gain a header and drop bindings on compound widgets", ()
 });
 
 test("grid columns are stored on the cells slot, not on an empty page wrapper", () => {
-  const wide = reflow("grid", 1280, 3, 1);
+  const wide = reflow("grid", 1440, 3);
   assert.deepEqual(slotPlacement(wide, "cells"), { columns: 3 });
   assert.equal(slotPlacement(wide, "main"), null);
-  assert.deepEqual(slotPlacement(reflow("grid", 390, 3, 1), "cells"), { columns: 1 });
-  assert.deepEqual(slotPlacement(reflow("grid", 800, 4, 1), "cells"), { columns: 2 });
-  assert.deepEqual(slotPlacement(reflow("tv", 1920), "cells"), { columns: 4, rows: 2 });
-  assert.deepEqual(slotPlacement(reflow("dashboard", 1280), "tiles"), { columns: 4 });
-  assert.equal(slotPlacement(reflow("dashboard", 1280), "hero"), null);
+  assert.deepEqual(slotPlacement(reflow("grid", 390, 3), "cells"), { columns: 1 });
+  assert.deepEqual(slotPlacement(reflow("grid", 820, 3), "cells"), { columns: 2 });
+  assert.deepEqual(slotPlacement(reflow("tv", 1920, 4), "cells"), { columns: 4, rows: 2 });
+  assert.deepEqual(slotPlacement(reflow("dashboard", 1440, 4), "tiles"), { columns: 4 });
+  assert.equal(slotPlacement(reflow("dashboard", 1440, 4), "hero"), null);
+});
+
+test("column count is a maximum and shrinks on narrower screens", () => {
+  assert.equal(columnsForWidth(3, 390), 1);
+  assert.equal(columnsForWidth(3, 820), 2);
+  assert.equal(columnsForWidth(3, 1440), 3);
+  assert.equal(columnsForWidth(4, 1440), 4);
+  assert.equal(columnsForWidth(2, 1600), 2);
+  assert.deepEqual(reflow("grid", 390, 3), { template: "grid", columns: 1 });
+  assert.deepEqual(reflow("grid", 820, 3), { template: "grid", columns: 2 });
+  assert.deepEqual(reflow("grid", 1440, 3), { template: "grid", columns: 3 });
+  assert.deepEqual(reflow("dashboard", 390, 4), { template: "dashboard", tileColumns: 1, heroStacked: true });
+  assert.deepEqual(reflow("dashboard", 820, 4), { template: "dashboard", tileColumns: 2, heroStacked: false });
+  assert.deepEqual(reflow("tv", 390, 4), { template: "tv", columns: 1 });
+  assert.deepEqual(reflow("tv", 1440, 4), { template: "tv", columns: 4, rows: 2 });
+  assert.equal(clampSpan(3, 1), 1);
+  assert.equal(clampSpan(3, 3), 3);
+});
+
+test("version 2 device overrides collapse to one maximum column count", () => {
+  const loaded = loadLayout({
+    layoutSchemaVersion: 2,
+    pages: [
+      {
+        id: "grid",
+        name: "Grid",
+        icon: "grid",
+        order: 0,
+        nav: { phone: true, tablet: true, laptop: true, tv: false },
+        template: "grid",
+        columns: 2,
+        phoneColumns: 2,
+        deviceOverride: {
+          laptop: { columns: 4 },
+          tv: { columns: 3, template: "tv" },
+        },
+        slots: {
+          cells: [{ id: "depth", kind: "simple", type: "number", title: "Depth", bindings: [] }],
+        },
+      },
+    ],
+  });
+  assert.equal(loaded.fallback, false);
+  assert.equal(loaded.layout.layoutSchemaVersion, 3);
+  const page = loaded.layout.pages[0];
+  assert.equal(page?.columns, 4);
+  assert.equal(page?.template, "grid");
+  assert.equal("nav" in (page ?? {}), false);
+  assert.equal("phoneColumns" in (page ?? {}), false);
+  assert.equal("deviceOverride" in (page ?? {}), false);
+  assert.equal(page?.slots.cells[0]?.kind, "simple");
 });
 
 test("an invalid layout falls back to the built-in pages", () => {
@@ -120,17 +173,10 @@ test("templates reflow across phone, tablet, and laptop widths", () => {
   assert.equal(deviceClassForWidth(390), "phone");
   assert.equal(deviceClassForWidth(800), "tablet");
   assert.equal(deviceClassForWidth(1280), "laptop");
-  assert.deepEqual(reflow("grid", 390, 4, 2), { template: "grid", columns: 2 });
-  assert.deepEqual(reflow("grid", 800, 4, 1), { template: "grid", columns: 2 });
-  assert.deepEqual(reflow("grid", 1280, 4, 1), { template: "grid", columns: 4 });
   assert.deepEqual(reflow("split", 390), { template: "split", stacked: true });
   assert.deepEqual(reflow("split", 900), { template: "split", stacked: false });
-  assert.deepEqual(reflow("dashboard", 390), { template: "dashboard", tileColumns: 2, heroStacked: true });
-  assert.deepEqual(reflow("dashboard", 800), { template: "dashboard", tileColumns: 3, heroStacked: false });
-  assert.deepEqual(reflow("dashboard", 1280), { template: "dashboard", tileColumns: 4, heroStacked: false });
   assert.deepEqual(reflow("single", 390), { template: "single" });
   assert.deepEqual(reflow("stack", 1280), { template: "stack" });
-  assert.deepEqual(reflow("tv", 390), { template: "tv", columns: 4, rows: 2 });
 });
 
 test("a fresh zero is a value, and a quiet path is stale or missing", () => {

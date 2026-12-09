@@ -4,7 +4,6 @@ import {
   reflow,
   resolveBinding,
   slotPlacement,
-  type DeviceClass,
   type Layout,
   type Page,
   type Reading,
@@ -22,7 +21,6 @@ export type ScreenModel = {
   layout: Layout;
   editing: boolean;
   activePageId: string;
-  preview: DeviceClass | null;
   width: number;
   now: number;
   appNight: boolean;
@@ -141,24 +139,21 @@ function findWidget(model: ScreenModel, id: string): Widget | undefined {
 }
 
 export function renderPage(host: HTMLElement, model: ScreenModel): void {
-  const device = model.preview ?? deviceClassForWidth(model.width);
-  const pages = pagesForDevice(model.layout, device);
+  const pages = pagesForDevice(model.layout);
   const page = pages.find((item) => item.id === model.activePageId) ?? pages[0];
   host.replaceChildren();
   if (!page) return;
-  const effective = applyOverride(page, device);
-  const width = model.preview ? previewWidth(model.preview) : model.width;
-  const plan = reflow(effective.template, width, effective.columns, effective.phoneColumns);
+  const plan = reflow(page.template, model.width, page.columns);
   const root = document.createElement("div");
   root.className = "layout-page";
   root.dataset.template = plan.template;
-  root.dataset.night = nightMode(effective.night, model.appNight);
+  root.dataset.night = nightMode(page.night, model.appNight);
   if (plan.template === "split") root.dataset.stacked = plan.stacked ? "true" : "false";
   if (plan.template === "dashboard") root.dataset.heroStacked = plan.heroStacked ? "true" : "false";
   if (plan.template === "tv") root.dataset.tv = "true";
 
-  const slots = slotOrder(effective);
-  const splitEmpty = effective.template === "split" && (effective.slots.side?.length ?? 0) === 0;
+  const slots = slotOrder(page);
+  const splitEmpty = page.template === "split" && (page.slots.side?.length ?? 0) === 0;
   for (const name of slots) {
     if (splitEmpty && name === "side") continue;
     const slot = document.createElement("div");
@@ -174,7 +169,7 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
         slot.style.setProperty("--rows", String(placement.rows));
       }
     }
-    for (const widget of effective.slots[name] ?? []) {
+    for (const widget of page.slots[name] ?? []) {
       slot.append(renderWidget(widget, model, columns));
     }
     if (model.editing) {
@@ -399,7 +394,7 @@ function anchorBody(model: ScreenModel, label: string): HTMLElement {
 }
 
 function recentAlarms(model: ScreenModel): HTMLElement {
-  const device = model.preview ?? deviceClassForWidth(model.width);
+  const device = deviceClassForWidth(model.width);
   const open = historySectionOpen(device);
   const wrap = document.createElement("div");
   wrap.className = "recent-alarms";
@@ -570,31 +565,12 @@ function nightMode(mode: Page["night"], appNight: boolean): string {
   return mode;
 }
 
-function applyOverride(page: Page, device: DeviceClass): Page {
-  const override = page.deviceOverride?.[device];
-  if (!override) return page;
-  return {
-    ...page,
-    template: override.template ?? page.template,
-    slots: override.slots ?? page.slots,
-    columns: override.columns ?? page.columns,
-    phoneColumns: override.phoneColumns ?? page.phoneColumns,
-  };
-}
-
 function slotOrder(page: Page): string[] {
   if (page.template === "split") return ["main", "side"];
   if (page.template === "dashboard") return ["hero", "tiles"];
   if (page.template === "single") return ["main"];
   if (page.template === "stack") return ["list"];
   return ["cells"];
-}
-
-function previewWidth(device: DeviceClass): number {
-  if (device === "phone") return 390;
-  if (device === "tablet") return 800;
-  if (device === "laptop") return 1280;
-  return 1600;
 }
 
 function numberSetting(settings: Record<string, unknown>, key: string, fallback: number): number {

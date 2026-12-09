@@ -6,7 +6,10 @@ export type Reflow =
   | { template: "split"; stacked: boolean }
   | { template: "stack" }
   | { template: "dashboard"; tileColumns: number; heroStacked: boolean }
-  | { template: "tv"; columns: 4; rows: 2 };
+  | { template: "tv"; columns: number; rows?: number };
+
+/** About 300px keeps a widget readable. Column counts never go below one. */
+export const MIN_COLUMN_PX = 300;
 
 export function deviceClassForWidth(width: number): DeviceClass {
   if (width < 640) return "phone";
@@ -16,28 +19,32 @@ export function deviceClassForWidth(width: number): DeviceClass {
 }
 
 /**
- * How a template places its slots at a viewport width.
- * Phone is under 640 px, tablet under 1024, laptop under 1600.
- * The tv template always uses its 16:9 grid, whatever the width.
+ * How many columns fit. `maxColumns` is the large-screen count.
+ * Under 640px the page is one column. Under 1200px it is at most two.
+ * A column is also kept at least {@link MIN_COLUMN_PX} wide.
  */
-export function reflow(
-  template: TemplateId,
-  width: number,
-  columns: 2 | 3 | 4 = 2,
-  phoneColumns: 1 | 2 = 1,
-): Reflow {
+export function columnsForWidth(maxColumns: number, width: number): number {
+  const cap = maxColumns >= 4 ? 4 : maxColumns === 3 ? 3 : Math.max(1, maxColumns);
+  const fit = Math.max(1, Math.floor(width / MIN_COLUMN_PX));
+  const stepped = width < 640 ? 1 : width < 1200 ? Math.min(2, cap) : cap;
+  return Math.max(1, Math.min(cap, stepped, fit));
+}
+
+/**
+ * How a template places its slots at a viewport width.
+ * Column counts are a maximum. Narrower windows use fewer columns, in order.
+ */
+export function reflow(template: TemplateId, width: number, maxColumns: 2 | 3 | 4 = 2): Reflow {
   if (template === "single") return { template: "single" };
   if (template === "stack") return { template: "stack" };
-  if (template === "tv") return { template: "tv", columns: 4, rows: 2 };
   if (template === "split") return { template: "split", stacked: width < 800 };
-  if (template === "grid") {
-    if (width < 640) return { template: "grid", columns: phoneColumns };
-    if (width < 1024) return { template: "grid", columns: 2 };
-    return { template: "grid", columns };
+  const columns = columnsForWidth(maxColumns, width);
+  if (template === "grid") return { template: "grid", columns };
+  if (template === "tv") {
+    if (width >= 1200) return { template: "tv", columns, rows: 2 };
+    return { template: "tv", columns };
   }
-  if (width < 640) return { template: "dashboard", tileColumns: 2, heroStacked: true };
-  if (width < 1024) return { template: "dashboard", tileColumns: 3, heroStacked: false };
-  return { template: "dashboard", tileColumns: 4, heroStacked: false };
+  return { template: "dashboard", tileColumns: columns, heroStacked: width < 640 };
 }
 
 /**

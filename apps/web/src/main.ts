@@ -1,8 +1,6 @@
 import {
   defaultLayout,
-  deviceClassForWidth,
   loadLayout,
-  type DeviceClass,
   type Layout,
   type TemplateId,
 } from "@sailboat/layout";
@@ -59,7 +57,6 @@ let undo: Layout[] = [];
 let editing = false;
 let returnPageId = "now";
 let activePageId = "now";
-let preview: DeviceClass | null = null;
 let appNight = false;
 let builtKey = "";
 let pendingSlot = "list";
@@ -240,17 +237,15 @@ async function boot(): Promise<void> {
 function paint(): void {
   syncManageButton();
   paintStatus();
-  const device = preview ?? deviceClassForWidth(window.innerWidth);
-  const pages = pagesForDevice(layout, device);
+  const pages = pagesForDevice(layout);
   if (!layout.pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
   renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
   const key = JSON.stringify({
     layout,
     editing,
     activePageId,
-    preview,
     appNight,
-    width: preview ? preview : deviceClassForWidth(window.innerWidth),
+    width: layoutWidthBand(window.innerWidth),
     anchorSet: boat?.anchor?.set ?? false,
   });
   if (key !== builtKey) {
@@ -262,6 +257,13 @@ function paint(): void {
   updateLive(pageRoot, model());
   paintHeaderStrip();
   paintEditBar();
+}
+
+function layoutWidthBand(width: number): number {
+  if (width < 640) return 0;
+  if (width < 800) return 1;
+  if (width < 1200) return 2;
+  return 3;
 }
 
 function paintHeaderStrip(): void {
@@ -288,7 +290,6 @@ function model(): ScreenModel {
     layout,
     editing,
     activePageId,
-    preview,
     width: window.innerWidth,
     now: Date.now(),
     appNight,
@@ -371,25 +372,21 @@ function paintEditBar(): void {
   }
   template.addEventListener("change", () => changeLayout(setTemplate(layout, activePageId, template.value as TemplateId)));
   const columns = document.createElement("select");
-  columns.ariaLabel = "Columns";
+  columns.ariaLabel = "Max columns";
   for (const count of [2, 3, 4] as const) {
     const option = document.createElement("option");
     option.value = String(count);
-    option.textContent = `${count} columns`;
+    option.textContent = String(count);
     if (page?.columns === count) option.selected = true;
     columns.append(option);
   }
   columns.addEventListener("change", () => changeLayout(setColumns(layout, activePageId, Number(columns.value) as 2 | 3 | 4)));
-  row2.append(template, columns);
-  for (const device of ["phone", "tablet", "laptop", "tv"] as const) {
-    const previewButton = button(device, () => {
-      preview = preview === device ? null : device;
-      builtKey = "";
-      paint();
-    });
-    if (preview === device) previewButton.setAttribute("aria-current", "true");
-    row2.append(previewButton);
-  }
+  const columnsLabel = document.createElement("label");
+  columnsLabel.append(document.createTextNode("Max columns "), columns);
+  const columnsHint = document.createElement("span");
+  columnsHint.className = "hint";
+  columnsHint.textContent = "Adapts automatically on smaller screens.";
+  row2.append(template, columnsLabel, columnsHint);
   const row3 = document.createElement("div");
   row3.className = "edit-row";
   row3.append(
@@ -592,7 +589,6 @@ function syncManageButton(): void {
 
 function leaveManage(): void {
   editing = false;
-  preview = null;
   if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
   builtKey = "";
   paint();

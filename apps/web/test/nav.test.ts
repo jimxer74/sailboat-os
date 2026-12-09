@@ -36,10 +36,14 @@ test("a tv-sized window still lists Alarms from a saved layout that hid it on TV
     ],
   });
   assert.equal(saved.fallback, false);
-  assert.equal(saved.layout.pages.find((page) => page.id === "alarms")?.nav.tv, false);
-  for (const device of ["phone", "tablet", "laptop", "tv"] as const) {
-    assert.ok(pagesForDevice(saved.layout, device).some((page) => page.id === "alarms"));
-  }
+  const alarms = saved.layout.pages.find((page) => page.id === "alarms");
+  assert.ok(alarms);
+  assert.equal("nav" in (alarms ?? {}), false);
+  assert.ok(pagesForDevice(saved.layout).some((page) => page.id === "alarms"));
+  assert.deepEqual(
+    pagesForDevice(saved.layout).map((page) => page.id),
+    ["now", "alarms"],
+  );
 });
 
 test("deleting the alarms page removes it from every device", () => {
@@ -58,6 +62,5 @@ test("deleting the alarms page removes it from every device", () => {
     ],
   });
   assert.equal(saved.fallback, false);
-  assert.equal(pagesForDevice(saved.layout, "tv").some((page) => page.id === "alarms"), false);
-  assert.equal(pagesForDevice(saved.layout, "phone").some((page) => page.id === "alarms"), false);
+  assert.equal(pagesForDevice(saved.layout).some((page) => page.id === "alarms"), false);
 });

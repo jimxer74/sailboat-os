@@ -25,13 +25,10 @@ export function addPage(layout: Layout, name: string): Layout {
     name: name.trim() || "Page",
     icon: "page",
     order: next.pages.length,
-    nav: { phone: true, tablet: true, laptop: true, tv: true },
     template: "stack",
     night: "follow",
     columns: 2,
-    phoneColumns: 1,
     slots: { list: [] },
-    deviceOverride: undefined,
   });
   return next;
 }
