@@ -32,7 +32,7 @@ The ntfy notifier and its offline queue are the seam. The next step is a Tailsca
 
 A new boat is a new JSON file that passes the schema. Shared code should not gain hull-specific branches. If a rule needs a fact that is not in the file, add the fact to the schema.
 
-## Later / ideas
+## Later / ideas (not planned yet)
 
 Not planned yet. These are notes, not a commitment to build them.
 
@@ -45,6 +45,14 @@ When an uplink is up (Starlink, marina Wi-Fi, or a phone hotspot), the log can s
 From that history, later analysis could derive performance numbers and measured polars: target boat speed for a given true wind angle and true wind speed. Those polars could then feed weather routing against a wind and weather forecast. Routing is advice. It does not steer, and the onboard alarms never read the log or the forecast. They keep running on the live bus alone.
 
 The logger should draw as little power as practical, and stay a separate module. Heavy work, such as fitting polars or running a route, belongs on another computer, not on the Pi that is keeping the watch.
+
+### Lighting control
+
+Interior and cockpit lights could switch to red when it gets dark, from sunset time or a light sensor, with selectable scenes such as night sailing, at anchor, and day. This would be the first thing Sailboat OS actually switches, so it would have to be a separate module that the owner turns on, outside the core.
+
+The manual switches always work and override the module. Navigation lights and the anchor light stay manual, because those are COLREGs lights. Nothing safety-critical is ever switched.
+
+Building it requires an explicit change to the observe-only principle, and to the boat-config rule that rejects commandable gear. Until that change is made on purpose, this stays an idea.
 
 ## Still out of scope
 
