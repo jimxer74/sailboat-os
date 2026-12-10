@@ -671,3 +671,66 @@ dialog { border-radius: 1rem; max-width: 28rem; width: calc(100% - 2rem); }
 #catalog-results { max-height: 50vh; overflow: auto; margin: 0.5rem 0; }
 .dialog-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
 #binding-path, #catalog-search { width: 100%; }
+.map-frame { min-width: 0; }
+.sail-map { position: relative; height: min(70vh, 32rem); min-height: 18rem; border-radius: 0.8rem; overflow: hidden; }
+.sail-map:fullscreen, .sail-map.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  height: 100vh;
+  width: 100vw;
+  border-radius: 0;
+  background: var(--bg);
+}
+.map-canvas, .map-canvas .maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-notice, .map-pack-note, .map-stale {
+  position: absolute;
+  z-index: 2;
+  margin: 0;
+  padding: 0.15rem 0.4rem;
+  border-radius: 0.4rem;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 0.72rem;
+}
+.map-notice { left: 0.4rem; bottom: 1.6rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.map-pack-note { left: 0.4rem; bottom: 0.25rem; max-width: 70%; color: var(--muted); }
+.map-stale { top: 0.4rem; left: 0.4rem; color: var(--warn); }
+.map-tools { position: absolute; top: 0.35rem; right: 0.35rem; z-index: 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.25rem; max-width: 70%; }
+.map-tools button, .map-card button, .map-settings button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg-raise);
+  color: var(--text);
+}
+.map-settings[hidden] { display: none; }
+.map-card, .map-settings {
+  position: absolute;
+  z-index: 3;
+  background: var(--bg-raise);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  padding: 0.55rem 0.7rem;
+  max-width: min(18rem, 90%);
+}
+.map-card { left: 0.4rem; top: 3.4rem; }
+.map-card dl { display: grid; grid-template-columns: 4.5rem 1fr; gap: 0.15rem 0.4rem; margin: 0.4rem 0 0; }
+.map-card dt { color: var(--muted); }
+.map-card dd { margin: 0; }
+.map-card.ais-warn { box-shadow: inset 3px 0 var(--warn); }
+.map-card.ais-alarm { box-shadow: inset 3px 0 var(--alarm); }
+.map-card.ais-stale { color: var(--muted); }
+.map-settings { left: 0.4rem; bottom: 3rem; display: grid; gap: 0.35rem; }
+.map-settings label { display: grid; gap: 0.15rem; font-size: 0.75rem; color: var(--muted); }
+.map-boat {
+  width: 0;
+  height: 0;
+  border-left: 8px solid transparent;
+  border-right: 8px solid transparent;
+  border-bottom: 18px solid var(--text);
+}
+.map-boat.is-stale { opacity: 0.4; }
+.maplibregl-ctrl-attrib { font-size: 0.65rem; }

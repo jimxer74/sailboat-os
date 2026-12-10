@@ -1,7 +1,8 @@
 /**
  * A two-minute-and-forty-second loop of an anchored boat.
- * The position is a simulated Saronic anchorage for the fake boat.
- * It is not where the HR38 is lying ashore.
+ * The position is a simulated anchorage just west of Preveza, in the Ionian,
+ * so a chart pack of that coast has something to show. It is not where the
+ * HR38 is lying ashore.
  *
  * Seconds 0–25     swing on the hook, healthy batteries, dry bilge
  * Seconds 25–45    house state of charge falls to 18%
@@ -13,7 +14,7 @@
  */
 
 export const LOOP_S = 160;
-export const ANCHOR = { latitude: 37.7, longitude: 23.4, rodeOutM: 30 };
+export const ANCHOR = { latitude: 38.955, longitude: 20.735, rodeOutM: 30 };
 export const DEPTH_M = 6.5;
 export const WATER_TEMP_C = 19.4;
 export const LOG_EPOCH_MS = 1_700_000_000_000;

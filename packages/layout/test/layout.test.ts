@@ -21,7 +21,7 @@ test("the default layout is valid and keeps the four built-in pages", () => {
   assert.equal(layout.layoutSchemaVersion, 5);
   assert.deepEqual(
     layout.pages.map((page) => page.id),
-    ["now", "wind", "alarms", "anchor"],
+    ["now", "wind", "alarms", "nav", "anchor"],
   );
   const wind = layout.pages[1]?.rows[0]?.widgets[0];
   assert.equal(wind?.type, "windDial");
@@ -46,8 +46,9 @@ test("the default layout is valid and keeps the four built-in pages", () => {
   }
   if (soc?.kind === "simple") assert.equal(soc.settings.style, "gauge");
   if (starter?.kind === "simple") assert.equal(starter.settings.style, "bar");
-  assert.equal(layout.pages[3]?.rows[0]?.columns, 1);
-  assert.equal(layout.pages[3]?.rows[0]?.widgets[0]?.type, "anchorWatch");
+  assert.equal(layout.pages[3]?.rows[0]?.widgets[0]?.type, "miniMap");
+  assert.equal(layout.pages[4]?.rows[0]?.columns, 1);
+  assert.equal(layout.pages[4]?.rows[0]?.widgets[0]?.type, "anchorWatch");
 });
 
 test("version 1 layouts gain a header and drop bindings on compound widgets", () => {
@@ -184,7 +185,7 @@ test("an invalid layout falls back to the built-in pages", () => {
   assert.equal(broken.fallback, true);
   assert.deepEqual(
     broken.layout.pages.map((page) => page.name),
-    ["Now", "Wind", "Alarms", "Anchor"],
+    ["Now", "Wind", "Alarms", "Nav", "Anchor"],
   );
   const nonsense = loadLayout("nope");
   assert.equal(nonsense.fallback, true);

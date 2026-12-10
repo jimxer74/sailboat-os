@@ -1,0 +1,118 @@
+import {
+  evaluateAis,
+  type AisContact,
+  type AisLimits,
+  type AisTrack,
+  type OwnShip,
+} from "./ais";
+
+export const POSITION_STALE_MS = 15_000;
+const EARTH_M = 6_371_000;
+
+export type MapOrientation = "north" | "course";
+
+export type MapPrefs = {
+  vectorMinutes: number;
+  /** Fraction of the screen height from the top where the boat sits in follow mode. */
+  followOffset: number;
+  idleReturnS: number;
+  orientation: MapOrientation;
+  trackHours: number;
+};
+
+export const DEFAULT_MAP_PREFS: MapPrefs = {
+  vectorMinutes: 6,
+  followOffset: 2 / 3,
+  idleReturnS: 30,
+  orientation: "north",
+  trackHours: 6,
+};
+
+export function mapUsesFullRow(width: number): boolean {
+  return width < 640;
+}
+
+export function positionStale(fixAt: number | undefined, now: number): boolean {
+  if (fixAt == null || !Number.isFinite(fixAt)) return true;
+  return now - fixAt > POSITION_STALE_MS;
+}
+
+/** Leave free-pan and go back to follow after the owner has been still. */
+export function shouldReturnToFollow(following: boolean, lastGestureAt: number, now: number, idleReturnS: number): boolean {
+  if (following) return false;
+  if (!Number.isFinite(lastGestureAt) || idleReturnS < 0) return false;
+  return now - lastGestureAt >= idleReturnS * 1000;
+}
+
+export function offsetMeters(
+  latitude: number,
+  longitude: number,
+  northM: number,
+  eastM: number,
+): { latitude: number; longitude: number } {
+  const latRad = (latitude * Math.PI) / 180;
+  return {
+    latitude: latitude + (northM / EARTH_M) * (180 / Math.PI),
+    longitude: longitude + (eastM / (EARTH_M * Math.cos(latRad))) * (180 / Math.PI),
+  };
+}
+
+/** End of a COG/SOG vector. Course is radians, 0 at north, clockwise. */
+export function vectorEnd(
+  latitude: number,
+  longitude: number,
+  cogRad: number,
+  sogMps: number,
+  minutes: number,
+): { latitude: number; longitude: number } {
+  const meters = sogMps * minutes * 60;
+  return offsetMeters(latitude, longitude, meters * Math.cos(cogRad), meters * Math.sin(cogRad));
+}
+
+/** Zoom that fits `nauticalMiles` across the map width. Web Mercator. */
+export function zoomForNauticalMiles(widthPx: number, latitude: number, nauticalMiles: number): number {
+  const meters = Math.max(1, nauticalMiles) * 1852;
+  const mpp = meters / Math.max(1, widthPx);
+  const cos = Math.cos((latitude * Math.PI) / 180);
+  return Math.log2((156543.03392 * Math.max(0.01, cos)) / mpp);
+}
+
+export function circleRing(
+  latitude: number,
+  longitude: number,
+  radiusM: number,
+  steps = 64,
+): [number, number][] {
+  const ring: [number, number][] = [];
+  for (let i = 0; i <= steps; i += 1) {
+    const angle = (i / steps) * Math.PI * 2;
+    const point = offsetMeters(latitude, longitude, radiusM * Math.cos(angle), radiusM * Math.sin(angle));
+    ring.push([point.longitude, point.latitude]);
+  }
+  return ring;
+}
+
+export type MapAis = {
+  tracks: AisTrack[];
+  contacts: AisContact[];
+};
+
+/** The map draws whatever the AIS list computed. It does not keep a second CPA. */
+export function aisForMap(contacts: AisContact[], own: OwnShip, limits: AisLimits, now: number): MapAis {
+  return { tracks: evaluateAis(contacts, own, limits, now), contacts };
+}
+
+export function clampPrefs(input: Partial<MapPrefs> | null | undefined): MapPrefs {
+  const source = input ?? {};
+  const vectorMinutes = numberIn(source.vectorMinutes, 1, 30, DEFAULT_MAP_PREFS.vectorMinutes);
+  const followOffset = numberIn(source.followOffset, 0.4, 0.85, DEFAULT_MAP_PREFS.followOffset);
+  const idleReturnS = numberIn(source.idleReturnS, 5, 300, DEFAULT_MAP_PREFS.idleReturnS);
+  const trackHours = numberIn(source.trackHours, 0.25, 24, DEFAULT_MAP_PREFS.trackHours);
+  const orientation = source.orientation === "course" ? "course" : "north";
+  return { vectorMinutes, followOffset, idleReturnS, orientation, trackHours };
+}
+
+function numberIn(value: unknown, min: number, max: number, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}

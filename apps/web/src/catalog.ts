@@ -72,7 +72,7 @@ const COMPOUNDS: CatalogEntry[] = [
   { type: "alarms", title: "Alarms", group: "Compound", implemented: true, compound: true },
   { type: "anchorWatch", title: "Anchor watch", group: "Compound", implemented: true, compound: true },
   { type: "aisTargets", title: "AIS targets", group: "Compound", implemented: true, compound: true },
-  { type: "miniMap", title: "Map", group: "Compound", implemented: false, compound: true },
+  { type: "miniMap", title: "Map", group: "Compound", implemented: true, compound: true },
 ];
 
 const GENERICS: CatalogEntry[] = [

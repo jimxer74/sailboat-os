@@ -15,6 +15,8 @@ import { aisBody } from "./ais-view";
 import { historySectionOpen, setHistorySectionOpen } from "./alarm-history-pref";
 import { CATALOG, IMPLEMENTED, catalogEntry } from "./catalog";
 import { genericBody } from "./generic-view";
+import { mapUsesFullRow } from "./map-logic";
+import { mountMap, updateMap } from "./map-view";
 import { pagesForDevice } from "./pages";
 import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 
@@ -123,6 +125,12 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       article.replaceChildren();
       if (tools) article.append(tools);
       if (widget) article.append(genericBody(widget, model));
+      continue;
+    }
+    if (type === "miniMap") {
+      const host = article.querySelector<HTMLElement>(".sail-map");
+      if (host) updateMap(host, model);
+      else article.append(mapHost(model));
       continue;
     }
     if (type === "aisTargets") {
@@ -260,7 +268,8 @@ function renderWidget(
   article.dataset.widget = widget.id;
   article.dataset.type = widget.type;
   const span = clampSpan(numberSetting(widget.settings, "colSpan", 1), columns);
-  if (span > 1) article.style.gridColumn = `span ${span}`;
+  if (widget.type === "miniMap" && mapUsesFullRow(model.width)) article.style.gridColumn = "1 / -1";
+  else if (span > 1) article.style.gridColumn = `span ${span}`;
   article.dataset.kind = widget.kind;
   if (model.editing) {
     const tools = document.createElement("div");
@@ -318,11 +327,25 @@ function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.type === "anchorWatch") return anchorBody(model, displayHeader(widget));
   if (widget.type === "alarms") return alarmsCompound(model, widget);
   if (widget.type === "aisTargets") return aisCompound(model, widget);
+  if (widget.type === "miniMap") return mapHost(model, displayHeader(widget));
   const wrap = document.createElement("div");
   wrap.append(heading(widget));
   const note = document.createElement("p");
   note.textContent = "Coming later. This compound widget does not show estimated data.";
   wrap.append(note);
+  return wrap;
+}
+
+function mapHost(model: ScreenModel, label = "Chart"): HTMLElement {
+  const wrap = document.createElement("div");
+  wrap.className = "map-frame";
+  const title = document.createElement("h2");
+  title.className = "widget-header";
+  title.textContent = label;
+  const host = document.createElement("div");
+  host.className = "sail-map";
+  wrap.append(title, host);
+  mountMap(host, model);
   return wrap;
 }
 

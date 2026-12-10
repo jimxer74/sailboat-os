@@ -638,6 +638,13 @@ const defaultLayoutInput = {
       ],
     },
     {
+      id: "nav",
+      name: "Nav",
+      icon: "map",
+      order: 4,
+      rows: [{ id: "nav-row", columns: 1, widgets: [{ id: "chart", type: "miniMap", title: "Chart", kind: "compound" }] }],
+    },
+    {
       id: "anchor",
       name: "Anchor",
       icon: "anchor",

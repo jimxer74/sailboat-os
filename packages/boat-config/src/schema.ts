@@ -143,6 +143,11 @@ export const boatConfigSchema = z
         depthReference: z.enum(["belowTransducer", "belowSurface"]).default("belowTransducer"),
       })
       .default({ depthReference: "belowTransducer" }),
+    charts: z
+      .object({
+        directory: z.string().min(1).default("data/charts"),
+      })
+      .default({ directory: "data/charts" }),
     signalk: z.object({
       paths: z.object({
         position: z.string().min(1),

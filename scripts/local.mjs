@@ -84,11 +84,16 @@ start("alarm", [path.join(root, "services", "alarm-engine", "dist", "index.js")]
   LAYOUT_DIR: path.join(dataDir, "layouts"),
 });
 
+const boatFile = JSON.parse(readFileSync(path.join(root, "packages", "boat-config", "boats", "hr38.json"), "utf8"));
+const chartsDir = path.resolve(root, boatFile.charts?.directory || "data/charts");
+mkdirSync(chartsDir, { recursive: true });
+
 start("web", [path.join(root, "scripts", "serve.mjs")], {
   WEB_DIST: path.join(root, "apps", "web", "dist"),
   WEB_PORT: String(ports.web),
   API_PORT: String(ports.alarm),
   SIGNALK_PORT: String(ports.signalk),
+  CHARTS_DIR: chartsDir,
 });
 
 console.log("Ctrl+C stops the fake boat.");

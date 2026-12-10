@@ -1,9 +1,12 @@
 import { createReadStream, existsSync, statSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import path from "node:path";
+import { parseByteRange } from "./byte-range.mjs";
+import { discoverPacks } from "./charts-index.mjs";
 import { staticFile } from "./static-path.mjs";
 
 const dist = process.env.WEB_DIST;
+const chartsDir = process.env.CHARTS_DIR || "";
 const port = Number(process.env.WEB_PORT ?? 8080);
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const signalkPort = Number(process.env.SIGNALK_PORT ?? 3000);
@@ -26,6 +29,7 @@ const MIME = {
   ".map": "application/json",
   ".txt": "text/plain; charset=utf-8",
   ".woff2": "font/woff2",
+  ".pmtiles": "application/octet-stream",
 };
 
 const server = createServer((request, response) => {
@@ -38,7 +42,11 @@ const server = createServer((request, response) => {
     proxyHttp(request, response, signalkPort);
     return;
   }
-  serveStatic(url, response);
+  if (url === "/charts" || url.startsWith("/charts/") || url.startsWith("/charts?")) {
+    serveCharts(request, response, url);
+    return;
+  }
+  serveStatic(request, url, response);
 });
 
 server.on("upgrade", (request, socket, head) => {
@@ -108,7 +116,34 @@ function proxyHttp(request, response, targetPort) {
   request.pipe(upstream);
 }
 
-function serveStatic(url, response) {
+function serveCharts(request, response, url) {
+  const pathname = url.split("?")[0];
+  if (!chartsDir) {
+    response.writeHead(404, { "content-type": "application/json; charset=utf-8" });
+    response.end("[]");
+    return;
+  }
+  if (pathname === "/charts" || pathname === "/charts/") {
+    const packs = discoverPacks(chartsDir).map((pack) => ({
+      ...pack,
+      files: Object.fromEntries(Object.entries(pack.files).map(([key, file]) => [key, file])),
+    }));
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+    response.end(JSON.stringify(packs));
+    return;
+  }
+  const file = staticFile(chartsDir, pathname.slice("/charts".length));
+  if (!file || !isFile(file)) {
+    response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+    response.end("No chart file.");
+    return;
+  }
+  sendFile(request, response, file, MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", {
+    "cache-control": "no-cache",
+  });
+}
+
+function serveStatic(request, url, response) {
   const file = staticFile(dist, url);
   if (!file) {
     response.writeHead(400, { "content-type": "text/plain; charset=utf-8" });
@@ -122,12 +157,34 @@ function serveStatic(url, response) {
     return;
   }
   const type = MIME[path.extname(candidate).toLowerCase()] ?? "application/octet-stream";
-  const headers = { "content-type": type };
+  const headers = {};
   if (candidate.endsWith(`${path.sep}index.html`) || candidate.endsWith(`${path.sep}sw.js`)) {
     headers["cache-control"] = "no-cache";
   }
+  sendFile(request, response, candidate, type, headers);
+}
+
+function sendFile(request, response, file, type, extra) {
+  const size = statSync(file).size;
+  const range = parseByteRange(request.headers.range, size);
+  if (range && range.unsatisfiable) {
+    response.writeHead(416, { "content-range": `bytes */${size}`, "accept-ranges": "bytes" });
+    response.end();
+    return;
+  }
+  const headers = { "content-type": type, "accept-ranges": "bytes", ...extra };
+  if (range) {
+    response.writeHead(206, {
+      ...headers,
+      "content-range": `bytes ${range.start}-${range.end}/${size}`,
+      "content-length": String(range.end - range.start + 1),
+    });
+    createReadStream(file, { start: range.start, end: range.end }).pipe(response);
+    return;
+  }
+  headers["content-length"] = String(size);
   response.writeHead(200, headers);
-  createReadStream(candidate).pipe(response);
+  createReadStream(file).pipe(response);
 }
 
 function isFile(file) {

@@ -85,7 +85,19 @@ Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process.
 
 `npm ci` may warn that an optional native module failed to build (serial port or Bluetooth). Those modules are for a real MacArthur HAT and Victron radio. The fake boat does not use them, and the install still succeeds.
 
-The log is the same 160 second loop described below. The anchor watch is already armed on its drop point.
+The log is the same 160 second loop described below. The anchor watch is already armed on its drop point. The simulated boat and the five AIS targets sit just west of Preveza so the Ionian chart pack, if installed, shows coastline around them.
+
+## Chart packs
+
+The map widget draws offline PMTiles packs from `data/charts/` (the boat file's `charts.directory`). With no pack it still draws the boat, the track, AIS, and the anchor circle on a plain background and says "No chart pack installed". Packs are not in git.
+
+`tools/charts/build-pack.sh` builds one pack. Prerequisites: `curl`, `python3`, GDAL (`gdal_contour`), `tippecanoe`, `osmium`, and the [pmtiles](https://github.com/protomaps/go-pmtiles) CLI. It does not download tiles from openstreetmap.org or OpenSeaMap. The base map is a bbox extract of a Protomaps daily build (`PMTILES_BUILD` overrides the URL). Seamarks are filtered from the Geofabrik Greece OSM extract (`OSM_PBF` overrides the file) on `seamark:type`. Depth contours come from the EMODnet Bathymetry 2024 DTM (CC BY 4.0), contoured with GDAL and packed with tippecanoe.
+
+```bash
+tools/charts/build-pack.sh ionian 19.4 38.0 21.3 39.6 14
+```
+
+Arguments are name, min longitude, min latitude, max longitude, max latitude, and max zoom. The result is `data/charts/<name>/` with `manifest.json` and the `.pmtiles` files. The local server answers HTTP Range requests, which PMTiles needs. Unzip a published pack so that `sailboat-os/data/charts/<name>/` exists, then restart `npm run local`.
 
 ### Docker
 
@@ -101,7 +113,7 @@ Then open:
 
 The first start pulls the Signal K image, which is large. `docker compose down` stops it.
 
-The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated. The header always shows house-bank charge, active alarms, position, and wind speed, in the same column as the page. It is not part of the layout. The pages come from a layout file. Manage, the grid icon in the header, opens editing directly. A normal page has no edit controls. The Alarms page stays in the nav until it is deleted. Recent alarms fold closed on this device only; active alarms stay visible. Simple widgets can change their Signal K path. Wind, Alarms, the map placeholder, and Anchor watch are compound: they are placed as one unit and have no per-field bindings. Widgets stay read-only, and a bad layout file falls back to Now, Wind, Alarms, and Anchor. Export and import use the same JSON. The Wind tab is a boat-up compass: apparent and true wind, heading when it exists, and speed and depth in the units from the boat file. The HR38 has no confirmed wind instrument, so a quiet bus shows `--` rather than a fake zero. The fake-boat log publishes a shifting breeze so the dial moves ashore.
+The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated. The header always shows house-bank charge, active alarms, position, and wind speed, in the same column as the page. It is not part of the layout. The pages come from a layout file. Manage, the grid icon in the header, opens editing directly. A normal page has no edit controls. The Alarms page stays in the nav until it is deleted. Recent alarms fold closed on this device only; active alarms stay visible. Simple widgets can change their Signal K path. Wind, Alarms, the chart, AIS targets, and Anchor watch are compound: they are placed as one unit and have no per-field bindings. The chart is observe-only and is not a navigation chart. Widgets stay read-only, and a bad layout file falls back to the built-in pages. Export and import use the same JSON. The Wind tab is a boat-up compass: apparent and true wind, heading when it exists, and speed and depth in the units from the boat file. The HR38 has no confirmed wind instrument, so a quiet bus shows `--` rather than a fake zero. The fake-boat log publishes a shifting breeze so the dial moves ashore.
 
 | Seconds | What you should see |
 | --- | --- |

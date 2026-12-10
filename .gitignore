@@ -2,6 +2,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 data/
+data/charts/
 .env
 .env.*
 .DS_Store

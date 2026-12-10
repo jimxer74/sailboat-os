@@ -114,6 +114,7 @@
   "display": {
     "depthReference": "belowTransducer"
   },
+  "charts": { "directory": "data/charts" },
   "signalk": {
     "paths": {
       "position": "navigation.position",
