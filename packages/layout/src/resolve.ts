@@ -10,7 +10,7 @@ export type Reading = {
 export type Resolved =
   | { status: "ok"; value: unknown; values: unknown[] }
   | { status: "missing" }
-  | { status: "stale" };
+  | { status: "stale"; value: unknown; at: number };
 
 /**
  * Read a binding. Missing and stale are distinct from a real zero.
@@ -32,7 +32,9 @@ export function resolveBinding(
     }
   }
   const limit = binding.staleAfterS * 1000;
-  if (present.some((reading) => now - reading.at > limit)) return { status: "stale" };
+  if (present.some((reading) => now - reading.at > limit)) {
+    return { status: "stale", value: present[0]?.value, at: present[0]?.at ?? now };
+  }
   const values = present.map((reading) => reading.value);
   if (binding.transform) {
     const transformed = applyTransform(binding, present, values, now);

@@ -1,0 +1,239 @@
+import { spawn } from "node:child_process";
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { writePlaybackSettings } from "./playback-feed.mjs";
+
+const MAX_LOG_BYTES = 1_000_000;
+const LOG_COPIES = 3;
+
+/** 1s, 2s, 4s … capped at 30s. `failures` is how many times this child has already died. */
+export function backoffMs(failures) {
+  const n = Math.max(1, Math.floor(failures));
+  return Math.min(30_000, 1000 * 2 ** (n - 1));
+}
+
+export function rotateLogFile(file, maxBytes = MAX_LOG_BYTES, copies = LOG_COPIES) {
+  if (!existsSync(file)) return false;
+  if (statSync(file).size < maxBytes) return false;
+  if (existsSync(`${file}.${copies}`)) rmSync(`${file}.${copies}`);
+  for (let i = copies - 1; i >= 1; i -= 1) {
+    const from = `${file}.${i}`;
+    if (existsSync(from)) renameSync(from, `${file}.${i + 1}`);
+  }
+  renameSync(file, `${file}.1`);
+  return true;
+}
+
+/**
+ * One child of the appliance. A crash restarts only this child.
+ * `spawnImpl` is injectable so tests do not start real servers.
+ */
+export function createSupervisor({
+  specs,
+  logDir,
+  statusPath,
+  spawnImpl = defaultSpawn,
+  now = () => Date.now(),
+  schedule = (fn, ms) => setTimeout(fn, ms),
+}) {
+  mkdirSync(logDir, { recursive: true });
+  const children = new Map();
+  let stopping = false;
+  const startedAt = now();
+
+  function status() {
+    return {
+      startedAt: new Date(startedAt).toISOString(),
+      uptimeS: Math.round((now() - startedAt) / 1000),
+      stopping,
+      children: Object.fromEntries(
+        [...children.entries()].map(([name, child]) => [
+          name,
+          {
+            state: child.proc ? "running" : "stopped",
+            pid: child.proc?.pid ?? null,
+            restarts: child.restarts,
+            startedAt: child.startedAt ? new Date(child.startedAt).toISOString() : null,
+          },
+        ]),
+      ),
+    };
+  }
+
+  function writeStatus() {
+    const dir = path.dirname(statusPath);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(statusPath, `${JSON.stringify(status(), null, 2)}\n`);
+  }
+
+  function startOne(spec) {
+    const child = children.get(spec.name) ?? { restarts: 0, proc: null, startedAt: 0, timer: null };
+    children.set(spec.name, child);
+    if (child.timer) {
+      clearTimeout(child.timer);
+      child.timer = null;
+    }
+    const logPath = path.join(logDir, `${spec.name}.log`);
+    rotateLogFile(logPath);
+    const log = createWriteStream(logPath, { flags: "a" });
+    const proc = spawnImpl(process.execPath, [spec.script, ...(spec.args ?? [])], {
+      cwd: spec.cwd,
+      env: { ...process.env, ...spec.env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.proc = proc;
+    child.startedAt = now();
+    const stamp = () => {
+      log.write(`\n[${new Date(now()).toISOString()}] start pid=${proc.pid ?? "?"}\n`);
+    };
+    stamp();
+    proc.stdout?.on("data", (chunk) => log.write(chunk));
+    proc.stderr?.on("data", (chunk) => log.write(chunk));
+    proc.on("exit", (code, signal) => {
+      log.write(`[${new Date(now()).toISOString()}] exit ${signal ?? code ?? "unknown"}\n`);
+      log.end();
+      if (child.proc === proc) child.proc = null;
+      writeStatus();
+      if (stopping) return;
+      child.restarts += 1;
+      const delay = backoffMs(child.restarts);
+      logPathNote(logDir, spec.name, `restart ${child.restarts} in ${delay} ms`);
+      child.timer = schedule(() => {
+        child.timer = null;
+        if (!stopping) startOne(spec);
+      }, delay);
+      if (typeof child.timer.unref === "function") child.timer.unref();
+      writeStatus();
+    });
+    writeStatus();
+    return proc;
+  }
+
+  function startAll() {
+    for (const spec of specs) startOne(spec);
+    writeStatus();
+  }
+
+  function stopAll() {
+    stopping = true;
+    for (const child of children.values()) {
+      if (child.timer) clearTimeout(child.timer);
+      if (child.proc && child.proc.exitCode == null && !child.proc.killed) child.proc.kill();
+    }
+    writeStatus();
+  }
+
+  return { startAll, stopAll, status, writeStatus };
+}
+
+function logPathNote(logDir, name, line) {
+  try {
+    const file = path.join(logDir, `${name}.log`);
+    writeFileSync(file, `[${new Date().toISOString()}] ${line}\n`, { flag: "a" });
+  } catch {
+    // Logging must not take the supervisor down.
+  }
+}
+
+function defaultSpawn(command, args, options) {
+  return spawn(command, args, options);
+}
+
+export function stackSpecs(root) {
+  const dataDir = path.join(root, "data");
+  const signalkHome = path.join(dataDir, "signalk");
+  mkdirSync(signalkHome, { recursive: true });
+  const ports = {
+    web: Number(process.env.WEB_PORT ?? 8080),
+    signalk: Number(process.env.SIGNALK_PORT ?? 3000),
+    alarm: Number(process.env.ALARM_PORT ?? 8787),
+    ntfy: Number(process.env.NTFY_PORT ?? 8789),
+    playback: Number(process.env.PLAYBACK_PORT ?? 10112),
+  };
+  const signalkPackage = JSON.parse(readFileSync(path.join(root, "node_modules", "signalk-server", "package.json"), "utf8"));
+  const signalkBin = path.join(root, "node_modules", "signalk-server", signalkPackage.bin["signalk-server"]);
+  const logFile = path.join(root, "deploy", "signalk", "hr38.log");
+  const boatFile = JSON.parse(readFileSync(path.join(root, "packages", "boat-config", "boats", "hr38.json"), "utf8"));
+  const chartsDir = path.resolve(root, boatFile.charts?.directory || "data/charts");
+  mkdirSync(chartsDir, { recursive: true });
+  writePlaybackSettings(signalkHome, ports.playback);
+  return [
+    {
+      name: "ntfy",
+      script: path.join(root, "services", "ntfy-stub", "server.js"),
+      cwd: root,
+      env: { PORT: String(ports.ntfy) },
+    },
+    {
+      name: "playback",
+      script: path.join(root, "scripts", "playback-serve.mjs"),
+      cwd: root,
+      env: {
+        PLAYBACK_PORT: String(ports.playback),
+        PLAYBACK_LOG: logFile,
+        PLAYBACK_SPEED: process.env.PLAYBACK_SPEED ?? "1",
+      },
+    },
+    {
+      name: "signalk",
+      script: signalkBin,
+      cwd: root,
+      env: { PORT: String(ports.signalk), SIGNALK_NODE_CONFIG_DIR: signalkHome },
+      args: ["--override-timestamps"],
+    },
+    {
+      name: "alarm",
+      script: path.join(root, "services", "alarm-engine", "dist", "index.js"),
+      cwd: root,
+      env: {
+        PORT: String(ports.alarm),
+        BOAT_CONFIG: path.join(root, "packages", "boat-config", "boats", "hr38.json"),
+        SIGNALK_HTTP: `http://127.0.0.1:${ports.signalk}`,
+        SIGNALK_WS: `ws://127.0.0.1:${ports.signalk}/signalk/v1/stream?subscribe=self`,
+        NTFY_URL: `http://127.0.0.1:${ports.ntfy}/sailboat-hr38`,
+        AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
+        AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
+        SIMULATED: "1",
+        QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
+        LAYOUT_DIR: path.join(dataDir, "layouts"),
+      },
+    },
+    {
+      name: "web",
+      script: path.join(root, "scripts", "serve.mjs"),
+      cwd: root,
+      env: {
+        WEB_DIST: path.join(root, "apps", "web", "dist"),
+        WEB_PORT: String(ports.web),
+        API_PORT: String(ports.alarm),
+        SIGNALK_PORT: String(ports.signalk),
+        CHARTS_DIR: chartsDir,
+      },
+    },
+  ];
+}
+
+export function runAppliance(root) {
+  const supervisor = createSupervisor({
+    specs: stackSpecs(root),
+    logDir: path.join(root, "logs"),
+    statusPath: path.join(root, "data", "supervisor-status.json"),
+  });
+  const stop = (code) => {
+    supervisor.stopAll();
+    setTimeout(() => process.exit(code), 400).unref();
+  };
+  process.on("SIGINT", () => stop(0));
+  process.on("SIGTERM", () => stop(0));
+  supervisor.startAll();
+  console.log("Sailboat OS appliance is up. Logs are in logs/. Ctrl+C stops it.");
+  console.log("Open http://127.0.0.1:8080");
+  return supervisor;
+}
+
+const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (invoked) {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  runAppliance(root);
+}

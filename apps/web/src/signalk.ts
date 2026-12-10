@@ -14,6 +14,29 @@ export type LinkLabelInput = {
   lastOwnDeltaAt: number | null;
 };
 
+export function formatDataAge(ms: number): string {
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes} min`;
+}
+
+/** Connection loss wins. Otherwise say how long own-boat data has been quiet. */
+export function boatBanner(input: {
+  apiOnline: boolean;
+  link: LinkStatus;
+  now: number;
+  lastOwnDeltaAt: number | null;
+  linkOpenedAt: number | null;
+}): string | null {
+  if (!input.apiOnline || input.link !== "live") return "Lost connection to boat server";
+  const since = input.lastOwnDeltaAt ?? input.linkOpenedAt;
+  if (since == null) return null;
+  const age = input.now - since;
+  if (age <= 5_000) return null;
+  return `No boat data for ${formatDataAge(age)}`;
+}
+
 export function linkLabel(input: LinkLabelInput): { text: string; className: string } {
   if (!input.apiOnline) return { text: "Alarm service offline", className: "status bad" };
   if (!input.signalkConnected || input.link !== "live") return { text: "Signal K reconnecting", className: "status bad" };

@@ -97,6 +97,13 @@ h2 {
   line-height: 1.4;
 }
 
+.banner.bad {
+  background: #3a1212;
+  color: #ffd0d0;
+  border: 1px solid #a33;
+  font-size: 1.05rem;
+  font-weight: 650;
+}
 .banner {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);

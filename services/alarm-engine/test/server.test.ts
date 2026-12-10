@@ -44,7 +44,12 @@ test("anchor watch rejects rode longer than the boat carries and accepts a drop"
   try {
     const health = await fetch(`${app.base}/api/health`);
     assert.equal(health.status, 200);
-    assert.equal((await health.json()).boatId, "hr38");
+    const healthBody = await health.json();
+    assert.equal(healthBody.boatId, "hr38");
+    assert.equal(healthBody.components.alarm.status, "up");
+    assert.equal(healthBody.components.signalk.status, "up");
+    assert.ok(healthBody.components.feed);
+    assert.ok(healthBody.components.notifier);
 
     const tooMuch = await fetch(`${app.base}/api/anchor`, {
       method: "POST",

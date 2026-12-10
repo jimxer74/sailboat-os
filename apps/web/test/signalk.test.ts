@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startPlaybackFeed, writePlaybackSettings } from "../../../scripts/playback-feed.mjs";
-import { connectSignalk, linkLabel, OWN_DATA_QUIET_MS } from "../src/signalk.ts";
+import { boatBanner, connectSignalk, linkLabel, OWN_DATA_QUIET_MS } from "../src/signalk.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SELF = "urn:mrn:signalk:uuid:11111111-2222-4333-8444-555555555555";
@@ -98,6 +98,19 @@ test("a hello self plus a urn delta is our boat, and an mmsi stays a target", ()
   });
   assert.equal(seen[3]?.context, "vessels.self");
   assert.equal(seen[3]?.path, "navigation.position");
+});
+
+test("a quiet boat shows how long data has been missing, and a dead server says the link is lost", () => {
+  const now = 80_000;
+  assert.equal(
+    boatBanner({ apiOnline: true, link: "live", now, lastOwnDeltaAt: now - 12_000, linkOpenedAt: now - 60_000 }),
+    "No boat data for 12 s",
+  );
+  assert.equal(boatBanner({ apiOnline: true, link: "live", now, lastOwnDeltaAt: now - 1000, linkOpenedAt: now - 60_000 }), null);
+  assert.equal(
+    boatBanner({ apiOnline: false, link: "reconnecting", now, lastOwnDeltaAt: now - 1000, linkOpenedAt: null }),
+    "Lost connection to boat server",
+  );
 });
 
 test("an open socket with no own-boat delta is not labelled live", () => {

@@ -17,10 +17,17 @@
   ],
   "scripts": {
     "generate:log": "tsx services/fake-boat/src/generate.ts",
-    "test": "npm run build -w @sailboat/boat-config && npm run build -w @sailboat/layout && node --import tsx --test packages/boat-config/test/*.test.ts packages/layout/test/*.test.ts services/alarm-engine/test/*.test.ts services/fake-boat/test/*.test.ts apps/web/test/*.test.ts test/*.test.ts scripts/static-path.test.mjs scripts/byte-range.test.mjs scripts/playback-feed.test.mjs",
+    "test": "npm run build -w @sailboat/boat-config && npm run build -w @sailboat/layout && node --import tsx --test packages/boat-config/test/*.test.ts packages/layout/test/*.test.ts services/alarm-engine/test/*.test.ts services/fake-boat/test/*.test.ts apps/web/test/*.test.ts test/*.test.ts scripts/static-path.test.mjs scripts/byte-range.test.mjs scripts/playback-feed.test.mjs scripts/supervisor.test.mjs",
     "typecheck": "tsc -p packages/boat-config && tsc -p packages/layout && tsc -p services/alarm-engine && tsc -p services/fake-boat && tsc -p apps/web --noEmit",
     "build": "npm run build -w @sailboat/boat-config && npm run build -w @sailboat/layout && npm run build -w @sailboat/alarm-engine && npm run build -w @sailboat/web",
     "local": "node scripts/local.mjs",
+    "service": "node scripts/supervisor.mjs",
+    "service:install": "node scripts/service.mjs install",
+    "service:uninstall": "node scripts/service.mjs uninstall",
+    "service:start": "node scripts/service.mjs start",
+    "service:stop": "node scripts/service.mjs stop",
+    "service:status": "node scripts/service.mjs status",
+    "service:logs": "node scripts/service.mjs logs",
     "dev:alarm": "npm run dev -w @sailboat/alarm-engine",
     "dev:web": "npm run dev -w @sailboat/web"
   },

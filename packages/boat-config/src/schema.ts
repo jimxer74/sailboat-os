@@ -177,6 +177,12 @@ export const boatConfigSchema = z
         gpsMaxAgeS: z.number().positive(),
         streamMaxAgeS: z.number().positive(),
       }),
+      dataLost: z
+        .object({
+          enabled: z.boolean().default(true),
+          afterS: z.number().positive().default(30),
+        })
+        .default({ enabled: true, afterS: 30 }),
       houseBattery: z.object({
         enabled: z.boolean(),
         warnBelow: z.number().gt(0).lt(1),

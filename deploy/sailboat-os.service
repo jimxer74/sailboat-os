@@ -1,0 +1,17 @@
+[Unit]
+Description=Sailboat OS appliance
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/pi/sailboat-os
+ExecStart=/usr/bin/node /home/pi/sailboat-os/scripts/supervisor.mjs
+Restart=always
+RestartSec=2
+# Runs as the OpenPlotter user. Change User and the paths if the checkout lives elsewhere.
+User=pi
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target

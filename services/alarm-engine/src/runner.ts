@@ -3,6 +3,7 @@ import { DEFAULT_AWA_CONFIG, type AwaConfig } from "./awa-config.js";
 import {
   describeAnchor,
   evaluate,
+  latestBoatDataAt,
   stepAwa,
   severityRank,
   type ActiveAlarm,
@@ -32,6 +33,7 @@ const TITLES: Record<AlarmId, string> = {
   "anchor-drag": "Anchor drag",
   "stale-gps": "Stale GPS",
   "stale-data": "Stale data",
+  "data-lost": "Boat data lost",
   "house-soc": "House battery",
   "starter-voltage": "Starter battery",
   "bilge-float": "Bilge float",
@@ -85,6 +87,13 @@ export class AlarmRunner {
 
   get awaConfig(): AwaConfig {
     return this.awa;
+  }
+
+  feedAgeMs(now: number): number | null {
+    const readings = this.world?.readings ?? {};
+    const last = latestBoatDataAt(readings);
+    if (last == null) return null;
+    return Math.max(0, now - last);
   }
 
   ingest(world: Omit<World, "anchor">): void {

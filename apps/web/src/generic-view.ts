@@ -8,6 +8,7 @@ import {
   type Widget,
 } from "@sailboat/layout";
 import { formatPosition } from "./header-status";
+import { formatDataAge } from "./signalk";
 import type { ScreenModel } from "./screen";
 
 export function genericBody(widget: Widget, model: ScreenModel): HTMLElement {
@@ -20,9 +21,28 @@ export function genericBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.kind !== "simple") return wrap;
   const binding = widget.bindings[0];
   const resolved = binding ? resolveBinding(binding, model.now, (path) => model.readings.get(path)) : { status: "missing" as const };
-  const position = positionText(resolved.status === "ok" ? resolved.value : undefined);
-  if (position) {
+  const held = resolved.status === "ok" || resolved.status === "stale" ? resolved.value : undefined;
+  const heldAt = resolved.status === "stale" ? resolved.at : model.now;
+  const position = positionText(held);
+  if (position && resolved.status === "ok") {
     wrap.append(readout(position, "normal", false));
+    return wrap;
+  }
+  if (position && resolved.status === "stale") {
+    wrap.classList.add("is-stale");
+    wrap.append(readout(`${position} · ${formatDataAge(model.now - heldAt)}`, "normal", true));
+    return wrap;
+  }
+  if (resolved.status === "stale" && typeof resolved.value === "number" && Number.isFinite(resolved.value)) {
+    const view = viewOf(widget.settings, binding?.unit);
+    const presented = presentGeneric(resolved.value, view);
+    const text = `${presented.text} · ${formatDataAge(model.now - resolved.at)}`;
+    wrap.classList.add("is-stale");
+    if (widget.settings.style === "number") {
+      wrap.append(readout(text, "normal", true));
+      return wrap;
+    }
+    wrap.append(figure(widget.settings.style, presented.fraction ?? 0, "normal", text));
     return wrap;
   }
   if (resolved.status !== "ok" || typeof resolved.value !== "number" || !Number.isFinite(resolved.value)) {

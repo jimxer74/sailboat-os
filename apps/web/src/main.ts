@@ -32,7 +32,7 @@ import {
   setRowColumns,
   setWidgetHeader,
 } from "./layout-edit";
-import { connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
+import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
 import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
@@ -129,6 +129,7 @@ app.innerHTML = `
     </div>
   </header>
   <p id="sim-banner" class="banner" hidden></p>
+  <p id="link-banner" class="banner bad" hidden></p>
   <p class="safety">Watch only. This app does not steer, start the engine, or run pumps.</p>
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
@@ -423,6 +424,16 @@ function paintStatus(): void {
   });
   status.textContent = label.text;
   status.className = label.className;
+  const linkBanner = byId("link-banner");
+  const bannerText = boatBanner({
+    apiOnline,
+    link,
+    now: Date.now(),
+    lastOwnDeltaAt,
+    linkOpenedAt,
+  });
+  linkBanner.hidden = bannerText == null;
+  linkBanner.textContent = bannerText ?? "";
   if (boat) byId("boat-name").textContent = `${boat.boat.builder} ${boat.boat.model}`;
   const banner = byId("sim-banner");
   if (boat?.simulated) {

@@ -21,11 +21,14 @@ const queuePath = process.env.QUEUE_PATH ?? join(tmpdir(), "sailboat-os", "ntfy-
 const config = loadBoatConfig(configPath);
 const local = new LocalNotifier();
 const remote: Notifier[] = [];
+let queued: QueueingNotifier | null = null;
 
 const ntfyUrl = process.env.NTFY_URL || config.notifiers.ntfy.url;
 if (config.notifiers.ntfy.enabled && ntfyUrl) {
   const ntfy = new NtfyNotifier(ntfyUrl);
-  remote.push(config.notifiers.ntfy.queueWhenOffline ? new QueueingNotifier(ntfy, queuePath) : ntfy);
+  const wrapped = config.notifiers.ntfy.queueWhenOffline ? new QueueingNotifier(ntfy, queuePath) : ntfy;
+  if (wrapped instanceof QueueingNotifier) queued = wrapped;
+  remote.push(wrapped);
 } else if (config.notifiers.ntfy.enabled) {
   console.log("ntfy uplink is enabled in the boat file, but NTFY_URL is not set. Local alarms still run.");
 }
@@ -100,6 +103,7 @@ const server = createApp({
   simulated,
   signalkConnected: () => signalkConnected,
   persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
+  notifierPending: async () => (queued ? (await queued.pending()).length : 0),
 });
 
 mkdirSync(dirname(queuePath), { recursive: true });

@@ -6,6 +6,7 @@ import {
   readNumber,
   type Stamp,
 } from "./header-status";
+import { formatDataAge } from "./signalk";
 
 export type HeaderPaths = {
   position?: string;
@@ -37,11 +38,15 @@ export function paintHeader(model: HeaderPaint): void {
   }
   if (alarmCount) alarmCount.textContent = String(alarms.count);
 
-  const soc = formatHousePercent(readNumber(get(model.paths.soc), model.now, model.staleAfterMs));
-  setField("header-soc", soc.text, soc.stale);
+  const socReading = get(model.paths.soc);
+  const socFresh = readNumber(socReading, model.now, model.staleAfterMs);
+  const socHeld = formatHousePercent(readNumber(socReading, model.now, Number.POSITIVE_INFINITY));
+  setField("header-soc", aged(socHeld.text, socFresh == null, socReading, model.now), socFresh == null);
 
-  const position = headerPosition(get(model.paths.position), model.now, model.staleAfterMs);
-  setField("header-position", position.text, position.stale);
+  const positionReading = get(model.paths.position);
+  const position = headerPosition(positionReading, model.now, model.staleAfterMs);
+  const positionHeld = headerPosition(positionReading, model.now, Number.POSITIVE_INFINITY);
+  setField("header-position", aged(positionHeld.text, position.stale, positionReading, model.now), position.stale);
 
   const wind = chooseHeaderWind({
     now: model.now,
@@ -53,13 +58,20 @@ export function paintHeader(model: HeaderPaint): void {
     stw: get(model.paths.stw),
   });
   setText("header-wind-speed-label", wind.speedLabel);
-  setField("header-wind-speed", wind.speed, wind.stale);
+  const windHeld = chooseHeaderWind({ ...model, staleAfterMs: Number.POSITIVE_INFINITY, awa: get(model.paths.awa), aws: get(model.paths.aws), tws: get(model.paths.tws), stw: get(model.paths.stw) });
+  const windReading = get(model.paths.tws) ?? get(model.paths.aws);
+  setField("header-wind-speed", aged(windHeld.speed, wind.stale, windReading, model.now), wind.stale);
   const windChip = document.getElementById("header-wind");
   if (windChip) {
     windChip.dataset.source = wind.source;
     const kind = wind.computed ? "computed true wind" : wind.source === "true" ? "true wind" : "apparent wind";
     windChip.setAttribute("aria-label", `${kind}, ${wind.speedLabel} ${wind.speed}`);
   }
+}
+
+function aged(text: string, stale: boolean, reading: Stamp | undefined, now: number): string {
+  if (!stale || !reading || text === "--") return text;
+  return `${text} · ${formatDataAge(now - reading.at)}`;
 }
 
 function setField(id: string, text: string, stale: boolean): void {

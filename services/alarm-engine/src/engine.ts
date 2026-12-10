@@ -18,6 +18,7 @@ export type AlarmId =
   | "anchor-drag"
   | "stale-gps"
   | "stale-data"
+  | "data-lost"
   | "house-soc"
   | "starter-voltage"
   | "bilge-float"
@@ -73,6 +74,16 @@ function readingValue(world: World, path: string, maxAgeMs: number): unknown | u
   return reading.value;
 }
 
+export function latestBoatDataAt(readings: World["readings"]): number | null {
+  let latest: number | null = null;
+  for (const [path, reading] of Object.entries(readings)) {
+    if (!reading) continue;
+    if (!path.startsWith("navigation.") && !path.startsWith("electrical.")) continue;
+    if (latest == null || reading.receivedAt > latest) latest = reading.receivedAt;
+  }
+  return latest;
+}
+
 function ageSeconds(now: number, then: number | null): number | null {
   if (then == null) return null;
   return roundTo((now - then) / 1000, 1);
@@ -113,6 +124,20 @@ export function evaluate(config: BoatConfig, world: World): ActiveAlarm[] {
           },
         });
       }
+    }
+  }
+
+  if (config.alarms.dataLost.enabled) {
+    const afterMs = config.alarms.dataLost.afterS * 1000;
+    const last = latestBoatDataAt(world.readings);
+    const clock = last ?? world.streamReceivedAt;
+    if (clock != null && world.now - clock > afterMs) {
+      alarms.push({
+        id: "data-lost",
+        severity: "alarm",
+        message: `Boat data lost: no navigation or electrical data for ${Math.round((world.now - clock) / 1000)} s.`,
+        details: { age_s: ageSeconds(world.now, clock) },
+      });
     }
   }
 

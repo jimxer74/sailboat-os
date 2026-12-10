@@ -95,6 +95,32 @@ test("anchor drag alarms outside the watch circle and ignores a stale fix", () =
   assert.equal(disarmed.some((alarm) => alarm.id === "anchor-drag"), false);
 });
 
+test("boat data lost fires after navigation and electrical go quiet, then clears", () => {
+  const quiet = evaluate(
+    config,
+    world({
+      now: 60_000,
+      streamReceivedAt: 60_000,
+      readings: {
+        "navigation.position": reading({ latitude: 37.7, longitude: 23.4 }, 20_000),
+        "environment.wind.speedApparent": reading(5, 60_000),
+      },
+    }),
+  );
+  assert.equal(quiet.some((alarm) => alarm.id === "data-lost"), true);
+  const back = evaluate(
+    config,
+    world({
+      now: 61_000,
+      streamReceivedAt: 61_000,
+      readings: {
+        "navigation.position": reading({ latitude: 37.7, longitude: 23.4 }, 61_000),
+      },
+    }),
+  );
+  assert.equal(back.some((alarm) => alarm.id === "data-lost"), false);
+});
+
 test("stale GPS and stale data are different failures", () => {
   const now = 5_000_000;
   const quiet = evaluate(config, world({ now, streamReceivedAt: now - 30_000, readings: {} }));

@@ -22,6 +22,7 @@ const ALARM_IDS: readonly AlarmId[] = [
   "anchor-drag",
   "stale-gps",
   "stale-data",
+  "data-lost",
   "house-soc",
   "starter-voltage",
   "bilge-float",
@@ -35,6 +36,7 @@ export type AppDeps = {
   simulated: boolean;
   signalkConnected: () => boolean;
   persistAwa?: (config: AwaConfig) => void;
+  notifierPending?: () => Promise<number>;
 };
 
 export function createApp(deps: AppDeps): Server {
@@ -92,7 +94,7 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     return;
   }
   if (method === "GET" && url.pathname === "/api/health") {
-    sendJson(response, 200, health(deps));
+    sendJson(response, 200, await health(deps));
     return;
   }
   if (method === "GET" && url.pathname === "/api/state") {
@@ -158,12 +160,23 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
   sendJson(response, 404, { error: "Not found." });
 }
 
-function health(deps: AppDeps) {
+async function health(deps: AppDeps) {
+  const now = Date.now();
+  const ageMs = deps.runner.feedAgeMs(now);
+  const pending = deps.notifierPending ? await deps.notifierPending() : 0;
+  const signalkUp = deps.signalkConnected();
+  const feedFresh = ageMs != null && ageMs <= 5_000;
   return {
-    ok: true,
+    ok: signalkUp && feedFresh,
     boatId: deps.config.boat.id,
     simulated: deps.simulated,
-    signalk: deps.signalkConnected() ? "connected" : "disconnected",
+    signalk: signalkUp ? "connected" : "disconnected",
+    components: {
+      signalk: { status: signalkUp ? "up" : "down" },
+      alarm: { status: "up" },
+      feed: { status: ageMs == null ? "absent" : feedFresh ? "fresh" : "stale", ageS: ageMs == null ? null : Math.round(ageMs / 100) / 10 },
+      notifier: { status: pending > 0 ? "queued" : "up", pending },
+    },
   };
 }
 
