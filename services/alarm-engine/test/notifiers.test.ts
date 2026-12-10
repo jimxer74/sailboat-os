@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { compactNotifications, LocalNotifier, NtfyNotifier, QueueingNotifier } from "../src/notifiers.ts";
+import { asciiTitle, compactNotifications, isTransientUplinkError, LocalNotifier, NtfyNotifier, QueueingNotifier } from "../src/notifiers.ts";
 import type { AlarmId } from "../src/engine.ts";
 import type { Notification } from "../src/runner.ts";
 
@@ -75,6 +75,57 @@ test("a reconnect drops expired alarms and keeps one copy of each", async () => 
   online = true;
   await queued.send(note("data", "data-lost", new Date(now).toISOString()));
   assert.deepEqual(delivered, ["bilge-new", "soc", "data"]);
+  await rm(directory, { recursive: true, force: true });
+});
+
+test("an apparent-wind message uses an ASCII title and keeps the UTF-8 body", async () => {
+  const message = "AWA -6° outside set range 40–80°";
+  assert.throws(() => new Headers({ Title: message }), TypeError);
+  const title = asciiTitle(message);
+  assert.equal(title, "AWA -6 deg outside set range 40-80 deg");
+  assert.doesNotThrow(() => new Headers({ Title: title }));
+  let body = "";
+  let header = "";
+  const ntfy = new NtfyNotifier("http://ntfy.example/sailboat", async (_url, init) => {
+    header = init.headers.Title;
+    body = init.body;
+    new Headers(init.headers);
+    return { ok: true, status: 200 };
+  });
+  await ntfy.send(note(message, "awa-range"));
+  assert.equal(header, title);
+  assert.equal(body, message);
+});
+
+test("a notification that cannot be encoded is dropped and the queue keeps draining", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "sailboat-queue-"));
+  const queuePath = join(directory, "queue.jsonl");
+  const delivered: string[] = [];
+  const inner = {
+    id: "ntfy",
+    async send(notification: Notification) {
+      if (notification.message.includes("–")) {
+        throw new TypeError("Cannot convert argument to a ByteString");
+      }
+      if (notification.message === "offline") throw new Error("ntfy responded 503");
+      delivered.push(notification.message);
+    },
+  };
+  const queued = new QueueingNotifier(inner, queuePath);
+  await queued.send(note("AWA -6° outside set range 40–80°", "awa-range"));
+  await queued.send(note("bilge is running", "bilge-float"));
+  assert.deepEqual(delivered, ["bilge is running"]);
+  assert.deepEqual(await queued.pending(), []);
+
+  await queued.send(note("offline", "stale-data"));
+  await queued.send(note("after the outage", "house-soc"));
+  assert.deepEqual(
+    (await queued.pending()).map((item) => item.message),
+    ["offline", "after the outage"],
+  );
+  assert.equal(isTransientUplinkError(new TypeError("Cannot convert argument to a ByteString")), false);
+  assert.equal(isTransientUplinkError(new TypeError("fetch failed")), true);
+  assert.equal(isTransientUplinkError(new Error("ntfy responded 503")), true);
   await rm(directory, { recursive: true, force: true });
 });
 

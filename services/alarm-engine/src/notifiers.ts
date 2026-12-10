@@ -21,8 +21,64 @@ export class LocalNotifier implements Notifier {
 
 type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body: string }) => Promise<{ ok: boolean; status: number }>;
 
+const UNICODE_DASHES = /[\u2010\u2011\u2012\u2013\u2014\u2015\u2212\uFE58\uFE63\uFF0D]/g;
+
 /**
- * ntfy-compatible POST. The body is the message. Priority 5 is an alarm raise.
+ * HTTP header values must be ASCII. The en dash and other non-Latin1
+ * characters make fetch throw before the request is sent.
+ * The body keeps the original UTF-8 text.
+ */
+export function asciiTitle(message: string): string {
+  const folded = message
+    .replace(UNICODE_DASHES, "-")
+    .replace(/\u00B0/g, " deg")
+    .replace(/[\u2018\u2019\u2032]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "");
+  let ascii = "";
+  for (const char of folded) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code >= 32 && code <= 126) ascii += char;
+    else if (code === 9 || code === 10 || code === 13) ascii += " ";
+  }
+  const title = ascii.replace(/ {2,}/g, " ").trim();
+  return title.length > 0 ? title : "Sailboat alarm";
+}
+
+const NETWORK_CODES = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EPIPE",
+  "ETIMEDOUT",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_SOCKET",
+  "UND_ERR_HEADERS_TIMEOUT",
+  "UND_ERR_BODY_TIMEOUT",
+  "ABORT_ERR",
+]);
+
+/** A down uplink stays queued. A header or programming error must not. */
+export function isTransientUplinkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (/^ntfy responded \d+/.test(error.message)) return true;
+  if (error instanceof TypeError && error.message === "fetch failed") return true;
+  const codes = [codeOf(error), codeOf(error.cause)];
+  return codes.some((code) => code != null && NETWORK_CODES.has(code));
+}
+
+function codeOf(value: unknown): string | null {
+  if (!value || typeof value !== "object" || !("code" in value)) return null;
+  const code = value.code;
+  return typeof code === "string" && code.length > 0 ? code : null;
+}
+
+/**
+ * ntfy-compatible POST. The body is the full message. Priority 5 is an alarm raise.
  * This is the outward uplink. It is not on the path that decides the alarm.
  */
 export class NtfyNotifier implements Notifier {
@@ -37,7 +93,7 @@ export class NtfyNotifier implements Notifier {
     const response = await this.fetchImpl(this.url, {
       method: "POST",
       headers: {
-        Title: notification.message,
+        Title: asciiTitle(notification.message),
         Priority: notification.kind === "raised" && notification.severity === "alarm" ? "5" : "3",
         Tags: "sailboat",
       },
@@ -144,9 +200,14 @@ export class QueueingNotifier implements Notifier {
       }
       try {
         await this.inner.send(item);
-      } catch {
-        blocked = true;
-        remaining.push(item);
+      } catch (error) {
+        if (isTransientUplinkError(error)) {
+          blocked = true;
+          remaining.push(item);
+          continue;
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`[${this.id}] dropped ${item.id}: ${message}`);
       }
     }
     await writeQueue(this.queuePath, remaining);

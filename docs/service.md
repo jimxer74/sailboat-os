@@ -23,6 +23,8 @@ npm run service:uninstall
 
 `install` uses `Register-ScheduledTask` for the current user. If Windows asks for an administrator, you are in a policy that blocks user tasks. Run the same command from a normal user PowerShell, not an elevated one, and leave the Task Scheduler "Run with highest privileges" box unchecked. The script does not set that box.
 
+`npm run service:start` builds when `dist` is missing or older than the sources or `package-lock.json`, and logs that it is doing so. The supervisor does the same when the logon task starts it, so a fresh `npm ci` does not keep yesterday's build.
+
 The task also restarts the supervisor if the supervisor itself dies. Children are restarted by the supervisor.
 
 The phone URL, the firewall rule, and ntfy are in [phone.md](phone.md).

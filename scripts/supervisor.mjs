@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ensureBuild } from "./ensure-build.mjs";
 import { lanAddresses } from "./lan-urls.mjs";
 import { writePlaybackSettings } from "./playback-feed.mjs";
 
@@ -219,6 +220,7 @@ export function stackSpecs(root) {
 }
 
 export function runAppliance(root) {
+  ensureBuild(root);
   const supervisor = createSupervisor({
     specs: stackSpecs(root),
     logDir: path.join(root, "logs"),
@@ -252,5 +254,10 @@ function tlsEnv(root) {
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (invoked) {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-  runAppliance(root);
+  try {
+    runAppliance(root);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  }
 }

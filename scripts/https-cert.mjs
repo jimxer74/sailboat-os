@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,17 +30,35 @@ export function sanConfig({ dns, ips }) {
   ].join("\n");
 }
 
-export function opensslBinary() {
-  if (process.env.OPENSSL) return process.env.OPENSSL;
-  const candidates = [
-    "openssl",
-    "C:\\Program Files\\Git\\usr\\bin\\openssl.exe",
-    "C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe",
-  ];
+export const DEFAULT_OPENSSL_CANDIDATES = [
+  "openssl",
+  "C:\\Program Files\\Git\\usr\\bin\\openssl.exe",
+  "C:\\Program Files\\Git\\mingw64\\bin\\openssl.exe",
+];
+
+/** True only when `candidate version` exits 0. A name on PATH is not enough. */
+export function opensslRuns(candidate, spawn = spawnSync) {
+  const result = spawn(candidate, ["version"], { encoding: "utf8", stdio: "ignore", windowsHide: true });
+  return result.status === 0;
+}
+
+/**
+ * The first candidate whose `openssl version` succeeds.
+ * `OPENSSL` is tried first, then PATH, then Git for Windows.
+ */
+export function opensslBinary(options = {}) {
+  const spawn = options.spawn ?? spawnSync;
+  const envValue = "envValue" in options ? options.envValue : process.env.OPENSSL;
+  const candidates = options.candidates ?? DEFAULT_OPENSSL_CANDIDATES;
+  const list = [];
+  if (envValue) list.push(envValue);
   for (const candidate of candidates) {
-    if (candidate === "openssl" || existsSync(candidate)) return candidate;
+    if (!list.includes(candidate)) list.push(candidate);
   }
-  return "openssl";
+  for (const candidate of list) {
+    if (opensslRuns(candidate, spawn)) return candidate;
+  }
+  return null;
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
@@ -51,10 +69,9 @@ if (invoked) {
 
 export function createLocalCerts(root) {
   const openssl = opensslBinary();
-  const probe = spawnSync(openssl, ["version"], { encoding: "utf8" });
-  if (probe.status !== 0) {
+  if (!openssl) {
     console.error("openssl was not found. Git for Windows includes it at");
-    console.error("  C:\\\\Program Files\\\\Git\\\\usr\\\\bin\\\\openssl.exe");
+    console.error("  C:\\Program Files\\Git\\usr\\bin\\openssl.exe");
     console.error("Put that directory on PATH, or set OPENSSL to the executable.");
     process.exit(1);
   }
