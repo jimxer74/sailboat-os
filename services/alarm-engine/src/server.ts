@@ -9,7 +9,7 @@ class HttpError extends Error {
     this.name = "HttpError";
   }
 }
-import { houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
+import { houseBatteryCurrents, houseCurrentPath, houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
 import { loadLayout } from "@sailboat/layout";
 import { createLayoutStore } from "./layouts.js";
 import { awaConfigSchema } from "./awa-config.js";
@@ -146,7 +146,7 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     return;
   }
   if (method === "GET" && url.pathname === "/api/logbook.csv") {
-    const body = requireLogbook(deps).csv();
+    const body = requireLogbook(deps).csv(houseBatteryCurrents(deps.config));
     response.writeHead(200, {
       "content-type": "text/csv; charset=utf-8",
       "content-disposition": "attachment; filename=\"logbook.csv\"",
@@ -247,6 +247,8 @@ function state(deps: AppDeps) {
     house: {
       soc: deps.config.signalk.paths.houseSoc,
       voltage: houseVoltagePath(deps.config),
+      current: houseCurrentPath(deps.config),
+      batteries: houseBatteryCurrents(deps.config),
     },
     units: deps.config.units,
     depthReference: deps.config.display.depthReference,

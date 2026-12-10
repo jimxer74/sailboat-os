@@ -26,6 +26,12 @@ Based on the owner's rough hand-made diagram, dated 2026-12-10. The owner marked
   - AIS 3 A, VHF 10 A, radar 5 A, MFD + SeaTalk 7 A + 5 A, wind 5 A, log 5 A, depth 5 A, a 16 A socket, plus further circuits. The diagram is cut off, so the rest of this panel is unverified.
 - The old DC panel is on a 50 A feed.
 
+## Battery current
+
+The SmartShunt current is `electrical.batteries.house.current`, in amperes. On a battery, Signal K uses a positive value for charging and a negative value for discharging. The app shows that sign as charging or discharging and does not flip it.
+
+The four Renogy batteries have their own paths: `electrical.batteries.renogy1.current` through `renogy4`. Signal K battery ids cannot contain a hyphen, so the ids are `renogy1` to `renogy4`. Nothing publishes those yet. A later `bt-sensors-plugin-sk` Renogy battery class is the intended source. This repository does not include that plugin or any Bluetooth code. A missing path stays "not available" and is not estimated from the shunt. The home playback publishes a simulated split, marked simulated in the Signal K metadata, so the list can be tried ashore.
+
 ## Implications for Sailboat OS (observe and advise only)
 
 - Victron MPPTs: readable over Victron BLE instant readout. The Rutland regulator and the Renogy DC-DC charger likely publish no data; their contribution is inferred from the SmartShunt net current minus solar.

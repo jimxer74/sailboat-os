@@ -649,6 +649,18 @@ header button.icon-button { width: 2rem; height: 2rem; flex-shrink: 0; }
   text-transform: uppercase;
 }
 .chip strong { font-weight: 650; }
+#header-current { font-size: 0.82rem; }
+#header-current[data-direction="charging"]:not(.is-stale) { color: var(--ok); }
+#header-current[data-direction="discharging"]:not(.is-stale) { color: var(--warn); }
+.current-note { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.85rem; }
+.current-note[data-direction="charging"] { color: var(--ok); }
+.current-note[data-direction="discharging"] { color: var(--warn); }
+.house-batteries .current-line { margin: 0.35rem 0 0; font-variant-numeric: tabular-nums; }
+.battery-list { list-style: none; margin: 0.45rem 0 0; padding: 0; display: grid; gap: 0.25rem; }
+.battery-list li { display: flex; justify-content: space-between; gap: 0.75rem; font-variant-numeric: tabular-nums; }
+.battery-list .name { color: var(--muted); }
+.battery-list [data-direction="charging"] { color: var(--ok); }
+.battery-list [data-direction="discharging"] { color: var(--warn); }
 .chip .is-stale { color: var(--muted); font-weight: 500; }
 button.chip-alarms {
   border: 0;

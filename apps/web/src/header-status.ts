@@ -50,6 +50,28 @@ export function formatHousePercent(value: number | null): { text: string; stale:
   return { text: `${Math.round(ratio * 100)}%`, stale: false };
 }
 
+export type CurrentDirection = "charging" | "discharging" | "idle" | "missing";
+
+/**
+ * Battery current in amperes. Signal K batteries use positive for charging.
+ * A missing number stays missing; the sign is not flipped or filled in.
+ */
+export function describeCurrent(amps: number | null): { short: string; words: string; direction: CurrentDirection } {
+  if (amps == null || !Number.isFinite(amps)) {
+    return { short: "--", words: "not available", direction: "missing" };
+  }
+  const rounded = Math.round(amps * 10) / 10;
+  if (rounded > 0) {
+    const text = `+${rounded.toFixed(1)} A`;
+    return { short: text, words: `${text} charging`, direction: "charging" };
+  }
+  if (rounded < 0) {
+    const text = `${rounded.toFixed(1)} A`;
+    return { short: text, words: `${text} discharging`, direction: "discharging" };
+  }
+  return { short: "0.0 A", words: "0.0 A", direction: "idle" };
+}
+
 /** Any active alarm, warning or alarm, marks the header. The color is not graded by severity. */
 export function headerAlarms(alarms: { severity: string }[]): { count: number; active: boolean } {
   return { count: alarms.length, active: alarms.length > 0 };

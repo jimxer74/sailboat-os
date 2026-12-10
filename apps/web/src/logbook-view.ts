@@ -74,6 +74,8 @@ export type LogSnapshot = {
   trueWindKn: number | typeof NOT_AVAILABLE;
   batterySocPercent: number | typeof NOT_AVAILABLE;
   batteryVoltageV: number | typeof NOT_AVAILABLE;
+  batteryCurrentA?: number | typeof NOT_AVAILABLE;
+  batteryCurrents?: { id: string; label: string; currentA: number | typeof NOT_AVAILABLE }[];
   engineState: string | typeof NOT_AVAILABLE;
 };
 
@@ -328,8 +330,23 @@ function snapshotRows(snapshot: LogSnapshot): Array<[string, string]> {
     ["True wind", wind(snapshot.trueWindDeg, snapshot.trueWindKn)],
     ["House battery", withUnit(snapshot.batterySocPercent, "%")],
     ["House voltage", withUnit(snapshot.batteryVoltageV, " V")],
+    ["House current", currentWords(snapshot.batteryCurrentA)],
+    ...batteryRows(snapshot),
     ["Engine", snapshot.engineState],
   ];
+}
+
+function batteryRows(snapshot: LogSnapshot): Array<[string, string]> {
+  const currents = snapshot.batteryCurrents;
+  if (!currents || currents.length === 0) return [["Per-battery current", NOT_AVAILABLE]];
+  return currents.map((battery) => [battery.label, currentWords(battery.currentA)]);
+}
+
+function currentWords(value: number | typeof NOT_AVAILABLE | undefined): string {
+  if (value == null || value === NOT_AVAILABLE) return NOT_AVAILABLE;
+  if (value > 0) return `+${value} A charging`;
+  if (value < 0) return `${value} A discharging`;
+  return "0 A";
 }
 
 function wind(angle: number | typeof NOT_AVAILABLE, speed: number | typeof NOT_AVAILABLE): string {

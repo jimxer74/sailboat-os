@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   HEADER_STALE_MS,
   chooseHeaderWind,
+  describeCurrent,
   formatPosition,
   headerAlarms,
   headerPosition,
@@ -16,6 +17,13 @@ test("the header alarm count is active for any alarm and quiet when none are", (
   assert.deepEqual(headerAlarms([]), { count: 0, active: false });
   assert.deepEqual(headerAlarms([{ severity: "warning" }]), { count: 1, active: true });
   assert.deepEqual(headerAlarms([{ severity: "warning" }, { severity: "alarm" }]), { count: 2, active: true });
+});
+
+test("house current uses the battery sign: positive is charging", () => {
+  assert.deepEqual(describeCurrent(4.2), { short: "+4.2 A", words: "+4.2 A charging", direction: "charging" });
+  assert.deepEqual(describeCurrent(-12.5), { short: "-12.5 A", words: "-12.5 A discharging", direction: "discharging" });
+  assert.equal(describeCurrent(0).direction, "idle");
+  assert.equal(describeCurrent(null).words, "not available");
 });
 
 test("position uses degrees and decimal minutes", () => {

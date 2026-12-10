@@ -2,7 +2,7 @@ import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { BoatConfig } from "@sailboat/boat-config";
-import { houseVoltagePath } from "@sailboat/boat-config";
+import { houseBatteryCurrents, houseCurrentPath, houseVoltagePath } from "@sailboat/boat-config";
 import { z } from "zod";
 import type { Reading } from "./engine.js";
 import { asNumber, asPosition, asRatio, roundTo } from "./values.js";
@@ -41,7 +41,16 @@ export type LogSnapshot = {
   trueWindKn: Available<number>;
   batterySocPercent: Available<number>;
   batteryVoltageV: Available<number>;
+  /** Whole-bank current in amperes. Positive is charging. Never copied onto a battery. */
+  batteryCurrentA: Available<number>;
+  batteryCurrents: BatteryCurrentReading[];
   engineState: Available<string>;
+};
+
+export type BatteryCurrentReading = {
+  id: string;
+  label: string;
+  currentA: Available<number>;
 };
 
 export type SkipperFields = {
@@ -154,7 +163,8 @@ function normalizeOffset(name: string): string {
 /**
  * Copies the current Signal K values. A path that is missing or not a usable
  * number is stored as "not available". True wind is not calculated from
- * apparent wind, and engine state is not inferred from RPM.
+ * apparent wind, engine state is not inferred from RPM, and a battery
+ * current is not derived from the house shunt.
  */
 export function captureSnapshot(config: BoatConfig, readings: Partial<Record<string, Reading>>, at: Date): LogSnapshot {
   const paths = config.signalk.paths;
@@ -176,6 +186,12 @@ export function captureSnapshot(config: BoatConfig, readings: Partial<Record<str
       : NOT_AVAILABLE,
     batterySocPercent: socPercent(readings[paths.houseSoc]?.value),
     batteryVoltageV: volts(readings[houseVoltagePath(config) ?? ""]?.value),
+    batteryCurrentA: amps(readings[houseCurrentPath(config) ?? ""]?.value),
+    batteryCurrents: houseBatteryCurrents(config).map((battery) => ({
+      id: battery.id,
+      label: battery.label,
+      currentA: amps(readings[battery.path]?.value),
+    })),
     engineState: engineState(readings),
   };
 }
@@ -226,6 +242,12 @@ function volts(value: unknown): Available<number> {
   const voltage = asNumber(value);
   if (voltage == null) return NOT_AVAILABLE;
   return roundTo(voltage, 2);
+}
+
+function amps(value: unknown): Available<number> {
+  const current = asNumber(value);
+  if (current == null) return NOT_AVAILABLE;
+  return roundTo(current, 2);
 }
 
 function socPercent(value: unknown): Available<number> {
@@ -308,9 +330,10 @@ export function createLogbook(filePath: string, options?: { now?: () => Date; id
       appendRecord(filePath, record);
       return this.get(entryId);
     },
-    csv(): string {
+    csv(batteries: { id: string }[] = []): string {
       const entries = fold(readRecords(filePath)).sort(oldestFirst);
-      const lines = [CSV_HEADER, ...entries.map(csvRow)];
+      const ids = columnIds(batteries, entries);
+      const lines = [csvHeader(ids), ...entries.map((entry) => csvRow(entry, ids))];
       return `\uFEFF${lines.join("\r\n")}\r\n`;
     },
   };
@@ -364,10 +387,10 @@ function fold(records: Array<CreateRecord | EditRecord>): LogEntry[] {
       byId.set(record.id, {
         id: record.id,
         createdAt: record.createdAt,
-        snapshot: {
+        snapshot: normalizeSnapshot({
           ...record.snapshot,
           position: position === NOT_AVAILABLE ? NOT_AVAILABLE : { ...position },
-        },
+        }),
         kind: record.kind,
         event: record.event,
         skipper,
@@ -391,7 +414,7 @@ function fold(records: Array<CreateRecord | EditRecord>): LogEntry[] {
   return [...byId.values()];
 }
 
-const CSV_HEADER = [
+const CSV_BASE = [
   "id",
   "createdAtUtc",
   "timeLocal",
@@ -421,9 +444,50 @@ const CSV_HEADER = [
   "batterySocPercent",
   "batteryVoltageV",
   "engineState",
-].join(",");
+  "houseCurrentA",
+];
 
-function csvRow(entry: LogEntry): string {
+function csvHeader(ids: string[]): string {
+  return [...CSV_BASE, ...ids.map((id) => `${id}CurrentA`)].join(",");
+}
+
+function columnIds(configured: { id: string }[], entries: LogEntry[]): string[] {
+  const ids = configured.map((battery) => battery.id);
+  for (const entry of entries) {
+    for (const battery of entry.snapshot.batteryCurrents) {
+      if (!ids.includes(battery.id)) ids.push(battery.id);
+    }
+  }
+  return ids;
+}
+
+function normalizeSnapshot(snapshot: LogSnapshot): LogSnapshot {
+  const raw = snapshot as LogSnapshot & { batteryCurrentA?: unknown; batteryCurrents?: unknown };
+  const currents = Array.isArray(raw.batteryCurrents) ? raw.batteryCurrents.map(normalizeBattery).filter((item) => item != null) : [];
+  return {
+    ...snapshot,
+    batteryCurrentA: availableAmps(raw.batteryCurrentA),
+    batteryCurrents: currents,
+  };
+}
+
+function normalizeBattery(value: unknown): BatteryCurrentReading | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as { id?: unknown; label?: unknown; currentA?: unknown };
+  if (typeof record.id !== "string" || record.id.length === 0) return null;
+  return {
+    id: record.id,
+    label: typeof record.label === "string" && record.label.length > 0 ? record.label : record.id,
+    currentA: availableAmps(record.currentA),
+  };
+}
+
+function availableAmps(value: unknown): Available<number> {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return NOT_AVAILABLE;
+}
+
+function csvRow(entry: LogEntry, ids: string[]): string {
   const last = entry.edits[entry.edits.length - 1];
   const position = entry.snapshot.position;
   const cells = [
@@ -456,6 +520,8 @@ function csvRow(entry: LogEntry): string {
     entry.snapshot.batterySocPercent,
     entry.snapshot.batteryVoltageV,
     entry.snapshot.engineState,
+    entry.snapshot.batteryCurrentA,
+    ...ids.map((id) => entry.snapshot.batteryCurrents.find((battery) => battery.id === id)?.currentA ?? NOT_AVAILABLE),
   ];
   return cells.map(csvCell).join(",");
 }

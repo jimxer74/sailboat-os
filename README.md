@@ -44,7 +44,7 @@ At home the same processes run in Docker. A multiplexed log stands in for the ba
 
 `packages/boat-config/boats/hr38.json` is only the equipment that was written down:
 
-- 400 Ah LiFePO4 house bank with a Victron SmartShunt
+- 400 Ah LiFePO4 house bank (four Renogy batteries) with a Victron SmartShunt. Bank current is the shunt; each Renogy current path is separate and stays empty until Bluetooth is added
 - Optima BlueTop AGM starter battery, and a separate bow-thruster battery whose chemistry was not recorded
 - two Victron MPPT 100/20
 - Renogy 3000 W inverter

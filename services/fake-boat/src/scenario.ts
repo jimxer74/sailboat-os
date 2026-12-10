@@ -22,6 +22,7 @@ export const LOG_EPOCH_MS = 1_700_000_000_000;
 export const PATHS = {
   houseSoc: "electrical.batteries.house.capacity.stateOfCharge",
   houseVoltage: "electrical.batteries.house.voltage",
+  houseCurrent: "electrical.batteries.house.current",
   starterVoltage: "electrical.batteries.starter.voltage",
   bilgeFloat: "sensors.bilge.float",
   awa: "environment.wind.angleApparent",
@@ -43,6 +44,9 @@ export const PATHS = {
   inverterTemp: "electrical.inverters.main.dc.temperature",
 } as const;
 
+/** Simulated Renogy currents for the home playback. The app does not compute these. */
+export const RENOGY_CURRENT_PATHS = [1, 2, 3, 4].map((index) => `electrical.batteries.renogy${index}.current`);
+
 /** 200 L main diesel tank, published in cubic metres. */
 export const MAIN_FUEL_CAPACITY_M3 = 0.2;
 
@@ -59,6 +63,8 @@ export type Sample = {
   waterTempC: number;
   soc: number;
   houseVoltage: number;
+  houseCurrentA: number;
+  renogyCurrentA: number[];
   starterVoltage: number;
   bilge: boolean;
   sogMps: number;
@@ -98,6 +104,8 @@ export function sampleAt(tSec: number): Sample {
     waterTempC: WATER_TEMP_C,
     soc,
     houseVoltage: soc > 0.5 ? 13.28 : 12.9,
+    houseCurrentA: houseCurrentAt(t),
+    renogyCurrentA: renogyCurrentsAt(houseCurrentAt(t)),
     starterVoltage,
     bilge: t >= 65 && t < 85,
     sogMps,
@@ -237,6 +245,8 @@ function delta(sample: Sample) {
   const values: Array<{ path: string; value: number }> = [
     { path: PATHS.houseSoc, value: round(sample.soc, 2) },
     { path: PATHS.houseVoltage, value: round(sample.houseVoltage, 2) },
+    { path: PATHS.houseCurrent, value: sample.houseCurrentA },
+    ...sample.renogyCurrentA.map((value, index) => ({ path: RENOGY_CURRENT_PATHS[index] ?? "", value })),
     { path: PATHS.starterVoltage, value: round(sample.starterVoltage, 2) },
     { path: PATHS.bilgeFloat, value: sample.bilge ? 1 : 0 },
     { path: PATHS.awa, value: round(sample.awaRad, 4) },
@@ -284,6 +294,19 @@ function celsiusToKelvin(celsius: number): number {
   return celsius + 273.15;
 }
 
+/** Positive while the bank is charging, negative while the low-SoC window is discharging. */
+export function houseCurrentAt(t: number): number {
+  if (t >= 25 && t < 45) return -12.5;
+  return round(3.5 + 1.5 * Math.sin((2 * Math.PI * t) / LOOP_S), 2);
+}
+
+/** A fixed simulated split of the shunt current. Not used by the app. */
+export function renogyCurrentsAt(houseA: number): number[] {
+  const first = [0.22, 0.27, 0.24].map((share) => round(houseA * share, 2));
+  const used = round(first[0]! + first[1]! + first[2]!, 2);
+  return [...first, round(houseA - used, 2)];
+}
+
 function systemsMeta() {
   const zone = (lower: number, upper: number, state: "warn" | "alarm", message: string) => ({
     lower,
@@ -303,6 +326,22 @@ function systemsMeta() {
     ]),
     tempMeta(PATHS.engineRoom, "Engine room temperature", 55, 65),
     tempMeta(PATHS.houseBatteryTemp, "House battery temperature", 45, 55),
+    {
+      path: PATHS.houseCurrent,
+      value: {
+        units: "A",
+        displayName: "House current",
+        description: "SmartShunt current for the whole house bank. Positive is charging.",
+      },
+    },
+    ...RENOGY_CURRENT_PATHS.map((path, index) => ({
+      path,
+      value: {
+        units: "A",
+        displayName: `Renogy ${index + 1} current (simulated)`,
+        description: "Simulated home-playback value. Not a measurement and not derived by the app.",
+      },
+    })),
     {
       path: PATHS.bowThrusterVoltage,
       value: {

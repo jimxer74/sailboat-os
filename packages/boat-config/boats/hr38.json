@@ -19,7 +19,14 @@
       "id": "house",
       "chemistry": "LiFePO4",
       "capacityAh": 400,
-      "monitor": { "make": "Victron", "model": "SmartShunt" }
+      "monitor": { "make": "Victron", "model": "SmartShunt" },
+      "batteries": [
+        { "id": "renogy1", "label": "Renogy 1", "current": "electrical.batteries.renogy1.current" },
+        { "id": "renogy2", "label": "Renogy 2", "current": "electrical.batteries.renogy2.current" },
+        { "id": "renogy3", "label": "Renogy 3", "current": "electrical.batteries.renogy3.current" },
+        { "id": "renogy4", "label": "Renogy 4", "current": "electrical.batteries.renogy4.current" }
+      ],
+      "notes": "Four Renogy 12 V 100 Ah batteries with Bluetooth. The SmartShunt measures the bank current. The per-battery current paths have no live source yet."
     },
     "starterBattery": {
       "status": "present",

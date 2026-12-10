@@ -7,7 +7,7 @@ import {
   type QuantityUnit,
   type Widget,
 } from "@sailboat/layout";
-import { formatPosition } from "./header-status";
+import { describeCurrent, formatPosition, readNumber } from "./header-status";
 import { formatDataAge } from "./signalk";
 import type { ScreenModel } from "./screen";
 
@@ -40,25 +40,53 @@ export function genericBody(widget: Widget, model: ScreenModel): HTMLElement {
     wrap.classList.add("is-stale");
     if (widget.settings.style === "number") {
       wrap.append(readout(text, "normal", true));
+      appendHouseCurrent(wrap, widget, model);
       return wrap;
     }
     wrap.append(figure(widget.settings.style, presented.fraction ?? 0, "normal", text));
+    appendHouseCurrent(wrap, widget, model);
     return wrap;
   }
   if (resolved.status !== "ok" || typeof resolved.value !== "number" || !Number.isFinite(resolved.value)) {
     wrap.classList.add("is-stale");
     wrap.append(readout("--", "normal", true));
     if (widget.settings.style !== "number") wrap.append(figure(widget.settings.style, 0, "normal", "--"));
+    appendHouseCurrent(wrap, widget, model);
     return wrap;
   }
   const view = viewOf(widget.settings, binding?.unit);
   const presented = presentGeneric(resolved.value, view);
   if (widget.settings.style === "number") {
     wrap.append(readout(presented.text, presented.tone, false));
+    appendHouseCurrent(wrap, widget, model);
     return wrap;
   }
   wrap.append(figure(widget.settings.style, presented.fraction ?? 0, presented.tone, presented.text));
+  appendHouseCurrent(wrap, widget, model);
   return wrap;
+}
+
+function appendHouseCurrent(wrap: HTMLElement, widget: Widget, model: ScreenModel): void {
+  if (widget.kind !== "simple") return;
+  const path = widget.bindings[0]?.paths[0];
+  if (!path || (path !== model.house.socPath && path !== model.house.voltagePath)) return;
+  const line = document.createElement("p");
+  line.className = "current-note";
+  const reading = model.house.currentPath ? model.readings.get(model.house.currentPath) : undefined;
+  const held = readNumber(reading, model.now, Number.POSITIVE_INFINITY);
+  const fresh = readNumber(reading, model.now, 15_000);
+  const described = describeCurrent(held);
+  if (described.direction === "missing") {
+    line.textContent = "Current not available";
+    line.classList.add("is-stale");
+  } else if (fresh == null && reading) {
+    line.textContent = `${described.words} · ${formatDataAge(model.now - reading.at)}`;
+    line.classList.add("is-stale");
+  } else {
+    line.textContent = described.words;
+    line.dataset.direction = described.direction;
+  }
+  wrap.append(line);
 }
 
 function genericLabel(widget: Widget): string {

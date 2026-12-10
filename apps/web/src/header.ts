@@ -1,5 +1,6 @@
 import {
   chooseHeaderWind,
+  describeCurrent,
   formatHousePercent,
   headerAlarms,
   headerPosition,
@@ -11,6 +12,7 @@ import { formatDataAge } from "./signalk";
 export type HeaderPaths = {
   position?: string;
   soc?: string;
+  current?: string | null;
   awa?: string;
   aws?: string;
   tws?: string;
@@ -42,6 +44,23 @@ export function paintHeader(model: HeaderPaint): void {
   const socFresh = readNumber(socReading, model.now, model.staleAfterMs);
   const socHeld = formatHousePercent(readNumber(socReading, model.now, Number.POSITIVE_INFINITY));
   setField("header-soc", aged(socHeld.text, socFresh == null, socReading, model.now), socFresh == null);
+
+  const currentReading = get(model.paths.current);
+  const currentFresh = readNumber(currentReading, model.now, model.staleAfterMs);
+  const currentHeld = describeCurrent(readNumber(currentReading, model.now, Number.POSITIVE_INFINITY));
+  const currentNode = document.getElementById("header-current");
+  setField(
+    "header-current",
+    aged(currentHeld.direction === "missing" ? "--" : currentHeld.short, currentFresh == null, currentReading, model.now),
+    currentFresh == null,
+  );
+  if (currentNode) {
+    currentNode.dataset.direction = currentHeld.direction;
+    const house = document.getElementById("header-house");
+    const socText = socHeld.text;
+    const currentLabel = currentHeld.direction === "missing" ? "current not available" : currentHeld.words;
+    house?.setAttribute("aria-label", `House ${socText}, ${currentLabel}`);
+  }
 
   const positionReading = get(model.paths.position);
   const position = headerPosition(positionReading, model.now, model.staleAfterMs);

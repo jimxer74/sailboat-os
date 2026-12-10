@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -80,6 +80,64 @@ test("a snapshot copies Signal K values and stores the rest as not available", (
   assert.equal(quiet.batterySocPercent, NOT_AVAILABLE);
   assert.equal(quiet.batteryVoltageV, NOT_AVAILABLE);
   assert.equal(quiet.engineState, NOT_AVAILABLE);
+});
+
+test("house current is kept and missing Renogy currents stay not available", () => {
+  const snapshot = captureSnapshot(
+    config,
+    {
+      "electrical.batteries.house.current": reading(4.25),
+      "electrical.batteries.renogy1.current": reading(-1.5),
+    },
+    at,
+  );
+  assert.equal(snapshot.batteryCurrentA, 4.25);
+  assert.equal(snapshot.batteryCurrents.find((battery) => battery.id === "renogy1")?.currentA, -1.5);
+  for (const id of ["renogy2", "renogy3", "renogy4"]) {
+    assert.equal(snapshot.batteryCurrents.find((battery) => battery.id === id)?.currentA, NOT_AVAILABLE);
+  }
+  assert.equal(captureSnapshot(config, {}, at).batteryCurrentA, NOT_AVAILABLE);
+});
+
+test("an older log entry without current fields exports them as not available", () => {
+  const dir = mkdtempSync(join(tmpdir(), "sailboat-logbook-"));
+  const file = join(dir, "entries.jsonl");
+  writeFileSync(
+    file,
+    `${JSON.stringify({
+      v: 1,
+      op: "create",
+      id: "55555555-5555-4555-8555-555555555555",
+      createdAt: "2026-12-10T12:00:00.000Z",
+      kind: "routine",
+      event: null,
+      skipper: { seaState: null, visibility: null, sails: null, remarks: "old" },
+      snapshot: {
+        timeUtc: "2026-12-10T12:00:00.000Z",
+        timeLocal: "2026-12-10 14:00:00 +02:00",
+        position: NOT_AVAILABLE,
+        cogDeg: 90,
+        sogKn: NOT_AVAILABLE,
+        headingDeg: NOT_AVAILABLE,
+        depthM: NOT_AVAILABLE,
+        apparentWindDeg: NOT_AVAILABLE,
+        apparentWindKn: NOT_AVAILABLE,
+        trueWindDeg: NOT_AVAILABLE,
+        trueWindKn: NOT_AVAILABLE,
+        batterySocPercent: 78,
+        batteryVoltageV: 13.2,
+        engineState: NOT_AVAILABLE,
+      },
+    })}\n`,
+  );
+  const book = createLogbook(file);
+  const entry = book.list()[0];
+  assert.equal(entry?.snapshot.batteryCurrentA, NOT_AVAILABLE);
+  assert.deepEqual(entry?.snapshot.batteryCurrents, []);
+  assert.equal(entry?.snapshot.cogDeg, 90);
+  const csv = book.csv([{ id: "renogy1" }, { id: "renogy2" }, { id: "renogy3" }, { id: "renogy4" }]);
+  assert.match(csv, /houseCurrentA,renogy1CurrentA,renogy2CurrentA,renogy3CurrentA,renogy4CurrentA/);
+  assert.match(csv, /not available,not available,not available,not available,not available\r\n/);
 });
 
 test("true wind and engine state are not guessed", () => {

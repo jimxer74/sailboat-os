@@ -8,7 +8,7 @@ v1 is the Log page in the phone app. One tap on **Log now** writes an entry. The
 
 In v1:
 
-- The snapshot is whatever Signal K has at that moment: UTC and Europe/Helsinki time, position, COG, SOG, heading, depth, apparent wind, true wind, house-battery state of charge and voltage, and engine state (`propulsion.main.state`, otherwise `propulsion.0.state`). A missing or unusable value is stored as "not available". True wind is not calculated, and engine state is not inferred.
+- The snapshot is whatever Signal K has at that moment: UTC and Europe/Helsinki time, position, COG, SOG, heading, depth, apparent wind, true wind, house-battery state of charge, voltage, and current, each Renogy battery current, and engine state (`propulsion.main.state`, otherwise `propulsion.0.state`). A missing or unusable value is stored as "not available". True wind is not calculated, engine state is not inferred, and a battery current is not copied from the shunt.
 - Optional chips, set before the tap: sea state (calm, slight, moderate, rough, very rough), visibility (good, moderate, poor, fog), and sails (none, full, 1 reef, 2 reefs, 3 reefs). Remarks are free text. The type is routine, event (departure, arrival, anchored, engine on, engine off, reef, other), or note.
 - The list is newest first. A row opens the measured values and the skipper notes. Edit appends a revision with the edit time and keeps the original snapshot and the original notes.
 - **Export CSV** downloads every entry, oldest first, including the original notes and the last edit time.

@@ -24,7 +24,7 @@ export type Binding = z.infer<typeof bindingSchema>;
 const widgetIdSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 
 /** One catalog entry whose insides are fixed. No per-field bindings. */
-export const compoundTypeSchema = z.enum(["windDial", "alarms", "anchorWatch", "miniMap", "aisTargets"]);
+export const compoundTypeSchema = z.enum(["windDial", "alarms", "anchorWatch", "miniMap", "aisTargets", "houseBatteries"]);
 export type CompoundType = z.infer<typeof compoundTypeSchema>;
 
 const widgetFields = {
@@ -617,6 +617,11 @@ const defaultLayoutInput = {
               },
             },
           ],
+        },
+        {
+          id: "now-batteries",
+          columns: 1,
+          widgets: [{ id: "house-batteries", type: "houseBatteries", title: "House current", kind: "compound" }],
         },
         {
           id: "now-tanks",

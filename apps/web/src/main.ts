@@ -55,7 +55,12 @@ type BoatState = {
   simulated: boolean;
   signalkConnected: boolean;
   paths?: Record<string, string | undefined>;
-  house?: { soc?: string; voltage?: string | null };
+  house?: {
+    soc?: string;
+    voltage?: string | null;
+    current?: string | null;
+    batteries?: { id: string; label: string; path: string }[];
+  };
   staleAfterS?: number;
   ais?: AisLimits;
   awa?: {
@@ -124,9 +129,10 @@ app.innerHTML = `
         <span class="k"><span class="long">Alarms</span><span class="short">Alm</span></span>
         <strong id="header-alarm-count">0</strong>
       </button>
-      <span class="chip">
+      <span class="chip" id="header-house">
         <span class="k"><span class="long">House</span><span class="short">H</span></span>
         <strong id="header-soc" class="is-stale">--</strong>
+        <strong id="header-current" class="is-stale">--</strong>
       </span>
       <span class="chip">
         <span class="k">Pos</span>
@@ -423,6 +429,7 @@ function paintHeaderStrip(): void {
     paths: {
       position: paths.position,
       soc: boat?.house?.soc ?? paths.houseSoc,
+      current: boat?.house?.current,
       awa: paths.awa,
       aws: paths.aws,
       tws: paths.tws,
@@ -449,6 +456,12 @@ function model(): ScreenModel {
     ais: [...aisTargets.values()],
     aisLimits: boat?.ais ?? DEFAULT_AIS_LIMITS,
     awa: boat?.awa ?? null,
+    house: {
+      socPath: boat?.house?.soc ?? boat?.paths?.houseSoc,
+      voltagePath: boat?.house?.voltage,
+      currentPath: boat?.house?.current,
+      batteries: boat?.house?.batteries ?? [],
+    },
   };
 }
 

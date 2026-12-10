@@ -18,6 +18,7 @@ import { genericBody } from "./generic-view";
 import { mapUsesFullRow } from "./map-logic";
 import { mountMap, updateMap } from "./map-view";
 import { pagesForDevice } from "./pages";
+import { houseBatteriesBody } from "./house-batteries";
 import { paintWind, windInstrumentHtml, type AwaRange, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 
 export type ScreenReading = Reading & { history?: { value: unknown; at: number }[] };
@@ -38,6 +39,12 @@ export type ScreenModel = {
   ais: AisContact[];
   aisLimits: AisLimits;
   awa: AwaRange | null;
+  house: {
+    socPath?: string;
+    voltagePath?: string | null;
+    currentPath?: string | null;
+    batteries: { id: string; label: string; path: string }[];
+  };
   anchor: {
     set: boolean;
     latitude: number | null;
@@ -141,6 +148,13 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       article.replaceChildren();
       if (tools) article.append(tools);
       article.append(aisCompound(model, widget));
+      continue;
+    }
+    if (type === "houseBatteries") {
+      const tools = article.querySelector(".widget-tools");
+      article.replaceChildren();
+      if (tools) article.append(tools);
+      article.append(houseBatteriesBody(model));
       continue;
     }
     if (type === "alarms") {
@@ -330,6 +344,7 @@ function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.type === "alarms") return alarmsCompound(model, widget);
   if (widget.type === "aisTargets") return aisCompound(model, widget);
   if (widget.type === "miniMap") return mapHost(model, displayHeader(widget));
+  if (widget.type === "houseBatteries") return houseBatteriesBody(model, displayHeader(widget));
   const wrap = document.createElement("div");
   wrap.append(heading(widget));
   const note = document.createElement("p");

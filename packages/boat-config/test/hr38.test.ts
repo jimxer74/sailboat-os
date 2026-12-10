@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { houseVoltagePath, maxRodeM, parseBoatConfig } from "../src/index.ts";
+import { houseBatteryCurrents, houseCurrentPath, houseVoltagePath, maxRodeM, parseBoatConfig } from "../src/index.ts";
 import hr38 from "../boats/hr38.json" with { type: "json" };
 
 test("the HR38 file is a valid boat config", () => {
@@ -21,11 +21,23 @@ test("recorded gear is present and unknown gear stays unknown", () => {
     assert.equal(boat.equipment.houseBank.chemistry, "LiFePO4");
     assert.equal(boat.equipment.houseBank.monitor?.model, "SmartShunt");
     assert.equal(houseVoltagePath(boat), "electrical.batteries.house.voltage");
+    assert.equal(houseCurrentPath(boat), "electrical.batteries.house.current");
     assert.notEqual(houseVoltagePath(boat), boat.signalk.paths.starterVoltage);
+    assert.deepEqual(
+      houseBatteryCurrents(boat).map((battery) => battery.path),
+      [
+        "electrical.batteries.renogy1.current",
+        "electrical.batteries.renogy2.current",
+        "electrical.batteries.renogy3.current",
+        "electrical.batteries.renogy4.current",
+      ],
+    );
   }
   const withoutHouse = structuredClone(boat);
   withoutHouse.equipment.houseBank = { status: "absent" };
   assert.equal(houseVoltagePath(withoutHouse), null);
+  assert.equal(houseCurrentPath(withoutHouse), null);
+  assert.deepEqual(houseBatteryCurrents(withoutHouse), []);
   assert.equal(boat.equipment.mppts.length, 2);
   assert.equal(boat.equipment.depthSpeedTemperature.model, "DST810");
   assert.equal(boat.equipment.display.model, "Axiom");

@@ -9,6 +9,13 @@ export const presenceSchema = z.enum(["present", "absent", "unknown", "planned"]
 
 const notes = z.string().min(1).optional();
 
+/** One physical battery whose current is its own Signal K path, not a share of the shunt. */
+const houseBatteryModuleSchema = z.object({
+  id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
+  label: z.string().min(1).optional(),
+  current: z.string().min(1),
+});
+
 const trackedGearSchema = z.object({
   status: presenceSchema,
   make: z.string().min(1).optional(),
@@ -51,6 +58,8 @@ export const boatConfigSchema = z
               model: z.string().min(1),
             })
             .optional(),
+          /** Individual batteries in the bank. Their current paths are never derived from the shunt. */
+          batteries: z.array(houseBatteryModuleSchema).max(8).default([]),
           notes,
         }),
         z.object({ status: z.literal("absent"), notes }),
@@ -265,4 +274,27 @@ export function houseVoltagePath(config: BoatConfig): string | null {
   const bank = config.equipment.houseBank;
   if (bank.status !== "present") return null;
   return `electrical.batteries.${bank.id}.voltage`;
+}
+
+/**
+ * Signal K current for the whole house bank, in amperes.
+ * For batteries, positive is charging and negative is discharging.
+ */
+export function houseCurrentPath(config: BoatConfig): string | null {
+  const bank = config.equipment.houseBank;
+  if (bank.status !== "present") return null;
+  return `electrical.batteries.${bank.id}.current`;
+}
+
+export type HouseBatteryCurrent = { id: string; label: string; path: string };
+
+/** Configured per-battery current paths. An empty list means none were recorded. */
+export function houseBatteryCurrents(config: BoatConfig): HouseBatteryCurrent[] {
+  const bank = config.equipment.houseBank;
+  if (bank.status !== "present") return [];
+  return bank.batteries.map((battery) => ({
+    id: battery.id,
+    label: battery.label ?? battery.id,
+    path: battery.current,
+  }));
 }
