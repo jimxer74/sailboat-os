@@ -1,15 +1,22 @@
-import { createReadStream, existsSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 import { parseByteRange } from "./byte-range.mjs";
 import { discoverPacks } from "./charts-index.mjs";
+import { lanAddresses } from "./lan-urls.mjs";
 import { staticFile } from "./static-path.mjs";
 
 const dist = process.env.WEB_DIST;
 const chartsDir = process.env.CHARTS_DIR || "";
 const port = Number(process.env.WEB_PORT ?? 8080);
+const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
+const host = process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const signalkPort = Number(process.env.SIGNALK_PORT ?? 3000);
+const tlsCert = process.env.TLS_CERT || "";
+const tlsKey = process.env.TLS_KEY || "";
+const tlsCa = process.env.TLS_CA || "";
 
 if (!dist) {
   console.error("WEB_DIST is not set.");
@@ -34,6 +41,20 @@ const MIME = {
 
 const server = createServer((request, response) => {
   const url = request.url ?? "/";
+  const pathname = url.split("?")[0];
+  if (pathname === "/sailboat-ca.crt") {
+    if (!tlsCa || !existsSync(tlsCa)) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      response.end("No local CA. Run npm run tls:create on the boat computer.");
+      return;
+    }
+    response.writeHead(200, {
+      "content-type": "application/x-x509-ca-cert",
+      "content-disposition": "attachment; filename=sailboat-ca.crt",
+    });
+    response.end(readFileSync(tlsCa));
+    return;
+  }
   if (url === "/api" || url.startsWith("/api/") || url.startsWith("/api?")) {
     proxyHttp(request, response, apiPort);
     return;
@@ -84,11 +105,30 @@ server.on("upgrade", (request, socket, head) => {
   upstream.end();
 });
 
-// Bind every interface. On Windows, "localhost" is often ::1 first, and a
-// 127.0.0.1-only socket would refuse that connection.
-server.listen({ port, host: "::", ipv6Only: false }, () => {
-  console.log(`Sailboat OS is at http://localhost:${port}`);
+// Bind every interface unless WEB_HOST says otherwise. On Windows, "localhost"
+// is often ::1 first, and a 127.0.0.1-only socket would refuse that connection.
+// "::" with ipv6Only false is the dual-stack equivalent of 0.0.0.0 plus IPv6.
+server.listen({ port, host, ipv6Only: false }, () => {
+  announce("http", port);
 });
+
+if (tlsCert && tlsKey && existsSync(tlsCert) && existsSync(tlsKey)) {
+  const httpsServer = createHttpsServer(
+    { cert: readFileSync(tlsCert), key: readFileSync(tlsKey) },
+    server.listeners("request")[0],
+  );
+  httpsServer.on("upgrade", server.listeners("upgrade")[0]);
+  httpsServer.listen({ port: httpsPort, host, ipv6Only: false }, () => {
+    announce("https", httpsPort);
+  });
+}
+
+function announce(protocol, listenPort) {
+  console.log(`Sailboat OS is at ${protocol}://localhost:${listenPort}`);
+  for (const address of lanAddresses()) {
+    console.log(`  phone: ${protocol}://${address}:${listenPort}`);
+  }
+}
 
 function proxyHttp(request, response, targetPort) {
   const headers = { ...request.headers, host: `127.0.0.1:${targetPort}` };

@@ -49,21 +49,44 @@ export class NtfyNotifier implements Notifier {
   }
 }
 
+/** Drop anything older than this, and keep only the newest copy of each alarm. */
+export const DEFAULT_QUEUE_MAX_AGE_MS = 120_000;
+
+export function compactNotifications(items: Notification[], nowMs: number, maxAgeMs: number): Notification[] {
+  const fresh = items.filter((item) => {
+    const at = Date.parse(item.at);
+    return Number.isFinite(at) && nowMs - at <= maxAgeMs;
+  });
+  const newest = new Map<string, Notification>();
+  for (const item of fresh) {
+    const previous = newest.get(item.id);
+    if (!previous || Date.parse(item.at) >= Date.parse(previous.at)) newest.set(item.id, item);
+  }
+  return fresh.filter((item) => newest.get(item.id) === item);
+}
+
 /**
  * Persist first, then try to deliver the whole queue in order.
  * A failed send leaves that item and everything after it on disk.
+ * Stale copies are dropped before a send, so a reconnect does not replay them.
  */
 export class QueueingNotifier implements Notifier {
   readonly id: string;
   private tail: Promise<void> = Promise.resolve();
   private retry: NodeJS.Timeout | null = null;
   private offlineLogged = false;
+  private dropLogged = false;
+  private readonly maxAgeMs: number;
+  private readonly now: () => number;
 
   constructor(
     private readonly inner: Notifier,
     private readonly queuePath: string,
+    options: { maxAgeMs?: number; now?: () => number } = {},
   ) {
     this.id = `queue:${inner.id}`;
+    this.maxAgeMs = options.maxAgeMs ?? DEFAULT_QUEUE_MAX_AGE_MS;
+    this.now = options.now ?? Date.now;
   }
 
   /** Retry the disk queue until the uplink accepts it, including across restarts. */
@@ -101,9 +124,20 @@ export class QueueingNotifier implements Notifier {
   private async flush(): Promise<void> {
     const pending = await readQueue(this.queuePath);
     if (pending.length === 0) return;
+    const fresh = compactNotifications(pending, this.now(), this.maxAgeMs);
+    const dropped = pending.length - fresh.length;
+    if (dropped > 0 && !this.dropLogged) {
+      console.error(`[${this.id}] dropped ${dropped} stale notification(s); older copies are not sent`);
+      this.dropLogged = true;
+    }
+    if (fresh.length === 0) {
+      await writeQueue(this.queuePath, []);
+      this.offlineLogged = false;
+      return;
+    }
     const remaining: Notification[] = [];
     let blocked = false;
-    for (const item of pending) {
+    for (const item of fresh) {
       if (blocked) {
         remaining.push(item);
         continue;
@@ -124,6 +158,7 @@ export class QueueingNotifier implements Notifier {
       return;
     }
     this.offlineLogged = false;
+    this.dropLogged = false;
   }
 }
 

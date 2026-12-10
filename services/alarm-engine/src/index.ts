@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadBoatConfig } from "@sailboat/boat-config";
 import { loadAwaFile, saveAwaFile } from "./awa-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
-import { fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
+import { DEFAULT_QUEUE_MAX_AGE_MS, fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
 import { createApp } from "./server.js";
 import { SignalKClient } from "./signalk.js";
 
@@ -26,7 +26,10 @@ let queued: QueueingNotifier | null = null;
 const ntfyUrl = process.env.NTFY_URL || config.notifiers.ntfy.url;
 if (config.notifiers.ntfy.enabled && ntfyUrl) {
   const ntfy = new NtfyNotifier(ntfyUrl);
-  const wrapped = config.notifiers.ntfy.queueWhenOffline ? new QueueingNotifier(ntfy, queuePath) : ntfy;
+  const maxAgeMs = Number(process.env.QUEUE_MAX_AGE_MS ?? DEFAULT_QUEUE_MAX_AGE_MS);
+  const wrapped = config.notifiers.ntfy.queueWhenOffline
+    ? new QueueingNotifier(ntfy, queuePath, { maxAgeMs: Number.isFinite(maxAgeMs) ? maxAgeMs : DEFAULT_QUEUE_MAX_AGE_MS })
+    : ntfy;
   if (wrapped instanceof QueueingNotifier) queued = wrapped;
   remote.push(wrapped);
 } else if (config.notifiers.ntfy.enabled) {

@@ -74,14 +74,15 @@ npm run local
 
 `npm ci` installs the Signal K server and the rest of the dependencies. That first install is the slow step. `npm run local` builds the app, plays `deploy/signalk/hr38.log`, arms the simulated anchor drop, and serves the phone UI.
 
-Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process.
+Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process. The startup log also prints the phone URL on the LAN. Keeping it running with the window closed, and installing it on a phone, is [docs/service.md](docs/service.md) and [docs/phone.md](docs/phone.md).
 
 | Port | What it is |
 | --- | --- |
 | 8080 | The PWA. `/signalk` and `/api` are proxied here, same as the Docker nginx config. |
 | 3000 | Signal K's own UI and data browser. |
 | 8787 | The alarm engine. The app reaches it through `http://localhost:8080/api`. |
-| 8789 | The ntfy stub. [http://localhost:8789/inbox](http://localhost:8789/inbox) shows alerts that were delivered. |
+| 8789 | Notifier. Without a fetched ntfy binary this is the stub at [http://localhost:8789/inbox](http://localhost:8789/inbox). After `npm run ntfy:fetch` it is a local ntfy server. |
+| 8443 | Optional HTTPS, after `npm run tls:create`. HTTP on 8080 stays up. |
 
 `npm ci` may warn that an optional native module failed to build (serial port or Bluetooth). Those modules are for a real MacArthur HAT and Victron radio. The fake boat does not use them, and the install still succeeds.
 

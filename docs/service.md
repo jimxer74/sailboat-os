@@ -25,6 +25,8 @@ npm run service:uninstall
 
 The task also restarts the supervisor if the supervisor itself dies. Children are restarted by the supervisor.
 
+The phone URL, the firewall rule, and ntfy are in [phone.md](phone.md).
+
 ## Raspberry Pi (OpenPlotter / Debian)
 
 Build once:

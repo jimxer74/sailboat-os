@@ -8,4 +8,5 @@ data/charts/
 .DS_Store
 coverage/
 logs/
+tools/ntfy/
 npm-debug.log*

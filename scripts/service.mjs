@@ -28,7 +28,9 @@ if (command === "status") {
     process.exit(1);
   }
   const status = JSON.parse(readFileSync(file, "utf8"));
-  console.log(`Supervisor up ${status.uptimeS}s since ${status.startedAt}${status.stopping ? " (stopping)" : ""}`);
+  const startedMs = Date.parse(status.startedAt);
+  const uptimeS = Number.isFinite(startedMs) ? Math.max(0, Math.round((Date.now() - startedMs) / 1000)) : status.uptimeS;
+  console.log(`Supervisor up ${uptimeS}s since ${status.startedAt}${status.stopping ? " (stopping)" : ""}`);
   for (const [name, child] of Object.entries(status.children ?? {})) {
     console.log(`  ${name}: ${child.state} pid=${child.pid ?? "-"} restarts=${child.restarts} since=${child.startedAt ?? "-"}`);
   }

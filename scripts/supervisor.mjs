@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { lanAddresses } from "./lan-urls.mjs";
 import { writePlaybackSettings } from "./playback-feed.mjs";
 
 const MAX_LOG_BYTES = 1_000_000;
@@ -161,9 +162,9 @@ export function stackSpecs(root) {
   return [
     {
       name: "ntfy",
-      script: path.join(root, "services", "ntfy-stub", "server.js"),
+      script: path.join(root, "scripts", "ntfy-serve.mjs"),
       cwd: root,
-      env: { PORT: String(ports.ntfy) },
+      env: { NTFY_PORT: String(ports.ntfy), NTFY_MODE: process.env.NTFY_MODE || "auto" },
     },
     {
       name: "playback",
@@ -196,6 +197,7 @@ export function stackSpecs(root) {
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
         SIMULATED: "1",
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
+        QUEUE_MAX_AGE_MS: process.env.QUEUE_MAX_AGE_MS || "120000",
         LAYOUT_DIR: path.join(dataDir, "layouts"),
       },
     },
@@ -209,6 +211,8 @@ export function stackSpecs(root) {
         API_PORT: String(ports.alarm),
         SIGNALK_PORT: String(ports.signalk),
         CHARTS_DIR: chartsDir,
+        WEB_HOST: process.env.WEB_HOST || "::",
+        ...tlsEnv(root),
       },
     },
   ];
@@ -227,9 +231,22 @@ export function runAppliance(root) {
   process.on("SIGINT", () => stop(0));
   process.on("SIGTERM", () => stop(0));
   supervisor.startAll();
+  const webPort = Number(process.env.WEB_PORT ?? 8080);
   console.log("Sailboat OS appliance is up. Logs are in logs/. Ctrl+C stops it.");
-  console.log("Open http://127.0.0.1:8080");
+  console.log(`This computer: http://127.0.0.1:${webPort}`);
+  const phones = lanAddresses();
+  if (phones.length === 0) console.log("No LAN address yet. The phone URL is printed again by the web server.");
+  for (const address of phones) console.log(`Phone: http://${address}:${webPort}`);
   return supervisor;
+}
+
+function tlsEnv(root) {
+  const dir = path.join(root, "data", "tls");
+  const cert = path.join(dir, "server.crt");
+  const key = path.join(dir, "server.key");
+  const ca = path.join(dir, "ca.crt");
+  if (!existsSync(cert) || !existsSync(key)) return {};
+  return { TLS_CERT: cert, TLS_KEY: key, TLS_CA: ca };
 }
 
 const invoked = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

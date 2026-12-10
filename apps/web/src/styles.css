@@ -104,6 +104,17 @@ h2 {
   font-size: 1.05rem;
   font-weight: 650;
 }
+.sound-banner { display: flex; gap: 0.6rem; align-items: center; color: var(--text); background: var(--bg-raise); }
+.sound-banner[hidden] { display: none; }
+.sound-banner button {
+  font: inherit;
+  font-weight: 650;
+  background: var(--accent, #1d6b4f);
+  color: #fff;
+  border: 0;
+  border-radius: 0.6rem;
+  padding: 0.45rem 0.7rem;
+}
 .banner {
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);

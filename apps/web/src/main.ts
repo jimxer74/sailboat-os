@@ -32,10 +32,13 @@ import {
   setRowColumns,
   setWidgetHeader,
 } from "./layout-edit";
+import { browserAlarmPlayer, createAlarmSound } from "./alarm-sound";
 import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
 import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
+
+const alarmSound = createAlarmSound(browserAlarmPlayer());
 
 type BoatState = {
   boat: { builder: string; model: string };
@@ -129,7 +132,8 @@ app.innerHTML = `
     </div>
   </header>
   <p id="sim-banner" class="banner" hidden></p>
-  <p id="link-banner" class="banner bad" hidden></p>
+  <p id="link-banner" class="banner bad" hidden aria-live="assertive"></p>
+  <p id="sound-banner" class="banner sound-banner"><button type="button" id="enable-sound">Enable sound</button> Alarms beep and vibrate while this page is open.</p>
   <p class="safety">Watch only. This app does not steer, start the engine, or run pumps.</p>
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
@@ -289,6 +293,11 @@ byId("night-toggle").addEventListener("click", () => {
   builtKey = "";
   paint();
 });
+byId("enable-sound").addEventListener("click", () => {
+  void alarmSound.enable().then((on) => {
+    byId("sound-banner").hidden = on;
+  });
+});
 pageRoot.addEventListener("click", (event) => {
   const target = event.target;
   if (target instanceof HTMLButtonElement && target.id === "clear-anchor") void clearAnchor();
@@ -343,6 +352,7 @@ async function boot(): Promise<void> {
 function paint(): void {
   syncManageButton();
   paintStatus();
+  alarmSound.sync(boat?.alarms ?? []);
   const pages = pagesForDevice(layout);
   if (!layout.pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
   renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
