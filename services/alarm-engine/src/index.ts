@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBoatConfig } from "@sailboat/boat-config";
+import { loadAwaFile, saveAwaFile } from "./awa-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
 import { fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
 import { createApp } from "./server.js";
@@ -39,6 +40,9 @@ const runner = new AlarmRunner(config, (notification: Notification) => {
   if (config.notifiers.local.enabled) void local.send(notification);
   if (outbound) void outbound.send(notification);
 });
+
+const awaFile = process.env.AWA_CONFIG_FILE;
+if (awaFile) runner.setAwa(loadAwaFile(awaFile));
 
 if (process.env.AUTO_ANCHOR_FILE) {
   const anchor = JSON.parse(readFileSync(process.env.AUTO_ANCHOR_FILE, "utf8")) as {
@@ -95,6 +99,7 @@ const server = createApp({
   local,
   simulated,
   signalkConnected: () => signalkConnected,
+  persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
 });
 
 mkdirSync(dirname(queuePath), { recursive: true });

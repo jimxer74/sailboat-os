@@ -1,4 +1,5 @@
 import type { BoatConfig } from "@sailboat/boat-config";
+import type { AwaConfig } from "./awa-config.js";
 import { haversineM, watchRadiusM } from "./geo.js";
 import {
   asNumber,
@@ -19,7 +20,8 @@ export type AlarmId =
   | "stale-data"
   | "house-soc"
   | "starter-voltage"
-  | "bilge-float";
+  | "bilge-float"
+  | "awa-range";
 
 export type ActiveAlarm = {
   id: AlarmId;
@@ -202,6 +204,60 @@ export function evaluate(config: BoatConfig, world: World): ActiveAlarm[] {
   }
 
   return alarms;
+}
+
+export type AwaLatch = {
+  outsideSince: number | null;
+  alarming: boolean;
+};
+
+/** Signed degrees in (-180, 180], starboard positive, matching Signal K. */
+export function signedAwaDegrees(radians: number): number {
+  const degrees = (radians * 180) / Math.PI;
+  const wrapped = (((degrees + 180) % 360) + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
+function outsideRange(absDeg: number, config: AwaConfig, alarming: boolean): boolean {
+  const inset = alarming ? config.hysteresisDeg : 0;
+  return absDeg < config.minDeg + inset || absDeg > config.maxDeg - inset;
+}
+
+/**
+ * Apparent-wind range. A missing or stale angle does not raise an out-of-range
+ * alarm. The delay holds the raise; hysteresis holds the clear.
+ */
+export function stepAwa(input: {
+  config: AwaConfig;
+  awaRad: number | null;
+  now: number;
+  latch: AwaLatch;
+}): { latch: AwaLatch; alarm: ActiveAlarm | null } {
+  if (!input.config.enabled || input.awaRad == null || !Number.isFinite(input.awaRad)) {
+    return { latch: { outsideSince: null, alarming: false }, alarm: null };
+  }
+  const signed = signedAwaDegrees(input.awaRad);
+  const absDeg = Math.abs(signed);
+  if (!outsideRange(absDeg, input.config, input.latch.alarming)) {
+    return { latch: { outsideSince: null, alarming: false }, alarm: null };
+  }
+  const since = input.latch.outsideSince ?? input.now;
+  const ready = input.latch.alarming || input.now - since >= input.config.delayS * 1000;
+  if (!ready) return { latch: { outsideSince: since, alarming: false }, alarm: null };
+  const shown = Math.round(signed);
+  return {
+    latch: { outsideSince: since, alarming: true },
+    alarm: {
+      id: "awa-range",
+      severity: "alarm",
+      message: `AWA ${shown}° outside set range ${input.config.minDeg}–${input.config.maxDeg}°.`,
+      details: {
+        awaDeg: shown,
+        minDeg: input.config.minDeg,
+        maxDeg: input.config.maxDeg,
+      },
+    },
+  };
 }
 
 export function describeAnchor(config: BoatConfig, world: World): AnchorStatus {

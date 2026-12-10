@@ -1,15 +1,19 @@
 import type { BoatConfig } from "@sailboat/boat-config";
+import { DEFAULT_AWA_CONFIG, type AwaConfig } from "./awa-config.js";
 import {
   describeAnchor,
   evaluate,
+  stepAwa,
   severityRank,
   type ActiveAlarm,
   type AlarmId,
   type AnchorStatus,
   type AnchorWatch,
+  type AwaLatch,
   type Severity,
   type World,
 } from "./engine.js";
+import { asNumber } from "./values.js";
 
 export type Notification = {
   kind: "raised" | "cleared";
@@ -31,6 +35,7 @@ const TITLES: Record<AlarmId, string> = {
   "house-soc": "House battery",
   "starter-voltage": "Starter battery",
   "bilge-float": "Bilge float",
+  "awa-range": "Apparent wind",
 };
 
 /**
@@ -43,6 +48,8 @@ export class AlarmRunner {
   private episodes = new Map<AlarmId, Episode>();
   private acks = new Map<AlarmId, Ack>();
   private anchor: AnchorWatch | null = null;
+  private awa: AwaConfig = DEFAULT_AWA_CONFIG;
+  private awaLatch: AwaLatch = { outsideSince: null, alarming: false };
   private world: Omit<World, "anchor"> | null = null;
   private readonly listeners = new Set<() => void>();
 
@@ -68,6 +75,16 @@ export class AlarmRunner {
 
   get anchorWatch(): AnchorWatch | null {
     return this.anchor;
+  }
+
+  setAwa(config: AwaConfig): void {
+    this.awa = config;
+    this.awaLatch = { outsideSince: null, alarming: false };
+    this.recompute();
+  }
+
+  get awaConfig(): AwaConfig {
+    return this.awa;
   }
 
   ingest(world: Omit<World, "anchor">): void {
@@ -114,6 +131,8 @@ export class AlarmRunner {
     }
     const world: World = { ...this.world, anchor: this.anchor };
     const next = evaluate(this.config, world);
+    const awa = this.apparentWindAlarm(world);
+    if (awa) next.push(awa);
     const nextIds = new Set(next.map((alarm) => alarm.id));
     const at = new Date(world.now).toISOString();
 
@@ -145,6 +164,21 @@ export class AlarmRunner {
 
     this.active = next;
     this.emit();
+  }
+
+  private apparentWindAlarm(world: World): ActiveAlarm | null {
+    const maxAge = this.config.alarms.stale.streamMaxAgeS * 1000;
+    const streamFresh = world.streamReceivedAt != null && world.now - world.streamReceivedAt <= maxAge;
+    const reading = world.readings[this.config.signalk.paths.awa];
+    const fresh = Boolean(streamFresh && reading && world.now - reading.receivedAt <= maxAge);
+    const stepped = stepAwa({
+      config: this.awa,
+      awaRad: fresh ? asNumber(reading?.value) : null,
+      now: world.now,
+      latch: this.awaLatch,
+    });
+    this.awaLatch = stepped.latch;
+    return stepped.alarm;
   }
 
   private emit(): void {

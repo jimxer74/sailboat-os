@@ -15,7 +15,7 @@ const ports = {
   signalk: 3000,
   alarm: 8787,
   ntfy: 8789,
-  playback: Number(process.env.PLAYBACK_PORT ?? 10110),
+  playback: Number(process.env.PLAYBACK_PORT ?? 10112),
 };
 
 const tsc = path.join(root, "node_modules", "typescript", "lib", "tsc.js");
@@ -91,6 +91,7 @@ start("alarm", [path.join(root, "services", "alarm-engine", "dist", "index.js")]
   SIGNALK_WS: `ws://127.0.0.1:${ports.signalk}/signalk/v1/stream?subscribe=self`,
   NTFY_URL: `http://127.0.0.1:${ports.ntfy}/sailboat-hr38`,
   AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
+  AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
   SIMULATED: "1",
   QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
   LAYOUT_DIR: path.join(dataDir, "layouts"),

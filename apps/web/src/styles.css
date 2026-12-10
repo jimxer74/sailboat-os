@@ -386,25 +386,107 @@ button.night {
   letter-spacing: -0.03em;
 }
 
-#wind-dial { width: min(100%, 18rem); margin: 0 auto; }
-#wind-dial svg { width: 100%; height: auto; display: block; }
+.wind-card { position: relative; }
+.awa-gear {
+  position: absolute;
+  top: 0.15rem;
+  right: 0;
+  z-index: 2;
+  width: 2.4rem;
+  height: 2.4rem;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+}
+.awa-gear:hover, .awa-gear:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 
-.sector.port { fill: var(--port); opacity: 0.22; }
-.sector.stbd { fill: var(--stbd); opacity: 0.2; }
-.tick { stroke: var(--muted); stroke-width: 1; }
-.tick.major { stroke: var(--text); stroke-width: 1.7; }
-.tick-label, .cardinal {
-  fill: var(--muted);
-  font-size: 9px;
+#wind-dial { position: relative; width: min(100%, 22rem); margin: 0.2rem auto 0.6rem; }
+#wind-dial svg { width: 100%; height: auto; display: block; }
+.wind-centre {
+  position: absolute;
+  left: 50%;
+  top: 62%;
+  transform: translate(-50%, -50%);
+  width: 46%;
+  border: 0;
+  background: transparent;
+  color: #f4f7fb;
+  text-align: center;
+  cursor: pointer;
+  padding: 0;
+}
+.wind-centre span { display: block; letter-spacing: 0.16em; font-size: 0.68rem; color: #c5ced6; }
+.wind-centre strong {
+  display: block;
+  font-size: clamp(2rem, 9vw, 3.1rem);
+  line-height: 0.95;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.bezel { fill: #141820; stroke: #9aa3ad; stroke-width: 10; }
+.face { fill: #1c2430; }
+.sector.close-port { fill: #e23b3b; }
+.sector.close-stbd { fill: #2f9e62; }
+.sector.downwind { fill: #e07a2f; }
+.tick { stroke: #b7c0c8; stroke-width: 1; }
+.tick.mid { stroke-width: 1.4; }
+.tick.major { stroke: #e7eef3; stroke-width: 2; }
+.tick.minor { stroke: #8b97a3; stroke-width: 1; }
+.tick-label {
+  fill: #d5dee6;
+  font-size: 11px;
   text-anchor: middle;
   dominant-baseline: central;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-family: ui-sans-serif, "Segoe UI", sans-serif;
 }
-.cardinal { fill: var(--text); font-size: 12px; font-weight: 700; }
-.true-pointer { stroke: var(--sail); fill: var(--sail); stroke-width: 2.5; }
-.apparent-pointer { stroke: var(--apparent); fill: var(--apparent); stroke-width: 5; stroke-linecap: round; }
-.twa-trail { stroke: var(--sail); stroke-width: 7; stroke-linecap: round; }
-.lubber, .hull { fill: var(--text); }
+.hull { fill: #f4f7fb; }
+.awa-needle { fill: #f0a04a; }
+.twa-needle { fill: #f2d34a; }
+.hull-line { stroke: #141820; stroke-width: 1.4; fill: none; }
+.needle-tag {
+  fill: #141820;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: ui-sans-serif, "Segoe UI", sans-serif;
+}
+.awa-band { fill: #9aebf5; fill-opacity: 0.55; stroke: #f4fdff; stroke-width: 0.6; }
+.awa-needle.alarm, .awa-band.alarm { fill: #ff5c5c; }
+.awa-band.alarm { stroke: #ffd0d0; }
+
+[data-theme="night"] .bezel { fill: #140404; stroke: #6a3030; }
+[data-theme="night"] .face { fill: #1a0808; }
+[data-theme="night"] .sector.close-port { fill: #ff6b5c; }
+[data-theme="night"] .sector.close-stbd { fill: #5c8f78; }
+[data-theme="night"] .sector.downwind { fill: #a85a32; }
+[data-theme="night"] .tick, [data-theme="night"] .tick.minor { stroke: #a87878; }
+[data-theme="night"] .tick.major { stroke: #ffd2c8; }
+[data-theme="night"] .tick-label, [data-theme="night"] .wind-centre, [data-theme="night"] .hull { fill: #ffd2c8; color: #ffd2c8; }
+[data-theme="night"] .wind-centre span { color: #e7b2aa; }
+[data-theme="night"] .awa-needle { fill: #ffb08a; }
+[data-theme="night"] .twa-needle { fill: #e6c27a; }
+[data-theme="night"] .awa-band { fill: #d7c4b0; stroke: #ffe4dc; }
+[data-theme="night"] .needle-tag { fill: #1a0808; }
+[data-theme="night"] .hull-line { stroke: #1a0808; }
+
+dialog.awa-config {
+  width: min(24rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 2rem);
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg-raise);
+  color: var(--text);
+  padding: 1rem 1rem 0.8rem;
+}
+dialog.awa-config::backdrop { background: rgba(0, 0, 0, 0.55); }
+dialog.awa-config label { display: grid; gap: 0.25rem; margin: 0.55rem 0; font-size: 0.85rem; color: var(--muted); }
+dialog.awa-config label.check { display: flex; align-items: center; gap: 0.5rem; color: var(--text); }
+dialog.awa-config input[type="number"] { font-size: 1rem; padding: 0.45rem 0.55rem; }
+.awa-actions { display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 0.4rem; }
 
 .legend {
   display: flex;

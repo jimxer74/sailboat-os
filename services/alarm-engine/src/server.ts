@@ -12,6 +12,8 @@ class HttpError extends Error {
 import { houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
 import { loadLayout } from "@sailboat/layout";
 import { createLayoutStore } from "./layouts.js";
+import { awaConfigSchema } from "./awa-config.js";
+import type { AwaConfig } from "./awa-config.js";
 import type { AlarmId } from "./engine.js";
 import { LocalNotifier } from "./notifiers.js";
 import type { AlarmRunner } from "./runner.js";
@@ -23,6 +25,7 @@ const ALARM_IDS: readonly AlarmId[] = [
   "house-soc",
   "starter-voltage",
   "bilge-float",
+  "awa-range",
 ];
 
 export type AppDeps = {
@@ -31,6 +34,7 @@ export type AppDeps = {
   local: LocalNotifier;
   simulated: boolean;
   signalkConnected: () => boolean;
+  persistAwa?: (config: AwaConfig) => void;
 };
 
 export function createApp(deps: AppDeps): Server {
@@ -116,6 +120,21 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     sendJson(response, 200, state(deps));
     return;
   }
+  if (method === "GET" && url.pathname === "/api/awa") {
+    sendJson(response, 200, deps.runner.awaConfig);
+    return;
+  }
+  if (method === "PUT" && url.pathname === "/api/awa") {
+    const parsed = awaConfigSchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      sendJson(response, 400, { error: parsed.error.issues[0]?.message ?? "Invalid apparent wind alarm." });
+      return;
+    }
+    deps.runner.setAwa(parsed.data);
+    deps.persistAwa?.(parsed.data);
+    sendJson(response, 200, state(deps));
+    return;
+  }
   if (method === "DELETE" && url.pathname === "/api/anchor") {
     deps.runner.clearAnchor();
     sendJson(response, 200, state(deps));
@@ -178,6 +197,7 @@ function state(deps: AppDeps) {
     },
     alarms: deps.runner.alarms(),
     anchor: deps.runner.anchorStatus(),
+    awa: deps.runner.awaConfig,
     notifications: deps.local.inbox.slice(0, 20),
   };
 }

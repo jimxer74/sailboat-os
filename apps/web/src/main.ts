@@ -45,6 +45,13 @@ type BoatState = {
   house?: { soc?: string; voltage?: string | null };
   staleAfterS?: number;
   ais?: AisLimits;
+  awa?: {
+    enabled: boolean;
+    minDeg: number;
+    maxDeg: number;
+    delayS: number;
+    hysteresisDeg: number;
+  };
   units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
   depthReference?: "belowTransducer" | "belowSurface";
   alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
@@ -400,6 +407,7 @@ function model(): ScreenModel {
     anchor: boat?.anchor ?? null,
     ais: [...aisTargets.values()],
     aisLimits: boat?.ais ?? DEFAULT_AIS_LIMITS,
+    awa: boat?.awa ?? null,
   };
 }
 

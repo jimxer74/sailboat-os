@@ -18,7 +18,7 @@ import { genericBody } from "./generic-view";
 import { mapUsesFullRow } from "./map-logic";
 import { mountMap, updateMap } from "./map-view";
 import { pagesForDevice } from "./pages";
-import { paintWind, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
+import { paintWind, windInstrumentHtml, type AwaRange, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 
 export type ScreenReading = Reading & { history?: { value: unknown; at: number }[] };
 
@@ -37,6 +37,7 @@ export type ScreenModel = {
   notices: { message: string; at: string }[];
   ais: AisContact[];
   aisLimits: AisLimits;
+  awa: AwaRange | null;
   anchor: {
     set: boolean;
     latitude: number | null;
@@ -321,6 +322,7 @@ function widgetBody(widget: Widget, model: ScreenModel): HTMLElement {
 function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.type === "windDial") {
     const wrap = document.createElement("div");
+    wrap.className = "wind-card";
     wrap.append(heading(widget), windBody());
     return wrap;
   }
@@ -402,25 +404,7 @@ function heading(widget: Widget): HTMLElement {
 function windBody(): HTMLElement {
   const wrap = document.createElement("div");
   wrap.className = "widget-wind";
-  wrap.innerHTML = `
-    <p id="wind-hint" class="hint"></p>
-    <div class="hdg-row">
-      <p><span>HDG</span> <strong id="wind-hdg">--</strong></p>
-      <p><span>COG</span> <strong id="wind-cog">--</strong></p>
-    </div>
-    <div id="wind-dial"></div>
-    <p id="wind-summary" class="sr-only"></p>
-    <ul class="legend">
-      <li><i class="swatch apparent"></i> <span>Apparent</span></li>
-      <li><i class="swatch true"></i> <span id="legend-true">True</span></li>
-    </ul>
-    <div class="wind-readouts">
-      <article><h2>AWS</h2><p><strong id="wind-aws">--</strong> <span id="wind-aws-unit">kn</span></p></article>
-      <article><h2>TWS</h2><p><strong id="wind-tws">--</strong> <span id="wind-tws-unit">kn</span></p></article>
-      <article><h2>SOG</h2><p><strong id="wind-sog">--</strong> <span id="wind-sog-unit">kn</span></p></article>
-      <article><h2>STW</h2><p><strong id="wind-stw">--</strong> <span id="wind-stw-unit">kn</span></p></article>
-      <article class="wide"><h2>Depth</h2><p><strong id="wind-depth">--</strong> <span id="wind-depth-unit">m</span> <span id="wind-depth-ref">below transducer</span></p></article>
-    </div>`;
+  wrap.innerHTML = windInstrumentHtml();
   return wrap;
 }
 
@@ -564,6 +548,8 @@ function windModel(model: ScreenModel): WindModel {
     speedUnit: model.units.speed,
     depthUnit: model.units.depth,
     depthReference: model.depthReference,
+    awa: model.awa,
+    alarming: model.alarms.some((alarm) => alarm.id === "awa-range"),
     readings: {
       awa: pick("awa"),
       aws: pick("aws"),
