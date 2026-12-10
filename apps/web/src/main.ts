@@ -34,6 +34,7 @@ import {
 } from "./layout-edit";
 import { browserAlarmPlayer, createAlarmSound } from "./alarm-sound";
 import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
+import { readNavMinimized, writeNavMinimized } from "./nav-pane";
 import {
   LOG_PAGE,
   draftBody,
@@ -162,7 +163,13 @@ app.innerHTML = `
   <p class="safety">Watch only. This app does not steer, start the engine, or run pumps.</p>
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
-  <nav id="page-nav"></nav>
+  <nav id="page-nav" data-minimized="false">
+    <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="true" aria-controls="nav-pages">
+      <span class="chevron" aria-hidden="true"></span>
+      <span class="nav-toggle-text">Pages</span>
+    </button>
+    <div id="nav-pages"></div>
+  </nav>
   <dialog id="catalog-dialog">
     <input id="catalog-search" placeholder="Search widgets" aria-label="Search widgets" />
     <div id="catalog-results"></div>
@@ -223,6 +230,8 @@ app.innerHTML = `
 const pageRoot = byId<HTMLElement>("page-root");
 const editBar = byId<HTMLElement>("edit-bar");
 const nav = byId<HTMLElement>("page-nav");
+const navPages = byId<HTMLElement>("nav-pages");
+applyNavMinimized(readNavMinimized());
 
 document.documentElement.dataset.theme = appNight ? "night" : "day";
 byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
@@ -232,6 +241,12 @@ syncManageButton();
 app.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest("#nav-toggle")) {
+    const minimized = nav.dataset.minimized !== "true";
+    applyNavMinimized(minimized);
+    writeNavMinimized(minimized);
+    return;
+  }
   const pageButton = target.closest<HTMLButtonElement>("nav button[data-page], button[data-open-page]");
   const nextPage = pageButton?.dataset.page ?? pageButton?.dataset.openPage;
   if (nextPage) {
@@ -386,7 +401,7 @@ function paint(): void {
   if (activePageId !== LOG_PAGE && !layout.pages.some((page) => page.id === activePageId)) {
     activePageId = pages[0]?.id ?? "now";
   }
-  renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
+  renderNav(navPages, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
   appendLogNav();
   if (activePageId === LOG_PAGE) {
     editBar.hidden = true;
@@ -1014,7 +1029,18 @@ function appendLogNav(): void {
   button.dataset.page = LOG_PAGE;
   button.textContent = "Log";
   if (activePageId === LOG_PAGE) button.setAttribute("aria-current", "page");
-  nav.append(button);
+  navPages.append(button);
+}
+
+function applyNavMinimized(minimized: boolean): void {
+  nav.dataset.minimized = minimized ? "true" : "false";
+  document.documentElement.dataset.nav = minimized ? "minimized" : "expanded";
+  const toggle = document.getElementById("nav-toggle");
+  if (!(toggle instanceof HTMLButtonElement)) return;
+  toggle.setAttribute("aria-expanded", minimized ? "false" : "true");
+  toggle.setAttribute("aria-label", minimized ? "Expand pages" : "Minimize pages");
+  const label = toggle.querySelector(".nav-toggle-text");
+  if (label) label.textContent = minimized ? "Pages" : "Hide pages";
 }
 
 function paintLog(): void {

@@ -28,13 +28,17 @@ body {
 
 button, input { font: inherit; color: inherit; }
 
+:root { --nav-space: 11rem; }
+html[data-nav="minimized"] { --nav-space: 4.25rem; }
+
 #app {
   max-width: 90rem;
   margin: 0 auto;
   padding:
     calc(1rem + env(safe-area-inset-top))
     1rem
-    calc(5.5rem + env(safe-area-inset-bottom));
+    calc(var(--nav-space) + env(safe-area-inset-bottom));
+  transition: padding-bottom 160ms ease;
 }
 
 header {
@@ -334,13 +338,62 @@ nav {
   left: 0;
   right: 0;
   bottom: 0;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 0.25rem;
-  padding: 0.4rem 0.6rem calc(0.45rem + env(safe-area-inset-bottom));
+  padding: 0.15rem 0.6rem calc(0.35rem + env(safe-area-inset-bottom));
   background: rgb(7 20 28 / 92%);
   border-top: 1px solid var(--line);
   backdrop-filter: blur(10px);
+}
+
+#nav-pages {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.25rem;
+  max-height: 12rem;
+  overflow: hidden;
+  opacity: 1;
+  transition: max-height 160ms ease, opacity 160ms ease;
+}
+
+nav[data-minimized="true"] #nav-pages {
+  max-height: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+button.nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  min-height: 48px;
+  margin: 0;
+  border: 0;
+  border-radius: 0.7rem;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+button.nav-toggle .chevron {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 160ms ease;
+}
+
+nav[data-minimized="true"] button.nav-toggle .chevron {
+  transform: rotate(-135deg) translateY(-2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #app, #nav-pages, button.nav-toggle .chevron { transition: none; }
 }
 
 nav button {
