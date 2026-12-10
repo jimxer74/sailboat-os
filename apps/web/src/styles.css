@@ -89,6 +89,7 @@ h2 {
 }
 
 .status.live { color: var(--ok); }
+.status.quiet { color: var(--warn); }
 .status.bad { color: var(--alarm); }
 
 .banner, .safety, .hint, .error, .empty {

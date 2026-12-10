@@ -32,7 +32,7 @@ import {
   setRowColumns,
   setWidgetHeader,
 } from "./layout-edit";
-import { connectSignalk, flattenSignalk, type LinkStatus } from "./signalk";
+import { connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
 import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
@@ -63,6 +63,9 @@ const live = new Map<string, ScreenReading>();
 const aisTargets = new Map<string, AisContact>();
 let boat: BoatState | null = null;
 let link: LinkStatus = "reconnecting";
+let linkOpenedAt: number | null = null;
+let lastOwnDeltaAt: number | null = null;
+let helloSelf: string | null = null;
 let apiOnline = false;
 let anchorError = "";
 let layout: Layout = defaultLayout();
@@ -308,14 +311,20 @@ async function boot(): Promise<void> {
   listenForState();
   connectSignalk(
     (path, value, context) => {
-      if (!context || context === "vessels.self") remember(path, value);
-      else rememberTarget(context, path, value);
+      if (isOwnBoat(context, helloSelf)) {
+        remember(path, value);
+        lastOwnDeltaAt = Date.now();
+      } else if (context) rememberTarget(context, path, value);
       paint();
     },
     (status) => {
       link = status;
+      linkOpenedAt = status === "live" ? Date.now() : null;
+      lastOwnDeltaAt = null;
+      helloSelf = null;
       paintStatus();
     },
+    { onHello: (self) => { helloSelf = self; } },
   );
   setInterval(() => {
     if (!apiOnline) void refreshState();
@@ -396,16 +405,16 @@ function model(): ScreenModel {
 
 function paintStatus(): void {
   const status = byId("link-status");
-  if (!apiOnline) {
-    status.textContent = "Alarm service offline";
-    status.className = "status bad";
-  } else if (!boat?.signalkConnected || link !== "live") {
-    status.textContent = "Signal K reconnecting";
-    status.className = "status bad";
-  } else {
-    status.textContent = "Signal K live";
-    status.className = "status live";
-  }
+  const label = linkLabel({
+    apiOnline,
+    signalkConnected: boat?.signalkConnected ?? false,
+    link,
+    now: Date.now(),
+    linkOpenedAt,
+    lastOwnDeltaAt,
+  });
+  status.textContent = label.text;
+  status.className = label.className;
   if (boat) byId("boat-name").textContent = `${boat.boat.builder} ${boat.boat.model}`;
   const banner = byId("sim-banner");
   if (boat?.simulated) {
