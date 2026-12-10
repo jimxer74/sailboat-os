@@ -21,7 +21,7 @@ test("the default layout is valid and keeps the four built-in pages", () => {
   assert.equal(layout.layoutSchemaVersion, 5);
   assert.deepEqual(
     layout.pages.map((page) => page.id),
-    ["now", "wind", "alarms", "nav", "anchor"],
+    ["now", "wind", "alarms", "nav", "anchor", "engine"],
   );
   const wind = layout.pages[1]?.rows[0]?.widgets[0];
   assert.equal(wind?.type, "windDial");
@@ -185,7 +185,7 @@ test("an invalid layout falls back to the built-in pages", () => {
   assert.equal(broken.fallback, true);
   assert.deepEqual(
     broken.layout.pages.map((page) => page.name),
-    ["Now", "Wind", "Alarms", "Nav", "Anchor"],
+    ["Now", "Wind", "Alarms", "Nav", "Anchor", "Engine"],
   );
   const nonsense = loadLayout("nope");
   assert.equal(nonsense.fallback, true);

@@ -11,7 +11,7 @@ test("add, move, and delete a row", () => {
   assert.equal(created?.columns, 2);
   assert.deepEqual(created?.widgets, []);
   const moved = moveRow(added, "now", created?.id ?? "", -1);
-  assert.equal(moved.pages[0]?.rows[1]?.id, created?.id);
+  assert.equal(moved.pages[0]?.rows[rows.length - 2]?.id, created?.id);
   const emptied = deleteRow(moved, "now", created?.id ?? "");
   assert.equal(emptied.pages[0]?.rows.some((row) => row.id === created?.id), false);
   const withWidget = addWidget(added, "now", created?.id ?? "", "generic", "Clock");

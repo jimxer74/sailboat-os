@@ -41,7 +41,7 @@ export type GenericView = {
 const KNOTS_PER_MPS = 3600 / 1852;
 
 export function unitForPath(path: string): QuantityUnit | undefined {
-  if (path.endsWith("stateOfCharge")) return "ratio";
+  if (path.endsWith("stateOfCharge") || path.endsWith("currentLevel")) return "ratio";
   if (path.endsWith("voltage")) return "V";
   if (path.endsWith("current")) return "A";
   if (path.endsWith("temperature") || path.includes(".temperature")) return "K";
@@ -68,6 +68,16 @@ export function unitForPath(path: string): QuantityUnit | undefined {
 }
 
 export function friendlyPathName(path: string): string {
+  const named: Record<string, string> = {
+    "tanks.fuel.main.currentLevel": "Main fuel",
+    "tanks.fuel.main.capacity": "Main fuel capacity",
+    "tanks.fuel.day.currentLevel": "Day fuel",
+    "environment.inside.engineRoom.temperature": "Engine room temperature",
+    "electrical.batteries.house.temperature": "Battery temperature",
+    "electrical.batteries.bowThruster.voltage": "Bow thruster battery",
+    "electrical.inverters.main.dc.temperature": "Inverter temperature",
+  };
+  if (named[path]) return named[path];
   const tail = path.split(".").pop() ?? path;
   const known: Record<string, string> = {
     stateOfCharge: "State of charge",

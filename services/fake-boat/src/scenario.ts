@@ -33,7 +33,18 @@ export const PATHS = {
   cog: "navigation.courseOverGroundTrue",
   heading: "navigation.headingTrue",
   depthBelowSurface: "environment.depth.belowSurface",
+  mainFuel: "tanks.fuel.main.currentLevel",
+  mainFuelCapacity: "tanks.fuel.main.capacity",
+  dayFuel: "tanks.fuel.day.currentLevel",
+  engineRoom: "environment.inside.engineRoom.temperature",
+  houseBatteryTemp: "electrical.batteries.house.temperature",
+  bowThrusterVoltage: "electrical.batteries.bowThruster.voltage",
+  /** Spec 1.8 puts inverter temperature on the DC side, not on the inverter root. */
+  inverterTemp: "electrical.inverters.main.dc.temperature",
 } as const;
+
+/** 200 L main diesel tank, published in cubic metres. */
+export const MAIN_FUEL_CAPACITY_M3 = 0.2;
 
 /** Transducer is this far below the waterline in the fake-boat log. */
 export const TRANSDUCER_OFFSET_M = 0.55;
@@ -58,6 +69,12 @@ export type Sample = {
   awsMps: number;
   twaRad: number;
   twsMps: number;
+  mainFuel: number;
+  dayFuel: number;
+  engineRoomK: number;
+  houseBatteryK: number;
+  bowThrusterV: number;
+  inverterK: number;
 };
 
 export function sampleAt(tSec: number): Sample {
@@ -70,6 +87,7 @@ export function sampleAt(tSec: number): Sample {
   const stwMps = 0.35 + 0.45 * sogMps;
   const wind = windAt(t, stwMps);
   const depthM = DEPTH_M + 0.35 * Math.sin(t / 7);
+  const systems = systemsAt(t);
   return {
     t,
     latitude: moved.latitude,
@@ -87,6 +105,7 @@ export function sampleAt(tSec: number): Sample {
     cogRad: Math.atan2(velocity.eastMps, velocity.northMps),
     headingRad: (8 * Math.sin(t / 6) + 14 * Math.sin(t / 2.4)) * (Math.PI / 180),
     ...wind,
+    ...systems,
   };
 }
 
@@ -99,6 +118,7 @@ export function renderLog(): string {
     lines.push(`${stamp};N;${dpt(sample)}`);
     lines.push(`${stamp};N;${mtw(sample)}`);
     lines.push(`${stamp};I;${JSON.stringify(delta(sample))}`);
+    if (t === 0) lines.push(`${stamp};I;${JSON.stringify(systemsMeta())}`);
     if (t % 5 === 0) {
       for (const target of aisTargetsAt(sample.t)) lines.push(`${stamp};I;${JSON.stringify(target)}`);
     }
@@ -226,6 +246,13 @@ function delta(sample: Sample) {
     { path: PATHS.stw, value: round(sample.stwMps, 3) },
     { path: PATHS.heading, value: round(sample.headingRad, 4) },
     { path: PATHS.depthBelowSurface, value: round(sample.depthSurfaceM, 2) },
+    { path: PATHS.mainFuel, value: sample.mainFuel },
+    { path: PATHS.mainFuelCapacity, value: MAIN_FUEL_CAPACITY_M3 },
+    { path: PATHS.dayFuel, value: sample.dayFuel },
+    { path: PATHS.engineRoom, value: sample.engineRoomK },
+    { path: PATHS.houseBatteryTemp, value: sample.houseBatteryK },
+    { path: PATHS.bowThrusterVoltage, value: sample.bowThrusterV },
+    { path: PATHS.inverterTemp, value: sample.inverterK },
   ];
   if (sample.gps) {
     values.push(
@@ -234,6 +261,79 @@ function delta(sample: Sample) {
     );
   }
   return { context: "vessels.self", updates: [{ values }] };
+}
+
+/** Closed over the 160 s loop so the wrap does not jump. Temperatures are kelvin. */
+export function systemsAt(t: number): Pick<
+  Sample,
+  "mainFuel" | "dayFuel" | "engineRoomK" | "houseBatteryK" | "bowThrusterV" | "inverterK"
+> {
+  const wave = Math.sin((2 * Math.PI * t) / LOOP_S);
+  const other = Math.sin((2 * Math.PI * t) / LOOP_S + 1.3);
+  return {
+    mainFuel: round(0.7 - 0.012 * wave, 4),
+    dayFuel: round(0.85 + 0.008 * other, 4),
+    engineRoomK: round(celsiusToKelvin(37.5 + 7.5 * wave), 2),
+    houseBatteryK: round(celsiusToKelvin(21 + 3 * other), 2),
+    bowThrusterV: round(12.7 + 0.1 * wave, 3),
+    inverterK: round(celsiusToKelvin(42.5 + 7.5 * other), 2),
+  };
+}
+
+function celsiusToKelvin(celsius: number): number {
+  return celsius + 273.15;
+}
+
+function systemsMeta() {
+  const zone = (lower: number, upper: number, state: "warn" | "alarm", message: string) => ({
+    lower,
+    upper,
+    state,
+    message,
+  });
+  const meta = [
+    levelMeta(PATHS.mainFuel, "Main fuel", [
+      zone(0, 0.1, "alarm", "Main fuel low"),
+      zone(0.1, 0.25, "warn", "Main fuel getting low"),
+    ]),
+    { path: PATHS.mainFuelCapacity, value: { units: "m3", displayName: "Main fuel capacity", description: "Total capacity of the main fuel tank" } },
+    levelMeta(PATHS.dayFuel, "Day fuel", [
+      zone(0, 0.1, "alarm", "Day fuel low"),
+      zone(0.1, 0.25, "warn", "Day fuel getting low"),
+    ]),
+    tempMeta(PATHS.engineRoom, "Engine room temperature", 55, 65),
+    tempMeta(PATHS.houseBatteryTemp, "House battery temperature", 45, 55),
+    {
+      path: PATHS.bowThrusterVoltage,
+      value: {
+        units: "V",
+        displayName: "Bow thruster battery",
+        description: "Bow thruster battery voltage",
+        zones: [zone(0, 11.8, "alarm", "Bow thruster battery low"), zone(11.8, 12.2, "warn", "Bow thruster battery low")],
+      },
+    },
+    tempMeta(PATHS.inverterTemp, "Inverter temperature", 65, 75),
+  ];
+  return { context: "vessels.self", updates: [{ meta }] };
+}
+
+function levelMeta(path: string, displayName: string, zones: unknown[]) {
+  return { path, value: { units: "ratio", displayName, description: displayName, zones } };
+}
+
+function tempMeta(path: string, displayName: string, warnC: number, alarmC: number) {
+  return {
+    path,
+    value: {
+      units: "K",
+      displayName,
+      description: displayName,
+      zones: [
+        { lower: celsiusToKelvin(alarmC), upper: celsiusToKelvin(120), state: "alarm", message: `${displayName} high` },
+        { lower: celsiusToKelvin(warnC), upper: celsiusToKelvin(alarmC), state: "warn", message: `${displayName} warm` },
+      ],
+    },
+  };
 }
 
 function motion(t: number): { northMps: number; eastMps: number } {

@@ -618,6 +618,11 @@ const defaultLayoutInput = {
             },
           ],
         },
+        {
+          id: "now-tanks",
+          columns: 2,
+          widgets: [fuelWidget("main-fuel", "Main fuel", "tanks.fuel.main.currentLevel"), fuelWidget("day-fuel", "Day fuel", "tanks.fuel.day.currentLevel")],
+        },
       ],
     },
     {
@@ -651,5 +656,86 @@ const defaultLayoutInput = {
       order: 3,
       rows: [{ id: "anchor-row", columns: 1, widgets: [{ id: "watch", type: "anchorWatch", title: "Anchor watch", kind: "compound" }] }],
     },
+    {
+      id: "engine",
+      name: "Engine",
+      icon: "engine",
+      order: 5,
+      rows: [
+        {
+          id: "engine-temps",
+          columns: 2,
+          widgets: [
+            tempWidget("engine-room", "Engine room", "environment.inside.engineRoom.temperature", 0, 80, 55, 65),
+            tempWidget("battery-temp", "Battery temperature", "electrical.batteries.house.temperature", -10, 60, 45, 55),
+          ],
+        },
+        {
+          id: "engine-power",
+          columns: 2,
+          widgets: [
+            {
+              id: "bow-thruster",
+              type: "generic",
+              kind: "simple",
+              title: "Bow thruster battery",
+              bindings: [{ paths: ["electrical.batteries.bowThruster.voltage"], unit: "V", staleAfterS: 15 }],
+              settings: {
+                format: "decimal",
+                decimals: 2,
+                style: "number",
+                thresholdSide: "low",
+                warn: 12.2,
+                alarm: 11.8,
+                sourceUnit: "V",
+              },
+            },
+            tempWidget("inverter-temp", "Inverter temperature", "electrical.inverters.main.dc.temperature", 0, 90, 65, 75),
+          ],
+        },
+      ],
+    },
   ],
 };
+
+function fuelWidget(id: string, title: string, path: string) {
+  return {
+    id,
+    type: "generic",
+    kind: "simple",
+    title,
+    bindings: [{ paths: [path], unit: "percent", staleAfterS: 15 }],
+    settings: {
+      format: "percentage",
+      decimals: 1,
+      style: "bar",
+      min: 0,
+      max: 100,
+      thresholdSide: "low",
+      warn: 25,
+      alarm: 10,
+      sourceUnit: "ratio",
+    },
+  };
+}
+
+function tempWidget(id: string, title: string, path: string, min: number, max: number, warn: number, alarm: number) {
+  return {
+    id,
+    type: "generic",
+    kind: "simple",
+    title,
+    bindings: [{ paths: [path], unit: "C", staleAfterS: 15 }],
+    settings: {
+      format: "decimal",
+      decimals: 1,
+      style: "gauge",
+      min,
+      max,
+      thresholdSide: "high",
+      warn,
+      alarm,
+      sourceUnit: "K",
+    },
+  };
+}
