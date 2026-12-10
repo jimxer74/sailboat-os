@@ -87,7 +87,7 @@ flowchart LR
   alarms --> stub
 ```
 
-Signal K is the upstream server image. It is started with `--data`, which disables other inputs and plays a multiplexed log: the same raw format Signal K writes for its own recordings, and the same mechanism as `--sample-nmea0183-data`. The log mixes NMEA 0183 sentences (position, depth, water temperature) with Signal K deltas for the house bank, the starter, and the bilge float, because the upstream NMEA sample does not carry those paths. `docker-compose.sample.yml` switches the server to Signal K's bundled `plaka.log` when you want that sample instead.
+`npm run local` does not use Signal K's `--data` file player. That player reads the log once and then stops, so a few minutes in the fix goes stale. A small feeder rewrites each line's timestamp to the current wall clock and sends the log to Signal K over TCP, then starts again at the top with no gap. The log mixes NMEA 0183 sentences (position, depth, water temperature) with Signal K deltas for the house bank, the starter, the bilge float, and the simulated AIS targets. Docker compose still starts the upstream image with `--data`. `docker-compose.sample.yml` switches the server to Signal K's bundled `plaka.log` when you want that sample instead.
 
 The log is a 160 second loop of a simulated anchorage. It is not the boat's position ashore in Greece. The alarm engine arms a watch on the log's drop point so the drag phase is visible without tapping the screen. Clear the watch in the app if you want to set a different drop.
 

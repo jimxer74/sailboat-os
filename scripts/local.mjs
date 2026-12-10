@@ -3,16 +3,19 @@ import { createServer as createNetServer } from "node:net";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { startPlaybackFeed, writePlaybackSettings } from "./playback-feed.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const children = [];
 let stopping = false;
+let playback = null;
 
 const ports = {
   web: 8080,
   signalk: 3000,
   alarm: 8787,
   ntfy: 8789,
+  playback: Number(process.env.PLAYBACK_PORT ?? 10110),
 };
 
 const tsc = path.join(root, "node_modules", "typescript", "lib", "tsc.js");
@@ -38,6 +41,7 @@ async function main() {
     await assertPortFree(ports.signalk);
     await assertPortFree(ports.alarm);
     await assertPortFree(ports.ntfy);
+    await assertPortFree(ports.playback);
     await startStack();
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
@@ -63,7 +67,15 @@ start("ntfy", [path.join(root, "services", "ntfy-stub", "server.js")], {
   PORT: String(ports.ntfy),
 });
 
-start("signalk", [signalkBin, "--data", logFile, "--override-timestamps"], {
+playback = await startPlaybackFeed({
+  logPath: logFile,
+  port: ports.playback,
+  speed: process.env.PLAYBACK_SPEED,
+});
+writePlaybackSettings(signalkHome, playback.port);
+console.log(`Replaying ${path.basename(logFile)} continuously (${Math.round(playback.loopMs / 1000)}s loop, wall-clock timestamps).`);
+
+start("signalk", [signalkBin, "--override-timestamps"], {
   PORT: String(ports.signalk),
   SIGNALK_NODE_CONFIG_DIR: signalkHome,
 });
@@ -132,7 +144,10 @@ function shutdown(code) {
   for (const child of children) {
     if (child.exitCode == null && !child.killed) child.kill();
   }
-  setTimeout(() => process.exit(code), 400).unref();
+  const closed = playback ? playback.close() : Promise.resolve();
+  closed.finally(() => {
+    setTimeout(() => process.exit(code), 400).unref();
+  });
 }
 
 function assertPortFree(port) {
