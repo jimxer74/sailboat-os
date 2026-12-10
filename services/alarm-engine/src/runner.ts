@@ -11,6 +11,7 @@ import {
   type AnchorStatus,
   type AnchorWatch,
   type AwaLatch,
+  type Reading,
   type Severity,
   type World,
 } from "./engine.js";
@@ -87,6 +88,11 @@ export class AlarmRunner {
 
   get awaConfig(): AwaConfig {
     return this.awa;
+  }
+
+  /** Latest Signal K values. The logbook reads this and does not feed alarms. */
+  readings(): Partial<Record<string, Reading>> {
+    return this.world?.readings ?? {};
   }
 
   feedAgeMs(now: number): number | null {

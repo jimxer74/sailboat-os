@@ -235,10 +235,19 @@ button.action.secondary, nav button {
   color: var(--text);
 }
 
-button.action.secondary {
+button.action.secondary, a.action.secondary {
   border: 1px solid var(--line);
   width: 100%;
   margin-top: 0.5rem;
+}
+
+a.action.secondary {
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
 }
 
 button:disabled { opacity: 0.45; }
@@ -345,6 +354,51 @@ nav button[aria-current="page"] {
   background: var(--bg-raise);
   color: var(--text);
 }
+
+.logbook { display: grid; gap: 0.75rem; }
+.logbook .choices { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.logbook .choices button {
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  padding: 0.35rem 0.85rem;
+}
+.logbook .choices button[aria-pressed="true"] {
+  background: var(--sail);
+  color: #07141c;
+  border-color: transparent;
+}
+.logbook textarea {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  background: #07141c;
+  font: inherit;
+  font-size: 1rem;
+  resize: vertical;
+}
+.logbook button.action { width: 100%; }
+.log-list { display: grid; gap: 0.45rem; }
+.log-row {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  text-align: left;
+  min-height: 48px;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: transparent;
+  padding: 0.7rem 0.9rem;
+}
+.log-row strong { font-weight: 650; }
+.log-row span { color: var(--muted); font-size: 0.85rem; }
+.log-audit { list-style: none; padding: 0; margin: 0.4rem 0 0; }
+.log-audit li { padding: 0.45rem 0; border-top: 1px solid var(--line); }
+.log-audit time { display: block; color: var(--muted); font-size: 0.75rem; }
 
 .badge {
   display: inline-block;

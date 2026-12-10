@@ -49,6 +49,7 @@ services:
       SIMULATED: "1"
       QUEUE_PATH: /data/ntfy-queue.jsonl
       LAYOUT_DIR: /data/layouts
+      LOGBOOK_PATH: /data/logbook/entries.jsonl
     volumes:
       - ./deploy/signalk/anchor.json:/scenario/anchor.json:ro
       - alarm-queue:/data

@@ -1,6 +1,20 @@
 # Logbook (design draft)
 
-Status: brainstorm / design draft, 2026-12-10. Not implemented.
+Status: brainstorm / design draft, 2026-12-10. v1 is implemented; the rest of this note is not.
+
+## v1 implemented
+
+v1 is the Log page in the phone app. One tap on **Log now** writes an entry. The alarm engine stores it in `data/logbook/entries.jsonl` (`LOGBOOK_PATH` overrides that). It works with `npm run local` and the fake-boat replay. It does not command the boat, and alarms do not read the logbook.
+
+In v1:
+
+- The snapshot is whatever Signal K has at that moment: UTC and Europe/Helsinki time, position, COG, SOG, heading, depth, apparent wind, true wind, house-battery state of charge and voltage, and engine state (`propulsion.main.state`, otherwise `propulsion.0.state`). A missing or unusable value is stored as "not available". True wind is not calculated, and engine state is not inferred.
+- Optional chips, set before the tap: sea state (calm, slight, moderate, rough, very rough), visibility (good, moderate, poor, fog), and sails (none, full, 1 reef, 2 reefs, 3 reefs). Remarks are free text. The type is routine, event (departure, arrival, anchored, engine on, engine off, reef, other), or note.
+- The list is newest first. A row opens the measured values and the skipper notes. Edit appends a revision with the edit time and keeps the original snapshot and the original notes.
+- **Export CSV** downloads every entry, oldest first, including the original notes and the last edit time.
+- The fake boat does not publish engine state, so that field stays "not available" ashore.
+
+Not in v1: a "log entry due" reminder, voyages and legs, distance since the last entry, PDF and GPX, photos and voice, automatic event detection, and any language-model summary.
 
 Principle: the boat fills in everything it can measure, and the skipper adds only the human observations. It works fully offline on the Pi. Observe and advise only: the logbook never changes anything on the boat.
 

@@ -15,6 +15,7 @@ import { createLayoutStore } from "./layouts.js";
 import { awaConfigSchema } from "./awa-config.js";
 import type { AwaConfig } from "./awa-config.js";
 import type { AlarmId } from "./engine.js";
+import { captureSnapshot, parseEntryInput, type LogbookStore } from "./logbook.js";
 import { LocalNotifier } from "./notifiers.js";
 import type { AlarmRunner } from "./runner.js";
 
@@ -37,6 +38,8 @@ export type AppDeps = {
   signalkConnected: () => boolean;
   persistAwa?: (config: AwaConfig) => void;
   notifierPending?: () => Promise<number>;
+  /** Absent in tests that do not exercise the log. The boat process always sets it. */
+  logbook?: LogbookStore;
 };
 
 export function createApp(deps: AppDeps): Server {
@@ -140,6 +143,55 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
   if (method === "DELETE" && url.pathname === "/api/anchor") {
     deps.runner.clearAnchor();
     sendJson(response, 200, state(deps));
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/logbook.csv") {
+    const body = requireLogbook(deps).csv();
+    response.writeHead(200, {
+      "content-type": "text/csv; charset=utf-8",
+      "content-disposition": "attachment; filename=\"logbook.csv\"",
+    });
+    response.end(body);
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/logbook") {
+    sendJson(response, 200, { entries: requireLogbook(deps).list() });
+    return;
+  }
+  if (method === "POST" && url.pathname === "/api/logbook") {
+    const parsed = parseEntryInput(await readJson(request));
+    if (!parsed.ok) {
+      sendJson(response, 400, { error: parsed.error });
+      return;
+    }
+    const at = new Date();
+    const snapshot = captureSnapshot(deps.config, deps.runner.readings(), at);
+    const entry = requireLogbook(deps).create(parsed.input, snapshot);
+    sendJson(response, 201, entry);
+    return;
+  }
+  const logEntry = /^\/api\/logbook\/([0-9a-f-]{36})$/.exec(url.pathname);
+  if (logEntry && method === "GET") {
+    const entry = requireLogbook(deps).get(logEntry[1] ?? "");
+    if (!entry) {
+      sendJson(response, 404, { error: "That log entry was not found." });
+      return;
+    }
+    sendJson(response, 200, entry);
+    return;
+  }
+  if (logEntry && method === "POST") {
+    const parsed = parseEntryInput(await readJson(request));
+    if (!parsed.ok) {
+      sendJson(response, 400, { error: parsed.error });
+      return;
+    }
+    const entry = requireLogbook(deps).edit(logEntry[1] ?? "", parsed.input);
+    if (!entry) {
+      sendJson(response, 404, { error: "That log entry was not found." });
+      return;
+    }
+    sendJson(response, 200, entry);
     return;
   }
   const ack = /^\/api\/alarms\/([a-z0-9-]+)\/acknowledge$/.exec(url.pathname);
@@ -250,6 +302,11 @@ function validateAnchor(config: BoatConfig, body: unknown): string | null {
     return `Rode out cannot exceed the ${max} m of chain and rope on board.`;
   }
   return null;
+}
+
+function requireLogbook(deps: AppDeps): LogbookStore {
+  if (!deps.logbook) throw new HttpError("Not found.", 404);
+  return deps.logbook;
 }
 
 function sendJson(response: ServerResponse, status: number, body: unknown): void {

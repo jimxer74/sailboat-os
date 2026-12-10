@@ -6,6 +6,7 @@ import { loadBoatConfig } from "@sailboat/boat-config";
 import { loadAwaFile, saveAwaFile } from "./awa-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
 import { DEFAULT_QUEUE_MAX_AGE_MS, fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
+import { createLogbook } from "./logbook.js";
 import { createApp } from "./server.js";
 import { SignalKClient } from "./signalk.js";
 
@@ -17,6 +18,8 @@ const httpBase = process.env.SIGNALK_HTTP ?? "http://127.0.0.1:3000";
 const wsUrl = process.env.SIGNALK_WS ?? `${httpBase.replace(/^http/, "ws")}/signalk/v1/stream?subscribe=self`;
 const simulated = process.env.SIMULATED === "1";
 const queuePath = process.env.QUEUE_PATH ?? join(tmpdir(), "sailboat-os", "ntfy-queue.jsonl");
+const logbookPath = process.env.LOGBOOK_PATH ?? join(process.cwd(), "data", "logbook", "entries.jsonl");
+const logbook = createLogbook(logbookPath);
 
 const config = loadBoatConfig(configPath);
 const local = new LocalNotifier();
@@ -107,6 +110,7 @@ const server = createApp({
   signalkConnected: () => signalkConnected,
   persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
   notifierPending: async () => (queued ? (await queued.pending()).length : 0),
+  logbook,
 });
 
 mkdirSync(dirname(queuePath), { recursive: true });

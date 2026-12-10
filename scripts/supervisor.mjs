@@ -200,6 +200,7 @@ export function stackSpecs(root) {
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
         QUEUE_MAX_AGE_MS: process.env.QUEUE_MAX_AGE_MS || "120000",
         LAYOUT_DIR: path.join(dataDir, "layouts"),
+        LOGBOOK_PATH: path.join(dataDir, "logbook", "entries.jsonl"),
       },
     },
     {

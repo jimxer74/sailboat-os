@@ -34,6 +34,16 @@ import {
 } from "./layout-edit";
 import { browserAlarmPlayer, createAlarmSound } from "./alarm-sound";
 import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
+import {
+  LOG_PAGE,
+  draftBody,
+  draftFromEntry,
+  emptyDraft,
+  renderLogbook,
+  type LogDraft,
+  type LogEntry,
+  type LogMode,
+} from "./logbook-view";
 import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
@@ -84,6 +94,15 @@ let undo: Layout[] = [];
 let editing = false;
 let returnPageId = "now";
 let activePageId = "now";
+let logEntries: LogEntry[] = [];
+let logMode: LogMode = "list";
+let logSelectedId: string | null = null;
+let logDraft: LogDraft = emptyDraft();
+let logError = "";
+let logLoading = false;
+let logLoaded = false;
+let logBusy = false;
+let logStamp = 0;
 let appNight = false;
 let builtKey = "";
 let pendingSlot = "list";
@@ -212,9 +231,11 @@ app.addEventListener("click", (event) => {
   if (nextPage) {
     activePageId = nextPage;
     builtKey = "";
+    if (nextPage === LOG_PAGE) ensureLogLoaded();
     paint();
     return;
   }
+  if (activePageId === LOG_PAGE && handleLogClick(target)) return;
   const ack = target.closest<HTMLButtonElement>("button[data-ack]");
   if (ack?.dataset.ack) void acknowledge(ack.dataset.ack);
   const add = target.closest<HTMLButtonElement>("button[data-add-widget]");
@@ -277,6 +298,7 @@ byId("manage-toggle").addEventListener("click", () => {
   returnPageId = activePageId;
   editing = true;
   undo = [];
+  if (activePageId === LOG_PAGE) activePageId = pagesForDevice(layout)[0]?.id ?? "now";
   builtKey = "";
   paint();
 });
@@ -353,9 +375,18 @@ function paint(): void {
   syncManageButton();
   paintStatus();
   alarmSound.sync(boat?.alarms ?? []);
+  paintHeaderStrip();
   const pages = pagesForDevice(layout);
-  if (!layout.pages.some((page) => page.id === activePageId)) activePageId = pages[0]?.id ?? "now";
+  if (activePageId !== LOG_PAGE && !layout.pages.some((page) => page.id === activePageId)) {
+    activePageId = pages[0]?.id ?? "now";
+  }
   renderNav(nav, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
+  appendLogNav();
+  if (activePageId === LOG_PAGE) {
+    editBar.hidden = true;
+    paintLog();
+    return;
+  }
   const key = JSON.stringify({
     layout,
     editing,
@@ -371,7 +402,6 @@ function paint(): void {
     if (rode instanceof HTMLInputElement && boat?.anchor?.rodeOut_m) rode.value = String(boat.anchor.rodeOut_m);
   }
   updateLive(pageRoot, model());
-  paintHeaderStrip();
   paintEditBar();
 }
 
@@ -833,7 +863,7 @@ function syncManageButton(): void {
 
 function leaveManage(): void {
   editing = false;
-  if (layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
+  if (returnPageId === LOG_PAGE || layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
   builtKey = "";
   paint();
 }
@@ -963,6 +993,231 @@ function pageSelect(selected: string): HTMLSelectElement {
     paint();
   });
   return select;
+}
+
+function appendLogNav(): void {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.page = LOG_PAGE;
+  button.textContent = "Log";
+  if (activePageId === LOG_PAGE) button.setAttribute("aria-current", "page");
+  nav.append(button);
+}
+
+function paintLog(): void {
+  const key = JSON.stringify({
+    mode: logMode,
+    id: logSelectedId,
+    kind: logDraft.kind,
+    event: logDraft.event,
+    sea: logDraft.seaState,
+    visibility: logDraft.visibility,
+    sails: logDraft.sails,
+    error: logError,
+    busy: logBusy,
+    loading: logLoading,
+    loaded: logLoaded,
+    stamp: logStamp,
+  });
+  if (key === builtKey) return;
+  builtKey = key;
+  renderLogbook(pageRoot, {
+    mode: logMode,
+    entries: logEntries,
+    selected: logEntries.find((entry) => entry.id === logSelectedId) ?? null,
+    draft: logDraft,
+    error: logError,
+    loading: logLoading,
+    busy: logBusy,
+  });
+}
+
+function rememberRemarks(): void {
+  const node = document.getElementById("log-remarks");
+  if (node instanceof HTMLTextAreaElement) logDraft = { ...logDraft, remarks: node.value };
+}
+
+function ensureLogLoaded(): void {
+  if (logLoaded || logLoading) return;
+  void loadLog();
+}
+
+async function loadLog(): Promise<void> {
+  rememberRemarks();
+  logLoading = true;
+  builtKey = "";
+  paint();
+  try {
+    const response = await fetch("/api/logbook");
+    if (!response.ok) throw new Error("The logbook did not answer.");
+    const body = (await response.json()) as { entries?: LogEntry[] };
+    logEntries = Array.isArray(body.entries) ? body.entries : [];
+    logError = "";
+    logLoaded = true;
+  } catch {
+    logError = "The logbook is not reachable. Entries stay on the boat when it is.";
+    logLoaded = false;
+  } finally {
+    logLoading = false;
+    rememberRemarks();
+    logStamp += 1;
+    builtKey = "";
+    if (activePageId === LOG_PAGE) paint();
+  }
+}
+
+function handleLogClick(target: HTMLElement): boolean {
+  const kind = target.closest<HTMLButtonElement>("button[data-log-kind]");
+  if (kind?.dataset.logKind === "routine" || kind?.dataset.logKind === "event" || kind?.dataset.logKind === "note") {
+    rememberRemarks();
+    logDraft = {
+      ...logDraft,
+      kind: kind.dataset.logKind,
+      event: kind.dataset.logKind === "event" ? logDraft.event : null,
+    };
+    logError = "";
+    builtKey = "";
+    paint();
+    return true;
+  }
+  const eventChip = target.closest<HTMLButtonElement>("button[data-log-event]");
+  if (eventChip?.dataset.logEvent && isLogEvent(eventChip.dataset.logEvent)) {
+    rememberRemarks();
+    logDraft = {
+      ...logDraft,
+      event: logDraft.event === eventChip.dataset.logEvent ? null : eventChip.dataset.logEvent,
+    };
+    builtKey = "";
+    paint();
+    return true;
+  }
+  const sea = target.closest<HTMLButtonElement>("button[data-log-sea]");
+  if (sea?.dataset.logSea) {
+    rememberRemarks();
+    logDraft = { ...logDraft, seaState: toggleChip(logDraft.seaState, sea.dataset.logSea) };
+    builtKey = "";
+    paint();
+    return true;
+  }
+  const visibility = target.closest<HTMLButtonElement>("button[data-log-visibility]");
+  if (visibility?.dataset.logVisibility) {
+    rememberRemarks();
+    logDraft = { ...logDraft, visibility: toggleChip(logDraft.visibility, visibility.dataset.logVisibility) };
+    builtKey = "";
+    paint();
+    return true;
+  }
+  const sails = target.closest<HTMLButtonElement>("button[data-log-sails]");
+  if (sails?.dataset.logSails) {
+    rememberRemarks();
+    logDraft = { ...logDraft, sails: toggleChip(logDraft.sails, sails.dataset.logSails) };
+    builtKey = "";
+    paint();
+    return true;
+  }
+  if (target.closest("button[data-log-save='create']")) {
+    void createLogEntry();
+    return true;
+  }
+  if (target.closest("button[data-log-save='edit']")) {
+    void saveLogEdit();
+    return true;
+  }
+  const open = target.closest<HTMLButtonElement>("button[data-log-open]");
+  if (open?.dataset.logOpen) {
+    logSelectedId = open.dataset.logOpen;
+    logMode = "detail";
+    logError = "";
+    builtKey = "";
+    paint();
+    return true;
+  }
+  if (target.closest("button[data-log-edit]")) {
+    const entry = logEntries.find((item) => item.id === logSelectedId);
+    if (!entry) return true;
+    logDraft = draftFromEntry(entry);
+    logMode = "edit";
+    logError = "";
+    builtKey = "";
+    paint();
+    return true;
+  }
+  if (target.closest("button[data-log-back]")) {
+    logMode = logMode === "edit" ? "detail" : "list";
+    logError = "";
+    builtKey = "";
+    paint();
+    return true;
+  }
+  return false;
+}
+
+function toggleChip(current: string | null, next: string): string | null {
+  return current === next ? null : next;
+}
+
+function isLogEvent(value: string): value is LogDraft["event"] & string {
+  return ["departure", "arrival", "anchored", "engine on", "engine off", "reef", "other"].includes(value);
+}
+
+async function createLogEntry(): Promise<void> {
+  rememberRemarks();
+  logBusy = true;
+  logError = "";
+  builtKey = "";
+  paint();
+  try {
+    const response = await fetch("/api/logbook", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(draftBody(logDraft)),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      logError = body?.error ?? "The entry was not saved.";
+      return;
+    }
+    logDraft = emptyDraft();
+    logMode = "list";
+    const remarks = document.getElementById("log-remarks");
+    if (remarks instanceof HTMLTextAreaElement) remarks.value = "";
+    await loadLog();
+  } catch {
+    logError = "The entry was not saved. The boat server did not answer.";
+  } finally {
+    logBusy = false;
+    builtKey = "";
+    if (activePageId === LOG_PAGE) paint();
+  }
+}
+
+async function saveLogEdit(): Promise<void> {
+  if (!logSelectedId) return;
+  rememberRemarks();
+  logBusy = true;
+  logError = "";
+  builtKey = "";
+  paint();
+  try {
+    const response = await fetch(`/api/logbook/${encodeURIComponent(logSelectedId)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(draftBody(logDraft)),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: string } | null;
+      logError = body?.error ?? "The edit was not saved.";
+      return;
+    }
+    logMode = "detail";
+    await loadLog();
+  } catch {
+    logError = "The edit was not saved. The boat server did not answer.";
+  } finally {
+    logBusy = false;
+    builtKey = "";
+    if (activePageId === LOG_PAGE) paint();
+  }
 }
 
 function button(label: string, onClick: () => void): HTMLButtonElement {
