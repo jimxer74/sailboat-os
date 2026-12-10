@@ -39,6 +39,12 @@ test("a blank and a Windows line ending still parse", () => {
   assert.equal(playback.loopMs, 2_000);
 });
 
+test("a long hole in the log is played as a one second gap", () => {
+  const playback = parsePlayback("5000;N;a\n5000;I;b\n35000;N;c\n36000;N;d\n");
+  assert.deepEqual(playback.events.map((event) => event.offsetMs), [0, 0, 1000, 2000]);
+  assert.equal(playback.loopMs, 3000);
+});
+
 test("Signal K keeps a fresh position and AIS target across two loops", { timeout: 90_000 }, async () => {
   const playback = loadPlayback(logPath);
   const speed = 20;
@@ -69,6 +75,67 @@ test("Signal K keeps a fresh position and AIS target across two loops", { timeou
     assert.ok(Date.parse(position.timestamp) > Date.parse(first.timestamp), log);
     assert.ok(now - Date.parse(position.timestamp) < 4_000, `${position.timestamp} ${log}`);
     assert.ok(now - Date.parse(ais.timestamp) < 4_000, `${ais.timestamp} ${log}`);
+  } finally {
+    signalk.kill();
+    await feed.close();
+    await new Promise((resolve) => signalk.once("exit", resolve));
+  }
+});
+
+const OWN_PATHS = [
+  "navigation.position",
+  "navigation.speedOverGround",
+  "navigation.courseOverGroundTrue",
+  "navigation.headingTrue",
+  "environment.wind.speedApparent",
+  "environment.depth.belowSurface",
+  "electrical.batteries.house.voltage",
+];
+
+test("real-time playback stays under 3s across a full wrap", { timeout: 240_000 }, async () => {
+  const playback = loadPlayback(logPath);
+  const feed = await startPlaybackFeed({ logPath, speed: 1 });
+  const configDir = mkdtempSync(path.join(tmpdir(), "sailboat-sk-"));
+  writePlaybackSettings(configDir, feed.port);
+  const port = await freePort();
+  const signalk = spawn(process.execPath, [path.join(root, "node_modules", "signalk-server", "bin", "signalk-server"), "--override-timestamps"], {
+    cwd: root,
+    env: { ...process.env, PORT: String(port), SIGNALK_NODE_CONFIG_DIR: configDir },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let log = "";
+  signalk.stdout?.on("data", (chunk) => {
+    log = `${log}${chunk}`.slice(-4000);
+  });
+  signalk.stderr?.on("data", (chunk) => {
+    log = `${log}${chunk}`.slice(-4000);
+  });
+  try {
+    await waitFor(`http://127.0.0.1:${port}/signalk`, 40_000);
+    await waitForPosition(port, 20_000);
+    const started = Date.now();
+    const duration = playback.loopMs + 2_000;
+    const maxAge = Object.fromEntries(OWN_PATHS.map((name) => [name, 0]));
+    let maxAis = 0;
+    let samples = 0;
+    while (Date.now() - started < duration) {
+      const now = Date.now();
+      const self = await readVessel(port, "self");
+      for (const name of OWN_PATHS) {
+        const age = now - timestampAt(self, name);
+        if (age > maxAge[name]) maxAge[name] = age;
+      }
+      const ais = await readVessel(port, "urn:mrn:imo:mmsi:240111222");
+      const aisAge = now - timestampAt(ais, "navigation.position");
+      if (aisAge > maxAis) maxAis = aisAge;
+      samples += 1;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    assert.ok(samples > (duration / 500) * 0.8, `only ${samples} samples`);
+    for (const name of OWN_PATHS) {
+      assert.ok(maxAge[name] < 3_000, `${name} age ${maxAge[name]}ms ${log}`);
+    }
+    assert.ok(maxAis < 20_000, `AIS age ${maxAis}ms ${log}`);
   } finally {
     signalk.kill();
     await feed.close();
@@ -124,4 +191,17 @@ async function readValue(port, resource) {
   const body = await response.json();
   if (typeof body.timestamp !== "string") throw new Error(`${resource} has no timestamp`);
   return body;
+}
+
+async function readVessel(port, id) {
+  const response = await fetch(`http://127.0.0.1:${port}/signalk/v1/api/vessels/${id}`, { signal: AbortSignal.timeout(2000) });
+  if (!response.ok) throw new Error(`${id} HTTP ${response.status}`);
+  return response.json();
+}
+
+function timestampAt(root, dotted) {
+  let node = root;
+  for (const part of dotted.split(".")) node = node?.[part];
+  if (typeof node?.timestamp !== "string") throw new Error(`no timestamp at ${dotted}`);
+  return Date.parse(node.timestamp);
 }

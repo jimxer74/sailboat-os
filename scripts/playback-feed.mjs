@@ -14,6 +14,9 @@ export function loadPlayback(logPath) {
   return parsePlayback(readFileSync(logPath, "utf8"));
 }
 
+/** A hole in the log must not stall the fix. One second is the longest wait between stamps. */
+export const MAX_GAP_MS = 1000;
+
 export function parsePlayback(text) {
   const events = [];
   for (const raw of text.split(/\r?\n/)) {
@@ -26,20 +29,30 @@ export function parsePlayback(text) {
     events.push({ stamp, rest: line.slice(split + 1) });
   }
   if (events.length < 2) throw new Error("The playback log has no timed lines.");
-  const origin = events[0].stamp;
   let step = 0;
   for (let i = 1; i < events.length; i += 1) {
     const delta = events[i].stamp - events[i - 1].stamp;
     if (delta > 0) {
-      step = delta;
+      step = Math.min(delta, MAX_GAP_MS);
       break;
     }
   }
   if (step <= 0) throw new Error("The playback log does not advance in time.");
-  const last = events[events.length - 1].stamp - origin;
+  let offset = 0;
+  let previous = events[0].stamp;
+  const paced = events.map((event, index) => {
+    if (index > 0) {
+      const delta = event.stamp - previous;
+      if (delta > 0) {
+        offset += Math.min(delta, MAX_GAP_MS);
+        previous = event.stamp;
+      }
+    }
+    return { offsetMs: offset, rest: event.rest };
+  });
   return {
-    events: events.map((event) => ({ offsetMs: event.stamp - origin, rest: event.rest })),
-    loopMs: last + step,
+    events: paced,
+    loopMs: offset + step,
     stepMs: step,
   };
 }

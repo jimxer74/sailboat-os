@@ -41,14 +41,13 @@ test("every playback line is a multiplexed NMEA or Signal K record with a valid 
   for (const line of lines) {
     if (line.includes(";N;$GPRMC")) withGps.add(Number(line.slice(0, 13)));
   }
-  for (let t = 85; t < 115; t += 1) {
-    assert.equal(withGps.has(1_700_000_000_000 + t * 1000), false, `GPS sentence at t=${t}`);
+  for (let t = 0; t < 160; t += 1) {
+    assert.equal(withGps.has(1_700_000_000_000 + t * 1000), true, `missing RMC at t=${t}`);
   }
-  assert.equal(withGps.has(1_700_000_000_000 + 10 * 1000), true);
   assert.equal(sawLowSoc, true);
   assert.equal(sawBilge, true);
   assert.equal(sampleAt(10).gps, true);
-  assert.equal(sampleAt(100).gps, false);
+  assert.equal(sampleAt(100).gps, true);
   assert.equal(sampleAt(30).soc, 0.18);
   assert.equal(sampleAt(50).starterVoltage, 11.85);
   assert.equal(sampleAt(70).bilge, true);

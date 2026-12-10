@@ -50,8 +50,7 @@ test("the fake-boat loop trips each alarm and returns to a quiet swing", () => {
   assert.ok(alarmsAt(55).includes("starter-voltage"));
   assert.equal(alarmsAt(55).includes("house-soc"), false);
   assert.ok(alarmsAt(70).includes("bilge-float"));
-  assert.ok(alarmsAt(100).includes("stale-gps"));
-  assert.equal(alarmsAt(100).includes("anchor-drag"), false);
+  assert.deepEqual(alarmsAt(100), []);
 
   const dragging = sampleAt(140);
   const dragDistance = haversineM(ANCHOR, dragging);

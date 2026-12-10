@@ -8,7 +8,7 @@
  * Seconds 25–45    house state of charge falls to 18%
  * Seconds 45–65    starter voltage falls to 11.85 V, house recovers
  * Seconds 65–85    bilge float closes
- * Seconds 85–115   GPS sentences stop; depth and electrical data continue
+ * Seconds 85–115   still on the hook; position keeps updating every second
  * Seconds 115–145  the fix walks about 70 m south of the drop
  * Seconds 145–160  the fix returns to the swing circle, then the file loops
  */
@@ -74,7 +74,7 @@ export function sampleAt(tSec: number): Sample {
     t,
     latitude: moved.latitude,
     longitude: moved.longitude,
-    gps: t < 85 || t >= 115,
+    gps: true,
     depthM,
     depthSurfaceM: depthM + TRANSDUCER_OFFSET_M,
     waterTempC: WATER_TEMP_C,

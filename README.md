@@ -121,7 +121,7 @@ The playback log lasts 160 seconds and then loops. The alarm engine arms an anch
 | 25–45 | House battery alarm, state of charge 18%. |
 | 45–65 | Starter voltage alarm, about 11.9 V. House battery recovers. |
 | 65–85 | Bilge float alarm. |
-| 85–115 | GPS sentences stop. Stale GPS alarm. Depth and batteries keep updating. |
+| 85–115 | Still on the hook. Position, wind, depth, and the batteries keep updating every second. |
 | 115–145 | The fix walks south of the drop. Anchor drag alarm. |
 | 145–160 | Back inside the watch circle, then the log repeats. |
 
