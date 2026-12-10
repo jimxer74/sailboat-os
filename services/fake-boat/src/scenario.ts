@@ -1,8 +1,8 @@
 /**
  * A two-minute-and-forty-second loop of an anchored boat.
- * The position is a simulated anchorage just west of Preveza, in the Ionian,
- * so a chart pack of that coast has something to show. It is not where the
- * HR38 is lying ashore.
+ * The position is open water in the Ionian, just outside the Preveza channel,
+ * checked against the chart pack so the boat and the AIS tracks stay off the land.
+ * It is not where the HR38 is lying ashore.
  *
  * Seconds 0–25     swing on the hook, healthy batteries, dry bilge
  * Seconds 25–45    house state of charge falls to 18%
@@ -14,7 +14,7 @@
  */
 
 export const LOOP_S = 160;
-export const ANCHOR = { latitude: 38.955, longitude: 20.735, rodeOutM: 30 };
+export const ANCHOR = { latitude: 38.933, longitude: 20.74, rodeOutM: 30 };
 export const DEPTH_M = 6.5;
 export const WATER_TEMP_C = 19.4;
 export const LOG_EPOCH_MS = 1_700_000_000_000;
@@ -165,12 +165,28 @@ function mtw(sample: Sample): string {
 }
 
 const AIS_SEEDS = [
-  { mmsi: "240111222", name: "Aegean Star", northNm: -0.85, eastNm: 0.12, cogDeg: 352, sogKn: 6.2 },
-  { mmsi: "240333444", name: "Blue Heron", northNm: -2.4, eastNm: 1.6, cogDeg: 330, sogKn: 5.1 },
-  { mmsi: "239555666", name: "Olympic", northNm: 1.1, eastNm: 0.2, cogDeg: 10, sogKn: 7.4 },
-  { mmsi: "241777888", name: "Katerina", northNm: 0.4, eastNm: -1.3, cogDeg: 0, sogKn: 0 },
-  { mmsi: "244123456", northNm: -1.5, eastNm: -1.1, cogDeg: 40, sogKn: 3.5 },
+  { mmsi: "240111222", name: "Aegean Star", northNm: -0.14, eastNm: -0.3, cogDeg: 60, sogKn: 5.5 },
+  { mmsi: "240333444", name: "Blue Heron", northNm: -0.05, eastNm: -0.7, cogDeg: 85, sogKn: 4.5 },
+  { mmsi: "239555666", name: "Olympic", northNm: 0.15, eastNm: -0.1, cogDeg: 330, sogKn: 4 },
+  { mmsi: "241777888", name: "Katerina", northNm: -0.1, eastNm: 0.3, cogDeg: 0, sogKn: 0 },
+  { mmsi: "244123456", northNm: 0.12, eastNm: -0.42, cogDeg: 120, sogKn: 3 },
 ] as const;
+
+export function playbackFixes(): { label: string; latitude: number; longitude: number }[] {
+  const fixes: { label: string; latitude: number; longitude: number }[] = [];
+  for (let t = 0; t < LOOP_S; t += 1) {
+    const sample = sampleAt(t);
+    if (sample.gps) fixes.push({ label: `own ${t}`, latitude: sample.latitude, longitude: sample.longitude });
+    for (const target of aisTargetsAt(t)) {
+      const position = target.updates[0]?.values.find((item) => item.path === "navigation.position")?.value as
+        | { latitude: number; longitude: number }
+        | undefined;
+      if (!position) continue;
+      fixes.push({ label: `${target.context} ${t}`, latitude: position.latitude, longitude: position.longitude });
+    }
+  }
+  return fixes;
+}
 
 function aisTargetsAt(tSec: number) {
   return AIS_SEEDS.map((seed) => {

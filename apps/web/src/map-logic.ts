@@ -74,7 +74,9 @@ export function zoomForNauticalMiles(widthPx: number, latitude: number, nautical
   const meters = Math.max(1, nauticalMiles) * 1852;
   const mpp = meters / Math.max(1, widthPx);
   const cos = Math.cos((latitude * Math.PI) / 180);
-  return Math.log2((156543.03392 * Math.max(0.01, cos)) / mpp);
+  // MapLibre's zoom 0 world is one 512px tile, so this is half the 256px-tile constant.
+  const metersPerPixelAtZoom0 = 156543.03392 / 2;
+  return Math.log2((metersPerPixelAtZoom0 * Math.max(0.01, cos)) / mpp);
 }
 
 export function circleRing(

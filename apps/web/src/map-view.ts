@@ -49,6 +49,10 @@ type Handle = {
   selectedId: string | null;
   night: boolean;
   latest: { tracks: { id: string }[]; contacts: { id: string; latitude?: number; longitude?: number }[] } | null;
+  /** False until the owner picks a zoom. Follow then opens at 2 nautical miles. */
+  zoomChosen: boolean;
+  aisMarkers: Map<string, maplibregl.Marker>;
+  screen: ScreenModel | null;
 };
 
 const handles = new WeakMap<HTMLElement, Handle>();
@@ -111,8 +115,8 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
   const map = new maplibregl.Map({
     container: canvas,
     style: baseStyle(night, []),
-    center: [20.75, 38.95],
-    zoom: 10,
+    center: [20.74, 38.933],
+    zoom: 13,
     attributionControl: {},
     fadeDuration: 0,
     pitchWithRotate: false,
@@ -121,7 +125,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
   const boatEl = document.createElement("div");
   boatEl.className = "map-boat";
   boatEl.title = "Own boat";
-  const boat = new maplibregl.Marker({ element: boatEl, rotationAlignment: "map" }).setLngLat([20.75, 38.95]).addTo(map);
+  const boat = new maplibregl.Marker({ element: boatEl, rotationAlignment: "map" }).setLngLat([20.74, 38.933]).addTo(map);
   const handle: Handle = {
     map,
     boat,
@@ -135,9 +139,15 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     selectedId: null,
     latest: null,
     night,
+    zoomChosen: false,
+    aisMarkers: new Map(),
+    screen: model,
   };
   handles.set(host, handle);
   host.addEventListener("fullscreenchange", () => map.resize());
+  map.on("zoomstart", (event) => {
+    if (event.originalEvent) handle.zoomChosen = true;
+  });
   map.on("dragstart", () => {
     handle.following = false;
     handle.lastGestureAt = Date.now();
@@ -152,10 +162,8 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     addOverlayLayers(map, night);
     map.on("click", (event) => {
       const point = event.point;
-      let id = map
-        .queryRenderedFeatures([[point.x - 22, point.y - 22], [point.x + 22, point.y + 22]], { layers: ["ais-dots"] })
-        .find((feature) => feature.geometry.type === "Point")?.properties?.id;
-      if (typeof id !== "string" && handle.latest) {
+      let id: string | undefined;
+      if (handle.latest) {
         let best = 36;
         for (const contact of handle.latest.contacts) {
           if (contact.latitude == null || contact.longitude == null) continue;
@@ -169,7 +177,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
       }
       if (typeof id === "string") {
         handle.selectedId = id;
-        paintCard(host, handle, model);
+        paintCard(host, handle, handle.screen ?? model);
       }
     });
     void loadPacks(host, handle, night);
@@ -202,6 +210,7 @@ export function updateMap(host: HTMLElement, model: ScreenModel): void {
     mountMap(host, model);
     return;
   }
+  handle.screen = model;
   host.dataset.fullRow = mapUsesFullRow(model.width) ? "true" : "false";
   if (!handle.map.isStyleLoaded()) return;
   const box = handle.map.getContainer();
@@ -246,6 +255,7 @@ function onTool(host: HTMLElement, handle: Handle, action: string, model: Screen
     const position = ownPosition(model);
     const lat = position?.latitude ?? handle.map.getCenter().lat;
     const zoom = zoomForNauticalMiles(host.clientWidth || 400, lat, miles);
+    handle.zoomChosen = true;
     handle.map.easeTo({ zoom, duration: 300 });
     return;
   }
@@ -328,7 +338,12 @@ function paintAis(host: HTMLElement, handle: Handle, model: ScreenModel): void {
     const approach = track.stale ? "stale" : track.approach;
     dots.push({
       type: "Feature",
-      properties: { id: track.id, approach, label: track.label },
+      properties: {
+        id: track.id,
+        approach,
+        label: track.label,
+        cogDeg: typeof contact.cogRad === "number" ? (contact.cogRad * 180) / Math.PI : 0,
+      },
       geometry: { type: "Point", coordinates: [contact.longitude, contact.latitude] },
     });
     if (typeof contact.cogRad === "number" && typeof contact.sogMps === "number") {
@@ -350,6 +365,7 @@ function paintAis(host: HTMLElement, handle: Handle, model: ScreenModel): void {
   handle.latest = drawn;
   setSource(handle.map, "ais", dots);
   setSource(handle.map, "cpa", cpa);
+  syncShips(host, handle, dots);
   host.dataset.ais = String(drawn.tracks.length);
   paintCard(host, handle, model);
 }
@@ -431,10 +447,12 @@ function follow(handle: Handle, model: ScreenModel): void {
   const bearing = handle.prefs.orientation === "course" && cog ? (cog.value * 180) / Math.PI : 0;
   const height = handle.map.getContainer().clientHeight || 300;
   const shift = Math.round((handle.prefs.followOffset - 0.5) * height);
+  const width = handle.map.getContainer().clientWidth || 400;
   handle.map.easeTo({
     center: [position.longitude, position.latitude],
     bearing,
     padding: { top: Math.max(0, shift), bottom: 0, left: 0, right: 0 },
+    ...(handle.zoomChosen ? {} : { zoom: zoomForNauticalMiles(width, position.latitude, 2) }),
     duration: 400,
   });
 }
@@ -495,16 +513,108 @@ async function loadPacks(host: HTMLElement, handle: Handle, night: boolean): Pro
         type: "circle",
         source: "seamarks",
         "source-layer": "seamarks",
+        filter: ["!", ["in", ["get", "kind"], ["literal", ["light_minor", "light_major"]]]],
         paint: {
-          "circle-radius": 4,
-          "circle-color": night ? "#ffb4a8" : "#b45309",
-          "circle-stroke-width": 1,
+          "circle-radius": ["match", ["get", "kind"], "buoy_lateral", 3.2, "beacon_lateral", 3.2, "beacon_special_purpose", 3, 2.2],
+          "circle-color": [
+            "match",
+            ["get", "kind"],
+            "buoy_lateral",
+            "#d64545",
+            "beacon_lateral",
+            "#1f8f4e",
+            "beacon_special_purpose",
+            "#e6c200",
+            "harbour",
+            "#8d7b5a",
+            "anchorage",
+            "#8d7b5a",
+            "#9a8f78",
+          ],
+          "circle-opacity": 0.8,
+          "circle-stroke-width": 0.6,
           "circle-stroke-color": night ? "#2a0c0c" : "#fff",
         },
       },
       before,
     );
+    handle.map.addLayer(
+      {
+        id: "seamark-lights",
+        type: "symbol",
+        source: "seamarks",
+        "source-layer": "seamarks",
+        filter: ["in", ["get", "kind"], ["literal", ["light_minor", "light_major"]]],
+        layout: { "icon-image": "seamark-light", "icon-size": 0.7, "icon-allow-overlap": true },
+      },
+      before,
+    );
   }
+}
+
+function syncShips(host: HTMLElement, handle: Handle, features: Feature[]): void {
+  const live = new Set<string>();
+  for (const feature of features) {
+    if (feature.geometry.type !== "Point") continue;
+    const id = String(feature.properties?.id ?? "");
+    if (!id) continue;
+    live.add(id);
+    const approach = String(feature.properties?.approach ?? "ok");
+    const cog = Number(feature.properties?.cogDeg ?? 0);
+    const [lon, lat] = feature.geometry.coordinates;
+    if (typeof lon !== "number" || typeof lat !== "number") continue;
+    let marker = handle.aisMarkers.get(id);
+    if (!marker) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "map-ship";
+      el.innerHTML = `<svg viewBox="0 0 24 36" aria-hidden="true"><path d="M12 1.5 20.5 15.5 18 33.5H6L3.5 15.5Z"/></svg>`;
+      el.addEventListener("click", (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        handle.selectedId = id;
+        if (handle.screen) paintCard(host, handle, handle.screen);
+      });
+      marker = new maplibregl.Marker({ element: el, rotationAlignment: "map" }).setLngLat([lon, lat]).addTo(handle.map);
+      handle.aisMarkers.set(id, marker);
+    } else {
+      marker.setLngLat([lon, lat]);
+    }
+    const el = marker.getElement();
+    el.dataset.approach = approach;
+    el.title = String(feature.properties?.label ?? "AIS target");
+    marker.setRotation(Number.isFinite(cog) ? cog : 0);
+  }
+  for (const [id, marker] of handle.aisMarkers) {
+    if (live.has(id)) continue;
+    marker.remove();
+    handle.aisMarkers.delete(id);
+  }
+}
+
+function lightImage(): ImageData {
+  const canvas = document.createElement("canvas");
+  canvas.width = 24;
+  canvas.height = 24;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return new ImageData(24, 24);
+  ctx.translate(12, 12);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const angle = (i / 8) * Math.PI * 2 - Math.PI / 2;
+    const radius = i % 2 === 0 ? 10 : 4;
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = "#f7f3c4";
+  ctx.fill();
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "#7a6240";
+  ctx.stroke();
+  return ctx.getImageData(0, 0, 24, 24);
 }
 
 function paintTheme(map: maplibregl.Map, night: boolean): void {
@@ -559,22 +669,11 @@ function addOverlayLayers(map: maplibregl.Map, night: boolean): void {
     source: "ais",
     filter: ["==", ["geometry-type"], "LineString"],
     paint: {
-      "line-color": ["match", ["get", "approach"], "alarm", "#ff7b7b", "warn", "#f0c36a", "stale", "#93aebb", boat],
-      "line-width": 2,
+      "line-color": ["match", ["get", "approach"], "alarm", "#e23b3b", "warn", "#e6a817", "stale", "#8aa0ad", "#1d4e89"],
+      "line-width": 2.5,
     },
   });
-  map.addLayer({
-    id: "ais-dots",
-    type: "circle",
-    source: "ais",
-    filter: ["==", ["geometry-type"], "Point"],
-    paint: {
-      "circle-radius": 12,
-      "circle-color": ["match", ["get", "approach"], "alarm", "#ff7b7b", "warn", "#f0c36a", "stale", "#93aebb", night ? "#ffd2c8" : "#143044"],
-      "circle-stroke-width": 2,
-      "circle-stroke-color": night ? "#1a0808" : "#ffffff",
-    },
-  });
+  map.addImage("seamark-light", lightImage());
   map.addLayer({
     id: "own-heading",
     type: "line",

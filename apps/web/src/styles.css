@@ -733,4 +733,19 @@ dialog { border-radius: 1rem; max-width: 28rem; width: calc(100% - 2rem); }
   border-bottom: 18px solid var(--text);
 }
 .map-boat.is-stale { opacity: 0.4; }
+.map-ship {
+  width: 22px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1d4e89;
+  cursor: pointer;
+  filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff);
+}
+.map-ship svg { display: block; width: 22px; height: 32px; }
+.map-ship svg path { fill: currentColor; stroke: #fff; stroke-width: 2; stroke-linejoin: round; }
+.map-ship[data-approach="warn"] { color: #e6a817; }
+.map-ship[data-approach="alarm"] { color: #e23b3b; }
+.map-ship[data-approach="stale"] { color: #8aa0ad; }
 .maplibregl-ctrl-attrib { font-size: 0.65rem; }
