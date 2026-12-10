@@ -17,4 +17,8 @@ const result = spawnSync(
   ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", ps1, "-Command", command],
   { stdio: "inherit" },
 );
-process.exit(result.status ?? 1);
+if (result.error) {
+  console.error(result.error.message);
+  process.exit(1);
+}
+process.exit(result.status === 0 ? 0 : result.status ?? 1);
