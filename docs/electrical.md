@@ -1,0 +1,35 @@
+# HR38 electrical layout (approximate)
+
+Based on the owner's rough hand-made diagram, dated 2026-12-10. The owner marked that diagram **not 100% accurate, indicative only**. Figures below are approximate. Anything the diagram leaves unclear is marked unverified. Nothing has been bought.
+
+## Batteries
+
+- House: 400 Ah LiFePO4, four Renogy 12 V 100 Ah batteries with Bluetooth. Main switches F-150A and F-200A, plus a separate F-200A switch for the inverter.
+- Starter battery and bow-thruster battery: Optima BlueTop AGM, each separate.
+- Victron SmartShunt (measures house and starter).
+
+## Charging
+
+- Solar: two 350 W panels, each on a Victron SmartSolar MPPT 100/20, fused F-50 ANL and F-60 ANL to a 140 A busbar.
+- Wind: Rutland 1200 wind generator with its own MPPT/regulator (fuse per diagram in the F-60 ANL area; unverified).
+- Starter to house: Renogy DC-DC charger, 60 A, with F-90 ANL on the starter side and F-75 ANL on the house side.
+- Engine alternator: Volvo Penta D2-75. The charge path is not shown on the diagram (unverified).
+
+## Distribution
+
+- A 200 A busbar feeds F-100 ANL, then a 90 A feed to a distribution block:
+  - Watermaker, 30 A, via an isolator switch.
+  - Bilge: a 2200 GPH, 12 A pump and a second pump, each with a switch panel, plus a float switch (20 A / 10 A circuits). Whether the second pump is a bilge pump or a shower sump is unverified.
+  - Raymarine EV-200 autopilot, 20 A, via an isolator.
+  - Geonav/Cetrek autopilot, 30 A, via an isolator.
+- A 200 A busbar feeds a 100 A F-100 ANL, then an isolator, then a 50 A DC breaker panel:
+  - AIS 3 A, VHF 10 A, radar 5 A, MFD + SeaTalk 7 A + 5 A, wind 5 A, log 5 A, depth 5 A, a 16 A socket, plus further circuits. The diagram is cut off, so the rest of this panel is unverified.
+- The old DC panel is on a 50 A feed.
+
+## Implications for Sailboat OS (observe and advise only)
+
+- Victron MPPTs: readable over Victron BLE instant readout. The Rutland regulator and the Renogy DC-DC charger likely publish no data; their contribution is inferred from the SmartShunt net current minus solar.
+- Bilge: sense the "pump running" signal and the float switch, read-only, to alert on long or frequent cycles. Never switch a pump automatically.
+- Autopilots (EV-200, Cetrek): display only, never commanded.
+- Pi and HAT power: a dedicated small fused circuit from the 50 A DC panel through a 12 V to 5 V converter, or a HAT with a 12 V input.
+- Open questions: exact Rutland regulator wiring, the alternator charge path, what the remaining DC panel circuits are, and whether the second pump is a bilge pump or a shower sump.
