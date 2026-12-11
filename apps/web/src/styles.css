@@ -516,6 +516,51 @@ button.night {
 }
 .awa-gear:hover, .awa-gear:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 
+.wind-stage {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.35rem;
+}
+.speed-read {
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+}
+.speed-read strong {
+  display: block;
+  margin-top: 0.15rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-size: 1.8rem;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+}
+.speed-read .unit {
+  font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.speed-read-right { text-align: right; }
+.wind-stage #wind-dial { width: 100%; max-width: 22rem; margin: 0 auto; }
+.ais-hit { fill: transparent; }
+.ais-target.selected .ais-triangle { stroke: var(--text); stroke-width: 1.8; }
+.wind-ais { margin-top: 0.85rem; }
+.wind-ais[hidden] { display: none; }
+.wind-ais h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
+.wind-ais dl { margin-top: 0; }
+.config label.check { display: flex; align-items: center; gap: 0.55rem; color: var(--text); }
+.config label.check input { min-height: 0; width: 1.15rem; height: 1.15rem; padding: 0; }
+
 #wind-dial { position: relative; width: min(100%, 22rem); margin: 0.2rem auto 0.6rem; }
 #wind-dial svg { width: 100%; height: auto; display: block; }
 .wind-centre {
@@ -616,22 +661,6 @@ dialog.awa-config input[type="number"] { font-size: 1rem; padding: 0.45rem 0.55r
 .swatch.apparent { background: var(--apparent); height: 0.45rem; }
 .swatch.true { background: var(--sail); }
 
-.wind-readouts {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.65rem;
-}
-.wind-readouts article {
-  box-shadow: none;
-  padding: 0.7rem 0.8rem;
-}
-.wind-readouts p {
-  margin: 0.3rem 0 0;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  font-size: 1.55rem;
-  font-variant-numeric: tabular-nums;
-}
-.wind-readouts span { color: var(--muted); font-size: 0.78rem; font-family: "Segoe UI", "Helvetica Neue", sans-serif; }
 .is-stale { color: var(--muted); }
 
 .sr-only {
@@ -796,10 +825,9 @@ button.icon-button[hidden] { display: none; }
 .widget h2, .widget .value, .widget .meta { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 639px) {
   article, .panel { padding: 0.55rem 0.65rem 0.65rem; }
-  .value, .wind-readouts p { font-size: 1.05rem; }
+  .value, .speed-read strong { font-size: 1.05rem; }
   .hdg-row { gap: 0.35rem; }
   .hdg-row strong { font-size: 1.05rem; }
-  .wind-readouts { gap: 0.35rem; }
   .legend { gap: 0.45rem; font-size: 0.75rem; }
   #wind-dial { width: 100%; }
   .alarm { padding: 0.55rem 0.65rem; }

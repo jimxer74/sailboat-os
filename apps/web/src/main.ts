@@ -17,6 +17,7 @@ import { CATALOG } from "./catalog";
 import { alarmBanner, noteAlarmTimes, type BannerAlarm } from "./alarm-banner";
 import { elementFromClick } from "./click-target";
 import { paintConfigStatus, renderConfig } from "./config-view";
+import { loadWindAis, saveWindAis, windAisFromInput } from "./wind-ais";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
@@ -314,6 +315,13 @@ app.addEventListener("click", (event) => {
 
 app.addEventListener("change", (event) => {
   const target = event.target;
+  if (target instanceof HTMLInputElement) {
+    const next = windAisFromInput(loadWindAis(), target.id, target.value, target.checked);
+    if (next) {
+      saveWindAis(next);
+      return;
+    }
+  }
   if (target instanceof HTMLSelectElement && target.dataset.rowColumns) {
     const columns = Number(target.value);
     if (columns === 1 || columns === 2 || columns === 3 || columns === 4 || columns === 5 || columns === 6) {
@@ -1187,7 +1195,7 @@ async function loadLog(): Promise<void> {
   }
 }
 
-function handleLogClick(target: HTMLElement): boolean {
+function handleLogClick(target: Element): boolean {
   const kind = target.closest<HTMLButtonElement>("button[data-log-kind]");
   if (kind?.dataset.logKind === "routine" || kind?.dataset.logKind === "event" || kind?.dataset.logKind === "note") {
     rememberRemarks();

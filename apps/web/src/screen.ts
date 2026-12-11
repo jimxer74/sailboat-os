@@ -20,6 +20,7 @@ import { mountMap, updateMap } from "./map-view";
 import { pagesForDevice } from "./pages";
 import { houseBatteriesBody } from "./house-batteries";
 import { paintWind, windInstrumentHtml, type AwaRange, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
+import { buildWindAis, loadWindAis } from "./wind-ais";
 
 export type ScreenReading = Reading & { history?: { value: unknown; at: number }[] };
 
@@ -578,7 +579,40 @@ function windModel(model: ScreenModel): WindModel {
       depth: pick("depth"),
       depthSurface: pick("depthSurface"),
     },
+    ais: windAisMarkers(model, pick("heading"), pick("cog"), pick("sog")),
   };
+}
+
+function windAisMarkers(
+  model: ScreenModel,
+  heading: { value: unknown; at: number } | undefined,
+  cog: { value: unknown; at: number } | undefined,
+  sog: { value: unknown; at: number } | undefined,
+): WindModel["ais"] {
+  const position = asLatLon(model.readings.get(model.paths.position ?? "navigation.position"));
+  const headingRad = freshRad(heading, model.now) ?? freshRad(cog, model.now);
+  const cogRad = freshRad(cog, model.now);
+  const sogMps = freshRad(sog, model.now);
+  return buildWindAis({
+    contacts: model.ais,
+    own: {
+      latitude: position?.value.latitude,
+      longitude: position?.value.longitude,
+      cogRad: cogRad ?? undefined,
+      sogMps: sogMps ?? undefined,
+      fixAt: position?.at,
+    },
+    limits: model.aisLimits ?? DEFAULT_AIS_LIMITS,
+    now: model.now,
+    headingRad,
+    settings: loadWindAis(),
+    selectedId: null,
+  }).markers;
+}
+
+function freshRad(reading: { value: unknown; at: number } | undefined, now: number): number | null {
+  if (!reading || now - reading.at > 15_000 || typeof reading.value !== "number") return null;
+  return reading.value;
 }
 
 function nightMode(mode: Page["night"], appNight: boolean): string {

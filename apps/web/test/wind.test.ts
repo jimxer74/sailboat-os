@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { awaOutside, dialMarkup, openConfigDialog, windInstrumentHtml, type AwaRange } from "../src/wind.ts";
 
@@ -8,6 +9,16 @@ test("the wind instrument has no depth readout and opens its alarm settings", ()
   const html = windInstrumentHtml();
   assert.equal(html.includes("Depth"), false);
   assert.equal(html.includes("wind-depth"), false);
+  assert.equal(html.includes("<article"), false);
+  const sog = html.indexOf('id="wind-sog"');
+  const dial = html.indexOf('id="wind-dial"');
+  const stw = html.indexOf('id="wind-stw"');
+  assert.ok(sog > 0 && sog < dial && dial < stw);
+  assert.match(html, /class="speed-read"/);
+  assert.match(html, /class="speed-read speed-read-right"/);
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.speed-read\s*\{[^}]*border:\s*0/);
+  assert.match(css, /\.speed-read strong\s*\{[^}]*border:\s*0/);
   assert.match(html, /id="awa-config-open"/);
   assert.match(html, /id="awa-config"/);
   assert.match(html, /aria-label="Wind alarm settings"/);

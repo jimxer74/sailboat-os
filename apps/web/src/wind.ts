@@ -4,6 +4,7 @@ import {
   trueWindFromApparent,
   wrapDegrees,
 } from "./units";
+import { aisInfoRows, aisTargetIdFromClick, aisTriangleMarkup, resolveSelection, type WindAisMarker } from "./wind-ais";
 
 export type SpeedUnit = "kn" | "m/s";
 export type DepthUnit = "m" | "ft";
@@ -42,6 +43,7 @@ export type WindModel = {
   awa: AwaRange | null;
   alarming: boolean;
   readings: WindReadings;
+  ais?: WindAisMarker[];
 };
 
 export type DialState = {
@@ -50,14 +52,18 @@ export type DialState = {
   range: AwaRange | null;
   /** Apparent wind is outside the enabled range. The engine may still be waiting out its delay. */
   outside: boolean;
+  ais?: WindAisMarker[];
 };
 
 type CentreMode = "auto" | "true" | "apparent";
 let centreMode: CentreMode = "auto";
 let scope: ParentNode | null = null;
+let selectedAisId: string | null = null;
+let lastModel: WindModel | null = null;
 
 function el<T extends Element = HTMLElement>(id: string): T | null {
-  return scope?.querySelector(`#${CSS.escape(id)}`) ?? null;
+  const escaped = typeof CSS === "undefined" ? id : CSS.escape(id);
+  return scope?.querySelector(`#${escaped}`) ?? null;
 }
 
 export function windInstrumentHtml(): string {
@@ -72,19 +78,23 @@ export function windInstrumentHtml(): string {
       <p><span>HDG</span> <strong id="wind-hdg">--</strong></p>
       <p><span>COG</span> <strong id="wind-cog">--</strong></p>
     </div>
-    <div id="wind-dial">
-      <div id="wind-svg"></div>
-      <button type="button" id="wind-centre" class="wind-centre" aria-label="Toggle true and apparent wind speed">
-        <span id="wind-centre-label">TRUE WIND</span>
-        <strong id="wind-centre-value">--</strong>
-        <span id="wind-centre-unit">kn</span>
-      </button>
+    <div class="wind-stage">
+      <p class="speed-read"><span>SOG</span><strong><span id="wind-sog">--</span><span id="wind-sog-unit" class="unit"> kn</span></strong></p>
+      <div id="wind-dial">
+        <div id="wind-svg"></div>
+        <button type="button" id="wind-centre" class="wind-centre" aria-label="Toggle true and apparent wind speed">
+          <span id="wind-centre-label">TRUE WIND</span>
+          <strong id="wind-centre-value">--</strong>
+          <span id="wind-centre-unit">kn</span>
+        </button>
+      </div>
+      <p class="speed-read speed-read-right"><span>STW</span><strong><span id="wind-stw">--</span><span id="wind-stw-unit" class="unit"> kn</span></strong></p>
     </div>
     <p id="wind-summary" class="sr-only"></p>
-    <div class="wind-readouts">
-      <article><h2>SOG</h2><p><strong id="wind-sog">--</strong> <span id="wind-sog-unit">kn</span></p></article>
-      <article><h2>STW</h2><p><strong id="wind-stw">--</strong> <span id="wind-stw-unit">kn</span></p></article>
-    </div>
+    <section id="wind-ais" class="wind-ais" hidden>
+      <h2 id="wind-ais-name">AIS</h2>
+      <dl id="wind-ais-facts"></dl>
+    </section>
     <dialog id="awa-config" class="awa-config">
       <form id="awa-config-form">
         <p class="eyebrow">Apparent wind alarm</p>
@@ -105,7 +115,7 @@ export function windInstrumentHtml(): string {
 
 export function dialMarkup(state: DialState): string {
   const parts: string[] = [];
-  parts.push(`<svg class="wind-instrument" viewBox="0 0 240 240" role="img" aria-hidden="true">`);
+  parts.push(`<svg class="wind-instrument" viewBox="-36 -36 312 312" role="img">`);
   parts.push(`<circle class="bezel" cx="120" cy="120" r="112"/>`);
   parts.push(`<circle class="face" cx="120" cy="120" r="100"/>`);
   parts.push(band(20, 60, 98, 86, "sector close-stbd"));
@@ -139,12 +149,15 @@ export function dialMarkup(state: DialState): string {
   parts.push(`<path class="hull-line" d="M120,90 L120,124"/>`);
   parts.push(needle("twa-pointer", "twa-needle", "T", state.twaDeg));
   parts.push(needle("awa-pointer", state.outside ? "awa-needle alarm" : "awa-needle", "A", state.awaDeg));
+  for (const marker of state.ais ?? []) parts.push(aisTriangleMarkup(marker));
   parts.push(`</svg>`);
   return parts.join("");
 }
 
-export function paintWind(model: WindModel, root: ParentNode = document): void {
+export function paintWind(model: WindModel, root: ParentNode = scope ?? document): void {
   scope = root;
+  lastModel = model;
+  const ais = withSelection(model.ais ?? []);
   const fresh = (reading: Stamped | undefined) => freshNumber(reading, model.now, model.staleAfterMs);
   const awa = fresh(model.readings.awa);
   const aws = fresh(model.readings.aws);
@@ -177,8 +190,15 @@ export function paintWind(model: WindModel, root: ParentNode = document): void {
   const outside = awaOutside(awaDeg, model.awa);
   const host = el("wind-svg");
   if (host) {
-    host.innerHTML = dialMarkup({ awaDeg, twaDeg, range: model.awa, outside: outside || model.alarming });
+    host.innerHTML = dialMarkup({
+      awaDeg,
+      twaDeg,
+      range: model.awa,
+      outside: outside || model.alarming,
+      ais,
+    });
   }
+  paintAisInfo(ais);
 
   const showTrue = centreMode === "true" || (centreMode === "auto" && tws != null);
   const centreSpeed = showTrue ? tws : aws;
@@ -221,11 +241,50 @@ export function awaOutside(awaDeg: number | null, range: AwaRange | null): boole
   return abs < range.minDeg || abs > range.maxDeg;
 }
 
+function withSelection(markers: WindAisMarker[]): WindAisMarker[] {
+  const chosen = resolveSelection(
+    markers.map((marker) => marker.id),
+    markers.map((marker) => marker.cpaNm),
+    selectedAisId,
+  );
+  selectedAisId = chosen;
+  return markers.map((marker) => ({ ...marker, selected: marker.id === chosen }));
+}
+
+function paintAisInfo(markers: WindAisMarker[]): void {
+  const box = el<HTMLElement>("wind-ais");
+  const name = el("wind-ais-name");
+  const facts = el("wind-ais-facts");
+  if (!box || !facts) return;
+  const focus = markers.find((marker) => marker.selected) ?? null;
+  box.hidden = focus == null;
+  if (!focus || !name) return;
+  name.textContent = focus.label;
+  facts.replaceChildren();
+  for (const [label, value] of aisInfoRows(focus)) {
+    const term = box.ownerDocument.createElement("dt");
+    term.textContent = label;
+    const data = box.ownerDocument.createElement("dd");
+    data.textContent = value;
+    facts.append(term, data);
+  }
+}
+
 function ensureControls(model: WindModel): void {
   const open = el<HTMLButtonElement>("awa-config-open");
   const centre = el<HTMLButtonElement>("wind-centre");
   const dialog = el<HTMLDialogElement>("awa-config");
   const form = el<HTMLFormElement>("awa-config-form");
+  const svgHost = el<HTMLElement>("wind-svg");
+  if (svgHost && !svgHost.dataset.aisWired) {
+    svgHost.dataset.aisWired = "1";
+    svgHost.addEventListener("click", (event) => {
+      const id = aisTargetIdFromClick(event.target);
+      if (!id || !lastModel) return;
+      selectedAisId = id;
+      paintWind(lastModel);
+    });
+  }
   if (centre && !centre.dataset.wired) {
     centre.dataset.wired = "1";
     centre.addEventListener("click", () => {

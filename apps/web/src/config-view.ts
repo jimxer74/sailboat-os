@@ -1,4 +1,5 @@
 import { HEADER_POINT_IDS, headerPointLabel, type HeaderPointId } from "./header-points";
+import { loadWindAis, type WindAisSettings } from "./wind-ais";
 
 export type ConfigModel = {
   points: readonly HeaderPointId[];
@@ -10,12 +11,13 @@ export type ConfigModel = {
   simulated: boolean;
 };
 
-export function renderConfig(model: ConfigModel): HTMLElement {
+export function renderConfig(model: ConfigModel, ais: WindAisSettings = loadWindAis()): HTMLElement {
   const root = document.createElement("div");
   root.className = "config";
   root.append(headerSection(model.points));
   root.append(soundSection(model.soundOn));
   root.append(displaySection(model.night));
+  root.append(aisSection(ais));
   root.append(statusSection(model));
   const done = document.createElement("button");
   done.type = "button";
@@ -93,6 +95,40 @@ function displaySection(night: boolean): HTMLElement {
   button.textContent = night ? "Night on" : "Night off";
   section.append(button);
   return section;
+}
+
+function aisSection(settings: WindAisSettings): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("AIS on the wind dial"));
+  const toggle = document.createElement("label");
+  toggle.className = "check";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.id = "wind-ais-enabled";
+  box.checked = settings.enabled;
+  toggle.append(box, document.createTextNode("Show AIS targets"));
+  const cpa = limitField("wind-ais-cpa", "Max CPA (nm)", settings.maxCpaNm);
+  const tcpa = limitField("wind-ais-tcpa", "Max TCPA (hours)", settings.maxTcpaH);
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "Optional. Leave a box blank to ignore that limit. Leave both blank to show the 1–5 targets with the smallest CPA.";
+  section.append(toggle, cpa, tcpa, note);
+  return section;
+}
+
+function limitField(id: string, label: string, value: number | null): HTMLLabelElement {
+  const field = document.createElement("label");
+  field.textContent = label;
+  const input = document.createElement("input");
+  input.id = id;
+  input.type = "number";
+  input.min = "0";
+  input.step = "0.1";
+  input.placeholder = "blank";
+  if (value != null) input.value = String(value);
+  field.append(input);
+  return field;
 }
 
 function statusSection(model: ConfigModel): HTMLElement {

@@ -1,0 +1,270 @@
+import {
+  evaluateAis,
+  formatBearing,
+  formatKnots,
+  formatNm,
+  formatTcpa,
+  METERS_PER_NM,
+  type AisContact,
+  type AisLimits,
+  type AisTrack,
+  type OwnShip,
+} from "./ais";
+import { elementFromClick } from "./click-target";
+import { radiansToDegrees, wrapDegrees } from "./units";
+
+export type WindAisSettings = {
+  enabled: boolean;
+  /** Show targets whose CPA is strictly under this many nautical miles. Blank means no CPA limit. */
+  maxCpaNm: number | null;
+  /** Show targets whose TCPA is strictly under this many hours, and still ahead. Blank means no TCPA limit. */
+  maxTcpaH: number | null;
+};
+
+export const DEFAULT_WIND_AIS: WindAisSettings = {
+  enabled: true,
+  maxCpaNm: 1,
+  maxTcpaH: 2,
+};
+
+const KEY = "sailboat-wind-ais";
+const FALLBACK_LIMIT = 5;
+
+export type WindAisCandidate = {
+  id: string;
+  label: string;
+  mmsi: string | null;
+  cpaNm: number | null;
+  tcpaS: number | null;
+  rangeM: number | null;
+  bearingRad: number | null;
+  sogMps: number | null;
+  cogRad: number | null;
+};
+
+export type WindAisMarker = WindAisCandidate & {
+  cpaNm: number;
+  /** Boat-up bearing. Null when this boat has no heading or course to measure from. */
+  relBearingDeg: number | null;
+  relCogDeg: number | null;
+  color: string;
+  size: number;
+  selected: boolean;
+};
+
+export function readWindAis(raw: string | null): WindAisSettings {
+  if (!raw) return { ...DEFAULT_WIND_AIS };
+  try {
+    const parsed = JSON.parse(raw) as Partial<WindAisSettings>;
+    return {
+      enabled: parsed.enabled !== false,
+      maxCpaNm: optionalLimit(parsed.maxCpaNm),
+      maxTcpaH: optionalLimit(parsed.maxTcpaH),
+    };
+  } catch {
+    return { ...DEFAULT_WIND_AIS };
+  }
+}
+
+export function loadWindAis(read: (key: string) => string | null = readStorage): WindAisSettings {
+  return readWindAis(read(KEY));
+}
+
+export function saveWindAis(settings: WindAisSettings, write: (key: string, value: string) => void = writeStorage): void {
+  write(KEY, JSON.stringify(settings));
+}
+
+export function parseOptionalLimit(raw: string): number | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const value = Number(text);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return value;
+}
+
+/**
+ * CPA and TCPA limits are strict upper bounds. When both are blank, keep the
+ * one to five targets with the smallest CPA.
+ */
+export function filterWindAis(candidates: readonly WindAisCandidate[], settings: Pick<WindAisSettings, "maxCpaNm" | "maxTcpaH">): WindAisCandidate[] {
+  const ranked = candidates
+    .filter((item) => item.cpaNm != null && Number.isFinite(item.cpaNm))
+    .sort((a, b) => (a.cpaNm as number) - (b.cpaNm as number));
+  if (settings.maxCpaNm == null && settings.maxTcpaH == null) return ranked.slice(0, FALLBACK_LIMIT);
+  const maxTcpaS = settings.maxTcpaH == null ? null : settings.maxTcpaH * 3600;
+  return ranked.filter((item) => {
+    if (settings.maxCpaNm != null && (item.cpaNm as number) >= settings.maxCpaNm) return false;
+    if (maxTcpaS != null) {
+      if (item.tcpaS == null || item.tcpaS < 0 || item.tcpaS >= maxTcpaS) return false;
+    }
+    return true;
+  });
+}
+
+export function relativeDegrees(targetRad: number | null, ownRad: number | null): number | null {
+  if (targetRad == null || ownRad == null || !Number.isFinite(targetRad) || !Number.isFinite(ownRad)) return null;
+  return wrapDegrees(radiansToDegrees(targetRad) - radiansToDegrees(ownRad));
+}
+
+/** Smallest CPA is red. Larger CPA fades through amber to a cool muted tone. */
+export function aisRimColor(cpaNm: number, minCpaNm: number, maxCpaNm: number): string {
+  const span = maxCpaNm - minCpaNm;
+  const t = span <= 1e-6 ? 0 : Math.min(1, Math.max(0, (cpaNm - minCpaNm) / span));
+  const red: Rgb = [226, 59, 59];
+  const amber: Rgb = [224, 168, 48];
+  const muted: Rgb = [122, 144, 163];
+  const mixed = t < 0.5 ? mix(red, amber, t / 0.5) : mix(amber, muted, (t - 0.5) / 0.5);
+  return `rgb(${mixed[0]}, ${mixed[1]}, ${mixed[2]})`;
+}
+
+const MIN_SIZE = 7;
+const MAX_SIZE = 16;
+
+/** Faster SOG draws a larger triangle. Missing speed uses the minimum, clamped either way. */
+export function aisTriangleSize(sogMps: number | null): number {
+  const knots = sogMps == null || !Number.isFinite(sogMps) ? 0 : Math.max(0, (sogMps * 3600) / METERS_PER_NM);
+  const t = Math.min(1, knots / 20);
+  return round1(MIN_SIZE + (MAX_SIZE - MIN_SIZE) * t);
+}
+
+export function buildWindAis(input: {
+  contacts: AisContact[];
+  own: OwnShip;
+  limits: AisLimits;
+  now: number;
+  headingRad: number | null;
+  settings: WindAisSettings;
+  selectedId: string | null;
+}): { markers: WindAisMarker[]; focus: WindAisMarker | null } {
+  if (!input.settings.enabled) return { markers: [], focus: null };
+  const tracks = evaluateAis(input.contacts, input.own, input.limits, input.now);
+  const byId = new Map(tracks.map((track) => [track.id, track]));
+  const candidates = input.contacts.map((contact) => candidateFrom(contact, byId.get(contact.id)));
+  const shown = filterWindAis(candidates, input.settings).flatMap((item) =>
+    item.cpaNm == null ? [] : [{ ...item, cpaNm: item.cpaNm }],
+  );
+  const minCpa = Math.min(...shown.map((item) => item.cpaNm));
+  const maxCpa = Math.max(...shown.map((item) => item.cpaNm));
+  const focusId = resolveSelection(
+    shown.map((item) => item.id),
+    shown.map((item) => item.cpaNm),
+    input.selectedId,
+  );
+  const markers: WindAisMarker[] = shown.map((item) => ({
+    ...item,
+    relBearingDeg: relativeDegrees(item.bearingRad, input.headingRad),
+    relCogDeg: relativeDegrees(item.cogRad, input.headingRad),
+    color: aisRimColor(item.cpaNm, minCpa, maxCpa),
+    size: aisTriangleSize(item.sogMps),
+    selected: item.id === focusId,
+  }));
+  return { markers, focus: markers.find((item) => item.selected) ?? null };
+}
+
+export function windAisFromInput(current: WindAisSettings, id: string, value: string, checked: boolean): WindAisSettings | null {
+  if (id === "wind-ais-enabled") return { ...current, enabled: checked };
+  if (id === "wind-ais-cpa") return { ...current, maxCpaNm: parseOptionalLimit(value) };
+  if (id === "wind-ais-tcpa") return { ...current, maxTcpaH: parseOptionalLimit(value) };
+  return null;
+}
+
+export function resolveSelection(ids: readonly string[], cpaNm: readonly number[], selectedId: string | null): string | null {
+  if (ids.length === 0) return null;
+  if (selectedId && ids.includes(selectedId)) return selectedId;
+  let best = 0;
+  for (let i = 1; i < ids.length; i += 1) {
+    const value = cpaNm[i] ?? Number.POSITIVE_INFINITY;
+    const current = cpaNm[best] ?? Number.POSITIVE_INFINITY;
+    if (value < current) best = i;
+  }
+  return ids[best] ?? null;
+}
+
+export function aisTargetIdFromClick(target: EventTarget | null): string | null {
+  const element = elementFromClick(target);
+  const id = element?.closest("[data-ais-target]")?.getAttribute("data-ais-target");
+  return id && id.length > 0 ? id : null;
+}
+
+export function aisTriangleMarkup(marker: WindAisMarker): string {
+  if (marker.relBearingDeg == null) return "";
+  const [x, y] = rimPoint(marker.relBearingDeg, 126);
+  const size = marker.size;
+  const turn = marker.relCogDeg ?? 0;
+  const points = `0,${round1(-size)} ${round1(size * 0.72)},${round1(size * 0.78)} ${round1(-size * 0.72)},${round1(size * 0.78)}`;
+  const selected = marker.selected ? " selected" : "";
+  return `<g class="ais-target${selected}" data-ais-target="${escapeAttr(marker.id)}" transform="translate(${x} ${y}) rotate(${turn.toFixed(2)})"><circle class="ais-hit" r="${Math.max(14, size + 4)}" fill="transparent"/><polygon class="ais-triangle" points="${points}" fill="${marker.color}"/></g>`;
+}
+
+export function aisInfoRows(marker: WindAisMarker | null): Array<[string, string]> {
+  if (!marker) return [];
+  return [
+    ["Name", marker.label],
+    ["MMSI", marker.mmsi ?? "--"],
+    ["CPA", `${formatNm(marker.cpaNm * METERS_PER_NM)} nm`],
+    ["TCPA", formatTcpa(marker.tcpaS)],
+    ["Range", `${formatNm(marker.rangeM)} nm`],
+    ["Bearing", formatBearing(marker.bearingRad)],
+    ["SOG", `${formatKnots(marker.sogMps)} kn`],
+    ["COG", formatBearing(marker.cogRad)],
+  ];
+}
+
+function candidateFrom(contact: AisContact, track: AisTrack | undefined): WindAisCandidate {
+  return {
+    id: contact.id,
+    label: contact.name?.trim() || contact.mmsi || contact.id,
+    mmsi: contact.mmsi ?? null,
+    cpaNm: track?.cpaM == null ? null : track.cpaM / METERS_PER_NM,
+    tcpaS: track?.tcpaS ?? null,
+    rangeM: track?.rangeM ?? null,
+    bearingRad: track?.bearingRad ?? null,
+    sogMps: contact.sogMps ?? null,
+    cogRad: contact.cogRad ?? null,
+  };
+}
+
+function rimPoint(deg: number, radius: number): [string, string] {
+  const rad = (deg * Math.PI) / 180;
+  return [(120 + radius * Math.sin(rad)).toFixed(2), (120 - radius * Math.cos(rad)).toFixed(2)];
+}
+
+function escapeAttr(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+}
+
+type Rgb = [number, number, number];
+
+function mix(from: Rgb, to: Rgb, t: number): Rgb {
+  return [
+    Math.round(from[0] + (to[0] - from[0]) * t),
+    Math.round(from[1] + (to[1] - from[1]) * t),
+    Math.round(from[2] + (to[2] - from[2]) * t),
+  ];
+}
+
+function optionalLimit(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return null;
+  return value;
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function readStorage(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // The dial still uses the in-memory choice for this visit.
+  }
+}
