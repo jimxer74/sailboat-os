@@ -37,6 +37,24 @@ export function positionStale(fixAt: number | undefined, now: number): boolean {
   return now - fixAt > POSITION_STALE_MS;
 }
 
+/**
+ * A periodic fix must not resize or recentre while a pan, pinch, or wheel zoom is in progress.
+ * An active gesture also leaves follow mode so the next fix does not snap the chart back.
+ */
+export function mapLiveUpdate(input: {
+  following: boolean;
+  gestureActive: boolean;
+  width: number;
+  height: number;
+  seenWidth: number;
+  seenHeight: number;
+}): { resize: boolean; moveCamera: boolean; following: boolean } {
+  if (input.gestureActive) return { resize: false, moveCamera: false, following: false };
+  const sized = input.width > 0 && input.height > 0;
+  const resize = sized && (input.width !== input.seenWidth || input.height !== input.seenHeight);
+  return { resize, moveCamera: input.following, following: input.following };
+}
+
 /** Leave free-pan and go back to follow after the owner has been still. */
 export function shouldReturnToFollow(following: boolean, lastGestureAt: number, now: number, idleReturnS: number): boolean {
   if (following) return false;

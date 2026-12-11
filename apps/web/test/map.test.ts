@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { evaluateAis } from "../src/ais.ts";
 import {
   aisForMap,
+  mapLiveUpdate,
   mapUsesFullRow,
   offsetMeters,
   positionStale,
@@ -17,6 +18,20 @@ test("a phone gives the map the whole row", () => {
   assert.equal(mapUsesFullRow(639), true);
   assert.equal(mapUsesFullRow(640), false);
   assert.equal(mapUsesFullRow(1440), false);
+});
+
+test("a live update while the map is being panned does not resize or move the camera", () => {
+  const panning = mapLiveUpdate({ following: true, gestureActive: true, width: 400, height: 300, seenWidth: 390, seenHeight: 280 });
+  assert.deepEqual(panning, { resize: false, moveCamera: false, following: false });
+  const watching = mapLiveUpdate({ following: true, gestureActive: false, width: 400, height: 300, seenWidth: 400, seenHeight: 300 });
+  assert.deepEqual(watching, { resize: false, moveCamera: true, following: true });
+  const grown = mapLiveUpdate({ following: false, gestureActive: false, width: 500, height: 320, seenWidth: 400, seenHeight: 300 });
+  assert.equal(grown.resize, true);
+  assert.equal(grown.moveCamera, false);
+  assert.equal(grown.following, false);
+  const hidden = mapLiveUpdate({ following: true, gestureActive: false, width: 0, height: 0, seenWidth: 0, seenHeight: 0 });
+  assert.equal(hidden.resize, false);
+  assert.equal(hidden.moveCamera, true);
 });
 
 test("follow returns after the idle interval and not while already following", () => {

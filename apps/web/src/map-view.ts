@@ -17,6 +17,7 @@ import {
   clampPrefs,
   mapUsesFullRow,
   positionStale,
+  mapLiveUpdate,
   shouldReturnToFollow,
   vectorEnd,
   zoomForNauticalMiles,
@@ -53,6 +54,8 @@ type Handle = {
   zoomChosen: boolean;
   aisMarkers: Map<string, maplibregl.Marker>;
   screen: ScreenModel | null;
+  seenWidth: number;
+  seenHeight: number;
 };
 
 const handles = new WeakMap<HTMLElement, Handle>();
@@ -142,14 +145,25 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     zoomChosen: false,
     aisMarkers: new Map(),
     screen: model,
+    seenWidth: 0,
+    seenHeight: 0,
   };
   handles.set(host, handle);
   host.addEventListener("fullscreenchange", () => map.resize());
-  map.on("zoomstart", (event) => {
-    if (event.originalEvent) handle.zoomChosen = true;
-  });
   map.on("dragstart", () => {
-    handle.following = false;
+    handle.map.stop();
+    pauseFollow(handle);
+  });
+  map.on("rotatestart", (event) => {
+    if (event.originalEvent) pauseFollow(handle);
+  });
+  map.on("zoomstart", (event) => {
+    if (event.originalEvent) {
+      handle.zoomChosen = true;
+      pauseFollow(handle);
+    }
+  });
+  map.on("dragend", () => {
     handle.lastGestureAt = Date.now();
   });
   map.on("load", () => {
@@ -194,7 +208,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     writeMapSettings(deviceClassForWidth(model.width), handle.prefs);
     const orient = tools.querySelector<HTMLButtonElement>("[data-map='orient']");
     if (orient) orient.textContent = handle.prefs.orientation === "course" ? "Course-up" : "North-up";
-    if (handle.following) follow(handle, model);
+    if (handle.following) follow(handle, model, false);
   });
   card.addEventListener("click", (event) => {
     if ((event.target as HTMLElement).closest("[data-map-close]")) {
@@ -214,7 +228,20 @@ export function updateMap(host: HTMLElement, model: ScreenModel): void {
   host.dataset.fullRow = mapUsesFullRow(model.width) ? "true" : "false";
   if (!handle.map.isStyleLoaded()) return;
   const box = handle.map.getContainer();
-  if (handle.map.getCanvas().height !== box.clientHeight || handle.map.getCanvas().width !== box.clientWidth) {
+  const gesturing = userGesture(handle.map);
+  if (gesturing) pauseFollow(handle);
+  const plan = mapLiveUpdate({
+    following: handle.following,
+    gestureActive: gesturing,
+    width: box.clientWidth,
+    height: box.clientHeight,
+    seenWidth: handle.seenWidth,
+    seenHeight: handle.seenHeight,
+  });
+  handle.following = plan.following;
+  if (plan.resize) {
+    handle.seenWidth = box.clientWidth;
+    handle.seenHeight = box.clientHeight;
     handle.map.resize();
   }
   if (handle.night !== model.appNight && handle.map.isStyleLoaded()) {
@@ -222,7 +249,7 @@ export function updateMap(host: HTMLElement, model: ScreenModel): void {
     paintTheme(handle.map, model.appNight);
   }
   const now = model.now;
-  if (shouldReturnToFollow(handle.following, handle.lastGestureAt, now, handle.prefs.idleReturnS)) {
+  if (!gesturing && shouldReturnToFollow(handle.following, handle.lastGestureAt, now, handle.prefs.idleReturnS)) {
     handle.following = true;
   }
   if (now - handle.lastBoatAt >= 250) {
@@ -239,7 +266,7 @@ export function updateMap(host: HTMLElement, model: ScreenModel): void {
 function onTool(host: HTMLElement, handle: Handle, action: string, model: ScreenModel): void {
   if (action === "recentre") {
     handle.following = true;
-    follow(handle, model);
+    follow(handle, model, true);
     return;
   }
   if (action === "orient") {
@@ -247,7 +274,7 @@ function onTool(host: HTMLElement, handle: Handle, action: string, model: Screen
     writeMapSettings(deviceClassForWidth(model.width), handle.prefs);
     const button = host.querySelector<HTMLButtonElement>("[data-map='orient']");
     if (button) button.textContent = handle.prefs.orientation === "course" ? "Course-up" : "North-up";
-    if (handle.following) follow(handle, model);
+    if (handle.following) follow(handle, model, false);
     return;
   }
   if (action === "z05" || action === "z2" || action === "z8") {
@@ -311,7 +338,7 @@ function paintOwn(host: HTMLElement, handle: Handle, model: ScreenModel): void {
       geometry: { type: "LineString", coordinates: handle.track.map((point) => [point.longitude, point.latitude]) },
     },
   ]);
-  if (handle.following) follow(handle, model);
+  if (handle.following) follow(handle, model, false);
 }
 
 function paintAis(host: HTMLElement, handle: Handle, model: ScreenModel): void {
@@ -440,7 +467,21 @@ function paintAnchor(handle: Handle, model: ScreenModel): void {
   ]);
 }
 
-function follow(handle: Handle, model: ScreenModel): void {
+function pauseFollow(handle: Handle): void {
+  handle.following = false;
+  handle.lastGestureAt = Date.now();
+}
+
+function userGesture(map: maplibregl.Map): boolean {
+  const handlers = [map.dragPan, map.dragRotate, map.touchZoomRotate, map.scrollZoom, map.boxZoom, map.doubleClickZoom, map.keyboard];
+  return handlers.some((handler) => handler.isActive());
+}
+
+function follow(handle: Handle, model: ScreenModel, animate: boolean): void {
+  if (userGesture(handle.map)) {
+    pauseFollow(handle);
+    return;
+  }
   const position = ownPosition(model);
   if (!position) return;
   const cog = numberReading(model, model.paths.cog ?? "navigation.courseOverGroundTrue");
@@ -448,13 +489,14 @@ function follow(handle: Handle, model: ScreenModel): void {
   const height = handle.map.getContainer().clientHeight || 300;
   const shift = Math.round((handle.prefs.followOffset - 0.5) * height);
   const width = handle.map.getContainer().clientWidth || 400;
-  handle.map.easeTo({
-    center: [position.longitude, position.latitude],
+  const camera = {
+    center: [position.longitude, position.latitude] as [number, number],
     bearing,
     padding: { top: Math.max(0, shift), bottom: 0, left: 0, right: 0 },
     ...(handle.zoomChosen ? {} : { zoom: zoomForNauticalMiles(width, position.latitude, 2) }),
-    duration: 400,
-  });
+  };
+  if (animate) handle.map.easeTo({ ...camera, duration: 400 });
+  else handle.map.jumpTo(camera);
 }
 
 async function loadPacks(host: HTMLElement, handle: Handle, night: boolean): Promise<void> {

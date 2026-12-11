@@ -1007,7 +1007,8 @@ dialog { border-radius: 1rem; max-width: 28rem; width: calc(100% - 2rem); }
   border-radius: 0;
   background: var(--bg);
 }
-.map-canvas, .map-canvas .maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+.map-canvas, .map-canvas .maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.map-canvas .maplibregl-canvas { touch-action: none; }
 .map-notice, .map-pack-note, .map-stale {
   position: absolute;
   z-index: 2;
