@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { evaluateAis } from "../src/ais.ts";
 import {
@@ -32,6 +33,21 @@ test("a live update while the map is being panned does not resize or move the ca
   const hidden = mapLiveUpdate({ following: true, gestureActive: false, width: 0, height: 0, seenWidth: 0, seenHeight: 0 });
   assert.equal(hidden.resize, false);
   assert.equal(hidden.moveCamera, true);
+});
+
+test("dragstart pauses follow and does not call map.stop", () => {
+  const source = readFileSync(new URL("../src/map-view.ts", import.meta.url), "utf8");
+  const dragstart = source.match(/map\.on\("dragstart", \(\) => ([^;]+);/);
+  assert.ok(dragstart);
+  assert.match(dragstart[1] ?? "", /pauseFollow\(handle\)/);
+  assert.equal((dragstart[1] ?? "").includes(".stop("), false);
+  for (const name of ["rotatestart", "zoomstart", "touchstart"]) {
+    const block = source.match(new RegExp(`map\\.on\\("${name}",[\\s\\S]*?\\n  \\}\\);`));
+    if (!block) continue;
+    assert.equal(block[0].includes(".stop("), false, name);
+  }
+  assert.equal(source.includes("map.stop("), false);
+  assert.match(source, /handle\.map\.jumpTo\(camera\)/);
 });
 
 test("follow returns after the idle interval and not while already following", () => {

@@ -150,10 +150,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
   };
   handles.set(host, handle);
   host.addEventListener("fullscreenchange", () => map.resize());
-  map.on("dragstart", () => {
-    handle.map.stop();
-    pauseFollow(handle);
-  });
+  map.on("dragstart", () => pauseFollow(handle));
   map.on("rotatestart", (event) => {
     if (event.originalEvent) pauseFollow(handle);
   });
