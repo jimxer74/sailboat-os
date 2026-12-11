@@ -52,6 +52,7 @@ import {
   type LogEntry,
   type LogMode,
 } from "./logbook-view";
+import { layoutWidthBand, pageRebuildOnResize, shouldReplacePage } from "./page-rebuild";
 import { pagesForDevice, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
@@ -120,6 +121,8 @@ let logBusy = false;
 let logStamp = 0;
 let appNight = false;
 let builtKey = "";
+let layoutBand = layoutWidthBand(window.innerWidth);
+let deferredPaint = false;
 let pendingSlot = "list";
 
 try {
@@ -378,8 +381,18 @@ byId<HTMLSelectElement>("generic-format").addEventListener("change", syncGeneric
 byId<HTMLSelectElement>("generic-style").addEventListener("change", syncGenericFields);
 
 window.addEventListener("resize", () => {
+  const decision = pageRebuildOnResize(layoutBand, window.innerWidth);
+  if (!decision.rebuild) return;
+  layoutBand = decision.band;
   builtKey = "";
+  if (editingText()) {
+    deferredPaint = true;
+    return;
+  }
   paint();
+});
+app.addEventListener("focusout", () => {
+  queueMicrotask(flushDeferredPaint);
 });
 
 void boot();
@@ -445,21 +458,37 @@ function paint(): void {
     width: layoutWidthBand(window.innerWidth),
     anchorSet: boat?.anchor?.set ?? false,
   });
-  if (key !== builtKey) {
+  if (shouldReplacePage(key !== builtKey, editingText())) {
+    deferredPaint = false;
     builtKey = key;
     renderPage(pageRoot, model());
     const rode = document.getElementById("rode");
     if (rode instanceof HTMLInputElement && boat?.anchor?.rodeOut_m) rode.value = String(boat.anchor.rodeOut_m);
+  } else if (key !== builtKey) {
+    deferredPaint = true;
   }
   updateLive(pageRoot, model());
   if (manageVisible(editing, activePageId)) paintEditBar();
 }
 
-function layoutWidthBand(width: number): number {
-  if (width < 640) return 0;
-  if (width < 800) return 1;
-  if (width < 1200) return 2;
-  return 3;
+function editingText(): boolean {
+  const active = document.activeElement;
+  if (active instanceof HTMLTextAreaElement) return inEditSurface(active);
+  if (!(active instanceof HTMLInputElement)) return false;
+  const type = active.type;
+  if (type === "button" || type === "submit" || type === "checkbox" || type === "radio" || type === "file" || type === "range") return false;
+  return inEditSurface(active);
+}
+
+function inEditSurface(node: Node): boolean {
+  return pageRoot.contains(node) || editBar.contains(node) || Boolean(node.parentElement?.closest("dialog"));
+}
+
+function flushDeferredPaint(): void {
+  if (!deferredPaint || editingText()) return;
+  deferredPaint = false;
+  builtKey = "";
+  paint();
 }
 
 function paintHeaderStrip(): void {
@@ -489,7 +518,11 @@ function paintHeaderStrip(): void {
 function paintHome(): void {
   const items = launcherItems(pagesForDevice(layout));
   const key = JSON.stringify(items);
-  if (key === builtKey) return;
+  if (!shouldReplacePage(key !== builtKey, editingText())) {
+    if (key !== builtKey) deferredPaint = true;
+    return;
+  }
+  deferredPaint = false;
   builtKey = key;
   pageRoot.replaceChildren(renderHome(items));
 }
@@ -504,7 +537,12 @@ function paintConfig(): void {
     lastOwnDeltaAt,
   });
   const key = JSON.stringify({ points: headerPoints, sound: alarmSound.enabled(), night: appNight, simulated: boat?.simulated ?? false, boatName: boat ? `${boat.boat.builder} ${boat.boat.model}` : "" });
+  if (key !== builtKey && !shouldReplacePage(true, editingText())) {
+    deferredPaint = true;
+    return;
+  }
   if (key !== builtKey) {
+    deferredPaint = false;
     builtKey = key;
     pageRoot.replaceChildren(
       renderConfig({
@@ -1148,7 +1186,11 @@ function paintLog(): void {
     loaded: logLoaded,
     stamp: logStamp,
   });
-  if (key === builtKey) return;
+  if (!shouldReplacePage(key !== builtKey, editingText())) {
+    if (key !== builtKey) deferredPaint = true;
+    return;
+  }
+  deferredPaint = false;
   builtKey = key;
   renderLogbook(pageRoot, {
     mode: logMode,
