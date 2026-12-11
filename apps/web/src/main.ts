@@ -21,7 +21,7 @@ import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
 import { CONFIG_PAGE, HOME_PAGE, launcherItems, pageFromHash } from "./home";
-import { applyManageVisibility, manageVisible } from "./manage-panel";
+import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
 import {
   addPage,
@@ -956,7 +956,9 @@ function readHistory(): { id: string; savedAt: string; layout: unknown }[] {
 }
 
 function syncManageButton(): void {
-  byId<HTMLButtonElement>("manage-toggle").setAttribute("aria-pressed", editing ? "true" : "false");
+  const button = byId<HTMLButtonElement>("manage-toggle");
+  button.hidden = !manageButtonVisible(activePageId);
+  button.setAttribute("aria-pressed", editing ? "true" : "false");
 }
 
 function syncConfigureButton(): void {

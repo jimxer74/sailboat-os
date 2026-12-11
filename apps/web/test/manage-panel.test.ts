@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { applyManageVisibility, manageVisible } from "../src/manage-panel.ts";
+import { applyManageVisibility, manageButtonVisible, manageVisible } from "../src/manage-panel.ts";
 
 test("Manage shows on a layout page and hides on Done, toggle, Home, and Configure", () => {
   const { document } = parseHTML(`<div id="edit-bar" class="edit-bar" hidden></div>`);
@@ -62,4 +62,22 @@ test("Manage shows on a layout page and hides on Done, toggle, Home, and Configu
 
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.edit-bar\[hidden\]\s*\{[^}]*display:\s*none/);
+});
+
+test("the Manage icon is hidden on Home and Configure and shown on Now", () => {
+  const { document } = parseHTML(`<button id="manage-toggle" class="icon-button"></button>`);
+  const button = document.getElementById("manage-toggle") as HTMLButtonElement;
+  const apply = (pageId: string) => {
+    button.hidden = !manageButtonVisible(pageId);
+  };
+  apply("home");
+  assert.equal(button.hidden, true);
+  apply("config");
+  assert.equal(button.hidden, true);
+  apply("log");
+  assert.equal(button.hidden, true);
+  apply("now");
+  assert.equal(button.hidden, false);
+  apply("wind");
+  assert.equal(button.hidden, false);
 });

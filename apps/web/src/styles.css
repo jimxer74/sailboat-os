@@ -775,6 +775,7 @@ button.icon-button {
   color: var(--text);
 }
 button.icon-button[aria-pressed="true"] { background: var(--text); color: var(--bg); }
+button.icon-button[hidden] { display: none; }
 .widget-tools { display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .widget-header-input {
   min-height: 36px;

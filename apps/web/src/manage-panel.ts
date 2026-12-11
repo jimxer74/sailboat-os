@@ -1,7 +1,12 @@
+/** The Manage icon is only for a page whose layout can be edited. */
+export function manageButtonVisible(pageId: string): boolean {
+  return pageId !== "home" && pageId !== "config" && pageId !== "log";
+}
+
 /** Manage is only for a layout page, and only while editing is on. */
 export function manageVisible(editing: boolean, pageId: string): boolean {
   if (!editing) return false;
-  return pageId !== "home" && pageId !== "config" && pageId !== "log";
+  return manageButtonVisible(pageId);
 }
 
 /** Hide clears the bar so a later page cannot keep the old controls. */
