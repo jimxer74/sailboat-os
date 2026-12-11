@@ -1,6 +1,6 @@
 # Sailboat OS
 
-Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. Everything in this repository runs at home, on a fake boat, with no hardware.
+Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. The software in this repository still runs at home, on a fake boat. A small bench kit has been ordered; the MacArthur HAT is not part of that kit yet.
 
 The core does not know that hull. A boat is a JSON file. v0 ships the file for the HR38 and the pieces that have to exist before anything else is worth building: a config schema, a Signal K playback, an alarm engine, and an installable web app.
 
@@ -38,26 +38,21 @@ flowchart LR
   alarms --> uplink[ntfy when a tunnel is up]
 ```
 
-At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). A parked note on Raymarine EV-200 visibility, and optional manual remote control, is in [docs/autopilot-control.md](docs/autopilot-control.md). Nothing has been bought. Later work is listed in [ROADMAP.md](ROADMAP.md).
+At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). A parked note on Raymarine EV-200 visibility, and optional manual remote control, is in [docs/autopilot-control.md](docs/autopilot-control.md). Later work is listed in [ROADMAP.md](ROADMAP.md).
+
+The bench kit ordered so far is a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card, and a USB GPS. The MacArthur HAT and the sensors stay deferred until a minimal proof works on the boat.
 
 ## The HR38, as recorded
 
-`packages/boat-config/boats/hr38.json` is only the equipment that was written down:
+`packages/boat-config/boats/hr38.json` is the equipment file the app loads. It has not been rewritten for every note below. Where this section and the file disagree, the file is what the alarms use. The electrical diagram in [docs/electrical.md](docs/electrical.md) is approximate: the owner marked it not 100% accurate, and anything it leaves unclear stays unverified.
 
-- 400 Ah LiFePO4 house bank (four Renogy batteries) with a Victron SmartShunt. Bank current is the shunt; each Renogy current path is separate and stays empty until Bluetooth is added
-- Optima BlueTop AGM starter battery, and a separate bow-thruster battery whose chemistry was not recorded
-- two Victron MPPT 100/20
-- Renogy 3000 W inverter
-- 115 A alternator
-- diesel tank of about 220 L, with a Racor 500 pre-filter
-- Airmar DST810 depth, speed, and temperature
-- Raymarine Axiom display
-- Johnson 4000 manual bilge pump, plus an automatic bilge float switch
-- Starlink Mini
-- anchor rode of 50 m chain and 40 m rope
-- one forward-deck PoE RTSP/ONVIF camera, planned, not installed
-
-GPS and wind are unknown. AIS and radar are not fitted; the local playback still publishes a handful of simulated targets so the AIS list can be tried ashore. The autopilot is not present. v0 does not invent a receiver on the boat. The alarm engine still watches `navigation.position`, because a fix can arrive from the Axiom or from somewhere else without a dedicated GPS being on the list.
+- House bank: 400 Ah LiFePO4, four Renogy 12 V 100 Ah batteries with Bluetooth, and a Victron SmartShunt. The shunt measures the whole house-bank current. The app has `electrical.batteries.renogy1.current` through `renogy4.current`. Those show "not available" until a Renogy Bluetooth plugin is added. They are not estimated from the shunt.
+- Starter and bow thruster: separate Optima BlueTop marine AGM batteries. About 75 Ah each is an estimate and is not confirmed. They are isolated with a battery isolator and charged by the Volvo Penta D2-75's 115 A alternator. The diagram does not show the alternator's charge path.
+- DC-DC: a Renogy 12 V 60 A charger between the starter and the house bank. It is currently set to 30 A. It has no Bluetooth and no data port.
+- Charging: two 350 W solar panels, each on a Victron MPPT 100/20, and a Rutland 1200 wind generator with its own MPPT. The diagram's fuse for the Rutland is unverified.
+- Autopilot: Raymarine EV-200, controlled from the Raymarine Axiom MFD, with no dedicated p70s, plus a Geonav/Cetrek backup. Sailboat OS does not command either. See [docs/autopilot-control.md](docs/autopilot-control.md). The boat file still marks the autopilot absent.
+- Instruments and nav, from that approximate diagram: the Raymarine Axiom MFD, SeaTalk, and breaker positions for AIS, VHF, radar, wind, log, and depth. The Airmar DST810 is the recorded depth, speed, and temperature instrument. The panel is cut off on the diagram, so the rest of it is unverified. No separate GPS receiver is recorded on the boat; a fix may still arrive from the Axiom. The wind transducer model is not recorded. The home playback still publishes simulated AIS targets so the list can be tried ashore.
+- Other gear: a watermaker; a 2200 GPH bilge pump and a second pump, each with a switch panel, plus a float switch (whether the second pump is a bilge pump or a shower sump is unverified); a Johnson 4000 manual bilge pump, which is what the boat file records; a Renogy 3000 W inverter; about 220 L of diesel with a Racor 500; a Starlink Mini; anchor rode of 50 m of chain and 40 m of rope; a forward-deck PoE camera, planned, not installed.
 
 ## Quickstart
 
@@ -114,7 +109,18 @@ Then open:
 
 The first start pulls the Signal K image, which is large. `docker compose down` stops it.
 
-The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The banner on the page says the data is simulated. The header always shows house-bank charge, active alarms, position, and wind speed, in the same column as the page. It is not part of the layout. The pages come from a layout file. Manage, the grid icon in the header, opens editing directly. A normal page has no edit controls. The Alarms page stays in the nav until it is deleted. Recent alarms fold closed on this device only; active alarms stay visible. Simple widgets can change their Signal K path. Wind, Alarms, the chart, AIS targets, and Anchor watch are compound: they are placed as one unit and have no per-field bindings. The chart is observe-only and is not a navigation chart. Widgets stay read-only, and a bad layout file falls back to the built-in pages. Export and import use the same JSON. The Wind tab is a boat-up compass: apparent and true wind, heading when it exists, and speed and depth in the units from the boat file. The HR38 has no confirmed wind instrument, so a quiet bus shows `--` rather than a fake zero. The fake-boat log publishes a shifting breeze so the dial moves ashore.
+The playback log lasts 160 seconds and then loops. The alarm engine arms an anchor watch on the log's drop point, so you do not have to tap "Set" to see a drag alarm. The fake-boat log publishes a shifting breeze and simulated AIS targets so the wind dial and the target list move ashore. A quiet bus still shows `--` rather than a fake zero.
+
+The phone UI:
+
+- Header: Home on the left, configurable numeric datapoints in the middle (the default is House %, Amps, SOG, and Depth), and Configure on the right. Manage, the layout icon, is only on layout pages. It is hidden on Home, Configure, and Log.
+- Home is a grid of page tiles. There is no bottom page menu.
+- When an alarm is active, the newest one is a banner under the header, with Acknowledge, and a link to Alarms when more than one is active.
+- Configure holds the header datapoints (toggle and reorder, numbers only), alarm sound, night mode, the wind dial's AIS settings (on or off, and optional max CPA and TCPA), and boat and Signal K status.
+- Wind is a boat-up compass with a thin bezel and an outer compass ring (N through NW, plus 30° marks) that rotates with heading. AIS targets sit on that rim as triangles aimed along each target's bearing, coloured by CPA and sized by speed. A separate card under the dial lists the selected target in columns that wrap to the width. HDG and COG are borderless at the top corners. SOG and STW are borderless at the bottom corners. The apparent-wind alarm is set from the dial.
+- Log is logbook v1: one tap for a routine entry, an event, or a note, with a Signal K snapshot that includes house current and each Renogy current. An edit keeps the original and adds a revision. CSV export is on the page.
+
+Pages still come from the layout file. Wind, Alarms, the chart, AIS targets, Anchor watch, and the house batteries are compound widgets: one unit, no per-field bindings. A simple widget binds to one Signal K path. The chart is observe-only and is not a navigation chart. Widgets stay read-only. A bad layout file falls back to the built-in pages. Export and import use the same JSON. Manage opens editing on a layout page. A normal page has no edit controls until then.
 
 | Seconds | What you should see |
 | --- | --- |

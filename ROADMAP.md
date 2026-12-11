@@ -1,12 +1,28 @@
 # Roadmap
 
-v0 is the bus, the boat file, local alarms, and a phone shell, including a read-only wind dial. The pieces below should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
+v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below that are not already in the app should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
 
-The HR38 wind instrument is still unknown. The dial is ready for `environment.wind.*` and shows a blank `--` until those paths arrive. A masthead sensor, when one is fitted, is only another publisher on Signal K.
+The wind dial, its apparent-wind alarm, and the AIS overlay are in the app. The HR38 wind transducer model is still not recorded. The approximate electrical diagram has a wind circuit. The dial shows `--` until Signal K publishes `environment.wind.*`. The fake-boat log publishes a breeze so the dial can be tried ashore.
+
+## Done in the app
+
+- Phone shell: a Home launcher, numeric header chips, Configure, and Manage only on layout pages. There is no bottom page menu. The newest active alarm is a banner under the header.
+- Layout editing, phases 1 and 2 of [docs/configurable-views.md](docs/configurable-views.md): pages, rows, and widgets. Compound widgets are wind, alarms, AIS, the chart, anchor watch, and house batteries. Other readings use one generic widget: a number, a bar, or a gauge.
+- Wind: a boat-up dial, a heading-rotated compass ring, an apparent-wind alarm, AIS triangles on the rim, and a detail card under the dial.
+- House-bank current from the SmartShunt. Per-Renogy current paths are in the app and stay "not available" until a Bluetooth source exists.
+- Logbook v1: one-tap entries, a Signal K snapshot, append-only edits, and CSV export. See [docs/logbook.md](docs/logbook.md).
+
+## Parked
+
+Not built. These stay parked until there is a reason to start them.
+
+- Renogy Bluetooth battery plugin. Live per-battery current, state of charge, and cell temperature, through `bt-sensors-plugin-sk` or a dedicated plugin. The current paths already show "not available".
+- Boat lights: visibility, control, and an automatic anchor light. The physical panel switches stay the fallback. This is a command path, so it needs an explicit change to observe-and-advise before any switch is written.
+- Raymarine EV-200: read-only status, and optional manual remote control. See [docs/autopilot-control.md](docs/autopilot-control.md). v0 does not command the pilot.
 
 ## Energy balance
 
-The HR38 file already names the 400 Ah LiFePO4 house bank, the SmartShunt, two Victron MPPT 100/20s, the Renogy 3000 W inverter, and the 115 A alternator. A later screen can show voltage, current, and power for each of those once `signalk-victron-ble` (and an alternator path, if one is measured) is publishing. The useful question is whether the bank is charging or discharging, and by how much, not a second copy of the shunt's state of charge.
+The HR38 file already names the 400 Ah LiFePO4 house bank, the SmartShunt, two Victron MPPT 100/20s, the Renogy 3000 W inverter, and the 115 A alternator. House-bank current from the shunt is already on screen. A later screen can show voltage, current, and power for each source once `signalk-victron-ble` (and an alternator path, if one is measured) is publishing. The useful question is whether the bank is charging or discharging, and by how much, not a second copy of the shunt's state of charge. The Renogy DC-DC charger has no data port. Per-battery Renogy values wait on the parked Bluetooth plugin.
 
 ## Fuel
 
@@ -22,7 +38,7 @@ Freeboard-SK and KIP are Signal K webapps. The full Signal K image already knows
 
 ## AIS and radar targets
 
-AIS and radar are marked absent on the HR38. The app can already list AIS targets and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is actually fitted, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
+The boat file marks AIS and radar absent. The approximate electrical diagram lists breakers for both, and that diagram is not exact. The app can already list AIS targets, draw them on the wind dial, and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is confirmed on the bus, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
 
 ## Uplink, for real
 
@@ -50,9 +66,9 @@ The logger should draw as little power as practical, and stay a separate module.
 
 Interior and cockpit lights could switch to red when it gets dark, from sunset time or a light sensor, with selectable scenes such as night sailing, at anchor, and day. This would be the first thing Sailboat OS actually switches, so it would have to be a separate module that the owner turns on, outside the core.
 
-The manual switches always work and override the module. Navigation lights and the anchor light stay manual, because those are COLREGs lights. Nothing safety-critical is ever switched.
+The manual switches always work and override the module. The parked note above is the current statement of this idea: visibility, control, and an automatic anchor light, with the physical panel switches kept as the fallback. Nothing safety-critical is switched without that fallback.
 
-Building it requires an explicit change to the observe-only principle, and to the boat-config rule that rejects commandable gear. Until that change is made on purpose, this stays an idea.
+Building it requires an explicit change to the observe-only principle, and to the boat-config rule that rejects commandable gear. Until that change is made on purpose, this stays parked.
 
 ### Temperature sensors
 
@@ -64,9 +80,9 @@ The engine-room cable should be pulled before the E1 insulation closes, so the p
 
 ### Configurable app views
 
-Phases 1 and 2 of [docs/configurable-views.md](docs/configurable-views.md) are built: the app renders a validated layout of rows, and Manage can change pages, rows, and widgets. Compound widgets (wind, alarms, AIS, map, anchor watch) are placed as one unit. Other readings use one generic widget: a number, a bar, or a gauge. TV auto-cycle is still an idea. The owner can add pages and fill them from the catalog. Each generic widget binds to one Signal K path.
+Phases 1 and 2 of [docs/configurable-views.md](docs/configurable-views.md) are built: the app renders a validated layout of rows, and Manage can change pages, rows, and widgets. Home, the numeric header, and Configure are in the app as well. Compound widgets (wind, alarms, AIS, map, anchor watch, house batteries) are placed as one unit. Other readings use one generic widget: a number, a bar, or a gauge. TV auto-cycle is still an idea. The owner can add pages and fill them from the catalog. Each generic widget binds to one Signal K path.
 
-Layouts would live in an open, versionable config file. It could be copied to another boat, kept in git, and used with no internet. The current Now, Wind, Alarms, and Anchor pages would become the default templates.
+Layouts live in an open, versionable config file. It can be copied to another boat, kept in git, and used with no internet. Now, Wind, Alarms, Nav, Anchor, and Engine are the default pages. Log, Home, and Configure are part of the app and are not layout pages.
 
 Widgets stay read-only. Alarms stay in the alarm engine. A layout does not decide when something is wrong, and it does not command the boat.
 
@@ -78,4 +94,4 @@ The skipper accepts or rejects each proposal. The agent never commands the autop
 
 ## Still out of scope
 
-Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them.
+Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them. The parked EV-200 note does not put pilot commands into v0.
