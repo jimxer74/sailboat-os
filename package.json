@@ -36,6 +36,7 @@
     "dev:web": "npm run dev -w @sailboat/web"
   },
   "devDependencies": {
+    "linkedom": "^0.18.12",
     "tsx": "^4.20.3",
     "typescript": "^5.9.2"
   }

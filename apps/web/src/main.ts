@@ -15,6 +15,7 @@ import { registerSW } from "virtual:pwa-register";
 import { DEFAULT_AIS_LIMITS, type AisContact, type AisLimits } from "./ais";
 import { CATALOG } from "./catalog";
 import { alarmBanner, noteAlarmTimes, type BannerAlarm } from "./alarm-banner";
+import { elementFromClick } from "./click-target";
 import { paintConfigStatus, renderConfig } from "./config-view";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
@@ -227,8 +228,8 @@ syncManageButton();
 syncConfigureButton();
 
 app.addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return;
+  const target = elementFromClick(event.target);
+  if (!target) return;
   if (target.closest("#home-button")) {
     openPage(HOME_PAGE);
     return;
