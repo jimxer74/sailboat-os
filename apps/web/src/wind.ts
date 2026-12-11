@@ -89,12 +89,15 @@ export function windInstrumentHtml(): string {
     <p id="wind-summary" class="sr-only"></p>
     <div class="wind-foot">
       <p class="speed-read"><span>SOG</span><strong><span id="wind-sog">--</span><span id="wind-sog-unit" class="unit"> kn</span></strong></p>
-      <section id="wind-ais" class="wind-ais" hidden>
-        <h2 id="wind-ais-name">AIS</h2>
-        <dl id="wind-ais-facts"></dl>
-      </section>
       <p class="speed-read speed-read-right"><span>STW</span><strong><span id="wind-stw">--</span><span id="wind-stw-unit" class="unit"> kn</span></strong></p>
     </div>
+    <section id="wind-ais" class="wind-ais" hidden>
+      <header class="wind-ais-head">
+        <h2 id="wind-ais-name">AIS</h2>
+        <p id="wind-ais-mmsi"></p>
+      </header>
+      <div id="wind-ais-facts" class="wind-ais-facts"></div>
+    </section>
     <dialog id="awa-config" class="awa-config">
       <form id="awa-config-form">
         <p class="eyebrow">Apparent wind alarm</p>
@@ -260,13 +263,23 @@ function paintAisInfo(markers: WindAisMarker[]): void {
   box.hidden = focus == null;
   if (!focus || !name) return;
   name.textContent = focus.label;
+  const doc = box.ownerDocument;
+  const mmsi = el("wind-ais-mmsi");
   facts.replaceChildren();
   for (const [label, value] of aisInfoRows(focus)) {
-    const term = box.ownerDocument.createElement("dt");
+    if (label === "Name") continue;
+    if (label === "MMSI") {
+      if (mmsi) mmsi.textContent = value === "--" ? "" : `MMSI ${value}`;
+      continue;
+    }
+    const field = doc.createElement("div");
+    field.className = "wind-ais-field";
+    const term = doc.createElement("span");
     term.textContent = label;
-    const data = box.ownerDocument.createElement("dd");
+    const data = doc.createElement("span");
     data.textContent = value;
-    facts.append(term, data);
+    field.append(term, data);
+    facts.append(field);
   }
 }
 

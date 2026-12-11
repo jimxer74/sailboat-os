@@ -96,7 +96,7 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
   for (const article of host.querySelectorAll<HTMLElement>("[data-type]")) {
     const type = article.dataset.type ?? "";
     if (type === "windDial") {
-      const wind = article.querySelector(".widget-wind");
+      const wind = article.querySelector(".wind-stack");
       if (wind) paintWind(windModel(model), wind);
       continue;
     }
@@ -233,7 +233,7 @@ export function renderPage(host: HTMLElement, model: ScreenModel): void {
     root.append(addRow);
   }
   host.append(root);
-  const wind = host.querySelector(".widget-wind");
+  const wind = host.querySelector(".wind-stack");
   if (wind) paintWind(windModel(model), wind);
 }
 
@@ -280,7 +280,7 @@ function renderWidget(
   moves: { left: boolean; right: boolean; up: boolean; down: boolean },
 ): HTMLElement {
   const article = document.createElement("article");
-  article.className = "widget";
+  article.className = widget.type === "windDial" ? "widget wind-widget" : "widget";
   article.dataset.widget = widget.id;
   article.dataset.type = widget.type;
   const span = clampSpan(numberSetting(widget.settings, "colSpan", 1), columns);
@@ -336,10 +336,17 @@ function widgetBody(widget: Widget, model: ScreenModel): HTMLElement {
 
 function compoundBody(widget: Widget, model: ScreenModel): HTMLElement {
   if (widget.type === "windDial") {
-    const wrap = document.createElement("div");
-    wrap.className = "wind-card";
-    wrap.append(heading(widget), windBody());
-    return wrap;
+    const stack = document.createElement("div");
+    stack.className = "wind-stack";
+    const card = document.createElement("div");
+    card.className = "wind-card";
+    const body = windBody();
+    const ais = body.querySelector("#wind-ais");
+    ais?.remove();
+    card.append(heading(widget), body);
+    stack.append(card);
+    if (ais) stack.append(ais);
+    return stack;
   }
   if (widget.type === "anchorWatch") return anchorBody(model, displayHeader(widget));
   if (widget.type === "alarms") return alarmsCompound(model, widget);

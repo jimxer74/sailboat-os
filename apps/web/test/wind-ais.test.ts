@@ -150,7 +150,8 @@ test("a click on the svg triangle, not an html element, switches the info box", 
     assert.equal(aisTargetIdFromClick(polygon), "far");
     assert.equal(document.getElementById("wind-ais-name")?.textContent, "Far");
     assert.match(document.querySelector('[data-ais-target="far"]')?.getAttribute("class") ?? "", /selected/);
-    assert.match(document.getElementById("wind-ais-facts")?.textContent ?? "", /222/);
+    assert.match(document.getElementById("wind-ais-mmsi")?.textContent ?? "", /222/);
+    assert.match(document.getElementById("wind-ais-facts")?.textContent ?? "", /CPA/);
     const circle = document.querySelector('[data-ais-target="near"] circle');
     assert.ok(circle);
     circle.dispatchEvent(new Event("click", { bubbles: true }));
