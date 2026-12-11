@@ -38,7 +38,7 @@ flowchart LR
   alarms --> uplink[ntfy when a tunnel is up]
 ```
 
-At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). A parked note on Raymarine EV-200 visibility, and optional manual remote control, is in [docs/autopilot-control.md](docs/autopilot-control.md). Later work is listed in [ROADMAP.md](ROADMAP.md).
+At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). A parked note on Raymarine EV-200 visibility, and optional manual remote control, is in [docs/autopilot-control.md](docs/autopilot-control.md). A parked note on man-overboard detection, and a possible later automatic stop, is in [docs/mob-detection.md](docs/mob-detection.md). Later work is listed in [ROADMAP.md](ROADMAP.md).
 
 The bench kit ordered so far is a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card, and a USB GPS. The MacArthur HAT and the sensors stay deferred until a minimal proof works on the boat.
 
@@ -52,6 +52,7 @@ The bench kit ordered so far is a Raspberry Pi 4 (4 GB), a SanDisk High Enduranc
 - Charging: two 350 W solar panels, each on a Victron MPPT 100/20, and a Rutland 1200 wind generator with its own MPPT. The diagram's fuse for the Rutland is unverified.
 - Autopilot: Raymarine EV-200, controlled from the Raymarine Axiom MFD, with no dedicated p70s, plus a Geonav/Cetrek backup. Sailboat OS does not command either. See [docs/autopilot-control.md](docs/autopilot-control.md). The boat file still marks the autopilot absent.
 - Instruments and nav, from that approximate diagram: the Raymarine Axiom MFD, SeaTalk, and breaker positions for AIS, VHF, radar, wind, log, and depth. The Airmar DST810 is the recorded depth, speed, and temperature instrument. The panel is cut off on the diagram, so the rest of it is unverified. No separate GPS receiver is recorded on the boat; a fix may still arrive from the Axiom. The wind transducer model is not recorded. The home playback still publishes simulated AIS targets so the list can be tried ashore.
+- Two lifejackets, each with an AIS personal locator beacon. The beacon models and their 972 MMSIs are not recorded yet. See [docs/mob-detection.md](docs/mob-detection.md).
 - Other gear: a watermaker; a 2200 GPH bilge pump and a second pump, each with a switch panel, plus a float switch (whether the second pump is a bilge pump or a shower sump is unverified); a Johnson 4000 manual bilge pump, which is what the boat file records; a Renogy 3000 W inverter; about 220 L of diesel with a Racor 500; a Starlink Mini; anchor rode of 50 m of chain and 40 m of rope; a forward-deck PoE camera, planned, not installed.
 
 ## Quickstart
@@ -178,6 +179,7 @@ npm run generate:log
 | `docs/electrical.md` | Approximate HR38 electrical layout from the owner's diagram. Indicative only. |
 | `docs/logbook.md` | Logbook design, plus the v1 one-tap log. Local and append-only. |
 | `docs/autopilot-control.md` | Parked research on EV-200 status and optional manual remote control. Not implemented. |
+| `docs/mob-detection.md` | Parked research on AIS MOB detection and a possible later automatic stop. Not implemented. |
 
 ## Development without the full stack
 

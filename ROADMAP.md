@@ -19,6 +19,7 @@ Not built. These stay parked until there is a reason to start them.
 - Renogy Bluetooth battery plugin. Live per-battery current, state of charge, and cell temperature, through `bt-sensors-plugin-sk` or a dedicated plugin. The current paths already show "not available".
 - Boat lights: visibility, control, and an automatic anchor light. The physical panel switches stay the fallback. This is a command path, so it needs an explicit change to observe-and-advise before any switch is written.
 - Raymarine EV-200: read-only status, and optional manual remote control. See [docs/autopilot-control.md](docs/autopilot-control.md). v0 does not command the pilot.
+- Man overboard: own-MMSI AIS detection, a fast wearable alarm, and a possible later engine stop and wind-mode tack. See [docs/mob-detection.md](docs/mob-detection.md). Not built. v0 does not stop the engine or command the pilot.
 
 ## Energy balance
 
@@ -94,4 +95,4 @@ The skipper accepts or rejects each proposal. The agent never commands the autop
 
 ## Still out of scope
 
-Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them. The parked EV-200 note does not put pilot commands into v0.
+Steering, autopilot, engine start, windlass, bilge pump, and seacocks. Advice can name those systems. The software does not operate them. The parked EV-200 note does not put pilot commands into v0. The parked MOB note does not put an engine stop or a pilot command into v0.
