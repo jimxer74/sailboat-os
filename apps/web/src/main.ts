@@ -21,6 +21,7 @@ import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
 import { CONFIG_PAGE, HOME_PAGE, launcherItems, pageFromHash } from "./home";
+import { applyManageVisibility, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
 import {
   addPage,
@@ -415,18 +416,16 @@ function paint(): void {
   if (!isSpecialPage(activePageId) && !layout.pages.some((page) => page.id === activePageId)) {
     activePageId = HOME_PAGE;
   }
+  applyManageVisibility(editBar, manageVisible(editing, activePageId));
   if (activePageId === HOME_PAGE) {
-    editBar.hidden = true;
     paintHome();
     return;
   }
   if (activePageId === CONFIG_PAGE) {
-    editBar.hidden = true;
     paintConfig();
     return;
   }
   if (activePageId === LOG_PAGE) {
-    editBar.hidden = true;
     paintLog();
     return;
   }
@@ -445,7 +444,7 @@ function paint(): void {
     if (rode instanceof HTMLInputElement && boat?.anchor?.rodeOut_m) rode.value = String(boat.anchor.rodeOut_m);
   }
   updateLive(pageRoot, model());
-  paintEditBar();
+  if (manageVisible(editing, activePageId)) paintEditBar();
 }
 
 function layoutWidthBand(width: number): number {
@@ -587,11 +586,6 @@ function paintStatus(): void {
 }
 
 function paintEditBar(): void {
-  editBar.hidden = !editing;
-  if (!editing) {
-    editBar.replaceChildren();
-    return;
-  }
   if (editBar.childElementCount > 0 && document.activeElement && editBar.contains(document.activeElement)) return;
   const page = layout.pages.find((item) => item.id === activePageId);
   editBar.replaceChildren();
