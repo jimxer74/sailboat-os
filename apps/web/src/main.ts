@@ -14,8 +14,13 @@ import {
 import { registerSW } from "virtual:pwa-register";
 import { DEFAULT_AIS_LIMITS, type AisContact, type AisLimits } from "./ais";
 import { CATALOG } from "./catalog";
+import { alarmBanner, noteAlarmTimes, type BannerAlarm } from "./alarm-banner";
+import { paintConfigStatus, renderConfig } from "./config-view";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
+import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
+import { CONFIG_PAGE, HOME_PAGE, launcherItems, pageFromHash } from "./home";
+import { renderHome } from "./home-view";
 import {
   addPage,
   addRow,
@@ -34,7 +39,6 @@ import {
 } from "./layout-edit";
 import { browserAlarmPlayer, createAlarmSound } from "./alarm-sound";
 import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
-import { readNavMinimized, writeNavMinimized } from "./nav-pane";
 import {
   LOG_PAGE,
   draftBody,
@@ -45,7 +49,7 @@ import {
   type LogEntry,
   type LogMode,
 } from "./logbook-view";
-import { pagesForDevice, renderNav, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
+import { pagesForDevice, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
 registerSW({ immediate: true });
 
@@ -98,8 +102,10 @@ let layout: Layout = defaultLayout();
 let saved: Layout = layout;
 let undo: Layout[] = [];
 let editing = false;
-let returnPageId = "now";
-let activePageId = "now";
+let returnPageId = HOME_PAGE;
+let activePageId = HOME_PAGE;
+let headerPoints: HeaderPointId[] = loadHeaderPoints();
+const alarmSeen = new Map<string, number>();
 let logEntries: LogEntry[] = [];
 let logMode: LogMode = "list";
 let logSelectedId: string | null = null;
@@ -121,31 +127,19 @@ try {
 
 app.innerHTML = `
   <header>
-    <div class="brand">
-      <p class="eyebrow">Sailboat OS</p>
-      <h1 id="boat-name">Connecting</h1>
-    </div>
-    <div id="status-strip" class="status-strip" aria-label="Boat status">
-      <button type="button" id="header-alarms" class="chip chip-alarms" data-open-page="alarms" data-active="false" aria-label="No active alarms">
-        <span class="k"><span class="long">Alarms</span><span class="short">Alm</span></span>
-        <strong id="header-alarm-count">0</strong>
-      </button>
-      <span class="chip" id="header-house">
-        <span class="k"><span class="long">House</span><span class="short">H</span></span>
-        <strong id="header-soc" class="is-stale">--</strong>
-        <strong id="header-current" class="is-stale">--</strong>
-      </span>
-      <span class="chip">
-        <span class="k">Pos</span>
-        <strong id="header-position" class="is-stale">--</strong>
-      </span>
-      <span class="chip" id="header-wind">
-        <span class="k" id="header-wind-speed-label">AWS</span>
-        <strong id="header-wind-speed" class="is-stale">--</strong>
-      </span>
-    </div>
+    <button type="button" id="home-button" class="icon-button" aria-label="Home">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <path d="M4 11 12 4l8 7v9H4v-9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path>
+      </svg>
+    </button>
+    <div id="status-strip" class="status-strip" aria-label="Boat status"></div>
     <div class="header-actions">
-      <button type="button" id="night-toggle" class="night" aria-pressed="false">Night</button>
+      <button type="button" id="configure-toggle" class="icon-button" aria-label="Configure" aria-pressed="false">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"></circle>
+          <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+        </svg>
+      </button>
       <button type="button" id="manage-toggle" class="icon-button" aria-label="Manage" aria-pressed="false">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <rect x="3" y="3" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
@@ -154,22 +148,19 @@ app.innerHTML = `
           <rect x="14" y="14" width="7" height="7" rx="1.2" fill="none" stroke="currentColor" stroke-width="2"></rect>
         </svg>
       </button>
-      <p id="link-status" class="status">Looking for the boat</p>
     </div>
   </header>
-  <p id="sim-banner" class="banner" hidden></p>
+  <div id="alarm-banner" class="alarm-banner" hidden>
+    <button type="button" id="alarm-banner-open" class="alarm-banner-main" data-open-page="alarms">
+      <span id="alarm-banner-severity"></span>
+      <span id="alarm-banner-message"></span>
+      <span id="alarm-banner-more"></span>
+    </button>
+    <button type="button" id="alarm-banner-ack" class="action">Acknowledge</button>
+  </div>
   <p id="link-banner" class="banner bad" hidden aria-live="assertive"></p>
-  <p id="sound-banner" class="banner sound-banner"><button type="button" id="enable-sound">Enable sound</button> Alarms beep and vibrate while this page is open.</p>
-  <p class="safety">Watch only. This app does not steer, start the engine, or run pumps.</p>
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
-  <nav id="page-nav" data-minimized="false">
-    <button type="button" id="nav-toggle" class="nav-toggle" aria-expanded="true" aria-controls="nav-pages">
-      <span class="chevron" aria-hidden="true"></span>
-      <span class="nav-toggle-text">Pages</span>
-    </button>
-    <div id="nav-pages"></div>
-  </nav>
   <dialog id="catalog-dialog">
     <input id="catalog-search" placeholder="Search widgets" aria-label="Search widgets" />
     <div id="catalog-results"></div>
@@ -229,31 +220,59 @@ app.innerHTML = `
 
 const pageRoot = byId<HTMLElement>("page-root");
 const editBar = byId<HTMLElement>("edit-bar");
-const nav = byId<HTMLElement>("page-nav");
-const navPages = byId<HTMLElement>("nav-pages");
-applyNavMinimized(readNavMinimized());
+const statusStrip = byId<HTMLElement>("status-strip");
 
 document.documentElement.dataset.theme = appNight ? "night" : "day";
-byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
-byId<HTMLButtonElement>("night-toggle").textContent = appNight ? "Day" : "Night";
 syncManageButton();
+syncConfigureButton();
 
 app.addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
-  if (target.closest("#nav-toggle")) {
-    const minimized = nav.dataset.minimized !== "true";
-    applyNavMinimized(minimized);
-    writeNavMinimized(minimized);
+  if (target.closest("#home-button")) {
+    openPage(HOME_PAGE);
     return;
   }
-  const pageButton = target.closest<HTMLButtonElement>("nav button[data-page], button[data-open-page]");
+  if (target.closest("#configure-toggle")) {
+    editing = false;
+    openPage(CONFIG_PAGE);
+    return;
+  }
+  if (target.closest("#config-done")) {
+    openPage(HOME_PAGE);
+    return;
+  }
+  if (target.closest("#config-night")) {
+    toggleNight();
+    return;
+  }
+  if (target.closest("#config-sound")) {
+    if (alarmSound.enabled()) alarmSound.disable();
+    else void alarmSound.enable();
+    builtKey = "";
+    paint();
+    return;
+  }
+  const pointToggle = target.closest<HTMLButtonElement>("button[data-header-toggle]");
+  if (pointToggle?.dataset.headerToggle && isHeaderPointId(pointToggle.dataset.headerToggle)) {
+    headerPoints = toggleHeaderPoint(headerPoints, pointToggle.dataset.headerToggle);
+    writeHeaderPoints(headerPoints);
+    builtKey = "";
+    paint();
+    return;
+  }
+  const pointMove = target.closest<HTMLButtonElement>("button[data-header-move]");
+  if (pointMove?.dataset.headerMove && isHeaderPointId(pointMove.dataset.headerMove) && (pointMove.dataset.move === "up" || pointMove.dataset.move === "down")) {
+    headerPoints = moveHeaderPoint(headerPoints, pointMove.dataset.headerMove, pointMove.dataset.move === "up" ? -1 : 1);
+    writeHeaderPoints(headerPoints);
+    builtKey = "";
+    paint();
+    return;
+  }
+  const pageButton = target.closest<HTMLButtonElement>("button[data-page], button[data-open-page]");
   const nextPage = pageButton?.dataset.page ?? pageButton?.dataset.openPage;
   if (nextPage) {
-    activePageId = nextPage;
-    builtKey = "";
-    if (nextPage === LOG_PAGE) ensureLogLoaded();
-    paint();
+    openPage(nextPage);
     return;
   }
   if (activePageId === LOG_PAGE && handleLogClick(target)) return;
@@ -319,27 +338,19 @@ byId("manage-toggle").addEventListener("click", () => {
   returnPageId = activePageId;
   editing = true;
   undo = [];
-  if (activePageId === LOG_PAGE) activePageId = pagesForDevice(layout)[0]?.id ?? "now";
-  builtKey = "";
-  paint();
-});
-byId("night-toggle").addEventListener("click", () => {
-  appNight = !appNight;
-  document.documentElement.dataset.theme = appNight ? "night" : "day";
-  byId<HTMLButtonElement>("night-toggle").textContent = appNight ? "Day" : "Night";
-  byId<HTMLButtonElement>("night-toggle").setAttribute("aria-pressed", appNight ? "true" : "false");
-  try {
-    localStorage.setItem("sailboat-theme", appNight ? "night" : "day");
-  } catch {
-    // The theme still applies for this visit.
+  if (activePageId === LOG_PAGE || activePageId === HOME_PAGE || activePageId === CONFIG_PAGE) {
+    activePageId = pagesForDevice(layout)[0]?.id ?? "now";
   }
   builtKey = "";
   paint();
 });
-byId("enable-sound").addEventListener("click", () => {
-  void alarmSound.enable().then((on) => {
-    byId("sound-banner").hidden = on;
-  });
+window.addEventListener("hashchange", () => {
+  const id = pageFromHash(location.hash, layout.pages.map((page) => page.id));
+  if (id === activePageId) return;
+  activePageId = id;
+  builtKey = "";
+  if (id === LOG_PAGE) ensureLogLoaded();
+  paint();
 });
 pageRoot.addEventListener("click", (event) => {
   const target = event.target;
@@ -365,6 +376,7 @@ void boot();
 
 async function boot(): Promise<void> {
   layout = await loadStoredLayout();
+  activePageId = pageFromHash(location.hash, layout.pages.map((page) => page.id));
   saved = structuredClone(layout);
   void refreshState();
   void seedSignalk();
@@ -394,15 +406,24 @@ async function boot(): Promise<void> {
 
 function paint(): void {
   syncManageButton();
+  syncConfigureButton();
   paintStatus();
+  paintAlarmBanner();
   alarmSound.sync(boat?.alarms ?? []);
   paintHeaderStrip();
-  const pages = pagesForDevice(layout);
-  if (activePageId !== LOG_PAGE && !layout.pages.some((page) => page.id === activePageId)) {
-    activePageId = pages[0]?.id ?? "now";
+  if (!isSpecialPage(activePageId) && !layout.pages.some((page) => page.id === activePageId)) {
+    activePageId = HOME_PAGE;
   }
-  renderNav(navPages, pages, activePageId, boat?.alarms.filter((alarm) => !alarm.acknowledged).length ?? 0);
-  appendLogNav();
+  if (activePageId === HOME_PAGE) {
+    editBar.hidden = true;
+    paintHome();
+    return;
+  }
+  if (activePageId === CONFIG_PAGE) {
+    editBar.hidden = true;
+    paintConfig();
+    return;
+  }
   if (activePageId === LOG_PAGE) {
     editBar.hidden = true;
     paintLog();
@@ -435,22 +456,82 @@ function layoutWidthBand(width: number): number {
 
 function paintHeaderStrip(): void {
   const paths = boat?.paths ?? {};
-  paintHeader({
+  paintHeader(
+    statusStrip,
+    formatHeaderPoints(headerPoints, {
+      now: Date.now(),
+      staleAfterMs: (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000,
+      units: { speed: boat?.units?.speed ?? "kn", depth: boat?.units?.depth ?? "m" },
+      paths: {
+        sog: paths.sog,
+        depth: paths.depth,
+        aws: paths.aws,
+        awa: paths.awa,
+        heading: paths.heading,
+        houseSoc: boat?.house?.soc ?? paths.houseSoc,
+        houseCurrent: boat?.house?.current,
+        houseVoltage: boat?.house?.voltage,
+        starterVoltage: paths.starterVoltage,
+      },
+      readings: live,
+    }),
+  );
+}
+
+function paintHome(): void {
+  const items = launcherItems(pagesForDevice(layout));
+  const key = JSON.stringify(items);
+  if (key === builtKey) return;
+  builtKey = key;
+  pageRoot.replaceChildren(renderHome(items));
+}
+
+function paintConfig(): void {
+  const label = linkLabel({
+    apiOnline,
+    signalkConnected: boat?.signalkConnected ?? false,
+    link,
     now: Date.now(),
-    staleAfterMs: (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000,
-    speedUnit: boat?.units?.speed ?? "kn",
-    alarms: boat?.alarms ?? [],
-    readings: live,
-    paths: {
-      position: paths.position,
-      soc: boat?.house?.soc ?? paths.houseSoc,
-      current: boat?.house?.current,
-      awa: paths.awa,
-      aws: paths.aws,
-      tws: paths.tws,
-      stw: paths.stw,
-    },
+    linkOpenedAt,
+    lastOwnDeltaAt,
   });
+  const key = JSON.stringify({ points: headerPoints, sound: alarmSound.enabled(), night: appNight, simulated: boat?.simulated ?? false, boatName: boat ? `${boat.boat.builder} ${boat.boat.model}` : "" });
+  if (key !== builtKey) {
+    builtKey = key;
+    pageRoot.replaceChildren(
+      renderConfig({
+        points: headerPoints,
+        soundOn: alarmSound.enabled(),
+        night: appNight,
+        boatName: boat ? `${boat.boat.builder} ${boat.boat.model}` : "",
+        linkText: label.text,
+        linkClass: label.className,
+        simulated: boat?.simulated ?? false,
+      }),
+    );
+    return;
+  }
+  paintConfigStatus(label.text, label.className);
+}
+
+function paintAlarmBanner(): void {
+  const alarms = (boat?.alarms ?? []) as BannerAlarm[];
+  noteAlarmTimes(alarms, alarmSeen, Date.now());
+  const banner = alarmBanner(alarms, alarmSeen);
+  const host = byId<HTMLElement>("alarm-banner");
+  if (banner.hidden) {
+    host.hidden = true;
+    return;
+  }
+  host.hidden = false;
+  host.dataset.severity = banner.alarm.severity;
+  byId("alarm-banner-severity").textContent = banner.alarm.severity === "warning" ? "Warning" : "Alarm";
+  byId("alarm-banner-message").textContent = banner.alarm.message;
+  byId("alarm-banner-more").textContent = banner.extra > 0 ? `${banner.extra} more` : "";
+  const ack = byId<HTMLButtonElement>("alarm-banner-ack");
+  ack.dataset.ack = banner.alarm.id;
+  ack.disabled = banner.alarm.acknowledged;
+  ack.textContent = banner.alarm.acknowledged ? "Acknowledged" : "Acknowledge";
 }
 
 function model(): ScreenModel {
@@ -481,17 +562,6 @@ function model(): ScreenModel {
 }
 
 function paintStatus(): void {
-  const status = byId("link-status");
-  const label = linkLabel({
-    apiOnline,
-    signalkConnected: boat?.signalkConnected ?? false,
-    link,
-    now: Date.now(),
-    linkOpenedAt,
-    lastOwnDeltaAt,
-  });
-  status.textContent = label.text;
-  status.className = label.className;
   const linkBanner = byId("link-banner");
   const bannerText = boatBanner({
     apiOnline,
@@ -502,12 +572,17 @@ function paintStatus(): void {
   });
   linkBanner.hidden = bannerText == null;
   linkBanner.textContent = bannerText ?? "";
-  if (boat) byId("boat-name").textContent = `${boat.boat.builder} ${boat.boat.model}`;
-  const banner = byId("sim-banner");
-  if (boat?.simulated) {
-    banner.hidden = false;
-    banner.textContent = "Simulated data. This is the fake boat, not a live fix.";
-  } else banner.hidden = true;
+  if (activePageId === CONFIG_PAGE) {
+    const label = linkLabel({
+      apiOnline,
+      signalkConnected: boat?.signalkConnected ?? false,
+      link,
+      now: Date.now(),
+      linkOpenedAt,
+      lastOwnDeltaAt,
+    });
+    paintConfigStatus(label.text, label.className);
+  }
 }
 
 function paintEditBar(): void {
@@ -889,9 +964,39 @@ function syncManageButton(): void {
   byId<HTMLButtonElement>("manage-toggle").setAttribute("aria-pressed", editing ? "true" : "false");
 }
 
+function syncConfigureButton(): void {
+  byId<HTMLButtonElement>("configure-toggle").setAttribute("aria-pressed", activePageId === CONFIG_PAGE ? "true" : "false");
+}
+
+function isSpecialPage(id: string): boolean {
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE;
+}
+
+function openPage(id: string): void {
+  if (id === HOME_PAGE || id === CONFIG_PAGE) editing = false;
+  activePageId = id;
+  const hash = id === HOME_PAGE ? "" : `#${id}`;
+  if (location.hash !== hash) history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);
+  builtKey = "";
+  if (id === LOG_PAGE) ensureLogLoaded();
+  paint();
+}
+
+function toggleNight(): void {
+  appNight = !appNight;
+  document.documentElement.dataset.theme = appNight ? "night" : "day";
+  try {
+    localStorage.setItem("sailboat-theme", appNight ? "night" : "day");
+  } catch {
+    // The theme still applies for this visit.
+  }
+  builtKey = "";
+  paint();
+}
+
 function leaveManage(): void {
   editing = false;
-  if (returnPageId === LOG_PAGE || layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
+  if (isSpecialPage(returnPageId) || layout.pages.some((page) => page.id === returnPageId)) activePageId = returnPageId;
   builtKey = "";
   paint();
 }
@@ -1021,26 +1126,6 @@ function pageSelect(selected: string): HTMLSelectElement {
     paint();
   });
   return select;
-}
-
-function appendLogNav(): void {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.dataset.page = LOG_PAGE;
-  button.textContent = "Log";
-  if (activePageId === LOG_PAGE) button.setAttribute("aria-current", "page");
-  navPages.append(button);
-}
-
-function applyNavMinimized(minimized: boolean): void {
-  nav.dataset.minimized = minimized ? "true" : "false";
-  document.documentElement.dataset.nav = minimized ? "minimized" : "expanded";
-  const toggle = document.getElementById("nav-toggle");
-  if (!(toggle instanceof HTMLButtonElement)) return;
-  toggle.setAttribute("aria-expanded", minimized ? "false" : "true");
-  toggle.setAttribute("aria-label", minimized ? "Expand pages" : "Minimize pages");
-  const label = toggle.querySelector(".nav-toggle-text");
-  if (label) label.textContent = minimized ? "Pages" : "Hide pages";
 }
 
 function paintLog(): void {

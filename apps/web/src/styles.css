@@ -28,35 +28,27 @@ body {
 
 button, input { font: inherit; color: inherit; }
 
-:root { --nav-space: 11rem; }
-html[data-nav="minimized"] { --nav-space: 4.25rem; }
-
 #app {
   max-width: 90rem;
   margin: 0 auto;
   padding:
-    calc(1rem + env(safe-area-inset-top))
+    calc(0.75rem + env(safe-area-inset-top))
     1rem
-    calc(var(--nav-space) + env(safe-area-inset-bottom));
-  transition: padding-bottom 160ms ease;
+    calc(1.25rem + env(safe-area-inset-bottom));
 }
 
 header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "brand actions"
-    "strip strip";
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 0.2rem 0.45rem;
+  gap: 0.35rem 0.5rem;
   margin-bottom: 0.55rem;
   position: sticky;
   top: env(safe-area-inset-top);
   z-index: 2;
   background: var(--bg);
 }
-.brand { grid-area: brand; min-width: 0; }
-.status-strip { grid-area: strip; }
+.status-strip { min-width: 0; }
 
 .eyebrow {
   margin: 0;
@@ -333,80 +325,71 @@ dd {
 }
 .recent time { display: block; color: var(--muted); font-size: 0.75rem; }
 
-nav {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
+.alarm-banner {
   display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  padding: 0.15rem 0.6rem calc(0.35rem + env(safe-area-inset-bottom));
-  background: rgb(7 20 28 / 92%);
-  border-top: 1px solid var(--line);
-  backdrop-filter: blur(10px);
+  align-items: stretch;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0.35rem;
+  border-radius: 0.9rem;
+  background: #3a1212;
+  border: 1px solid #a33;
 }
-
-#nav-pages {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 0.25rem;
-  max-height: 12rem;
-  overflow: hidden;
-  opacity: 1;
-  transition: max-height 160ms ease, opacity 160ms ease;
+.alarm-banner[hidden] { display: none; }
+.alarm-banner[data-severity="warning"] {
+  background: #3a2c12;
+  border-color: #a80;
 }
-
-nav[data-minimized="true"] #nav-pages {
-  max-height: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-button.nav-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  width: 100%;
+.alarm-banner-main {
+  flex: 1;
+  min-width: 0;
   min-height: 48px;
-  margin: 0;
+  display: grid;
+  gap: 0.1rem;
+  text-align: left;
   border: 0;
   border-radius: 0.7rem;
   background: transparent;
-  color: var(--text);
-  font-size: 0.85rem;
-  font-weight: 650;
+  color: #ffd0d0;
+  padding: 0.35rem 0.55rem;
 }
-
-button.nav-toggle .chevron {
-  width: 0.55rem;
-  height: 0.55rem;
-  border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor;
-  transform: rotate(45deg);
-  transition: transform 160ms ease;
+.alarm-banner[data-severity="warning"] .alarm-banner-main { color: #ffe3b0; }
+#alarm-banner-severity {
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
+#alarm-banner-message { font-size: 1.02rem; font-weight: 650; }
+#alarm-banner-more { color: inherit; opacity: 0.85; font-size: 0.85rem; }
+.alarm-banner .action { width: auto; min-width: 7.5rem; align-self: center; }
 
-nav[data-minimized="true"] button.nav-toggle .chevron {
-  transform: rotate(-135deg) translateY(-2px);
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  #app, #nav-pages, button.nav-toggle .chevron { transition: none; }
+@media (min-width: 800px) {
+  .home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-
-nav button {
-  min-height: 52px;
-  border-radius: 0.8rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-
-nav button[aria-current="page"] {
+.home-tile {
+  min-height: 7rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
   background: var(--bg-raise);
   color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 650;
 }
+.home-tile svg { color: var(--sail); }
+.config { display: grid; gap: 0.75rem; }
+.config-points { display: grid; gap: 0.4rem; }
+.config-point { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem; align-items: center; }
+.config-point button[aria-pressed="true"] { color: var(--sail); }
 
 .logbook { display: grid; gap: 0.75rem; }
 .logbook .choices { display: flex; flex-wrap: wrap; gap: 0.4rem; }
@@ -678,7 +661,7 @@ dialog.awa-config input[type="number"] { font-size: 1rem; padding: 0.45rem 0.55r
 
 .header-actions { grid-area: actions; display: flex; flex-wrap: nowrap; gap: 0.35rem; justify-content: flex-end; align-items: center; }
 header button.night { min-height: 32px; padding: 0.1rem 0.55rem; font-size: 0.78rem; }
-header button.icon-button { width: 2rem; height: 2rem; flex-shrink: 0; }
+header button.icon-button { width: 3rem; height: 3rem; flex-shrink: 0; }
 .status-strip {
   display: flex;
   flex-wrap: wrap;
@@ -775,8 +758,8 @@ button.mini, .edit-row select {
 button.icon-button {
   display: grid;
   place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 3rem;
+  height: 3rem;
   padding: 0;
   border-radius: 999px;
   border: 1px solid var(--line);

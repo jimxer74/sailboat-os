@@ -21,6 +21,9 @@ export function createAlarmSound(tone: AlarmTone) {
       enabled = await tone.unlock();
       return enabled;
     },
+    disable(): void {
+      enabled = false;
+    },
     sync(alarms: AlarmPulse[]): void {
       const active = new Set(alarms.filter((alarm) => !alarm.acknowledged).map((alarm) => alarm.id));
       for (const id of announced) {

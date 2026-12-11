@@ -1,0 +1,133 @@
+import { HEADER_POINT_IDS, headerPointLabel, type HeaderPointId } from "./header-points";
+
+export type ConfigModel = {
+  points: readonly HeaderPointId[];
+  soundOn: boolean;
+  night: boolean;
+  boatName: string;
+  linkText: string;
+  linkClass: string;
+  simulated: boolean;
+};
+
+export function renderConfig(model: ConfigModel): HTMLElement {
+  const root = document.createElement("div");
+  root.className = "config";
+  root.append(headerSection(model.points));
+  root.append(soundSection(model.soundOn));
+  root.append(displaySection(model.night));
+  root.append(statusSection(model));
+  const done = document.createElement("button");
+  done.type = "button";
+  done.id = "config-done";
+  done.className = "action";
+  done.textContent = "Done";
+  root.append(done);
+  return root;
+}
+
+export function paintConfigStatus(linkText: string, linkClass: string): void {
+  const node = document.getElementById("config-link");
+  if (!node) return;
+  node.textContent = linkText;
+  node.className = linkClass;
+}
+
+function headerSection(selected: readonly HeaderPointId[]): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("Header"));
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "Numbers only. Shown left to right.";
+  section.append(note);
+  const list = document.createElement("div");
+  list.className = "config-points";
+  const ordered = [...selected, ...HEADER_POINT_IDS.filter((id) => !selected.includes(id))];
+  ordered.forEach((id) => {
+    const on = selected.includes(id);
+    const row = document.createElement("div");
+    row.className = "config-point";
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.dataset.headerToggle = id;
+    toggle.setAttribute("aria-pressed", on ? "true" : "false");
+    toggle.textContent = headerPointLabel(id);
+    const up = moveButton(id, "up", "Up");
+    const down = moveButton(id, "down", "Down");
+    up.disabled = !on || selected[0] === id;
+    down.disabled = !on || selected[selected.length - 1] === id;
+    row.append(toggle, up, down);
+    list.append(row);
+  });
+  section.append(list);
+  return section;
+}
+
+function soundSection(on: boolean): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("Sound"));
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "config-sound";
+  button.className = "action secondary";
+  button.setAttribute("aria-pressed", on ? "true" : "false");
+  button.textContent = on ? "Alarm sound on" : "Alarm sound off";
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "Sound starts from this tap and lasts for this visit.";
+  section.append(button, note);
+  return section;
+}
+
+function displaySection(night: boolean): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("Display"));
+  const button = document.createElement("button");
+  button.type = "button";
+  button.id = "config-night";
+  button.className = "action secondary";
+  button.setAttribute("aria-pressed", night ? "true" : "false");
+  button.textContent = night ? "Night on" : "Night off";
+  section.append(button);
+  return section;
+}
+
+function statusSection(model: ConfigModel): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("Boat"));
+  const name = document.createElement("p");
+  name.textContent = model.boatName || "Boat";
+  const link = document.createElement("p");
+  link.id = "config-link";
+  link.className = model.linkClass;
+  link.textContent = model.linkText;
+  section.append(name, link);
+  if (model.simulated) {
+    const sim = document.createElement("p");
+    sim.className = "hint";
+    sim.textContent = "Simulated data. This is the fake boat, not a live fix.";
+    section.append(sim);
+  }
+  return section;
+}
+
+function heading(text: string): HTMLElement {
+  const node = document.createElement("h2");
+  node.textContent = text;
+  return node;
+}
+
+function moveButton(id: HeaderPointId, direction: "up" | "down", label: string): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "mini";
+  button.dataset.headerMove = id;
+  button.dataset.move = direction;
+  button.textContent = label;
+  button.setAttribute("aria-label", `${label} ${headerPointLabel(id)}`);
+  return button;
+}
