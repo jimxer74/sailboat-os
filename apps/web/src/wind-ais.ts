@@ -188,9 +188,9 @@ export function aisTargetIdFromClick(target: EventTarget | null): string | null 
 
 export function aisTriangleMarkup(marker: WindAisMarker): string {
   if (marker.relBearingDeg == null) return "";
-  const [x, y] = rimPoint(marker.relBearingDeg, 126);
+  const [x, y] = rimPoint(marker.relBearingDeg, 164);
   const size = marker.size;
-  const turn = marker.relCogDeg ?? 0;
+  const turn = marker.relBearingDeg;
   const points = `0,${round1(-size)} ${round1(size * 0.72)},${round1(size * 0.78)} ${round1(-size * 0.72)},${round1(size * 0.78)}`;
   const selected = marker.selected ? " selected" : "";
   return `<g class="ais-target${selected}" data-ais-target="${escapeAttr(marker.id)}" transform="translate(${x} ${y}) rotate(${turn.toFixed(2)})"><circle class="ais-hit" r="${Math.max(14, size + 4)}" fill="transparent"/><polygon class="ais-triangle" points="${points}" fill="${marker.color}"/></g>`;

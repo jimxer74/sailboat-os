@@ -52,6 +52,8 @@ export type DialState = {
   range: AwaRange | null;
   /** Apparent wind is outside the enabled range. The engine may still be waiting out its delay. */
   outside: boolean;
+  /** Boat heading in degrees, 0 at north. Null draws the rose with north at the bow. */
+  headingDeg?: number | null;
   ais?: WindAisMarker[];
 };
 
@@ -118,7 +120,7 @@ export function windInstrumentHtml(): string {
 
 export function dialMarkup(state: DialState): string {
   const parts: string[] = [];
-  parts.push(`<svg class="wind-instrument" viewBox="-36 -36 312 312" role="img">`);
+  parts.push(`<svg class="wind-instrument" viewBox="-64 -64 368 368" role="img">`);
   parts.push(`<circle class="bezel" cx="120" cy="120" r="112"/>`);
   parts.push(`<circle class="face" cx="120" cy="120" r="100"/>`);
   parts.push(band(20, 60, 98, 86, "sector close-stbd"));
@@ -148,6 +150,7 @@ export function dialMarkup(state: DialState): string {
       }
     }
   }
+  parts.push(compassRingMarkup(state.headingDeg ?? null));
   parts.push(`<path class="hull" d="M120,78 L130,114 L125,128 L115,128 L110,114 Z"/>`);
   parts.push(`<path class="hull-line" d="M120,90 L120,124"/>`);
   parts.push(needle("twa-pointer", "twa-needle", "T", state.twaDeg));
@@ -198,6 +201,7 @@ export function paintWind(model: WindModel, root: ParentNode = scope ?? document
       twaDeg,
       range: model.awa,
       outside: outside || model.alarming,
+      headingDeg: heading == null && cog == null ? null : wrapDegrees(radiansToDegrees((heading ?? cog) as number)),
       ais,
     });
   }
@@ -383,6 +387,43 @@ export function openConfigDialog(dialog: { showModal?: () => void; setAttribute:
 function closeDialog(dialog: HTMLDialogElement): void {
   if (typeof dialog.close === "function") dialog.close();
   dialog.removeAttribute("open");
+}
+
+const COMPASS_POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+
+/** Boat-up angle of a true compass bearing. Missing heading leaves north at the bow. */
+export function compassDialAngle(trueDeg: number, headingDeg: number | null): number {
+  const heading = headingDeg == null || !Number.isFinite(headingDeg) ? 0 : headingDeg;
+  return wrapDegrees(trueDeg - heading);
+}
+
+export function compassRingMarkup(headingDeg: number | null): string {
+  const heading = headingDeg == null || !Number.isFinite(headingDeg) ? null : headingDeg;
+  const parts: string[] = [];
+  parts.push(`<g class="compass-ring" data-compass-heading="${heading == null ? "" : round(heading)}">`);
+  parts.push(`<circle class="compass-arc" cx="120" cy="120" r="122"/>`);
+  for (let deg = 0; deg < 360; deg += 10) {
+    const at = compassDialAngle(deg, heading);
+    const major = deg % 30 === 0;
+    const [x1, y1] = pt(at, major ? 116 : 118);
+    const [x2, y2] = pt(at, major ? 126 : 123);
+    parts.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="compass-tick${major ? " major" : ""}"/>`);
+  }
+  for (let index = 0; index < COMPASS_POINTS.length; index += 1) {
+    const label = COMPASS_POINTS[index] ?? "N";
+    const at = compassDialAngle(index * 45, heading);
+    const [x, y] = pt(at, 136);
+    const kind = label === "N" ? "compass-label cardinal north" : index % 2 === 0 ? "compass-label cardinal" : "compass-label";
+    parts.push(`<text x="${x}" y="${y}" class="${kind}">${label}</text>`);
+  }
+  for (let deg = 30; deg < 360; deg += 30) {
+    if (deg % 90 === 0) continue;
+    const at = compassDialAngle(deg, heading);
+    const [x, y] = pt(at, 136);
+    parts.push(`<text x="${x}" y="${y}" class="compass-label degree">${String(deg).padStart(3, "0")}</text>`);
+  }
+  parts.push(`</g>`);
+  return parts.join("");
 }
 
 function needle(id: string, className: string, label: string, degrees: number | null): string {

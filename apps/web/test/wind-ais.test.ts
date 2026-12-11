@@ -92,7 +92,7 @@ test("relative bearing and course are measured from the boat heading", () => {
   assert.equal(relativeDegrees(null, 0), null);
   const marker = markerOf({
     relBearingDeg: 90,
-    relCogDeg: 90,
+    relCogDeg: 15,
     size: 10,
     color: "rgb(226, 59, 59)",
   });
@@ -102,6 +102,10 @@ test("relative bearing and course are measured from the boat heading", () => {
   assert.ok(Number(moved[1]) > 120);
   assert.ok(Math.abs(Number(moved[2]) - 120) < 1);
   assert.equal(Number(moved[3]), 90);
+  const aimed = aisTriangleMarkup(markerOf({ relBearingDeg: -40, relCogDeg: 80 }));
+  const turned = aimed.match(/rotate\(([-\d.]+)\)/);
+  assert.ok(turned);
+  assert.equal(Number(turned[1]), -40);
   assert.match(markup, /fill="transparent"/);
   assert.match(markup, /r="14"/);
   assert.equal(aisTriangleMarkup({ ...marker, relBearingDeg: null }), "");

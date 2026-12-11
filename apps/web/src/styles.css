@@ -650,7 +650,21 @@ article.wind-widget {
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
-.bezel { fill: #141820; stroke: #9aa3ad; stroke-width: 10; }
+.bezel { fill: #141820; stroke: #9aa3ad; stroke-width: 3.5; }
+.compass-arc { fill: none; stroke: #6d7b88; stroke-width: 1; }
+.compass-tick { stroke: #8b97a3; stroke-width: 1; }
+.compass-tick.major { stroke: #d5dee6; stroke-width: 1.6; }
+.compass-label {
+  fill: #c5ced6;
+  font-size: 8px;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font-family: ui-sans-serif, "Segoe UI", sans-serif;
+}
+.compass-label.degree { fill: #9aa7b2; font-size: 7.5px; font-weight: 500; }
+.compass-label.cardinal { fill: #e7eef3; font-size: 9px; }
+.compass-label.north { fill: #f7fbff; font-size: 12px; font-weight: 700; }
 .face { fill: #1c2430; }
 .sector.close-port { fill: #e23b3b; }
 .sector.close-stbd { fill: #2f9e62; }
@@ -683,6 +697,10 @@ article.wind-widget {
 .awa-band.alarm { stroke: #ffd0d0; }
 
 [data-theme="night"] .bezel { fill: #140404; stroke: #6a3030; }
+[data-theme="night"] .compass-arc, [data-theme="night"] .compass-tick { stroke: #a87878; }
+[data-theme="night"] .compass-tick.major { stroke: #ffd2c8; }
+[data-theme="night"] .compass-label { fill: #e7b2aa; }
+[data-theme="night"] .compass-label.cardinal, [data-theme="night"] .compass-label.north { fill: #ffd2c8; }
 [data-theme="night"] .face { fill: #1a0808; }
 [data-theme="night"] .sector.close-port { fill: #ff6b5c; }
 [data-theme="night"] .sector.close-stbd { fill: #5c8f78; }

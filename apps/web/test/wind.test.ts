@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { awaOutside, dialMarkup, openConfigDialog, windInstrumentHtml, type AwaRange } from "../src/wind.ts";
+import { awaOutside, compassRingMarkup, dialMarkup, openConfigDialog, windInstrumentHtml, type AwaRange } from "../src/wind.ts";
 
 const range: AwaRange = { enabled: true, minDeg: 30, maxDeg: 60, delayS: 10, hysteresisDeg: 3 };
 
@@ -34,6 +34,7 @@ test("the wind instrument has no depth readout and opens its alarm settings", ()
   assert.match(css, /\.wind-ais\s*\{[^}]*border:\s*1px solid var\(--line\)/);
   assert.match(css, /\.wind-ais\[hidden\]\s*\{[^}]*display:\s*none/);
   assert.match(css, /\.wind-ais-facts\s*\{[^}]*repeat\(auto-fit,\s*minmax\(min\(100%,\s*8\.5rem\),\s*1fr\)\)/);
+  assert.match(css, /\.bezel\s*\{[^}]*stroke-width:\s*3\.5/);
   assert.match(html, /id="awa-config-open"/);
   assert.match(html, /id="awa-config"/);
   assert.match(html, /aria-label="Wind alarm settings"/);
@@ -46,6 +47,40 @@ test("the wind instrument has no depth readout and opens its alarm settings", ()
   });
   assert.equal(opened, true);
 });
+
+test("the outer compass ring rotates with heading and keeps its labels upright", () => {
+  const northUp = compassRingMarkup(0);
+  for (const label of ["N", "NE", "E", "SE", "S", "SW", "W", "NW", "030", "060", "120", "150", "210", "240", "300", "330"]) {
+    assert.match(northUp, new RegExp(`>${label}<`));
+  }
+  assert.match(northUp, /class="compass-label cardinal north"/);
+  assert.doesNotMatch(northUp, /NaN/);
+  const bow = compassLabel(northUp, "N");
+  assert.ok(bow.y < 120);
+  assert.ok(Math.abs(bow.x - 120) < 1);
+
+  const headingEast = compassRingMarkup(90);
+  const north = compassLabel(headingEast, "N");
+  const east = compassLabel(headingEast, "E");
+  assert.ok(north.x < 120);
+  assert.ok(Math.abs(north.y - 120) < 1);
+  assert.ok(east.y < 120);
+  assert.ok(Math.abs(east.x - 120) < 1);
+  assert.equal(headingEast.includes("rotate("), false);
+
+  const missing = compassRingMarkup(null);
+  assert.doesNotMatch(missing, /NaN/);
+  assert.match(missing, /data-compass-heading=""/);
+  const fallback = compassLabel(missing, "N");
+  assert.ok(fallback.y < 120);
+  assert.match(dialMarkup({ awaDeg: 0, twaDeg: 0, range: null, outside: false, headingDeg: 30 }), /class="compass-ring"/);
+});
+
+function compassLabel(markup: string, label: string): { x: number; y: number } {
+  const match = markup.match(new RegExp(`<text x="([-\\d.]+)" y="([-\\d.]+)" class="[^"]*">${label}</text>`));
+  assert.ok(match, label);
+  return { x: Number(match[1]), y: Number(match[2]) };
+}
 
 test("the dial draws the set range on both tacks and marks an angle outside it", () => {
   const calm = dialMarkup({ awaDeg: 40, twaDeg: 55, range, outside: false });
