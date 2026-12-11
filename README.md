@@ -38,7 +38,7 @@ flowchart LR
   alarms --> uplink[ntfy when a tunnel is up]
 ```
 
-At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). Nothing has been bought. Later work is listed in [ROADMAP.md](ROADMAP.md).
+At home the same processes run in Docker. A multiplexed log stands in for the backbone. Details, including how the anchor circle is computed, are in [docs/architecture.md](docs/architecture.md). A separate computer for a local language model, if one is added later, is discussed in [docs/local-llm-hardware.md](docs/local-llm-hardware.md). Temperature sensors for the HR38 are sketched in [docs/temperature-sensing.md](docs/temperature-sensing.md). The approximate electrical layout is in [docs/electrical.md](docs/electrical.md). The logbook (v1) is in [docs/logbook.md](docs/logbook.md). A parked note on Raymarine EV-200 visibility, and optional manual remote control, is in [docs/autopilot-control.md](docs/autopilot-control.md). Nothing has been bought. Later work is listed in [ROADMAP.md](ROADMAP.md).
 
 ## The HR38, as recorded
 
@@ -171,6 +171,7 @@ npm run generate:log
 | `docs/temperature-sensing.md` | Research note on BLE and 1-Wire temperatures for the HR38. Nothing bought. |
 | `docs/electrical.md` | Approximate HR38 electrical layout from the owner's diagram. Indicative only. |
 | `docs/logbook.md` | Logbook design, plus the v1 one-tap log. Local and append-only. |
+| `docs/autopilot-control.md` | Parked research on EV-200 status and optional manual remote control. Not implemented. |
 
 ## Development without the full stack
 
