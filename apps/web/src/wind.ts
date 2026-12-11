@@ -78,23 +78,23 @@ export function windInstrumentHtml(): string {
       <p><span>HDG</span> <strong id="wind-hdg">--</strong></p>
       <p><span>COG</span> <strong id="wind-cog">--</strong></p>
     </div>
-    <div class="wind-stage">
-      <p class="speed-read"><span>SOG</span><strong><span id="wind-sog">--</span><span id="wind-sog-unit" class="unit"> kn</span></strong></p>
-      <div id="wind-dial">
-        <div id="wind-svg"></div>
-        <button type="button" id="wind-centre" class="wind-centre" aria-label="Toggle true and apparent wind speed">
-          <span id="wind-centre-label">TRUE WIND</span>
-          <strong id="wind-centre-value">--</strong>
-          <span id="wind-centre-unit">kn</span>
-        </button>
-      </div>
-      <p class="speed-read speed-read-right"><span>STW</span><strong><span id="wind-stw">--</span><span id="wind-stw-unit" class="unit"> kn</span></strong></p>
+    <div id="wind-dial">
+      <div id="wind-svg"></div>
+      <button type="button" id="wind-centre" class="wind-centre" aria-label="Toggle true and apparent wind speed">
+        <span id="wind-centre-label">TRUE WIND</span>
+        <strong id="wind-centre-value">--</strong>
+        <span id="wind-centre-unit">kn</span>
+      </button>
     </div>
     <p id="wind-summary" class="sr-only"></p>
-    <section id="wind-ais" class="wind-ais" hidden>
-      <h2 id="wind-ais-name">AIS</h2>
-      <dl id="wind-ais-facts"></dl>
-    </section>
+    <div class="wind-foot">
+      <p class="speed-read"><span>SOG</span><strong><span id="wind-sog">--</span><span id="wind-sog-unit" class="unit"> kn</span></strong></p>
+      <section id="wind-ais" class="wind-ais" hidden>
+        <h2 id="wind-ais-name">AIS</h2>
+        <dl id="wind-ais-facts"></dl>
+      </section>
+      <p class="speed-read speed-read-right"><span>STW</span><strong><span id="wind-stw">--</span><span id="wind-stw-unit" class="unit"> kn</span></strong></p>
+    </div>
     <dialog id="awa-config" class="awa-config">
       <form id="awa-config-form">
         <p class="eyebrow">Apparent wind alarm</p>

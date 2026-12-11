@@ -516,12 +516,16 @@ button.night {
 }
 .awa-gear:hover, .awa-gear:focus-visible { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 
-.wind-stage {
+.wind-foot {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.35rem;
+  align-items: start;
+  column-gap: 0.75rem;
+  margin-top: 0.15rem;
 }
+.wind-foot > .speed-read { grid-column: 1; grid-row: 1; }
+.wind-foot > .wind-ais { grid-column: 2; grid-row: 1; justify-self: center; }
+.wind-foot > .speed-read-right { grid-column: 3; grid-row: 1; }
 .speed-read {
   margin: 0;
   border: 0;
@@ -551,17 +555,43 @@ button.night {
   color: var(--muted);
 }
 .speed-read-right { text-align: right; }
-.wind-stage #wind-dial { width: 100%; max-width: 22rem; margin: 0 auto; }
 .ais-hit { fill: transparent; }
 .ais-target.selected .ais-triangle { stroke: var(--text); stroke-width: 1.8; }
-.wind-ais { margin-top: 0.85rem; }
+.wind-ais {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.22rem 0.45rem 0.26rem;
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--bg);
+  font-size: 0.68rem;
+  line-height: 1.15;
+  overflow: hidden;
+}
 .wind-ais[hidden] { display: none; }
-.wind-ais h2 { margin: 0 0 0.35rem; font-size: 1.05rem; }
-.wind-ais dl { margin-top: 0; }
+.wind-ais h2 {
+  margin: 0 0 0.12rem;
+  font-size: 0.66rem;
+  text-align: center;
+}
+.wind-ais dl {
+  display: grid;
+  grid-template-columns: auto auto auto auto;
+  gap: 0.05rem 0.4rem;
+  margin: 0;
+  justify-content: center;
+}
+.wind-ais dt,
+.wind-ais dd {
+  font-size: 0.66rem;
+  line-height: 1.15;
+}
+.wind-ais dd { max-width: 7.5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .config label.check { display: flex; align-items: center; gap: 0.55rem; color: var(--text); }
 .config label.check input { min-height: 0; width: 1.15rem; height: 1.15rem; padding: 0; }
 
-#wind-dial { position: relative; width: min(100%, 22rem); margin: 0.2rem auto 0.6rem; }
+#wind-dial { position: relative; width: min(100%, calc(100vh - 15rem)); margin: 0 auto; }
 #wind-dial svg { width: 100%; height: auto; display: block; }
 .wind-centre {
   position: absolute;
@@ -826,10 +856,14 @@ button.icon-button[hidden] { display: none; }
 @media (max-width: 639px) {
   article, .panel { padding: 0.55rem 0.65rem 0.65rem; }
   .value, .speed-read strong { font-size: 1.05rem; }
-  .hdg-row { gap: 0.35rem; }
+  .hdg-row, .wind-foot { gap: 0.35rem; }
   .hdg-row strong { font-size: 1.05rem; }
+  .wind-foot { grid-template-columns: auto auto; }
+  .wind-foot > .wind-ais { grid-column: 1 / -1; grid-row: 1; margin-bottom: 0.35rem; }
+  .wind-foot > .speed-read { grid-column: 1; grid-row: 2; }
+  .wind-foot > .speed-read-right { grid-column: 2; grid-row: 2; justify-self: end; }
+  .wind-ais dl { grid-template-columns: auto auto; }
   .legend { gap: 0.45rem; font-size: 0.75rem; }
-  #wind-dial { width: 100%; }
   .alarm { padding: 0.55rem 0.65rem; }
 }
 .widget-tools { margin-bottom: 0.35rem; }
