@@ -31,7 +31,31 @@ About 220 L of diesel and a Racor 500 are recorded. There is no tank sender yet,
 
 ## Cameras
 
-One forward-deck PoE camera is planned, RTSP and ONVIF, and not installed. The boat file already lists it as `planned`. A go2rtc relay on the Pi can expose that stream, and the PWA can list the streams from config. Video stays on the boat network. It is not an uplink feature.
+One forward-deck PoE camera is planned, RTSP and ONVIF, and not installed. The boat file already lists it as `planned`. A go2rtc relay on the Pi can expose that stream, and the PWA can list the streams from config. Video stays on the boat network. It is not an uplink feature. A camera-based floating-hazard aid on a separate Jetson is a preliminary design in [docs/vision-and-jetson-concept.md](docs/vision-and-jetson-concept.md), and is not part of this camera item.
+
+## Product concept (preliminary design)
+
+**Concept only. Not built.** [docs/product-concept.md](docs/product-concept.md) sets out SailboatOS as a whole-yacht, locally capable decision-support system on top of the v0 core, with ten principles and ten capability areas. It keeps the v0 TypeScript/Node core, treats Python as sidecar services, leaves MQTT out until justified, and keeps autopilot and MOB work as separate parked topics. Its Chapter 8 (Roadmap) was missing from the source files and is not incorporated.
+
+### Voyage Intelligence (multi-objective routing)
+
+Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
+
+### Vessel performance and polar calibration
+
+Actual against expected performance, from designer polars and later from measured polars built out of recorded sailing data, with leeway and current and sail configuration notes. Needs the time-series log. No HR38 polars are recorded yet.
+
+### Maintenance and technical monitoring
+
+Engine and electrical measurements, run time and service intervals, a maintenance log, and trend detection that does not diagnose a fault from one reading. Engine data on NMEA 2000 is unverified.
+
+### Local AI assistant
+
+A local, optional assistant for questions on current state, explanations of alerts and route comparisons, and summaries and handovers. It calls approved deterministic services, never fabricates values, and is never styled as an alarm. Alarms never depend on it. See [docs/local-llm-hardware.md](docs/local-llm-hardware.md).
+
+## Vision and Jetson expansion (preliminary design)
+
+**Concept only. Not planned for v0, and not built.** A forward camera and a switched NVIDIA Jetson Orin Nano Super could act as an advisory, daylight-first look-out aid for floating hazards that AIS does not show: fishing buoys, marker buoys, logs, rope and nets, small boats without AIS. The recommended shape is two tiers. The Raspberry Pi 4 stays the 24/7 core (Signal K, alarms, logbook, phone app), and the Jetson sits on its own switched 12 V breaker, reads Signal K over the private LAN, and publishes advisory hazard events back. That avoids a second NMEA 2000 gateway; a single-box Jetson with an Actisense NGX-1 is the documented alternative, and NGX-1 support in Signal K is unproven. It does not steer or command the pilot, and the Raymarine Axiom and the Wi-Fi-only Quantum radar stay independent. The first step is only to record forward video on passages. See [docs/vision-and-jetson-concept.md](docs/vision-and-jetson-concept.md).
 
 ## Tablet navigation
 
@@ -39,7 +63,7 @@ Freeboard-SK and KIP are Signal K webapps. The full Signal K image already knows
 
 ## AIS and radar targets
 
-The boat file marks AIS and radar absent. The approximate electrical diagram lists breakers for both, and that diagram is not exact. The app can already list AIS targets, draw them on the wind dial, and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is confirmed on the bus, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
+The boat file marks AIS and radar absent. The Raymarine Quantum radar is Wi-Fi only to the Axiom and is deliberately not bridged, so radar targets will not appear in Signal K without a different, wired radar. The approximate electrical diagram lists breakers for both, and that diagram is not exact. The app can already list AIS targets, draw them on the wind dial, and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is confirmed on the bus, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
 
 ## Uplink, for real
 

@@ -1,0 +1,266 @@
+# SailboatOS product concept
+
+**Status: Product concept / architecture direction. Not implemented, beyond the v0 foundation.** Nothing in this page adds code, a build step, or a dependency. SailboatOS v0 stays observe and advise only. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
+
+Date: 2026-12-12. Jani sent a SailboatOS product-concept handbook in 11 chapter files. Ten were readable: Chapters 1–7 and 9–11. **Chapter 8 (the Roadmap chapter) could not be read ("File not found" twice) and is not incorporated.** When it is attached again, it can be folded in here. This page keeps the handbook's content, reorganises it into one document, and reconciles it with the actual repository and the HR38 as recorded.
+
+The handbook was summarised for this page rather than copied in full. Where the summary and this page could differ, the handbook chapters remain the source.
+
+## Contents
+
+1. [Bottom line](#bottom-line)
+2. [Product vision and principles](#1-product-vision-and-principles)
+3. [System architecture](#2-system-architecture)
+4. [Capability catalogue](#3-capability-and-feature-catalogue)
+5. [Safety and operational boundaries](#4-safety-and-operational-boundaries)
+6. [Data and integration](#5-data-and-integration-architecture)
+7. [Voyage Intelligence and multi-objective routing](#6-voyage-intelligence-and-multi-objective-routing)
+8. [Hardware and deployment](#7-hardware-and-deployment-strategy)
+9. [Development guidelines](#9-development-guidelines)
+10. [Decisions, assumptions and open questions](#10-decisions-assumptions-and-open-questions)
+11. [Reconciliation with the repository and the HR38](#reconciliation-with-the-repository-and-the-hr38)
+12. [Glossary](#11-glossary)
+
+## Bottom line
+
+- The handbook widens SailboatOS from a local alarm and instrument layer into a **whole-yacht, locally capable decision-support system**. It keeps every standing rule: advisory, local-first, certified equipment preserved, deterministic alarms independent of AI, cloud, and internet.
+- Its proposed first substantial application is **Voyage Intelligence**: comparing routes by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy, and showing the trade-offs instead of one "best" route.
+- The existing v0 is the foundation the handbook asks to preserve. It is a TypeScript/Node stack on Signal K, with deterministic local alarms, a phone-first configurable dashboard, and an append-only JSONL logbook. The handbook's Python modules belong beside it as separate services, not as a rewrite.
+- The hardware direction matches [vision-and-jetson-concept.md](vision-and-jetson-concept.md): the Raspberry Pi 4 stays the 24/7 core, and a Jetson Orin Nano Super is a later, switchable candidate that must be validated before purchase.
+- Development starts on a laptop. Voyage Intelligence can be prototyped there without AI hardware and without a boat.
+
+## 1. Product vision and principles
+
+SailboatOS is a whole-yacht, locally capable, AI-assisted operating and decision-support system for a cruising sailboat. It is not only a collision-avoidance aid, not a chartplotter replacement, and not a chatbot.
+
+Ten product principles:
+
+1. **Safety first.**
+2. **Advisory, not autonomous.**
+3. **Local-first resilience.**
+4. **Preserve certified equipment.**
+5. **Deterministic core, AI at the edge.**
+6. **Vessel-specific intelligence.**
+7. **Human-readable reasoning.**
+8. **Incremental and modular.**
+9. **Graceful degradation.**
+10. **Data provenance.**
+
+The proposed first substantial application is **Voyage Intelligence**. It evaluates routes across boat polars or measured performance, wind, waves, currents and uncertainty, crew comfort, fatigue and workload, safety margins, arrival timing, and energy constraints. It shows the trade-offs rather than pretending that one route is objectively perfect. See [section 6](#6-voyage-intelligence-and-multi-objective-routing).
+
+These principles agree with the repository's own principles in [README.md](../README.md). Two wordings differ and are aligned in [Reconciliation](#reconciliation-with-the-repository-and-the-hr38): "operating" system, and weather routing that "runs in the cloud".
+
+## 2. System architecture
+
+The handbook describes a layered pipeline:
+
+1. Marine instruments.
+2. Signal K and adapters.
+3. Ingestion, validation, timestamps, and quality.
+4. A normalised vessel and voyage state.
+5. The state splits into **deterministic services** (alarms, limits, calculations, rules) and **analytical services** (weather, performance, routing, energy, maintenance).
+6. A **decision-support layer**: trade-offs, explanations, confidence, provenance.
+7. A **local AI assistant**. It is not a privileged control layer. It calls approved services and never bypasses deterministic safeguards.
+8. A dashboard or mobile web UI, and notifications.
+
+Persistence: SQLite is discussed for early development, behind repository interfaces. Write volume and retention should be evaluated before high-rate time series.
+
+A conceptual Python module layout is proposed: `core`, `weather`, `vessel`, `crew`, `routing`, `optimisation`, `monitoring`, `ai_assistant`. The handbook says explicitly: **do not force-rewrite the existing Signal K data layer and app; inspect and preserve them first.**
+
+Failure isolation is strict:
+
+- An AI failure never disables deterministic alarms.
+- Loss of internet never stops local processing.
+- A camera failure never affects Signal K.
+- A dashboard restart never interrupts certified equipment.
+
+Security: local network by default, and never expose control interfaces to the internet. v0 has no control interface at all.
+
+## 3. Capability and feature catalogue
+
+Ten areas. They are prospective, unless already in v0. The "In v0 today" column is added here.
+
+| # | Area | Handbook content | In v0 today |
+| --- | --- | --- | --- |
+| 1 | Navigation and voyage awareness | Position, course, SOG, heading, passage planning, route alternatives, ETA, watch handover and log summaries. The certified plotter stays authoritative. | Chart widget (observe-only), logbook v1, Nav page from the layout. No planning or ETA. |
+| 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | Nothing. |
+| 3 | Weather and sea-state intelligence | Ingest and cache forecasts, track age, source and uncertainty, compare forecast with observed onboard conditions, and visually distinguish forecast, observation, estimate, and AI explanation. | Nothing. No forecast source is in the repo. |
+| 4 | Vessel performance and sailing intelligence | Vessel profile, polars or empirical curves calibrated from real sailing data, actual against expected performance, leeway and current, sail configuration notes, detection of persistent deviation. | Wind dial and apparent-wind alarm. No polars, no performance log. |
+| 5 | Collision and floating-hazard awareness | A daylight-first forward marine IP/RTSP camera for floating hazards that AIS and radar do not show. Conservative, sensor-fused warnings with confidence and limitations. Night detection is harder and costlier. Never claim clear water from an absence of detections. | AIS target list and CPA/TCPA highlight. See [vision-and-jetson-concept.md](vision-and-jetson-concept.md). |
+| 6 | Crew comfort, fatigue and workload | Motion-exposure proxies, watch schedule and demanding arrival periods, handover summaries. No unsupported medical or psychological claims. Optional and user-controlled. | Nothing. Motion data depends on attitude being on the bus. **[Unverified / check on boat.]** |
+| 7 | Energy management | Battery state, voltage, current and charge sources, major-load tracking, energy balance and autonomy, conservation suggestions, accounting for the draw of onboard compute and sensors. Never treat a state-of-charge estimate as a safety guarantee. | House-bank current from the SmartShunt, battery alarms. Per-Renogy paths show "not available". |
+| 8 | Technical monitoring and maintenance | Engine and electrical measurements, run time and service intervals, maintenance log, parts and notes, evidence-based trend detection without diagnosing a mechanical fault from a single reading. | Nothing. Engine RPM on NMEA 2000 is unverified. |
+| 9 | Local AI assistant | Natural-language questions on current state, explaining route comparisons and alerts, summarising weather, passage, and watch handovers, searching local manuals, checklists and maintenance logs, exploring scenarios through approved deterministic services. Never fabricates sensor values, citations, or actions. | Nothing. Hardware research in [local-llm-hardware.md](local-llm-hardware.md). |
+| 10 | Logging, history and learning | Voyage and route history, observed against forecast, polar calibration, energy and maintenance logs, exportable records. Adaptive learning must be inspectable and never silently alter safety limits. | Logbook v1 (append-only, CSV export). No time-series log yet. |
+
+## 4. Safety and operational boundaries
+
+- **Fundamental advisory rule.** No autonomous autopilot control. In this repository the parked notes [autopilot-control.md](autopilot-control.md) and [mob-detection.md](mob-detection.md) are separate, explicit, future, opt-in and hardware-armed research topics. They are not default behaviour, and nothing in them is built.
+- **Existing equipment stays independent.** The Raymarine Axiom 7 and the Wi-Fi-only Quantum radar are untouched. No interception of the radar Wi-Fi, and no power for a Jetson from the NMEA 2000 backbone.
+- **Deterministic and AI responsibilities are split.** Alarms, limits and safety rules are deterministic code. AI explains and summarises.
+- **Hazard detection communication.** Say what was seen, in which direction, how old it is, with what confidence, from which source, and with what limitations. No false precision on range. An absence of detection is not a clear path.
+- **Alarm hierarchy.** Informational, caution, urgent. An auditable history. AI notices are never styled as certified alarms. In this repository they should also never look like the local alarm engine's alarms.
+- **Degraded-mode matrix.** The handbook defines behaviour for eight failure scenarios. The summary received here did not list them one by one, so they are not repeated. The isolation rules in section 2 cover the main cases: AI, internet, camera, and dashboard failures.
+- **Verification and testing** before onboard use.
+
+Physical fallbacks stay primary. The panel switches, the mechanical engine stop, and the autopilot's own controls always work, whatever SailboatOS does.
+
+## 5. Data and integration architecture
+
+- **Signal K** is the marine foundation.
+- **MQTT only if justified.** Do not add a second broker merely because it is listed.
+- **Data Quality Contract.** Every value carries `value`, `unit`, `source`, `observation timestamp`, `ingestion timestamp`, `validity`, `freshness`, and `confidence`. States are explicit: `valid`, `stale`, `missing`, `invalid`, `estimated`. A missing value is never turned into zero. Internal units are consistent, and true and apparent wind, and magnetic and true heading, are never mixed.
+- **SQLite** behind repository interfaces.
+- **External forecasts** are cached offline, with clear provenance and expiry.
+- **An RTSP camera** is modular.
+- **Privacy is local by default.**
+
+v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather than a fake zero. Signal K itself carries a source and a timestamp per value, which covers part of the contract. Validity, freshness, and confidence states are not yet a formal contract.
+
+## 6. Voyage Intelligence and multi-objective routing
+
+**Inputs**
+
+- Vessel: profile, polars or measured performance.
+- Weather: wind, waves, currents, uncertainty, forecast age.
+- Crew: comfort, fatigue, workload, watch schedule.
+- Route: alternatives, constraints, arrival timing.
+
+**Hard constraints and soft objectives are kept separate.**
+
+- Hard constraints: the user's vessel and weather limits, exclusion zones, authoritative navigation restrictions, safety margins.
+- Soft objectives: passage time, wave exposure, comfort, crew workload, daylight arrival, sensitivity to the forecast.
+
+**Staged route evaluation, nine steps.** The summary did not list the nine steps individually. The staged shape is: gather inputs, apply hard constraints, evaluate soft objectives per route, and present trade-offs.
+
+**Explainability contract.** For each route: ETA, conditions, comfort and workload drivers, constraint margins, forecast age and uncertainty, and why each route differs from the others.
+
+**Nine deterministic test scenarios:**
+
+1. Stable wind.
+2. Increasing wind.
+3. Head seas against following seas.
+4. Short and rough against long and comfortable.
+5. A changing forecast.
+6. Missing wind or wave data.
+7. Missing polars.
+8. Day arrival against night arrival.
+9. One more scenario from the handbook, whose name was not in the summary. **[To be filled from Chapter 6 when it is re-read.]**
+
+**Deliverable:** an initial prototype that runs on a laptop and needs no AI hardware.
+
+Relation to the roadmap: the existing "Weather routing agent" and "Time-series log" notes are the same track in earlier form. Two differences are reconciled below: the roadmap note lets the agent run in the cloud, and it speaks of proposing route changes underway. The handbook's version is local-first and shows trade-offs. Routing is advice in both.
+
+## 7. Hardware and deployment strategy
+
+- **Laptop first.** Windows 11, WSL2 with Ubuntu 24.04, VS Code, Git, Python, SQLite. The laptop has 16 GB of RAM.
+- **Future candidate:** NVIDIA Jetson Orin Nano Super, 8 GB. Validate workload, memory, thermals, power, cooling, and endurance before buying. See [vision-and-jetson-concept.md](vision-and-jetson-concept.md) for the verified power input (9–20 V), 0–35 °C kit rating, and 8 GB memory budget.
+- **Local LLM** behind a swappable, model-independent interface.
+- **Marine resilience:** 12 V electrical supply, heat, moisture, and storage endurance.
+- **Boat core:** the Raspberry Pi 4 (4 GB) bench kit, already ordered, is the v0 onboard core. It is not in the handbook's hardware chapter summary, and is added here.
+
+## 9. Development guidelines
+
+- Inspect before changing.
+- A non-destructive change policy.
+- Engineering principles: typed code, testable code, domain logic independent of UI and AI, explicit failures, structured logging, configuration separate from code.
+- Safety rules.
+- A definition of done.
+
+These match the repository: TypeScript throughout, `npm test` and a type check in CI, JSON config files, and missing values shown as missing.
+
+## 10. Decisions, assumptions and open questions
+
+The handbook has an established-direction table, open product and technical questions, an onboard validation checklist, and a change-control rule: append decisions with date, reason, and alternatives, and mark superseded decisions rather than erasing history. The change-control rule is adopted here.
+
+### Chapter 10 questions the repository already answers
+
+| Question | Answer from the repository |
+| --- | --- |
+| Reference boat | 1980 Hallberg-Rassy 38, ashore in Greece until spring. The boat file is `packages/boat-config/boats/hr38.json` (JSON, not YAML). |
+| Marine data layer | Signal K server 2.38.0. SeaTalk NG comes in through a MacArthur HAT on the Pi later. Victron over Bluetooth with `signalk-victron-ble`. |
+| Signal K paths in use | For example `electrical.batteries.house.current`, `electrical.batteries.renogy1.current` to `renogy4.current`, `environment.wind.*`. House current is positive when charging. |
+| Is MQTT used? | No. v0 uses Signal K WebSocket, HTTP, and ntfy. |
+| Dashboard technology | TypeScript web app (`apps/web`), a mobile-first installable PWA. Freeboard-SK and KIP are the tablet chart options. |
+| Language of the core | TypeScript/Node, Node 22 or newer. No Python in the repo. |
+| Storage | Logbook entries in `data/logbook/entries.jsonl`. Layouts and the boat file are JSON. No SQLite. |
+| Development host | Jani's Windows 11 PC runs the fake boat with `npm run local`. |
+| Onboard computer | Raspberry Pi 4 (4 GB), SanDisk High Endurance 64 GB microSD, USB GPS: the ordered bench kit. MacArthur HAT deferred. |
+| Navigation equipment | Raymarine Axiom 7, Raymarine Quantum radar over Wi-Fi only to the Axiom, SeaTalk NG, AIS, EV-200 autopilot from the Axiom. |
+| House power | 400 Ah LiFePO4, SmartShunt, two 350 W solar panels on Victron MPPT 100/20s, Rutland 1200 wind generator, Renogy DC-DC 60 A. |
+| Safety role | Observe and advise. The boat file has `commandedSystems: []`. |
+
+### Still open
+
+- Which of the ten capability areas comes first after v0. The handbook proposes Voyage Intelligence.
+- Sources and licences for forecasts, polars, and maritime vision datasets.
+- Where heavy analysis runs: laptop, a later Jetson, or the cloud when online. The principle is that alarms never depend on it.
+- Whether and when SQLite replaces JSON and JSONL for structured history.
+- Whether attitude is on the SeaTalk NG bus (needed for comfort and motion proxies, and for camera horizon compensation). **[Unverified / check on boat.]**
+- Whether engine RPM and other engine data reach NMEA 2000 (needed for maintenance monitoring). **[Unverified / check on boat.]**
+- What Chapter 8 (Roadmap) says. **Missing.**
+- The eight degraded-mode scenarios and the nine evaluation steps, whose details were not in the summary.
+
+## Reconciliation with the repository and the HR38
+
+### What already exists in v0
+
+From the repository on `main`:
+
+- A TypeScript/Node workspace: `apps/web` (the PWA), `services/alarm-engine` (Signal K subscriber, rules, logbook, layouts API), `services/fake-boat`, `services/ntfy-stub`, and `scripts/supervisor.mjs`.
+- Signal K ingestion and local deterministic alarms.
+- A phone-first configurable dashboard: Home, layout pages, Manage, Configure, Wind, logbook.
+- The logbook in JSONL, append-only, with CSV export.
+- The HR38 profile in `packages/boat-config/boats/hr38.json`.
+- The ordered Raspberry Pi 4 bench kit. The software runs at home on the Windows 11 PC against a playback log.
+
+One correction to a path sometimes quoted: the alarm engine and the ntfy stub live under `services/`, not `apps/`, and the boat file is JSON.
+
+### Decisions
+
+| Topic | Decision |
+| --- | --- |
+| TypeScript/Node core against Python modules | Keep the v0 Signal K, alarm, logbook, and UI core in TypeScript/Node. Chapters 2 and 9 say to inspect and preserve it. Python fits as separate sidecar services for Voyage Intelligence, weather and polars, and Jetson vision (TensorRT), reading Signal K over WebSocket or HTTP. A Python service failure must not affect alarms. |
+| Pi 4 core against Jetson-only | Two tiers, as in [vision-and-jetson-concept.md](vision-and-jetson-concept.md). The Pi 4 is the 24/7 core. The Jetson is a switched candidate for vision and heavier analysis. Laptop-first development comes before either. |
+| MQTT | Not used in v0. Keep it out until a multi-process Jetson, vision, or Python setup genuinely needs a bus. Signal K already carries live data and notifications. |
+| Storage | JSONL for logbook entries and JSON for layouts and the boat file stay. SQLite behind repository interfaces is a clean future step for Voyage Intelligence scenarios, maintenance logs, and structured history. High-rate time series need a write-volume and retention check first. |
+| Autopilot and MOB boundary | Advisory only by default. No autonomous steering. [autopilot-control.md](autopilot-control.md) and [mob-detection.md](mob-detection.md) stay separate, parked, hardware-armed research topics. |
+| Cloud routing | The roadmap's weather-routing note says the agent runs in the cloud while the uplink is up. The handbook is local-first. Reconciled as: routing runs on the boat (laptop, or later the Jetson) where it can, and a cloud model is optional, only when online, and never required. Forecasts are cached with provenance and expiry. |
+| "Operating" system | Read as decision support and information. SailboatOS does not operate the boat. Steering, engine, windlass, bilge pump, and seacocks stay out of scope. |
+| Alarm styling | AI and decision-support notices are visually distinct from the deterministic alarm engine's alarms. |
+| Missing Chapter 8 | Chapter 8 (Roadmap) was unreadable. Not incorporated. |
+
+### Tensions and caveats found
+
+- **Forecast data needs an uplink.** Forecasts are fetched when the boat is online, then cached. Routing must degrade to "forecast stale or missing", which is one of the test scenarios.
+- **Polars are not recorded.** No designer or measured polar for the HR38 is in the repository. Hull dimensions are not in the boat file. Measured polars need the time-series log, which is not built.
+- **Crew comfort needs motion data.** Without attitude on the bus, comfort and fatigue proxies are weak. Keep the handbook's rule: no medical or psychological claims.
+- **Energy autonomy figures are estimates.** The SmartShunt state of charge is an estimate. The handbook already says never to treat it as a safety guarantee.
+- **Maintenance monitoring needs data sources.** Engine hours and RPM are unverified on the bus.
+- **The handbook summary is not the full text.** The nine evaluation steps, the eight degraded-mode scenarios, and one of the nine test scenarios could not be listed exactly.
+
+## 11. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| AIS | Automatic Identification System. Positions and identities broadcast by equipped vessels. Absence of AIS does not mean absence of an object. |
+| AI assistant | The local language-model helper. Explains and summarises, calls approved services, and is never a control layer. |
+| Deterministic service | Code whose output follows fixed rules from its inputs: alarms, limits, calculations. |
+| Forecast | A prediction from an external weather source, with an age, a source, and uncertainty. |
+| Local-first | Works on the boat with no internet. The cloud is optional. |
+| MQTT | A lightweight publish/subscribe message protocol. Not used in v0, and added only if justified. |
+| NMEA 2000 | The marine data network standard. SeaTalk NG is Raymarine's version of it. |
+| Polar data | Boat speed as a function of true wind speed and true wind angle. |
+| RTSP | Real Time Streaming Protocol, used by IP cameras. |
+| Signal K | The open marine data standard and server that is the bus of SailboatOS. |
+| Stale data | A value that is too old to trust, shown as stale rather than as current. |
+| Vessel state | The normalised, quality-tagged picture of the boat at a moment. |
+| Voyage Intelligence | Multi-objective comparison of routes, with trade-offs explained. |
+
+## Related documents
+
+- [vision-and-jetson-concept.md](vision-and-jetson-concept.md): Jetson and forward-camera floating-hazard concept.
+- [local-llm-hardware.md](local-llm-hardware.md): local language-model hardware research.
+- [autopilot-control.md](autopilot-control.md) and [mob-detection.md](mob-detection.md): parked research topics.
+- [logbook.md](logbook.md): logbook v1.
+- [ROADMAP.md](../ROADMAP.md): later work.
