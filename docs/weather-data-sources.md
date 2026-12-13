@@ -6,7 +6,7 @@ This page records which weather and marine data sources could feed SailboatOS, w
 
 Related: [product concept](product-concept.md), [ROADMAP](../ROADMAP.md).
 
-Repository note: the local working copy may already have a single-point bench trial that imports DWD wind and waves from Open-Meteo on manual request. That trial is separate from this reference. Nothing here changes it.
+Repository implementation status is documented in [the voyage demo](voyage-demo.md). It includes a single-point Open-Meteo trial and eight fixed locations along two synthetic tracks, with manual retrieval and local caching. The broader sources and gridded-field architecture below remain research.
 
 ## Executive summary
 

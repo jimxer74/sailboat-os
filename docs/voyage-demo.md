@@ -38,6 +38,16 @@ The six-hour expiry is a bench policy measured from retrieval. The API responses
 
 Data credit goes to [Deutscher Wetterdienst](https://www.dwd.de/) through [Open-Meteo weather](https://open-meteo.com/en/docs) and [marine forecasts](https://open-meteo.com/en/docs/marine-weather-api). The display aligns and rounds the data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [free API terms](https://open-meteo.com/en/terms) restrict use to non-commercial purposes and impose rate limits. Revisit these terms before distribution or scheduled downloads.
 
+## Real forecasts along synthetic tracks
+
+The **Real forecasts · Synthetic tracks** panel samples two example lines named East and West. Each has five stations at equal fractions of its calculated length. They share endpoints, giving eight unique forecast locations. These are arbitrary test coordinates with no chart or navigability checks. Their approximate lengths are 53.7 NM and 66.5 NM, independent of the itinerary distances above.
+
+Refresh downloads a batch for each model. Changing departure, speed or limits recalculates the display from the cache without another request. Departure is the first occurrence of the chosen UTC time at or after the download timestamp. Each station's ETA uses accumulated distance and fixed speed. The nearest whole forecast hour supplies the value, with half-hour ties rounded forward. The table shows both times and marks the following day with +1.
+
+Counts describe sampled stations only. Conditions between stations remain unknown. The panel does not infer a total duration above limits. Missing hours remain missing and the same six-hour cache expiry applies. The batch and single-point caches use separate keys. A response with missing or duplicate location IDs fails validation and preserves the previous cache.
+
+Distances use a local latitude/longitude approximation suitable for these short Ionian test segments. It is not a general routing model. The next geometry milestone requires chart-aware candidates or reviewed tracks before applying this to a real passage.
+
 ## Example data
 
 Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istion Yachting's Preveza sample itinerary, page 2](https://media.istion.com/bases/preveza/is_bb-7d-ionian_preveza-base-2.pdf#page=2). For timing comparisons, assume continuous travel at constant speed over ground with no stopovers.

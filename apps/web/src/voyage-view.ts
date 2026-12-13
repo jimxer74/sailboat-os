@@ -100,7 +100,6 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       ${weatherTable(revisedRoutes, "Revised")}
     </details>
     <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>`;
-  root.querySelector(".voyage-windy")!.after(forecastView(doc, storage));
   const results = root.querySelector(".voyage-results")!;
   const save = root.querySelector<HTMLButtonElement>(".voyage-save")!;
   const saved = root.querySelector(".voyage-saved")!;
@@ -108,6 +107,8 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   const select = (name: string) => root.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
   const read = (name: string) => Number(select(name).value);
   const current = () => ({ departure: read("departure"), speedKn: read("speed"), windLimitKn: read("wind"), waveLimitM: read("wave") });
+  const sampling = forecastView(doc, storage, fetch, Date.now, current);
+  root.querySelector(".voyage-windy")!.after(sampling, forecastView(doc, storage));
   let plans: Passage[] = [];
   try {
     storage ??= doc.defaultView?.localStorage;
@@ -163,6 +164,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   }
   function update() {
     const plan = current();
+    sampling.repaint();
     const exists = plans.some(p => samePlan(p, plan));
     save.disabled = exists || plans.length >= maxScenarios;
     save.textContent = exists ? "Scenario saved" : "Save scenario";
