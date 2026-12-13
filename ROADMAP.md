@@ -44,6 +44,7 @@ The [product concept and phased roadmap](docs/product-concept.md#8-proposed-road
 The [Windows demo](docs/voyage-demo.md) compares two Preveza to Corfu itineraries at 5 kn, saves scenarios in the browser and compares two synthetic weather runs. Windy.com links support independent visual checks.
 
 The [single-point bench trial](docs/voyage-demo.md#real-forecast-at-the-ionian-test-point) imports DWD wind and waves from Open-Meteo on request. The browser caches one validated pair for up to six hours. Model issue times remain unknown. Before evaluating real routes, establish geographic sampling, model provenance and age, and coverage across the passage. Keep the synthetic comparison reproducible.
+The [weather data sources research](docs/weather-data-sources.md) compares open point APIs, gridded GRIB2/NetCDF feeds, Mediterranean high-resolution sources and optional paid APIs, and proposes a layered sourcing strategy. It is a research reference only. Nothing in it is implemented.
 
 Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
 

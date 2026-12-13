@@ -244,7 +244,7 @@ The handbook has an established-direction table, open product and technical ques
 ### Still open
 
 - Which measured performance inputs should eventually replace the assumed 5 kn?
-- Sources and licences for forecasts, polars, and maritime vision datasets.
+- Sources and licences for forecasts, polars, and maritime vision datasets. Forecast sources are compared in [weather-data-sources.md](weather-data-sources.md) (research only).
 - Where heavy analysis runs: laptop, a later Jetson, or the cloud when online. The principle is that alarms never depend on it.
 - Whether and when SQLite replaces JSON and JSONL for structured history.
 - Whether attitude is on the SeaTalk NG bus (needed for comfort and motion proxies, and for camera horizon compensation). **[Unverified / check on boat.]**
@@ -316,4 +316,5 @@ One correction to a path sometimes quoted: the alarm engine and the ntfy stub li
 - [local-llm-hardware.md](local-llm-hardware.md): local language-model hardware research.
 - [autopilot-control.md](autopilot-control.md) and [mob-detection.md](mob-detection.md): parked research topics.
 - [logbook.md](logbook.md): logbook v1.
+- [weather-data-sources.md](weather-data-sources.md): marine weather models and data sources research. Not implemented.
 - [ROADMAP.md](../ROADMAP.md): later work.
