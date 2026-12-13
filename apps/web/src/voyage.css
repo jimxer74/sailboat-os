@@ -70,6 +70,10 @@
 .voyage:has(.voyage-planner) { max-width: 70rem; }
 .voyage-planner { border-bottom: 2px solid var(--line); padding-bottom: 2rem; margin-bottom: 2rem; }
 .planner-weather { padding: .8rem 0; border-block: 1px solid var(--line); }
+.planner-propulsion { margin-top: 1rem; }
+.planner-propulsion button { margin-bottom: .35rem; }
+.planner-propulsion [aria-pressed="true"] { border-color: var(--sail); color: var(--sail); }
+.planner-inputs input:disabled { opacity: .5; }
 .planner-weather button { margin: .25rem .25rem .25rem 0; }
 .planner-weather input { min-height: 44px; padding: .5rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--bg-raise); }
 .planner-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 1rem 0; }

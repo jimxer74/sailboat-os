@@ -1,5 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { land } from "./voyage-land";
+import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
 import { forecastField, plannerKey, plannerPoints } from "./voyage-weather";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
@@ -16,7 +17,7 @@ const bearing = (angle: number) => Math.round(angle) % 360 + "°";
 function sea(angle: number) {
   return angle < 45 ? "Head seas" : angle < 135 ? "Beam seas" : "Following seas";
 }
-function timeline(route: Route) {
+function timeline(route: Route, sailing: boolean) {
   const legs = passageTimeline(route);
   const peak = legs.reduce((a, b) => a.wave >= b.wave ? a : b);
   return `<h2>Selected passage · UTC</h2>
@@ -26,7 +27,8 @@ function timeline(route: Route) {
     <table><thead><tr><th>Leg</th><th>Peak wind</th><th>Peak waves</th></tr></thead>
     <tbody>${legs.map(l => `<tr><th>${clock(l.start)}–${clock(l.end)}</th><td>${l.wind.toFixed(1)} kn</td><td>${l.wave.toFixed(2)} m</td></tr>
       ${l.midpoint ? `<tr><td colspan="3" class="leg-weather">Course ${bearing(l.course)} · Wind from ${bearing(l.midpoint.windFrom)}<br>
-        ${sea(relativeAngle(l.midpoint.waveFrom, l.course))} from ${bearing(l.midpoint.waveFrom)} · ${l.midpoint.period.toFixed(1)} s period</td></tr>` : ""}`).join("")}</tbody></table>
+        ${sea(relativeAngle(l.midpoint.waveFrom, l.course))} from ${bearing(l.midpoint.waveFrom)} · ${l.midpoint.period.toFixed(1)} s period
+        ${sailing ? `<br>True wind angle ${bearing(relativeAngle(l.midpoint.windFrom, l.course))} · Average ${l.speed.toFixed(1)} kn · ${l.motorHours ? "Motor " + hours(l.motorHours) : "All sail"}` : ""}</td></tr>` : ""}`).join("")}</tbody></table>
     </details>`;
 }
 const x = (lon: number) => (lon - 19.65) * 410 / 1.3;
@@ -66,7 +68,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
     <h1>Plan Preveza → Corfu</h1>
-    <p>Explore paths and departure times at constant speed. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable.</p>
+    <p>Explore paths and departure times. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable.</p>
     <div class="planner-weather">
       <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
       <p>Refresh sends 21 fixed Ionian points to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
@@ -75,6 +77,18 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <button type="button" class="cached" disabled>Use saved forecast</button>
       <button type="button" class="simulate">Use simulation</button>
       <p role="status" class="weather-state"></p>
+    </div>
+    <div class="planner-propulsion" role="group" aria-label="Speed model">
+      <h2>Speed model</h2>
+      <button type="button" data-model="fixed" aria-pressed="true">Fixed speed</button>
+      <button type="button" data-model="sail" aria-pressed="false">Sail only</button>
+      <button type="button" data-model="fallback" aria-pressed="false">Sail with motor fallback</button>
+      <p class="model-note">Use one cruising speed for every leg.</p>
+      <details><summary>Example sailing polar · Unverified for the HR38</summary>
+        <p>Columns show true wind speed in knots. Rows show true wind angle. Cells give invented boat speeds in knots for bench testing.</p>
+        <table><thead><tr><th>Angle</th>${polar.winds.map(w => `<th>${w}</th>`).join("")}</tr></thead>
+        <tbody>${polar.rows.map(r => `<tr><th>${r.angle}°</th>${r.speeds.map(v => `<td>${v.toFixed(1)}</td>`).join("")}</tr>`).join("")}</tbody></table>
+      </details>
     </div>
     <form>
       <div class="planner-inputs">
@@ -90,11 +104,26 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       </label>
       <p>Hours from 24 indicate the following day. The arrival deadline and weather limits always apply.</p>
       <button type="submit">Find route options</button>
-      <p>Exposure adds squared wave height over time. Forecast mode gives extra weight to waves from ahead and periods under 6 s. Headwind is compared separately. These experimental weights do not predict comfort or change cruising speed.</p>
+      <p>Exposure adds squared wave height over time. With directional weather, waves from ahead and periods under 6 s get extra weight. These experimental weights do not predict comfort or change boat speed.</p>
     </form>
     <p class="planner-status" role="status"></p>
     <div class="planner-results"></div>`;
   const form = root.querySelector("form")!;
+  let propulsion: Propulsion = "fixed";
+  const speed = form.querySelector<HTMLInputElement>('[name="planner-speed"]')!;
+  const models = root.querySelectorAll<HTMLButtonElement>("[data-model]");
+  models.forEach(button => button.addEventListener("click", () => {
+    propulsion = button.dataset.model as Propulsion;
+    models.forEach(b => b.setAttribute("aria-pressed", String(b === button)));
+    speed.disabled = propulsion === "sail";
+    speed.parentElement!.firstChild!.textContent = propulsion === "fixed" ? "Cruising speed (kn)" :
+      propulsion === "sail" ? "Fixed speed unused" : "Motor speed (kn)";
+    root.querySelector(".model-note")!.textContent = propulsion === "fixed" ? "Use one cruising speed for every leg." :
+      "Example polar only. Below 4 kn of wind or within 45° of the wind, " +
+      (propulsion === "sail" ? "the planner excludes the leg." : "the planner assumes motoring at the speed below.") +
+      " Above 25 kn the model has no coverage. No tacking or current model.";
+    calculate();
+  }));
   const results = root.querySelector(".planner-results")!;
   const status = root.querySelector(".planner-status")!;
   const flag = root.querySelector(".voyage-flag")!;
@@ -182,13 +211,17 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         }, until - time);
         (expiry as unknown as { unref?: () => void } | undefined)?.unref?.();
       }
-      const { options, preferred, evaluated, frontier, coverageGap } = planTrip(trip, flex, sample);
-      status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure${sample ? ", headwind" : ""} and course changes.` :
+      const sailing = propulsion !== "fixed";
+      if (propulsion === "sail") trip.speed = 5; // Disabled input is ignored by the sailing model.
+      const { options, preferred, evaluated, frontier, coverageGap, polarBlocked } = planTrip(trip, flex, sample, propulsion);
+      if (sailing) prefix += sample ? "Example polar · " : "Example polar and simulated directions · ";
+      status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
         "No option found within these limits and this search area.") +
+        (polarBlocked && !options.length ? " Some legs were outside the sailing model. Check wind angles, wind speed and motor preference." : "") +
         (coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
       let selected = options.findIndex(o => o.route === preferred);
       function paint() {
-        results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route) : ""}</div><div class="planner-options"></div>`;
+        results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
           const item = doc.createElement("article");
@@ -205,8 +238,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             <div><dt>Peak sampled wind</dt><dd>${route.peakWind.toFixed(1)} kn</dd></div></dl>
             <p>${delay === 0 ? "Earliest arrival in this shortlist." : `Arrives ${hours(delay / 60)} after the earliest option.`}
             ${route.dose - leastDose < 0.001 ? "Lowest wave exposure in this shortlist." : leastDose === 0 ? "Higher exposure than the calmest option." : `${Math.round((route.dose / leastDose - 1) * 100)}% more wave exposure than the lowest-exposure option.`}</p>
-            ${sample ? `<p>Headwind exposure ${route.headwind.toFixed(1)} kn·h · ${route.legs.filter(l => l.midpoint && relativeAngle(l.midpoint.waveFrom, l.course) < 45).length} of ${route.legs.length} leg midpoints in head seas</p>` : ""}
-            <p>${route.turns} changes of grid direction · ${sample ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>`;
+            ${sailing ? `<p>Example polar · Average ${(route.miles / (route.arrival - route.departure)).toFixed(1)} kn<br>Sailing ${hours(Math.max(0, route.arrival - route.departure - route.motorHours))} · Motoring ${hours(route.motorHours)}</p>` : ""}
+            ${sample || sailing ? `<p>Headwind exposure ${route.headwind.toFixed(1)} kn·h · ${route.legs.filter(l => l.midpoint && relativeAngle(l.midpoint.waveFrom, l.course) < 45).length} of ${route.legs.length} leg midpoints in head seas</p>` : ""}
+            <p>${route.turns} changes of grid direction · ${sample || sailing ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>`;
           const button = doc.createElement("button");
           button.type = "button";
           button.textContent = index === selected ? "Selected on map" : "Show on map";

@@ -4,7 +4,7 @@
 
 The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** returns to the repeatable example. Both modes use artificial exclusion zones and approximate offshore endpoints. Never use these routes for navigation.
 
-1. Set the earliest and latest departure hours, fixed cruising speed, arrival deadline and wind/wave limits.
+1. Choose a speed model and set the departure window, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
 3. Compare the shortlist and use **Show on map** to highlight an option. The north-up map shows coarse land polygons and hatched synthetic exclusions. Depth data is unavailable.
 4. Change the trip request and search again. Previous results clear as soon as the inputs change.
@@ -13,11 +13,29 @@ The simulated 06:00–12:00 window at 5 kn produces three options. Forecast resu
 
 Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
+### Compare speed models
+
+Start with **Fixed speed** at 5 kn. Switch to **Sail only** and **Sail with motor fallback** to repeat the search on the same weather. Switching speed models does not download anything. The offline sailing example supplies synthetic wind and wave directions and period. The offline fixed-speed example uses only wind speed and wave height. Use one saved directional forecast to hold all weather inputs constant across models.
+
+Open **Example sailing polar** to see the invented bench table. No designer or measured HR38 polar is available. The planner interpolates boat speed between adjacent true wind speeds and angles, treating both sides symmetrically. It approximates heading with the leg course and assumes no current or leeway.
+
+Try a 06:00 departure in the offline sailing example. A simulated 3 kn lull near the start lasts until 07:00. **Sail only** must wait for a later departure. **Sail with motor fallback** can start on the motor and switch to sailing as the wind returns.
+
+| Model | Speed and feasibility |
+|---|---|
+| Fixed speed | The entered speed applies throughout. Sailing feasibility is unchecked. |
+| Sail only | Wind below 4 kn or a true wind angle below 45° at any sample excludes that leg. |
+| Sail with motor fallback | The same conditions at the start of a quarter-leg trigger motoring for that interval at the entered motor speed. Slow sailing otherwise continues, even when motoring would be faster. |
+
+Both sailing models exclude winds above 25 kn, the upper edge of the table. All models reject missing forecast coverage and enforce the crew's limits and arrival deadline. A failed sail-only search applies to this grid and these assumptions. It cannot rule out other routes or tacking strategies.
+
+Each sailing leg has four equal-distance intervals. Each interval's starting wind determines its speed, elapsed time and the next forecast sample time. The end sample also checks the constraints. The cards show average speed and estimated sailing and motoring time. **Weather through the passage** shows mid-leg true wind angle, average speed and motor time for each leg. **Less motoring** appears when that search adds a distinct option. The highlighted crew choice continues to prioritise wave exposure within the arrival allowance.
+
 ### Forecast coverage and offline use
 
 Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped. Refresh once after upgrading to directional forecasts because older saved downloads lack these fields.
 
-Each leg uses the nearest returned cell independently for wind and waves at its start, midpoint and end. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Each sample uses the nearest returned cell independently for wind and waves. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 **Use saved forecast** reuses the last validated planner download in this browser for up to six hours from retrieval. This age limit says nothing about when the weather model ran. If browser storage is unavailable, the download lasts only in the open view. A failed refresh clears results and leaves the previous download available for explicit selection. The single-point and synthetic-track experiments below use separate downloads.
 
@@ -29,20 +47,20 @@ Each possible grid leg is checked for contact with polygon edges and enclosure w
 
 ### What the prototype calculates
 
-The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at its expected traversal times. Candidates exceeding a sampled weather limit or the arrival deadline are discarded.
+The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at fixed speed and five using the polar.
 
-For each hourly departure, four simulation search priorities retain up to eight labels at each node. Forecast mode adds a fifth search for lower headwind exposure. This bounded search produces candidates, without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and, in forecast mode, headwind exposure. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
+For each hourly departure, four base search priorities retain up to eight labels at each node. Directional weather adds a fifth search for lower headwind exposure. Motor fallback adds a sixth for lower engine time. This bounded search produces candidates without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and, where applicable, headwind exposure and engine time. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
 
 ### Reading the directional comparison
 
 Open **Weather through the passage** after a forecast refresh. Each leg shows its approximate true course, where the wind and waves come from at mid-leg, and wave period in seconds. The table labels waves within 45° of the bow as head seas, from 45° to under 135° as beam seas and the remainder as following seas. The count on each card describes midpoints, so it cannot tell you exactly how long the boat would spend in head seas.
 
-The planner averages three samples per leg, multiplies by leg duration in hours and sums across legs. At each sample the forward component is the cosine of the angle between the incoming direction and course, clipped at zero.
+At fixed speed the planner averages three samples per leg and multiplies by leg duration in hours. With a polar it averages the two endpoint values of each quarter-leg and weights them by that interval's duration. At each sample the forward component is the cosine of the angle between the incoming direction and course, clipped at zero.
 
-- **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately and keeps speed fixed.
+- **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately.
 - **Wave exposure** in m²h starts with squared significant wave height. In forecast mode the multiplier is `1 + 0.5 × forward wave component + 0.5 × max(0, 1 − period / 6)`. For equal heights, 3 s waves directly ahead get a weight of 1.75, while following waves of 6 s or longer get 1. The crew arrival allowance selects the lowest weighted exposure within that time window. Hard limits still use unweighted wind speed and wave height.
 
-The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Changes of grid direction are not tacks or a validated workload metric. Polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
+The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Changes of grid direction are not tacks or a validated workload metric. Vessel calibration, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
 
 Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 
