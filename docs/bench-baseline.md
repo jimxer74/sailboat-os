@@ -26,7 +26,15 @@ Playback also includes AIS contacts, individual battery currents, tank levels an
 
 On 13 December 2026 the Windows run passed all 145 tests, type checking and the production build. This included real Signal K playback with simulated data across the loop boundary. The original supervisor test hit a Windows directory lock during cleanup. The corrected test waits for both children to exit. The web build still warns about bundle size.
 
-The dashboard and alarm service now check snapshot age on startup. The [alarm rules](architecture.md) describe their different expiry limits. Next, compare source timestamps with local receipt time on the continuous stream, including simulated replay and clock differences.
+The dashboard and alarm service check snapshot age on startup. The [alarm rules](architecture.md) describe their different expiry limits.
+
+## Sensor diagnostics
+
+Start the current build with `npm run local`. In a second terminal in the project root, run `npm run sensors`. Each invocation prints one report. The command uses the local alarm service on port 8787 or the configured `ALARM_PORT`. The same report is available at [the local sensors endpoint](http://localhost:8080/api/sensors) through the dashboard proxy.
+
+On the Windows bench on 13 December 2026, 14 of the 15 configured inputs arrived through the Signal K stream. Position reported `fake-boat.GP`, transducer depth reported `fake-boat.SD`, and the other 12 reported `fake-boat`. Ground-relative true wind remained missing. A depth timestamp led the receiving clock by 2 ms in one sample. Expect variation between runs.
+
+Read the value, freshness and timestamp columns separately. A new message can contain an invalid position. A valid number can be stale. With replay, an old observation can have a recent receipt time. The difference column subtracts the source timestamp from the local receipt time in milliseconds. It includes both clock differences and delivery time. A negative result means the source timestamp was ahead when the message arrived.
 
 Use `npm ci` in a fresh checkout. Run `npm run typecheck`, `npm test` and `npm run build`. Allow several minutes for real-time playback. The suite starts its own temporary Signal K servers. See [dropout tests](dropout-tests.md) for individual checks.
 

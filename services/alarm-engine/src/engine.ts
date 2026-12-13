@@ -31,11 +31,18 @@ export type ActiveAlarm = {
   details: Record<string, number | string | boolean | null>;
 };
 
-export type Reading = { value: unknown; receivedAt: number; observedAt?: number };
+export type Reading = {
+  value: unknown;
+  receivedAt: number;
+  observedAt?: number;
+  origin?: "snapshot" | "stream";
+  source?: string;
+  timestampStatus?: "present" | "missing" | "invalid" | "future";
+};
 
 /** Snapshot values age from observation. Stream deltas use local receipt time. */
 export function readingTime(reading: Reading): number {
-  return reading.observedAt ?? reading.receivedAt;
+  return reading.origin === "stream" ? reading.receivedAt : reading.observedAt ?? reading.receivedAt;
 }
 
 export type AnchorWatch = {

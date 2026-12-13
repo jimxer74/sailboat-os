@@ -9,6 +9,7 @@ import { DEFAULT_QUEUE_MAX_AGE_MS, fanout, LocalNotifier, NtfyNotifier, Queueing
 import { createLogbook } from "./logbook.js";
 import { createApp } from "./server.js";
 import { SignalKClient } from "./signalk.js";
+import { maxReadingAgeMs } from "./sensors.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
@@ -80,9 +81,7 @@ let signalkConnected = false;
 const signalk = new SignalKClient({
   httpBase,
   wsUrl,
-  maxAgeMs: (path) => 1000 * (path === config.signalk.paths.position
-    ? config.alarms.stale.gpsMaxAgeS
-    : config.alarms.stale.streamMaxAgeS),
+  maxAgeMs: (path) => maxReadingAgeMs(config, path),
   onUpdate: (snapshot) => {
     signalkConnected = snapshot.connected;
     // Let the regular tick handle startup silence. A socket opening isn't a delta.

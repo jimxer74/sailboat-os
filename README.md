@@ -74,6 +74,8 @@ npm run local
 
 Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process. The startup log also prints the phone URL on the LAN. Keeping it running with the window closed, and installing it on a phone, is [docs/service.md](docs/service.md) and [docs/phone.md](docs/phone.md).
 
+Run `npm run sensors` in a second terminal to see which configured inputs are arriving, their sources and ages, and any clock differences. See the [bench guide](docs/bench-baseline.md#sensor-diagnostics) for an example.
+
 | Port | What it is |
 | --- | --- |
 | 8080 | The PWA. `/signalk` and `/api` are proxied here, same as the Docker nginx config. |

@@ -51,7 +51,7 @@ The [bench baseline](bench-baseline.md) maps the HR38 inputs and describes recov
 
 ### Cycle 2 progress · 13 December 2026
 
-The alarm service now keeps separate observation and receipt times for snapshot readings. Tests cover a delayed HTTP response, age limits, invalid GPS fixes and a wind-only stream at startup. The next step is to record source identity and both timestamps on continuous updates, then test clock differences and replay before changing live expiry rules.
+The alarm service retains source identity when available and separates observation and receipt times for snapshots and stream updates. Tests cover delayed HTTP responses, invalid GPS fixes, wind-only startup, replay and clock differences. The [bench report](bench-baseline.md#sensor-diagnostics) showed 14 of 15 inputs during simulated playback. Live expiry still uses receipt time. Next, define the recorder format, sampling limits and retention budget using this evidence.
 
 ### Planned cycles
 

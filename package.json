@@ -21,6 +21,7 @@
     "typecheck": "tsc -p packages/boat-config && tsc -p packages/layout && tsc -p services/alarm-engine && tsc -p services/fake-boat && tsc -p apps/web --noEmit",
     "build": "npm run build -w @sailboat/boat-config && npm run build -w @sailboat/layout && npm run build -w @sailboat/alarm-engine && npm run build -w @sailboat/web",
     "local": "node scripts/local.mjs",
+    "sensors": "node scripts/sensors.mjs",
     "service": "node scripts/supervisor.mjs",
     "service:install": "node scripts/service.mjs install",
     "service:uninstall": "node scripts/service.mjs uninstall",

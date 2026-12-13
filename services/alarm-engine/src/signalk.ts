@@ -1,4 +1,5 @@
 import WebSocket from "ws";
+import { z } from "zod";
 import type { Reading } from "./engine.js";
 
 export type SignalKSnapshot = {
@@ -6,6 +7,29 @@ export type SignalKSnapshot = {
   streamReceivedAt: number | null;
   connected: boolean;
 };
+
+const instant = z.string().datetime({ offset: true });
+
+function sourceId(record: Record<string, unknown>): string | undefined {
+  const source = record.source;
+  const details = source && typeof source === "object" ? source as Record<string, unknown> : {};
+  for (const id of [record.$source, source, details.label]) {
+    if (typeof id === "string" && id.trim()) return id.trim();
+  }
+  return undefined;
+}
+
+/** One Signal K update can carry several paths with the same source and clock. */
+export function updateMetadata(record: Record<string, unknown>, receivedAt: number): Omit<Reading, "value"> {
+  const source = sourceId(record);
+  const stamp = record.timestamp;
+  const base = { source, receivedAt };
+  if (stamp == null) return { ...base, timestampStatus: "missing" };
+  const parsed = instant.safeParse(stamp);
+  const observedAt = parsed.success ? Date.parse(parsed.data) : NaN;
+  if (!Number.isFinite(observedAt)) return { ...base, timestampStatus: "invalid" };
+  return { ...base, observedAt, timestampStatus: observedAt > receivedAt ? "future" : "present" };
+}
 
 /**
  * A leaf in a Signal K full model is `{ value, timestamp, $source }`.
@@ -19,9 +43,10 @@ export function seedSnapshot(
   const record = node as Record<string, unknown>;
   if ("value" in record && ("timestamp" in record || "$source" in record || "source" in record)) {
     if (!prefix || Object.hasOwn(readings, prefix) || typeof record.timestamp !== "string") return;
-    const observedAt = Date.parse(record.timestamp);
-    if (!Number.isFinite(observedAt) || observedAt > now || now - observedAt > maxAgeMs(prefix)) return;
-    readings[prefix] = { value: record.value, receivedAt: now, observedAt };
+    const metadata = updateMetadata(record, now);
+    if (metadata.timestampStatus !== "present" || metadata.observedAt == null ||
+        now - metadata.observedAt > maxAgeMs(prefix)) return;
+    readings[prefix] = { value: record.value, origin: "snapshot", ...metadata };
     return;
   }
   for (const [key, child] of Object.entries(record)) {
@@ -145,11 +170,12 @@ export class SignalKClient {
       if (!update || typeof update !== "object" || !("values" in update)) continue;
       const values = (update as { values?: unknown }).values;
       if (!Array.isArray(values)) continue;
+      const metadata = updateMetadata(update, now);
       for (const entry of values) {
         if (!entry || typeof entry !== "object" || !("value" in entry)) continue;
         const path = (entry as { path?: unknown }).path;
         if (typeof path !== "string" || path.length === 0) continue;
-        this.readings[path] = { value: entry.value, receivedAt: now };
+        this.readings[path] = { value: entry.value, origin: "stream", ...metadata };
         changed = true;
       }
     }

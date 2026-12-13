@@ -18,6 +18,7 @@ import type { AlarmId } from "./engine.js";
 import { captureSnapshot, parseEntryInput, type LogbookStore } from "./logbook.js";
 import { LocalNotifier } from "./notifiers.js";
 import type { AlarmRunner } from "./runner.js";
+import { sensorDiagnostics } from "./sensors.js";
 
 const ALARM_IDS: readonly AlarmId[] = [
   "anchor-drag",
@@ -94,6 +95,18 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
       return;
     }
     sendJson(response, 200, { layout });
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/sensors") {
+    const now = Date.now();
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, {
+      boatId: deps.config.boat.id,
+      simulated: deps.simulated,
+      signalkConnected: deps.signalkConnected(),
+      generatedAt: now,
+      sensors: sensorDiagnostics(deps.config, deps.runner.readings(), now),
+    });
     return;
   }
   if (method === "GET" && url.pathname === "/api/health") {
