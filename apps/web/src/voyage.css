@@ -48,6 +48,9 @@
 .ionian-forecast .track-samples { font-size: clamp(.74rem, 3.6vw, .95rem); }
 .track-samples .voyage-flag { font-size: inherit; }
 .track-samples caption b { color: var(--sail); }
+.voyage-coverage { margin-top: 1.2rem; }
+.voyage-coverage ol { padding-left: 1.4rem; }
+.voyage-coverage li { margin-bottom: .8rem; color: var(--muted); font-size: .85rem; }
 .voyage-windy > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .voyage-windy a {
   display: inline-flex; align-items: center; justify-content: center; flex: 1;

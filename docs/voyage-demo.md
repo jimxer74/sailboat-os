@@ -46,6 +46,10 @@ Refresh downloads a batch for each model. Changing departure, speed or limits re
 
 Counts describe sampled stations only. Conditions between stations remain unknown. The panel does not infer a total duration above limits. Missing hours remain missing and the same six-hour cache expiry applies. The batch and single-point caches use separate keys. A response with missing or duplicate location IDs fails validation and preserves the previous cache.
 
+**Sample coverage** reports how many stations have both wind and wave values at their selected forecast hours. A missing wind value prevents reporting a highest sampled wind, while complete wave coverage can still produce a highest sampled wave height. These maxima describe the sampled stations only.
+
+Open **Inspect forecast locations** to see all eight requested coordinates and the grid locations returned by the wind and wave models. East uses stations 1–2–3–4–5 and West uses 1–6–7–8–5. Shared model cells do not supply independent observations.
+
 Distances use a local latitude/longitude approximation suitable for these short Ionian test segments. It is not a general routing model. The next geometry milestone requires chart-aware candidates or reviewed tracks before applying this to a real passage.
 
 ## Example data

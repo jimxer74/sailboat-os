@@ -6,6 +6,7 @@ import { forecastView } from "../src/forecast-view.ts";
 import { cacheAge, forecastSources, hour, parseBatch } from "../src/ionian-forecast.ts";
 import { sampleTrack, stations, tracks, trackRows } from "../src/track-sampling.ts";
 import { defaults } from "../src/voyage-scenarios.ts";
+import { sampleCoverage } from "../src/voyage-coverage.ts";
 
 const midnight = Date.UTC(2026, 11, 13);
 const urls = forecastSources(stations);
@@ -52,8 +53,12 @@ test("next UTC departure, nearest hour, gaps and expiry stay explicit", () => {
   assert.equal(rows[1].windOver, true);
   assert.equal(rows[1].waves, 0.5);
   assert.equal(rows[3].wavesOver, false);
+  assert.deepEqual(sampleCoverage(rows), { complete: 5, total: 5, wind: 41, waves: 2 });
   batch[1].wind.values.delete(rows[1].valid);
-  assert.equal(trackRows(tracks[0], batch, defaults, raw.retrieved)[1].wind, null);
+  const partial = trackRows(tracks[0], batch, defaults, raw.retrieved);
+  assert.equal(partial[1].wind, null);
+  assert.deepEqual(sampleCoverage(partial), { complete: 4, total: 5, wind: null, waves: 2 });
+  assert.deepEqual(sampleCoverage([]), { complete: 0, total: 0, wind: null, waves: null });
   assert.deepEqual(trackRows(tracks[0], batch, defaults, raw.retrieved + cacheAge), []);
   const late = trackRows(tracks[1], batch, { ...defaults, departure: 900, speedKn: 4 }, raw.retrieved);
   assert.equal(late[4].valid, midnight + 32 * hour);
@@ -76,6 +81,8 @@ test("track refresh, offline reload and input changes leave the one-point cache 
   assert.equal(panel.querySelectorAll("tbody tr").length, 10);
   const offline = view();
   assert.match(offline.textContent!, /2026-12-14 06:00 UTC/);
+  assert.match(offline.textContent!, /5\/5 stations have both variables/);
+  assert.match(offline.textContent!, /Wind grid 38.9300° N, 20.6800° E/);
   plan.departure = 900;
   plan.speedKn = 4;
   offline.repaint();
