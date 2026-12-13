@@ -86,3 +86,10 @@
   .planner-results { grid-template-columns: 1fr; }
   .planner-map svg { max-height: 26rem; }
 }
+.voyage-planner input[name="planner-flex"] { width: 5rem; min-height: 44px; margin: .4rem; padding: .5rem; border-radius: .4rem; border: 1px solid var(--line); background: var(--bg-raise); }
+.planner-options strong { color: var(--sail); font-size: .9rem; }
+.voyage-planner form > label { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; }
+.voyage-planner .planner-map { position: sticky; top: 4.5rem; }
+@media (max-width: 42rem), (max-height: 48rem) {
+  .voyage-planner .planner-map { position: static; }
+}

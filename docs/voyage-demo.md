@@ -9,7 +9,9 @@ The opening **Plan Preveza → Corfu** screen demonstrates the complete planning
 3. Compare the shortlist and use **Show on map** to highlight an option. The map is a schematic geographic grid with no coastline or depth data.
 4. Change the trip request and search again. Previous results clear as soon as the inputs change.
 
-The default 06:00–12:00 window at 5 kn produces an earlier-arrival option and another with lower simulated wave exposure. Other requests may produce fewer options or none. The system never invents distinct choices when the candidates converge.
+The default 06:00–12:00 window at 5 kn produces three options. The crew can specify how much later they would accept arriving for less wave exposure. The planner highlights the least exposed candidate within that allowance after applying the hard limits. The default 120 minutes is an example. Set it to zero to prioritise earliest arrival, or 360 to explore a longer wait. If the crew preference matches an existing option, the planner highlights that option once.
+
+Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber background on the schematic stays fixed at 14:00 UTC. The leg table uses expected traversal times.
 
 ### What the prototype calculates
 

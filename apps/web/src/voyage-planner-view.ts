@@ -1,10 +1,23 @@
-import { excluded, lanes, levels, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
+import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 
 const clock = (value: number) => {
   const minutes = Math.round(value * 60);
-  return `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}${minutes >= 1440 ? " +1" : ""}`;
+  return `${String(Math.floor(minutes / 60) % 24).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}${minutes >= 1440 ? " +" + Math.floor(minutes / 1440) : ""}`;
 };
-const hours = (value: number) => `${Math.floor(value)}h ${Math.round((value % 1) * 60)}m`;
+const hours = (value: number) => {
+  const mins = Math.round(value * 60);
+  return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+};
+function timeline(route: Route) {
+  const legs = passageTimeline(route);
+  const peak = legs.reduce((a, b) => a.wave >= b.wave ? a : b);
+  return `<h2>Selected passage · UTC</h2>
+    <p>Highest sampled waves of ${peak.wave.toFixed(2)} m occur on the ${clock(peak.start)}–${clock(peak.end)} leg.</p>
+    <details><summary>Weather through the passage</summary>
+    <table><thead><tr><th>Leg</th><th>Peak wind</th><th>Peak waves</th></tr></thead>
+    <tbody>${legs.map(l => `<tr><th>${clock(l.start)}–${clock(l.end)}</th><td>${l.wind.toFixed(1)} kn</td><td>${l.wave.toFixed(2)} m</td></tr>`).join("")}</tbody></table>
+    </details>`;
+}
 const x = (lane: number) => 45 + lane * 40;
 const y = (row: number) => 485 - row * 35;
 const field = (name: keyof Trip, label: string, value: number, min: number, max: number, step = 1) =>
@@ -43,8 +56,12 @@ export function plannerView(doc: Document = document) {
         ${field("windLimit", "Maximum wind (kn)", 25, 1, 60)}
         ${field("waveLimit", "Maximum waves (m)", 2, 0.1, 5, 0.1)}
       </div>
-      <p>Hours above 24 indicate the following day. Limits exclude candidates. Lower waves are used as a simple comfort preference.</p>
+      <label>How much later could the crew arrive for less wave exposure?
+        <input type="number" min="0" max="720" step="1" value="120" required name="planner-flex"> minutes after the earliest option
+      </label>
+      <p>Hours from 24 indicate the following day. The arrival deadline and weather limits always apply.</p>
       <button type="submit">Find route options</button>
+      <p>Exposure adds squared wave height over time. This estimate does not predict crew comfort or vessel motion.</p>
     </form>
     <p class="planner-status" role="status"></p>
     <div class="planner-results"></div>`;
@@ -52,28 +69,32 @@ export function plannerView(doc: Document = document) {
   const results = root.querySelector(".planner-results")!;
   const status = root.querySelector(".planner-status")!;
   function calculate() {
-    const inputs = Object.fromEntries(Array.from(form.querySelectorAll("input"), input => [input.name.replace("planner-", ""), Number(input.value)])) as Trip;
+    const inputs = Object.fromEntries(Array.from(form.querySelectorAll("input"), input => [input.name.replace("planner-", ""), Number(input.value)])) as Trip & { flex: number };
     try {
-      const { options, evaluated, frontier } = planTrip(inputs);
+      const { flex, ...trip } = inputs;
+      const { options, preferred, evaluated, frontier } = planTrip(trip, flex);
       status.textContent = options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure and course changes.` :
         "No option found within these limits and this search area. Try a wider departure window, a later arrival deadline or different limits.";
-      let selected = 0;
+      let selected = options.findIndex(o => o.route === preferred);
       function paint() {
-        results.innerHTML = `<div class="planner-map">${map(options, selected)}</div><div class="planner-options"></div>`;
+        results.innerHTML = `<div class="planner-map">${map(options, selected)}${options[selected] ? timeline(options[selected].route) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
           const item = doc.createElement("article");
           item.className = index === selected ? "selected" : "";
           const earliest = Math.min(...options.map(o => o.route.arrival));
+          const delay = Math.round(route.arrival * 60) - Math.round(earliest * 60);
           const leastDose = Math.min(...options.map(o => o.route.dose));
-          item.innerHTML = `<h2>${label}</h2><p>Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)} UTC</p>
+          item.innerHTML = `<h2>${label}</h2>
+            ${route === preferred ? `<strong>Lowest exposure within your ${flex}-minute allowance</strong>` : ""}
+            <p>Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)} UTC</p>
             <dl><div><dt>Underway</dt><dd>${hours(route.arrival - route.departure)}</dd></div>
             <div><dt>Distance</dt><dd>${route.miles.toFixed(1)} NM</dd></div>
             <div><dt>Peak sampled waves</dt><dd>${route.peakWave.toFixed(1)} m</dd></div>
             <div><dt>Peak sampled wind</dt><dd>${route.peakWind.toFixed(1)} kn</dd></div></dl>
-            <p>${route.arrival - earliest < 0.01 ? "Earliest arrival in this shortlist." : `Arrives ${hours(route.arrival - earliest)} after the earliest option.`}
+            <p>${delay === 0 ? "Earliest arrival in this shortlist." : `Arrives ${hours(delay / 60)} after the earliest option.`}
             ${route.dose - leastDose < 0.001 ? "Lowest wave exposure in this shortlist." : `${Math.round((route.dose / leastDose - 1) * 100)}% more wave exposure than the lowest-exposure option.`}</p>
-            <p>${route.turns} changes of grid direction. Wave exposure sums squared wave height over travel time. It is an experimental proxy, not a vessel-motion or crew-comfort prediction.</p>`;
+            <p>${route.turns} changes of grid direction · Exposure ${route.dose.toFixed(2)} m²h</p>`;
           const button = doc.createElement("button");
           button.type = "button";
           button.textContent = index === selected ? "Selected on map" : "Show on map";

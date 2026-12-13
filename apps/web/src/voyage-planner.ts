@@ -18,6 +18,17 @@ function distance(row: number, a: number, b: number) {
   const p = position(row, a), q = position(row + 1, b);
   return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos(39.3 * Math.PI / 180));
 }
+export function passageTimeline(route: Route) {
+  const speed = route.miles / (route.arrival - route.departure);
+  let time = route.departure;
+  return route.path.slice(1).map((lane, row) => {
+    const from = route.path[row];
+    const start = time;
+    time += distance(row, from, lane) / speed;
+    const samples = [0, 0.5, 1].map(f => weather(row + f, from + f * (lane - from), start + f * (time - start)));
+    return { start, end: time, wave: Math.max(...samples.map(s => s.wave)), wind: Math.max(...samples.map(s => s.wind)) };
+  });
+}
 export function weather(row: number, lane: number, time: number) {
   // A moving afternoon sea on the western side creates a departure/path trade-off.
   const afternoon = Math.max(0, 1 - Math.abs(time - 14) / 5);
@@ -33,7 +44,8 @@ export function dominates(a: Route, b: Route) {
   return x.every((v, i) => v <= y[i] + 1e-8) && x.some((v, i) => v < y[i] - 1e-8);
 }
 
-export function planTrip(trip: Trip) {
+export function planTrip(trip: Trip, extraMinutes = 120) {
+  if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy > 48 ||
       trip.arriveBy <= trip.earliest || trip.windLimit <= 0 || trip.waveLimit <= 0)
@@ -74,6 +86,9 @@ export function planTrip(trip: Trip) {
   }
   const unique = [...new Map(candidates.map(r => [r.departure + "/" + r.path.join(","), r])).values()];
   const frontier = unique.filter(r => !unique.some(other => dominates(other, r)));
+  const first = Math.min(...frontier.map(r => r.arrival));
+  const lowestExposure = (a: Route, b: Route) => a.dose - b.dose || a.arrival - b.arrival;
+  const preferred = frontier.filter(r => r.arrival <= first + extraMinutes / 60).sort(lowestExposure)[0];
   const options: { label: string; route: Route }[] = [];
   for (const [label, score] of [
     ["Earlier arrival", (r: Route) => r.arrival],
@@ -81,8 +96,11 @@ export function planTrip(trip: Trip) {
     ["Shorter passage", (r: Route) => r.arrival - r.departure],
     ["Fewer course changes", (r: Route) => r.turns],
   ] as const) {
-    const route = [...frontier].sort((a, b) => score(a) - score(b) || a.arrival - b.arrival)[0];
+    const route = [...frontier].sort((a, b) => score(a) - score(b) || a.arrival - b.arrival || a.dose - b.dose)[0];
     if (route && !options.some(o => o.route === route)) options.push({ label, route });
   }
-  return { options, evaluated: unique.length, frontier: frontier.length };
+  if (preferred && !options.some(o => o.route === preferred)) {
+    options.splice(2, 0, { label: "Crew compromise", route: preferred });
+  }
+  return { options, preferred, evaluated: unique.length, frontier: frontier.length };
 }

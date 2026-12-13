@@ -95,7 +95,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       </div>
     </nav>
     <section class="voyage-saved"></section>
-    <details><summary>Weather source · ${edition}</summary>
+    <details class="voyage-weather-source"><summary>Weather source · ${edition}</summary>
       <p>Two built-in simulations for one example day. No live feed or issue date. Main results and saved summaries use the original run. Weather beyond 21:00 UTC is unknown.</p>
       ${weatherTable(demoRoutes, "Original")}
       ${weatherTable(revisedRoutes, "Revised")}

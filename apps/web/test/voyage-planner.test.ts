@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { dominates, excluded, levels, planTrip } from "../src/voyage-planner.ts";
+import { dominates, excluded, levels, passageTimeline, planTrip } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
 
 const trip = { earliest: 6, latest: 12, speed: 5, arriveBy: 23, windLimit: 25, waveLimit: 2 };
+
+test("crew flexibility selects among feasible routes and the timeline agrees with the search", () => {
+  const first = planTrip(trip, 0).preferred!;
+  const middle = planTrip(trip, 120).preferred!;
+  const later = planTrip(trip, 360).preferred!;
+  assert.ok(first.arrival < middle.arrival && middle.arrival <= first.arrival + 2);
+  assert.ok(first.dose > middle.dose && middle.dose > later.dose);
+  assert.ok(later.arrival <= trip.arriveBy);
+  assert.throws(() => planTrip(trip, -1));
+  const legs = passageTimeline(middle);
+  assert.equal(legs[0].start, middle.departure);
+  assert.ok(Math.abs(legs[levels - 1].end - middle.arrival) < 1e-8);
+  assert.ok(Math.abs(Math.max(...legs.map(l => l.wave)) - middle.peakWave) < 1e-8);
+});
 
 test("planner generates distinct earlier and lower-exposure routes within constraints", () => {
   const { options } = planTrip(trip);
@@ -42,7 +56,8 @@ test("infeasible limits return no alternatives and malformed trips are rejected"
 test("trip form replaces stale results, renders constraints and switches the map selection", () => {
   const { document, Event } = parseHTML("<html></html>");
   const view = plannerView(document);
-  assert.equal(view.querySelectorAll(".planner-options article").length, 2);
+  assert.equal(view.querySelectorAll(".planner-options article").length, 3);
+  assert.equal(view.querySelectorAll(".planner-map tbody tr").length, levels);
   const buttons = view.querySelectorAll<HTMLButtonElement>(".planner-options button");
   buttons[1].click();
   assert.equal(view.querySelectorAll(".planner-options button")[1].getAttribute("aria-pressed"), "true");

@@ -32,7 +32,7 @@ test("demo responds to departure and speed without replacing the controls", () =
   change("speed", "6");
   assert.match(view.textContent!, /ETA 03:10\+1/);
   assert.doesNotMatch(view.querySelector(".voyage-axis")!.textContent!, /\./);
-  assert.equal(view.querySelector("tbody tr:last-child td:last-child")!.textContent, "Unknown");
+  assert.equal(view.querySelector(".voyage-results tbody tr:last-child td:last-child")!.textContent, "Unknown");
 });
 
 const plan = { departure: 360, speedKn: 5, windLimitKn: 20, waveLimitM: 1.5 };
@@ -97,7 +97,7 @@ test("saved inputs survive reload, load together, and reset independently of rem
   assert.equal(readScenarios(storage).length, 2);
   saved.querySelectorAll("button")[3].click();
   assert.deepEqual(readScenarios(storage), [plan]);
-  assert.match(reloaded.querySelector("details:last-of-type")!.textContent!, /23 \/ 1.8/);
+  assert.match(reloaded.querySelector(".voyage-weather-source")!.textContent!, /23 \/ 1.8/);
 });
 
 test("invalid saved data stays untouched, storage errors are visible, and the list is bounded", () => {
