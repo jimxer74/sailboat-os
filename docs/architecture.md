@@ -42,13 +42,18 @@ Active rules in v0:
 | Rule | Raises when |
 | --- | --- |
 | Anchor drag | A watch is set and the fix is outside the watch circle. |
-| Stale GPS | Other data is arriving, but `navigation.position` is missing or older than the configured age. |
+| Stale GPS | Other data is arriving, but the configured position is missing, outside valid coordinate ranges or older than the configured age. |
 | Stale data | Nothing has arrived on the stream within the configured age. |
+| Boat data lost | Navigation and electrical updates have been absent longer than the configured interval. If neither has arrived, timing begins at the first stream update. |
 | House battery | State of charge is under the warning or alarm ratio. Values from 0 to 1 and from 0 to 100 are both accepted. |
 | Starter voltage | Voltage is under the warning or alarm threshold. |
 | Bilge float | The configured switch path is on. |
 
 The anchor circle is centered on the drop point, which is the fix at the moment the watch is set. Its radius is the horizontal reach of the rode at the current depth, `sqrt(rode² − depth²)` when the rode is longer than the depth, otherwise the rode itself when depth is unknown. The boat file adds a swing tolerance on top of that, for GPS wander, catenary, and the fact that the drop point is the boat and not the anchor. A stale fix does not raise drag. The stale-GPS rule covers that case.
+
+The alarm service opens its WebSocket and requests the initial HTTP snapshot concurrently. A snapshot only fills missing paths. Its observation time must be parseable, no later than the service clock, and within the configured GPS age for position or stream age for other values. Time spent in transit counts toward expiry. The HTTP response never advances the stream clock.
+
+Live stream updates use local receipt time for playback compatibility. A delta entry without a value field is ignored. An explicit null can invalidate a previously valid GPS fix. Feed activity and GPS validity are separate indicators. The dashboard and alarm service both prefer live readings, but the dashboard currently uses a single startup age limit.
 
 Acknowledgement silences the current episode. If the condition clears and returns, or if a warning becomes an alarm, it notifies again.
 

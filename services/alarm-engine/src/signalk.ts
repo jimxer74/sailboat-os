@@ -11,29 +11,30 @@ export type SignalKSnapshot = {
  * A leaf in a Signal K full model is `{ value, timestamp, $source }`.
  * Everything else is a path segment.
  */
-export function flattenSignalk(node: unknown, prefix = ""): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  walk(node, prefix, out);
-  return out;
-}
-
-function walk(node: unknown, prefix: string, out: Record<string, unknown>): void {
+export function seedSnapshot(
+  node: unknown, readings: Record<string, Reading>, now: number,
+  maxAgeMs: (path: string) => number, prefix = "",
+): void {
   if (!node || typeof node !== "object" || Array.isArray(node)) return;
   const record = node as Record<string, unknown>;
   if ("value" in record && ("timestamp" in record || "$source" in record || "source" in record)) {
-    if (prefix) out[prefix] = record.value;
+    if (!prefix || Object.hasOwn(readings, prefix) || typeof record.timestamp !== "string") return;
+    const observedAt = Date.parse(record.timestamp);
+    if (!Number.isFinite(observedAt) || observedAt > now || now - observedAt > maxAgeMs(prefix)) return;
+    readings[prefix] = { value: record.value, receivedAt: now, observedAt };
     return;
   }
   for (const [key, child] of Object.entries(record)) {
     if (key.startsWith("$") || key === "meta") continue;
     const next = prefix ? `${prefix}.${key}` : key;
-    walk(child, next, out);
+    seedSnapshot(child, readings, now, maxAgeMs, next);
   }
 }
 
 export type SignalKClientOptions = {
   httpBase: string;
   wsUrl: string;
+  maxAgeMs: (path: string) => number;
   onUpdate: (snapshot: SignalKSnapshot) => void;
 };
 
@@ -43,7 +44,7 @@ export type SignalKClientOptions = {
  * arriving and goes stale when they stop.
  */
 export class SignalKClient {
-  private readonly readings: Record<string, Reading> = {};
+  private readonly readings: Record<string, Reading> = Object.create(null);
   private streamReceivedAt: number | null = null;
   private connected = false;
   private stopped = false;
@@ -75,10 +76,9 @@ export class SignalKClient {
     this.options.onUpdate(this.snapshot());
   }
 
-  private async connect(): Promise<void> {
+  private connect(): void {
     if (this.stopped) return;
-    await this.seedFromRest();
-    if (this.stopped) return;
+    void this.seedFromRest();
 
     const socket = new WebSocket(this.options.wsUrl, { handshakeTimeout: 8000 });
     this.socket = socket;
@@ -109,22 +109,24 @@ export class SignalKClient {
 
   private async seedFromRest(): Promise<void> {
     if (this.seeded) return;
+    this.seeded = true;
     try {
       const response = await fetch(`${this.options.httpBase}/signalk/v1/api/vessels/self`, {
         signal: AbortSignal.timeout(5000),
       });
-      if (!response.ok) return;
-      const body: unknown = await response.json();
-      const now = Date.now();
-      for (const [path, value] of Object.entries(flattenSignalk(body))) {
-        this.readings[path] = { value, receivedAt: now };
+      if (!response.ok) {
+        this.seeded = false;
+        return;
       }
-      this.streamReceivedAt = now;
-      this.seeded = true;
-      this.emit();
+      const body: unknown = await response.json();
+      if (this.stopped) return;
+      seedSnapshot(body, this.readings, Date.now(), this.options.maxAgeMs);
     } catch {
+      this.seeded = false;
       // The websocket retry covers a server that is still booting.
+      return;
     }
+    if (this.streamReceivedAt !== null) this.emit();
   }
 
   private applyDelta(raw: string): void {
@@ -144,10 +146,10 @@ export class SignalKClient {
       const values = (update as { values?: unknown }).values;
       if (!Array.isArray(values)) continue;
       for (const entry of values) {
-        if (!entry || typeof entry !== "object") continue;
+        if (!entry || typeof entry !== "object" || !("value" in entry)) continue;
         const path = (entry as { path?: unknown }).path;
         if (typeof path !== "string" || path.length === 0) continue;
-        this.readings[path] = { value: (entry as { value?: unknown }).value, receivedAt: now };
+        this.readings[path] = { value: entry.value, receivedAt: now };
         changed = true;
       }
     }

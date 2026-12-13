@@ -26,7 +26,7 @@ Playback also includes AIS contacts, individual battery currents, tank levels an
 
 On 13 December 2026 the Windows run passed all 145 tests, type checking and the production build. This included real Signal K playback with simulated data across the loop boundary. The original supervisor test hit a Windows directory lock during cleanup. The corrected test waits for both children to exit. The web build still warns about bundle size.
 
-The dashboard now checks snapshot age on startup. Review the separate alarm service snapshot path next, including how it handles delayed responses and missing timestamps.
+The dashboard and alarm service now check snapshot age on startup. The [alarm rules](architecture.md) describe their different expiry limits. Next, compare source timestamps with local receipt time on the continuous stream, including simulated replay and clock differences.
 
 Use `npm ci` in a fresh checkout. Run `npm run typecheck`, `npm test` and `npm run build`. Allow several minutes for real-time playback. The suite starts its own temporary Signal K servers. See [dropout tests](dropout-tests.md) for individual checks.
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseBoatConfig, type BoatConfig } from "@sailboat/boat-config";
-import { evaluate, type Reading, type World } from "../src/engine.ts";
+import { describeAnchor, evaluate, latestBoatDataAt, type Reading, type World } from "../src/engine.ts";
 import { haversineM, watchRadiusM } from "../src/geo.ts";
 
 const config: BoatConfig = parseBoatConfig(
@@ -12,6 +12,28 @@ const config: BoatConfig = parseBoatConfig(
 );
 
 const DROP = { latitude: 37.7, longitude: 23.4 };
+
+test("snapshot age governs GPS, anchor, battery and feed freshness after startup", () => {
+  const paths = config.signalk.paths;
+  const observedAt = 100_000;
+  const receivedAt = observedAt + 14_000;
+  const state = world({
+    now: observedAt + 15_001,
+    anchor: { ...DROP, rodeOutM: 30, setAt: "test" },
+    readings: {
+      [paths.position]: { value: at(100), receivedAt, observedAt },
+      [paths.houseSoc]: { value: 0.1, receivedAt, observedAt },
+    },
+  });
+  assert.equal(latestBoatDataAt(state.readings), observedAt);
+  assert.equal(describeAnchor(config, state).gpsFresh, false);
+  assert.deepEqual(evaluate(config, state).map(a => a.id), ["stale-gps", "house-soc"]);
+  state.now = observedAt + 20_001;
+  assert.deepEqual(evaluate(config, state).map(a => a.id), ["stale-gps"]);
+  state.readings[paths.position] = reading({ latitude: 100, longitude: 0 }, state.now);
+  assert.equal(describeAnchor(config, state).gpsFresh, false);
+  assert.ok(evaluate(config, state).some(a => a.id === "stale-gps"));
+});
 
 function at(northM: number): { latitude: number; longitude: number } {
   return { latitude: DROP.latitude + northM / 111_320, longitude: DROP.longitude };

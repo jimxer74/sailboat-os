@@ -55,3 +55,20 @@ test("acknowledge of an idle alarm is refused", () => {
   const runner = new AlarmRunner(config, () => {});
   assert.equal(runner.acknowledge("bilge-float"), false);
 });
+
+test("wind alone cannot postpone boat data loss from startup", () => {
+  const notes: Notification[] = [];
+  const runner = new AlarmRunner(config, note => notes.push(note));
+  const first = 1000;
+  const deadline = first + config.alarms.dataLost.afterS * 1000;
+  runner.ingest({ now: 0, streamReceivedAt: null, readings: {} });
+  for (const now of [first, deadline, deadline + 1, deadline + 1000]) {
+    runner.ingest({
+      now, streamReceivedAt: now,
+      readings: { [config.signalk.paths.aws]: { value: 4, receivedAt: now } },
+    });
+    assert.equal(runner.alarms().some(alarm => alarm.id === "data-lost"), now > deadline);
+  }
+  ingest(runner, deadline + 2000, 0.8);
+  assert.deepEqual(notes.filter(n => n.id === "data-lost").map(n => n.kind), ["raised", "cleared"]);
+});

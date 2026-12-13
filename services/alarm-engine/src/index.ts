@@ -80,8 +80,13 @@ let signalkConnected = false;
 const signalk = new SignalKClient({
   httpBase,
   wsUrl,
+  maxAgeMs: (path) => 1000 * (path === config.signalk.paths.position
+    ? config.alarms.stale.gpsMaxAgeS
+    : config.alarms.stale.streamMaxAgeS),
   onUpdate: (snapshot) => {
     signalkConnected = snapshot.connected;
+    // Let the regular tick handle startup silence. A socket opening isn't a delta.
+    if (snapshot.streamReceivedAt === null) return;
     runner.ingest({
       now: Date.now(),
       readings: snapshot.readings,

@@ -31,7 +31,12 @@ export type ActiveAlarm = {
   details: Record<string, number | string | boolean | null>;
 };
 
-export type Reading = { value: unknown; receivedAt: number };
+export type Reading = { value: unknown; receivedAt: number; observedAt?: number };
+
+/** Snapshot values age from observation. Stream deltas use local receipt time. */
+export function readingTime(reading: Reading): number {
+  return reading.observedAt ?? reading.receivedAt;
+}
 
 export type AnchorWatch = {
   latitude: number;
@@ -45,6 +50,8 @@ export type World = {
   readings: Partial<Record<string, Reading>>;
   /** When any Signal K delta was last received. Null before the first one. */
   streamReceivedAt: number | null;
+  /** Baseline for data loss before any navigation or electrical reading arrives. */
+  firstStreamAt?: number | null;
   anchor: AnchorWatch | null;
 };
 
@@ -70,7 +77,7 @@ export function severityRank(severity: Severity): number {
 function readingValue(world: World, path: string, maxAgeMs: number): unknown | undefined {
   const reading = world.readings[path];
   if (!reading) return undefined;
-  if (world.now - reading.receivedAt > maxAgeMs) return undefined;
+  if (world.now - readingTime(reading) > maxAgeMs) return undefined;
   return reading.value;
 }
 
@@ -79,7 +86,8 @@ export function latestBoatDataAt(readings: World["readings"]): number | null {
   for (const [path, reading] of Object.entries(readings)) {
     if (!reading) continue;
     if (!path.startsWith("navigation.") && !path.startsWith("electrical.")) continue;
-    if (latest == null || reading.receivedAt > latest) latest = reading.receivedAt;
+    const at = readingTime(reading);
+    if (latest == null || at > latest) latest = at;
   }
   return latest;
 }
@@ -111,15 +119,14 @@ export function evaluate(config: BoatConfig, world: World): ActiveAlarm[] {
       });
     } else {
       const position = world.readings[paths.position];
-      const positionAge = position ? world.now - position.receivedAt : Number.POSITIVE_INFINITY;
-      if (positionAge > gpsMaxMs) {
+      if (!asPosition(readingValue(world, paths.position, gpsMaxMs))) {
         alarms.push({
           id: "stale-gps",
           severity: "alarm",
-          message: "GPS position is missing or stale.",
+          message: "GPS position is missing, invalid or stale.",
           details: {
             lastPositionAge_s: position
-              ? ageSeconds(world.now, position.receivedAt)
+              ? ageSeconds(world.now, readingTime(position))
               : null,
           },
         });
@@ -130,7 +137,7 @@ export function evaluate(config: BoatConfig, world: World): ActiveAlarm[] {
   if (config.alarms.dataLost.enabled) {
     const afterMs = config.alarms.dataLost.afterS * 1000;
     const last = latestBoatDataAt(world.readings);
-    const clock = last ?? world.streamReceivedAt;
+    const clock = last ?? world.firstStreamAt ?? world.streamReceivedAt;
     if (clock != null && world.now - clock > afterMs) {
       alarms.push({
         id: "data-lost",
@@ -198,11 +205,7 @@ export function evaluate(config: BoatConfig, world: World): ActiveAlarm[] {
   }
 
   if (config.alarms.anchorDrag.enabled && world.anchor) {
-    const positionReading = world.readings[paths.position];
-    const gpsFresh = Boolean(
-      positionReading && world.now - positionReading.receivedAt <= gpsMaxMs,
-    );
-    const position = gpsFresh ? asPosition(positionReading?.value) : null;
+    const position = asPosition(readingValue(world, paths.position, gpsMaxMs));
     if (position) {
       const depth = asNumber(readingValue(world, paths.depth, streamMaxMs));
       const distance = haversineM(world.anchor, position);
@@ -303,9 +306,8 @@ export function describeAnchor(config: BoatConfig, world: World): AnchorStatus {
   const paths = config.signalk.paths;
   const gpsMaxMs = config.alarms.stale.gpsMaxAgeS * 1000;
   const streamMaxMs = config.alarms.stale.streamMaxAgeS * 1000;
-  const positionReading = world.readings[paths.position];
-  const gpsFresh = Boolean(positionReading && world.now - positionReading.receivedAt <= gpsMaxMs);
-  const position = gpsFresh ? asPosition(positionReading?.value) : null;
+  const position = asPosition(readingValue(world, paths.position, gpsMaxMs));
+  const gpsFresh = position !== null;
   const depth = asNumber(readingValue(world, paths.depth, streamMaxMs));
   const radius = watchRadiusM(
     world.anchor.rodeOutM,

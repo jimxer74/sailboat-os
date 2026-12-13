@@ -4,6 +4,7 @@ import {
   describeAnchor,
   evaluate,
   latestBoatDataAt,
+  readingTime,
   stepAwa,
   severityRank,
   type ActiveAlarm,
@@ -54,6 +55,7 @@ export class AlarmRunner {
   private awa: AwaConfig = DEFAULT_AWA_CONFIG;
   private awaLatch: AwaLatch = { outsideSince: null, alarming: false };
   private world: Omit<World, "anchor"> | null = null;
+  private firstStreamAt: number | null = null;
   private readonly listeners = new Set<() => void>();
 
   constructor(
@@ -103,6 +105,7 @@ export class AlarmRunner {
   }
 
   ingest(world: Omit<World, "anchor">): void {
+    this.firstStreamAt ??= world.streamReceivedAt;
     this.world = world;
     this.recompute();
   }
@@ -144,7 +147,7 @@ export class AlarmRunner {
       this.emit();
       return;
     }
-    const world: World = { ...this.world, anchor: this.anchor };
+    const world: World = { ...this.world, firstStreamAt: this.firstStreamAt, anchor: this.anchor };
     const next = evaluate(this.config, world);
     const awa = this.apparentWindAlarm(world);
     if (awa) next.push(awa);
@@ -185,7 +188,7 @@ export class AlarmRunner {
     const maxAge = this.config.alarms.stale.streamMaxAgeS * 1000;
     const streamFresh = world.streamReceivedAt != null && world.now - world.streamReceivedAt <= maxAge;
     const reading = world.readings[this.config.signalk.paths.awa];
-    const fresh = Boolean(streamFresh && reading && world.now - reading.receivedAt <= maxAge);
+    const fresh = Boolean(streamFresh && reading && world.now - readingTime(reading) <= maxAge);
     const stepped = stepAwa({
       config: this.awa,
       awaRad: fresh ? asNumber(reading?.value) : null,

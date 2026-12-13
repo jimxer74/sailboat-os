@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { flattenSignalk } from "../src/signalk.ts";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { WebSocketServer } from "ws";
+import { seedSnapshot, SignalKClient } from "../src/signalk.ts";
+import type { Reading } from "../src/engine.ts";
 
 test("flattens a Signal K full model without walking meta", () => {
-  const flat = flattenSignalk({
+  const now = Date.parse("2026-06-21T09:00:15.000Z");
+  const flat: Record<string, Reading> = {};
+  seedSnapshot({
     navigation: {
       position: {
         value: { latitude: 37.7, longitude: 23.4 },
@@ -15,14 +21,73 @@ test("flattens a Signal K full model without walking meta", () => {
       batteries: {
         house: {
           capacity: {
-            stateOfCharge: { value: 0.82, $source: "shunt", timestamp: "t" },
+            stateOfCharge: { value: 0.82, $source: "shunt", timestamp: new Date(now).toISOString() },
           },
         },
       },
     },
-    meta: { should: "skip" },
+    meta: { should: { value: 1, timestamp: new Date(now).toISOString() } },
+  }, flat, now, () => 15_000);
+  assert.deepEqual(flat["navigation.position"], {
+    value: { latitude: 37.7, longitude: 23.4 }, observedAt: now - 15_000, receivedAt: now,
   });
-  assert.deepEqual(flat["navigation.position"], { latitude: 37.7, longitude: 23.4 });
-  assert.equal(flat["electrical.batteries.house.capacity.stateOfCharge"], 0.82);
+  assert.equal(flat["electrical.batteries.house.capacity.stateOfCharge"]?.value, 0.82);
   assert.equal(flat["meta.should"], undefined);
+});
+
+test("snapshot rejects unknown ages and uses separate GPS and stream limits", () => {
+  const now = Date.now();
+  const timestamp = new Date(now - 15_001).toISOString();
+  const readings: Record<string, Reading> = {};
+  seedSnapshot({
+    position: { value: 1, timestamp },
+    battery: { value: 0, timestamp },
+    expired: { value: 2, timestamp: new Date(now - 20_001).toISOString() },
+    absent: { value: 3, $source: "bench" },
+    invalid: { value: 4, timestamp: "bad" },
+    future: { value: 5, timestamp: new Date(now + 1).toISOString() },
+  }, readings, now, path => path === "position" ? 15_000 : 20_000);
+  assert.deepEqual(Object.keys(readings), ["battery"]);
+  assert.equal(readings.battery?.value, 0);
+});
+
+test("live updates start during a slow snapshot and retain priority", { timeout: 5000 }, async (t) => {
+  const server = createServer();
+  const ws = new WebSocketServer({ server });
+  const request = once(server, "request");
+  const connection = once(ws, "connection");
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const host = "127.0.0.1:" + address.port;
+  const live = Promise.withResolvers<void>();
+  const seeded = Promise.withResolvers<void>();
+  const client = new SignalKClient({
+    httpBase: "http://" + host, wsUrl: "ws://" + host, maxAgeMs: () => 20_000,
+    onUpdate(snapshot) {
+      if (snapshot.readings.speed) live.resolve();
+      if (snapshot.readings.depth) seeded.resolve();
+    },
+  });
+  t.after(() => {
+    client.stop();
+    for (const socket of ws.clients) socket.terminate();
+    ws.close();
+    server.close();
+    server.closeAllConnections();
+  });
+  client.start();
+  const [[, response], [socket]] = await Promise.all([request, connection]);
+  assert.equal(client.snapshot().streamReceivedAt, null);
+  socket.send(JSON.stringify({ updates: [{ values: [{ path: "speed", value: 4 }] }] }));
+  await live.promise;
+  const first = client.snapshot().streamReceivedAt;
+  assert.ok(first);
+  const timestamp = new Date(first - 1000).toISOString();
+  response.end(JSON.stringify({ speed: { value: 1, timestamp }, depth: { value: 7, timestamp } }));
+  await seeded.promise;
+  assert.equal(client.snapshot().readings.speed?.value, 4);
+  assert.equal(client.snapshot().readings.depth?.observedAt, first - 1000);
+  assert.equal(client.snapshot().streamReceivedAt, first);
 });

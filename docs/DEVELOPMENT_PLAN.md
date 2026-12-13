@@ -49,6 +49,10 @@ The first data quality change covers dashboard startup. A delayed HTTP response 
 
 The [bench baseline](bench-baseline.md) maps the HR38 inputs and describes recovery. Only Windows is available as of 13 December. The Pi is in transit. Continue software work on Windows until the hardware is available. Confirm vessel sources during commissioning.
 
+### Cycle 2 progress · 13 December 2026
+
+The alarm service now keeps separate observation and receipt times for snapshot readings. Tests cover a delayed HTTP response, age limits, invalid GPS fixes and a wind-only stream at startup. The next step is to record source identity and both timestamps on continuous updates, then test clock differences and replay before changing live expiry rules.
+
 ### Planned cycles
 
 | Cycle | Dates | Reviewable result |
