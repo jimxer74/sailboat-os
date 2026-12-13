@@ -162,6 +162,25 @@ Motoring skips every sailing-only flag. Unknown is conservative: the boat is ass
 
 **Panel.** "Sail state (local view only)" sits under the context checkboxes: a Mode row (Unknown, Sailing, Motorsailing, Motoring) and, for Sailing or Motorsailing, Mainsail (Down, Full, R1, R2, R3), Genoa (Off, Full, Reefed) and Staysail, Drifter, Poled out. They are radio and checkbox inputs styled as pills with `data-watchkeeper-sail`, kept in memory, reset by a new watch, and re-assess the last evidence at once. Option rows list their sailing-check flags and rig notes. The only inputs on the page are these and the four context checkboxes.
 
+## Bench scenario replay
+
+`apps/web/src/watchkeeper-scenarios.ts` holds four deterministic, simulated bench scenarios and a pure runner. The panel can load one, so crossing traffic, a second-contact conflict, a gybe withdrawal and sensor loss can be watched in the browser without waiting for the fake-boat loop to produce them. It imports only `./ais` and `./watchkeeper-*`, reads no clock, sensor or network, and changes nothing outside the view.
+
+| Scenario | Steps | What plays out |
+| --- | --- | --- |
+| `worked-example` Crossing + backing wind | 15 × 30 s | Advisory opens at 180 s with starboard 30° first; at 270 s the backing wind puts it near a gybe, so it is withdrawn and starboard 15° replaces it; wind rise and shift join at 360 s and 390 s. |
+| `second-contact` Crossing + second-contact conflict | 13 × 30 s | A southbound vessel "Second" makes starboard 30° `conflicted` from 180 s to 300 s; starboard 15° and half speed stay clear; the conflict ends at 360 s. |
+| `target-clears` Crossing target turns away | 15 × 30 s | The traffic advisory is withdrawn as `cleared` at 300 s and only a conditions brief remains. |
+| `sensor-loss` Heading loss + stale fix + feed stop | 14 × 30 s + 3 expire steps | Heading lost at 270 s (options withheld), own fix stale at 360 s (withdrawn `input-stale`), then `expire` steps at 420, 600 and 1000 s age the evidence until AIS is stale, then missing. |
+
+A step is `{ kind: "instant", instant }` or `{ kind: "expire", nowMs }`. `replayScenario(scenario, { constraints, sailState })` replays steps 0..n from scratch through the observer and the advisor, and `stepScenario` returns one frame, so stepping forward or back, resetting, and changing the context or sail state are all deterministic. The context and sail state apply to the whole replay, so pausing at a step and changing them shows what that step would have said.
+
+**Bridge.** `selectScenario(id | null)`, `stepReplay(delta)` (clamped, pauses at the last step), `toggleReplayPlay()` (from the last step it starts again), `resetReplay()`. Playing advances one step per `sample()`, which is the existing 2 s loop, so there are no new timers. While a scenario is shown, `snapshot()` returns the replayed observation, advisory and evidence with origin `simulated`, and the live observer and advisor keep running quietly, so returning to the live feed is immediate.
+
+**Bench-only guard.** The strip is rendered and runnable only while the live feed is not `observed`. A `sample` with origin `observed` drops any replay at once, `selectScenario` and the other actions do nothing while observed, and the strip is not drawn.
+
+**Panel.** "Bench scenario replay" (labelled "Local bench replay — simulated data only, nothing is sent to the boat") has a scenario select ("Live simulated feed" plus the four) and, once one is loaded, Step back, Play/Pause, Step forward and Reset. It shows the scenario summary, "t = 270 s / 600 s · Step 10 / 21", and a header badge "Simulated replay — bench only". Every control carries `data-watchkeeper-replay`. Together with the context checkboxes (`data-watchkeeper-constraint`) and the sail-state pills (`data-watchkeeper-sail`) these are the only controls on the page; there are no links, forms or alarm styling.
+
 ## Held for later
 
 - **Skipper review of the panel** on a real watch. Confirmations are not remembered between page loads by design; whether they should expire or persist is a question for that review.

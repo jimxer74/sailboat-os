@@ -6,6 +6,10 @@
  * adviseGuarded, and renders what they see: source quality, developing concerns with
  * provenance, withheld assessments, recent changes, and a skipper-review advisory.
  *
+ * Bench replay: when the live feed is simulated, a local strip can load a built-in scenario
+ * (watchkeeper-scenarios.ts) and step, play or reset it. It is never offered, and any running
+ * replay is dropped at once, when the live feed is observed. It changes only what this view shows.
+ *
  * Observe and advise only. The only inputs are four local checkboxes for context the
  * skipper confirms (sea room, depth, visibility, wind limits). They live in memory, start
  * unconfirmed on every load, and only unlock option evaluation in this view. The panel has
@@ -13,6 +17,13 @@
  * styled apart from alarms.
  */
 import type { AisContact, AisLimits } from "./ais";
+import {
+  scenarioById,
+  scenarioTotalS,
+  stepScenario,
+  WATCHKEEPER_SCENARIOS,
+  type ScenarioFrame,
+} from "./watchkeeper-scenarios";
 import {
   adviseGuarded,
   createAdvisor,
@@ -152,6 +163,24 @@ export type AdvisorySnapshot = {
   failure: WatchkeeperFailure | null;
 };
 
+export type ReplayInfo = {
+  scenarioId: string;
+  title: string;
+  summary: string;
+  stepIndex: number;
+  stepCount: number;
+  elapsedS: number;
+  totalS: number;
+  playing: boolean;
+  stepKind: ScenarioFrame["kind"];
+};
+
+export type ReplayAction =
+  | { type: "select"; id: string | null }
+  | { type: "step"; delta: number }
+  | { type: "play" }
+  | { type: "reset" };
+
 export type WatchkeeperSnapshot = {
   origin: Origin | null;
   observation: Observation | null;
@@ -168,6 +197,18 @@ export type WatchkeeperSnapshot = {
   sailState: SailState;
   /** Set by the bridge. Records a sail-state change and returns the refreshed snapshot. */
   onSail?: (patch: Partial<SailState>) => WatchkeeperSnapshot;
+  /** False once the live feed is observed: the bench replay strip is then neither shown nor runnable. */
+  allowReplay: boolean;
+  scenarios: { id: string; title: string }[];
+  /** Null while the live feed is shown. */
+  replay: ReplayInfo | null;
+  /** Set by the bridge. Applies a bench replay action and returns the refreshed snapshot. */
+  onReplay?: (action: ReplayAction) => WatchkeeperSnapshot;
+  /**
+   * Set by the mount. Re-reads the bridge's latest snapshot and patches the mounted panel in
+   * place, keeping the same control elements, so a control never loses focus when it is used.
+   */
+  onRefresh?: (focusSelector?: string) => void;
 };
 
 export type WatchkeeperBridge = {
@@ -178,6 +219,12 @@ export type WatchkeeperBridge = {
   setConstraint(name: ConstraintName, confirmed: boolean): void;
   /** Change the local sail state. Anything but mode "unknown" is recorded as skipper-manual. */
   setSailState(patch: Partial<SailState>): void;
+  /** Bench replay. Load a scenario (null returns to the live feed). Ignored when the live feed is observed. */
+  selectScenario(id: string | null): void;
+  /** Move the replay by delta steps, clamped. Pauses at the last step. */
+  stepReplay(delta: number): void;
+  toggleReplayPlay(): void;
+  resetReplay(): void;
   snapshot(): WatchkeeperSnapshot;
 };
 
@@ -203,6 +250,42 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let advisoryFailure: WatchkeeperFailure | null = null;
   let constraints = unconfirmed();
   let sailState: SailState = { ...DEFAULT_SAIL_STATE };
+  let liveOrigin: Origin | null = null;
+  let replay: { scenarioId: string; stepIndex: number; playing: boolean } | null = null;
+  let replayCache: { key: string; frame: ScenarioFrame } | null = null;
+  const replayFrame = (): { frame: ScenarioFrame; info: ReplayInfo } | null => {
+    if (!replay) return null;
+    const scenario = scenarioById(replay.scenarioId);
+    if (!scenario) {
+      replay = null;
+      return null;
+    }
+    const key = JSON.stringify([replay.scenarioId, replay.stepIndex, constraints, sailState]);
+    if (replayCache?.key !== key) {
+      replayCache = { key, frame: stepScenario(scenario, replay.stepIndex, { constraints, sailState }) };
+    }
+    const frame = replayCache.frame;
+    return {
+      frame,
+      info: {
+        scenarioId: scenario.id,
+        title: scenario.title,
+        summary: scenario.summary,
+        stepIndex: replay.stepIndex,
+        stepCount: scenario.steps.length,
+        elapsedS: frame.elapsedS,
+        totalS: scenarioTotalS(scenario),
+        playing: replay.playing,
+        stepKind: frame.kind,
+      },
+    };
+  };
+  const moveReplay = (to: number) => {
+    if (!replay) return;
+    const count = scenarioById(replay.scenarioId)?.steps.length ?? 1;
+    replay.stepIndex = Math.max(0, Math.min(count - 1, Math.floor(to)));
+    if (replay.stepIndex >= count - 1) replay.playing = false;
+  };
 
   /** A new watch (first sample, origin change, clock step back) starts a new advisor and unconfirmed context. */
   const startWatch = (origin: Origin) => {
@@ -236,7 +319,47 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     failure = null;
     stepAdvisor(seen, evidence);
   };
-  const snapshot = (): WatchkeeperSnapshot => ({
+  const replayExtras = () => ({
+    allowReplay: liveOrigin !== "observed",
+    scenarios: WATCHKEEPER_SCENARIOS.map((s) => ({ id: s.id, title: s.title })),
+    onReplay(action: ReplayAction) {
+      if (action.type === "select") bridge.selectScenario(action.id);
+      else if (action.type === "step") bridge.stepReplay(action.delta);
+      else if (action.type === "play") bridge.toggleReplayPlay();
+      else bridge.resetReplay();
+      return bridge.snapshot();
+    },
+  });
+  const snapshot = (): WatchkeeperSnapshot => {
+    const shown = replayFrame();
+    if (shown) {
+      const { frame, info } = shown;
+      return {
+        origin: "simulated",
+        observation: frame.observation,
+        instant: frame.instant,
+        failure: null,
+        history: [...frame.observer.events].reverse().slice(0, historyShown),
+        advisory: { current: frame.advisor.current, recent: [...frame.advisor.history].reverse().slice(0, recentShown), failure: null },
+        constraints: { ...constraints },
+        sailState: { ...sailState },
+        onConstraint(name, confirmed) {
+          bridge.setConstraint(name, confirmed);
+          return bridge.snapshot();
+        },
+        onSail(patch) {
+          bridge.setSailState(patch);
+          return bridge.snapshot();
+        },
+        replay: info,
+        ...replayExtras(),
+      };
+    }
+    return liveSnapshot();
+  };
+  const liveSnapshot = (): WatchkeeperSnapshot => ({
+    replay: null,
+    ...replayExtras(),
     origin: state?.origin ?? observation?.origin ?? null,
     observation,
     instant,
@@ -260,6 +383,10 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   });
   const bridge: WatchkeeperBridge = {
     sample(next, origin) {
+      liveOrigin = origin;
+      // Observed data is never masked by a bench scenario. A running replay advances one step per sample.
+      if (origin === "observed") replay = null;
+      else if (replay?.playing) moveReplay(replay.stepIndex + 1);
       if (!state || state.origin !== origin) startWatch(origin);
       const result = observeGuarded(state as ObserverState, next);
       if (result.ok) {
@@ -292,6 +419,29 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       const merged = { ...sailState, ...patch };
       sailState = normalizeSailState({ ...merged, source: merged.mode === "unknown" ? "unknown" : "skipper-manual" });
       if (observation && instant && !failure) stepAdvisor(observation, instant);
+    },
+    selectScenario(id) {
+      if (liveOrigin === "observed") {
+        replay = null;
+        return;
+      }
+      replay = id && scenarioById(id) ? { scenarioId: id, stepIndex: 0, playing: false } : null;
+    },
+    stepReplay(delta) {
+      if (replay && Number.isFinite(delta)) moveReplay(replay.stepIndex + delta);
+    },
+    toggleReplayPlay() {
+      if (!replay || liveOrigin === "observed") return;
+      const count = scenarioById(replay.scenarioId)?.steps.length ?? 1;
+      if (replay.playing) replay.playing = false;
+      else {
+        // Playing from the last step starts again from the beginning.
+        if (replay.stepIndex >= count - 1) replay.stepIndex = 0;
+        replay.playing = true;
+      }
+    },
+    resetReplay() {
+      if (replay) replay = { scenarioId: replay.scenarioId, stepIndex: 0, playing: false };
     },
     snapshot,
   };
@@ -421,6 +571,8 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.advisory.failure?.message ?? null,
     CONSTRAINT_NAMES.map((name) => snapshot.constraints[name]),
     snapshot.sailState,
+    snapshot.allowReplay,
+    snapshot.replay ? [snapshot.replay.scenarioId, snapshot.replay.stepIndex, snapshot.replay.playing] : null,
     Math.floor(nowMs / 1000),
   ]);
 }
@@ -513,11 +665,95 @@ export function livePointOfSail(snapshot: WatchkeeperSnapshot) {
   return classifyPointOfSail(twa);
 }
 
+/** The mounted panel that holds a control. Rendered children may come from a throwaway tree, so the live ancestor wins. */
+function panelOf(node: Element, fallback: HTMLElement): HTMLElement {
+  return (node.closest(".watchkeeper") as HTMLElement | null) ?? fallback;
+}
+
 function rerender(root: HTMLElement, fresh: WatchkeeperSnapshot | undefined, selector: string): void {
-  if (!fresh || !root.parentElement) return;
+  if (!fresh) return;
+  const mount = mounts.get(root);
+  if (mount) {
+    mount.snapshot = mount.read();
+    patchElement(root, renderWatchkeeper(withRefresh(mount.snapshot, root), Date.now()));
+    (root.querySelector(selector) as HTMLElement | null)?.focus?.();
+    return;
+  }
+  if (fresh.onRefresh) {
+    fresh.onRefresh(selector);
+    return;
+  }
+  if (!root.parentElement) return;
   const next = renderWatchkeeper(fresh, Date.now());
   root.replaceWith(next);
   (next.querySelector(selector) as HTMLInputElement | null)?.focus?.();
+}
+
+function replayStrip(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+  const strip = el("section", "wk-replay");
+  strip.dataset.replayStrip = snapshot.replay ? "active" : "idle";
+  const head = el("div", "wk-advice-head");
+  head.append(el("h2", undefined, "Bench scenario replay"), el("span", "wk-badge wk-review", "Local bench replay — simulated data only, nothing is sent to the boat"));
+  strip.append(head);
+  const controls = el("div", "wk-replay-controls");
+  const select = el("select", "wk-replay-select");
+  select.dataset.watchkeeperReplay = "select";
+  select.setAttribute("aria-label", "Bench scenario");
+  const live = el("option", undefined, "Live simulated feed");
+  live.value = "";
+  select.append(live);
+  for (const scenario of snapshot.scenarios) {
+    const option = el("option", undefined, scenario.title);
+    option.value = scenario.id;
+    if (snapshot.replay?.scenarioId === scenario.id) option.setAttribute("selected", "");
+    select.append(option);
+  }
+  if (!snapshot.replay) live.setAttribute("selected", "");
+  select.addEventListener("change", () => {
+    const picked = [...select.querySelectorAll("option")].find((option) => option.selected)?.getAttribute("value") ?? select.value;
+    const id = picked || null;
+    const panel = panelOf(select, root);
+    const live = mounts.get(panel)?.snapshot ?? snapshot;
+    rerender(panel, live.onReplay?.({ type: "select", id }), '[data-watchkeeper-replay="select"]');
+  });
+  controls.append(select);
+  const replay = snapshot.replay;
+  if (replay) {
+    const button = (key: string, label: string, action: ReplayAction, disabled: boolean) => {
+      const b = el("button", "wk-replay-button", label);
+      b.type = "button";
+      b.dataset.watchkeeperReplay = key;
+      if (disabled) b.setAttribute("disabled", "");
+      b.addEventListener("click", () => {
+        const panel = panelOf(b, root);
+        const live = mounts.get(panel)?.snapshot ?? snapshot;
+        rerender(panel, live.onReplay?.(action), `[data-watchkeeper-replay="${key}"]`);
+      });
+      return b;
+    };
+    const last = replay.stepIndex >= replay.stepCount - 1;
+    controls.append(
+      button("prev", "Step back", { type: "step", delta: -1 }, replay.stepIndex <= 0),
+      button("play", replay.playing ? "Pause" : "Play", { type: "play" }, false),
+      button("next", "Step forward", { type: "step", delta: 1 }, last),
+      button("reset", "Reset", { type: "reset" }, replay.stepIndex === 0 && !replay.playing),
+    );
+  }
+  strip.append(controls);
+  if (replay) {
+    strip.append(el("p", "wk-replay-summary", replay.summary));
+    const progress = el(
+      "p",
+      "wk-replay-progress",
+      `t = ${Math.round(replay.elapsedS)} s / ${Math.round(replay.totalS)} s · Step ${replay.stepIndex + 1} / ${replay.stepCount}${replay.stepKind === "expire" ? " · feed stopped, evidence ageing" : ""}${replay.playing ? " · playing" : ""}`,
+    );
+    progress.dataset.progress = String(replay.stepIndex);
+    strip.append(progress);
+    strip.append(el("p", "wk-context-note", "The context boxes and sail state below apply to the whole replay, so you can pause at a step and change them."));
+  } else {
+    strip.append(el("p", "wk-context-note", "Pick a scenario to step through a simulated encounter. It changes only what this view shows."));
+  }
+  return strip;
 }
 
 function sailSelector(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
@@ -534,7 +770,11 @@ function sailSelector(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLEle
     input.checked = checked;
     input.dataset.watchkeeperSail = key;
     const selector = type === "radio" ? `[data-watchkeeper-sail="${key}"][value="${value}"]` : `[data-watchkeeper-sail="${key}"]`;
-    input.addEventListener("change", () => rerender(root, snapshot.onSail?.(patch(input.checked)), selector));
+    input.addEventListener("change", () => {
+      const panel = panelOf(input, root);
+      const live = mounts.get(panel)?.snapshot ?? snapshot;
+      rerender(panel, live.onSail?.(patch(input.checked)), selector);
+    });
     wrap.append(input, el("span", undefined, label));
     return wrap;
   };
@@ -586,7 +826,9 @@ function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     input.checked = snapshot.constraints[name] === true;
     input.dataset.watchkeeperConstraint = name;
     input.addEventListener("change", () => {
-      rerender(root, snapshot.onConstraint?.(name, input.checked), `[data-watchkeeper-constraint="${name}"]`);
+      const panel = panelOf(input, root);
+      const live = mounts.get(panel)?.snapshot ?? snapshot;
+      rerender(panel, live.onConstraint?.(name, input.checked), `[data-watchkeeper-constraint="${name}"]`);
     });
     label.append(input, document.createTextNode(` ${CONSTRAINT_LABEL[name]}`));
     boxes.append(label);
@@ -698,6 +940,11 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
   const chip = el("span", "wk-badge wk-pos", point ? describePointOfSail(point) : "Point of sail unavailable");
   chip.dataset.pointOfSail = point ? point.pointOfSail : "unavailable";
   badges.append(chip);
+  if (snapshot.replay) {
+    const replayBadge = el("span", "wk-badge wk-replay-badge", "Simulated replay — bench only");
+    replayBadge.dataset.replayActive = snapshot.replay.scenarioId;
+    badges.append(replayBadge);
+  }
   head.append(
     badges,
     el(
@@ -707,6 +954,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
     ),
   );
   root.append(head);
+  if (snapshot.allowReplay) root.append(replayStrip(snapshot, root));
 
   if (snapshot.failure) {
     const failure = el("p", "wk-failure", `Observer stopped: ${snapshot.failure.message}. Deterministic alarms keep running independently.`);
@@ -805,4 +1053,161 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
 
   root.append(el("p", "wk-foot", `Observed at ${formatClock(observation.nowMs)} · view ${formatClock(nowMs)}`));
   return root;
+}
+
+type Mount = {
+  read: () => WatchkeeperSnapshot;
+  snapshot: WatchkeeperSnapshot;
+  nowMs: number;
+};
+
+const mounts = new WeakMap<HTMLElement, Mount>();
+
+/**
+ * Paint the Watchkeeper panel into a container without replacing interactive controls.
+ * The first call renders the panel. Later calls patch the existing panel in place: elements
+ * with the same key (control identity, section class, source) are kept and only their
+ * attributes, properties and contents change, so an open scenario list, a focused checkbox,
+ * radio pill or replay button is never destroyed or blurred by the one-second live repaint.
+ * Control handlers read the latest snapshot through the mount, so kept controls never act on
+ * stale state.
+ */
+export function mountWatchkeeper(container: HTMLElement, read: () => WatchkeeperSnapshot, nowMs: number): void {
+  const existing = container.firstElementChild as HTMLElement | null;
+  const mounted = existing?.classList.contains("watchkeeper") ? mounts.get(existing) : undefined;
+  const snapshot = read();
+  if (existing && mounted) {
+    mounted.read = read;
+    mounted.snapshot = withRefresh(snapshot, existing);
+    mounted.nowMs = nowMs;
+    patchElement(existing, renderWatchkeeper(withRefresh(snapshot, existing), nowMs));
+    return;
+  }
+  const root = renderWatchkeeper(snapshot, nowMs);
+  const mount: Mount = { read, snapshot, nowMs };
+  mounts.set(root, mount);
+  mount.snapshot = withRefresh(snapshot, root);
+  root.replaceChildren(...renderWatchkeeper(withRefresh(snapshot, root), nowMs).childNodes);
+  container.replaceChildren(root);
+}
+
+function withRefresh(snapshot: WatchkeeperSnapshot, root: HTMLElement): WatchkeeperSnapshot {
+  return {
+    ...snapshot,
+    onRefresh(focusSelector) {
+      const mount = mounts.get(root);
+      if (!mount) return;
+      mount.snapshot = mount.read();
+      patchElement(root, renderWatchkeeper(withRefresh(mount.snapshot, root), Date.now()));
+      if (focusSelector) (root.querySelector(focusSelector) as HTMLElement | null)?.focus?.();
+    },
+  };
+}
+
+const CONTROL_SELECTOR = "input, select, button, textarea";
+
+function hasControls(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const element = node as Element;
+  return element.matches(CONTROL_SELECTOR) || element.querySelector(CONTROL_SELECTOR) != null;
+}
+
+/** Identity of a node among its siblings. Null means "match by position". */
+function nodeKey(node: Node): string | null {
+  if (node.nodeType === 3) return "#text";
+  if (node.nodeType !== 1) return null;
+  const element = node as HTMLElement;
+  const d = element.dataset ?? {};
+  const tag = element.tagName.toLowerCase();
+  if (d.watchkeeperReplay) return `replay:${d.watchkeeperReplay}`;
+  if (d.watchkeeperConstraint) return `constraint:${d.watchkeeperConstraint}`;
+  if (d.watchkeeperSail) return `sail:${d.watchkeeperSail}:${element.getAttribute("value") ?? ""}`;
+  if (d.source) return `source:${d.source}`;
+  if (tag === "option") return `option:${element.getAttribute("value") ?? ""}`;
+  const cls = typeof element.className === "string" ? element.className.trim() : "";
+  return cls ? `${tag}.${cls}` : tag;
+}
+
+function patchElement(current: Element, next: Element): void {
+  // Attributes.
+  for (const attr of [...current.attributes]) {
+    if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+  }
+  for (const attr of [...next.attributes]) {
+    if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+  }
+  // Form state lives in properties, not attributes.
+  const tag = current.tagName.toLowerCase();
+  if (tag === "input") {
+    const a = current as HTMLInputElement;
+    const b = next as HTMLInputElement;
+    if (a.checked !== b.checked) a.checked = b.checked;
+  } else if (tag === "button") {
+    const a = current as HTMLButtonElement;
+    const b = next as HTMLButtonElement;
+    if (a.disabled !== b.disabled) a.disabled = b.disabled;
+  }
+  patchChildren(current, next);
+  if (tag === "select") {
+    // Set the option state rather than select.value, which some DOM implementations expose read-only.
+    const wanted = [...(next as HTMLSelectElement).querySelectorAll("option")];
+    const options = [...(current as HTMLSelectElement).querySelectorAll("option")] as HTMLOptionElement[];
+    options.forEach((option, i) => {
+      const on = wanted[i]?.hasAttribute("selected") ?? false;
+      if (option.selected !== on) option.selected = on;
+    });
+  }
+}
+
+function patchChildren(current: Node, next: Node): void {
+  const nextKids = [...next.childNodes];
+  const nextKeys = nextKids.map(nodeKey);
+  const dupNext = new Set(nextKeys.filter((k, i) => k != null && nextKeys.indexOf(k) !== i));
+  const pool = new Map<string, Node[]>();
+  for (const child of [...current.childNodes]) {
+    const key = nodeKey(child);
+    if (key == null || dupNext.has(key)) continue;
+    pool.set(key, [...(pool.get(key) ?? []), child]);
+  }
+  let cursor: Node | null = current.firstChild;
+  nextKids.forEach((want, i) => {
+    const key = nextKeys[i];
+    let reuse: Node | null = null;
+    if (key != null && !dupNext.has(key)) {
+      reuse = pool.get(key)?.shift() ?? null;
+    } else if (cursor && nodeKey(cursor) === key && (key == null || dupNext.has(key))) {
+      reuse = cursor;
+    }
+    let placed: Node | null = null;
+    if (reuse) {
+      if (reuse !== cursor) current.insertBefore(reuse, cursor);
+      cursor = reuse.nextSibling;
+      placed = reuse;
+      if (reuse.nodeType === 3) {
+        if (reuse.nodeValue !== want.nodeValue) reuse.nodeValue = want.nodeValue;
+      } else if (reuse.nodeType === 1 && want.nodeType === 1) {
+        const a = reuse as Element;
+        const b = want as Element;
+        if (a.tagName !== b.tagName) {
+          a.replaceWith(b);
+          placed = b;
+        } else if (a.tagName.toLowerCase() !== "option" && !hasControls(a) && !hasControls(b)) {
+          if (!a.isEqualNode(b)) {
+            a.replaceWith(b);
+            placed = b;
+          }
+        } else patchElement(a, b);
+      }
+      // A replaced node leaves the tree; continue after its replacement, which took its place.
+      if (reuse.parentNode !== current) cursor = placed ? placed.nextSibling : cursor;
+    } else {
+      current.insertBefore(want, cursor);
+    }
+  });
+  // Whatever is left after the cursor was not reused.
+  while (cursor) {
+    const following: Node | null = cursor.nextSibling;
+    current.removeChild(cursor);
+    cursor = following;
+  }
 }

@@ -12,6 +12,7 @@ import {
   formatAge,
   instantFromLive,
   renderWatchkeeper,
+  mountWatchkeeper,
   watchkeeperViewKey,
   type LiveReading,
 } from "../src/watchkeeper-view.ts";
@@ -53,6 +54,22 @@ function contact(nowMs: number, patch: Partial<AisContact> = {}): AisContact {
 
 function instant(nowMs: number, live = liveAt(nowMs), contacts: AisContact[] = [contact(nowMs)]) {
   return instantFromLive({ nowMs, live, paths: {}, contacts, limits: DEFAULT_AIS_LIMITS });
+}
+
+/** Every interactive control is local context, sail state or bench replay. There are no links or forms. */
+function assertOnlyLocalControls(root: Element): void {
+  const controls = [...root.querySelectorAll("button, select, input, textarea, form, a")] as HTMLElement[];
+  assert.ok(controls.length > 0);
+  for (const control of controls) {
+    const d = control.dataset;
+    assert.ok(d.watchkeeperConstraint || d.watchkeeperSail || d.watchkeeperReplay, "unlabelled control: " + control.outerHTML.slice(0, 80));
+    assert.ok(["input", "select", "button"].includes(control.tagName.toLowerCase()), control.tagName);
+    if (control.tagName.toLowerCase() === "button") assert.equal(control.getAttribute("type"), "button");
+    if (d.watchkeeperReplay) assert.ok(["select", "prev", "play", "next", "reset"].includes(d.watchkeeperReplay), d.watchkeeperReplay);
+  }
+  for (const node of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
+    assert.doesNotMatch(node.className || "", /alarm|danger|banner|ack\b/i);
+  }
 }
 
 function text(node: Element | null | undefined): string {
@@ -229,13 +246,15 @@ test("the panel has no action controls: only local context and sail-state inputs
   bridge.sample(instant(T0), "simulated");
   bridge.sample(instant(T0 + 20_000, liveAt(T0)), "simulated");
   const root = renderWatchkeeper(bridge.snapshot(), T0 + 20_000);
-  assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [data-page], [onclick], [role=button]").length, 0);
+  assert.equal(root.querySelectorAll("textarea, form, a, [data-ack], [data-page], [onclick], [role=button]").length, 0);
+  assertOnlyLocalControls(root);
   const inputs = [...root.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[];
   assert.equal(inputs.length, 4);
   assert.deepEqual(inputs.map((i) => i.dataset.watchkeeperConstraint), ["seaRoomVerified", "depthClear", "visibilityClear", "windLimitsKnown"]);
   assert.ok(inputs.every((i) => i.type === "checkbox" && !i.checked), "every context box starts unconfirmed");
   const all = [...root.querySelectorAll("input")] as HTMLInputElement[];
   assert.ok(all.every((i) => i.dataset.watchkeeperConstraint || i.dataset.watchkeeperSail), "every input is local context or sail state");
+  assert.deepEqual(([...root.querySelectorAll("[data-watchkeeper-replay]")] as HTMLElement[]).map((n) => n.dataset.watchkeeperReplay), ["select"]);
   const modes = all.filter((i) => i.dataset.watchkeeperSail === "mode");
   assert.deepEqual(modes.map((i) => [i.type, i.value, i.checked]), [["radio", "unknown", true], ["radio", "sailing", false], ["radio", "motorsailing", false], ["radio", "motoring", false]]);
   assert.equal(all.length, 8, "sail rows stay hidden while the mode is unknown");
@@ -520,7 +539,8 @@ test("advisory: the page offers no steering, autopilot, route, alarm-limit or ac
   runTo(early, 180, { second: true });
   out.push(renderWatchkeeper(early.snapshot(), AT0 + 180_000));
   for (const root of out) {
-    assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [onclick], [role=button], [type=submit], [type=button]").length, 0);
+    assert.equal(root.querySelectorAll("textarea, form, a, [data-ack], [onclick], [role=button], [type=submit]").length, 0);
+    assertOnlyLocalControls(root);
     assert.deepEqual(
       ([...root.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[]).map((i) => [i.type, i.dataset.watchkeeperConstraint]),
       CONFIRM_ALL.map((name) => ["checkbox", name]),
@@ -633,4 +653,310 @@ test("sail state: local only, reset by a new watch, never sent anywhere", () => 
   bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "observed");
   assert.deepEqual(bridge.snapshot().sailState, { source: "unknown", mode: "unknown", mainsail: "down", genoa: "off", staysail: false, drifter: false, poledOut: false });
   assert.equal(createWatchkeeperBridge().snapshot().sailState.mode, "unknown");
+});
+
+// ---- Bench scenario replay ----------------------------------------------------------------------
+
+const replayControl = (root: Element, key: string) => root.querySelector(`[data-watchkeeper-replay="${key}"]`) as HTMLElement | null;
+
+function live(bridge: ReturnType<typeof createWatchkeeperBridge>, origin: "simulated" | "observed" = "simulated") {
+  const e = encounter(0);
+  bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), origin);
+}
+
+function act(selector: string, how: "click" | "change", value?: string): HTMLElement {
+  const node = document.querySelector(selector) as HTMLInputElement;
+  assert.ok(node, selector);
+  if (how === "change") {
+    if (node.tagName.toLowerCase() === "select") {
+      for (const option of [...node.querySelectorAll("option")] as HTMLOptionElement[]) {
+        if (option.getAttribute("value") === value) option.setAttribute("selected", "");
+        else option.removeAttribute("selected");
+      }
+    } else if (node.type === "checkbox") node.checked = !node.checked;
+    else node.checked = true;
+  }
+  node.dispatchEvent(new Event(how, { bubbles: true }));
+  return document.querySelector(".watchkeeper") as HTMLElement;
+}
+
+test("replay: the strip renders with the live simulated feed and offers the four scenarios", () => {
+  const bridge = createWatchkeeperBridge();
+  assert.equal(bridge.snapshot().allowReplay, true, "allowed before any sample");
+  assert.ok(replayControl(renderWatchkeeper(bridge.snapshot(), T0), "select"), "even before the first observation");
+  live(bridge);
+  const root = renderWatchkeeper(bridge.snapshot(), T0);
+  const strip = root.querySelector(".wk-replay") as HTMLElement;
+  assert.match(text(strip.querySelector("h2")), /Bench scenario replay/);
+  assert.match(text(strip), /Local bench replay — simulated data only, nothing is sent to the boat/);
+  const options = ([...strip.querySelectorAll("option")] as HTMLOptionElement[]).map((o) => [o.value, text(o)]);
+  assert.deepEqual(options, [
+    ["", "Live simulated feed"],
+    ["worked-example", "Crossing + backing wind (gybe withdrawal)"],
+    ["second-contact", "Crossing + second-contact conflict"],
+    ["target-clears", "Crossing target turns away (withdrawal)"],
+    ["sensor-loss", "Heading loss + stale fix + feed stop"],
+  ]);
+  assert.equal(replayControl(root, "prev"), null, "step controls appear only with a scenario loaded");
+  assert.equal(root.querySelector(".wk-replay-badge"), null);
+  assert.equal(bridge.snapshot().replay, null);
+});
+
+test("replay: it is absent, ignored and dropped when the live feed is observed", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  bridge.selectScenario("second-contact");
+  assert.equal(bridge.snapshot().replay?.scenarioId, "second-contact");
+  assert.equal(bridge.snapshot().origin, "simulated");
+  // Live origin switches to observed: replay is dropped at once, and the live observed watch shows.
+  live(bridge, "observed");
+  let snapshot = bridge.snapshot();
+  assert.equal(snapshot.replay, null);
+  assert.equal(snapshot.allowReplay, false);
+  assert.equal(snapshot.origin, "observed");
+  let root = renderWatchkeeper(snapshot, T0);
+  assert.equal(root.querySelector(".wk-replay"), null);
+  assert.equal(root.querySelectorAll("[data-watchkeeper-replay]").length, 0);
+  assert.equal(root.querySelector(".wk-replay-badge"), null);
+  assert.equal(root.querySelector(".wk-origin")!.getAttribute("data-origin"), "observed");
+  // Selecting and controlling a scenario does nothing while observed.
+  bridge.selectScenario("worked-example");
+  bridge.toggleReplayPlay();
+  bridge.stepReplay(3);
+  assert.equal(bridge.snapshot().replay, null);
+  assert.equal(snapshot.onReplay?.({ type: "select", id: "worked-example" })?.replay, null);
+  // Back to a simulated feed: the strip returns, idle.
+  live(bridge, "simulated");
+  snapshot = bridge.snapshot();
+  assert.equal(snapshot.allowReplay, true);
+  assert.equal(snapshot.replay, null);
+  root = renderWatchkeeper(snapshot, T0);
+  assert.ok(replayControl(root, "select"));
+});
+
+test("replay: second-contact, stepped to the encounter, shows the Second conflict once the context is confirmed", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  document.body.replaceChildren(renderWatchkeeper(bridge.snapshot(), T0));
+  let root = act('[data-watchkeeper-replay="select"]', "change", "second-contact");
+  assert.equal(bridge.snapshot().replay?.scenarioId, "second-contact");
+  assert.match(text(root.querySelector(".wk-replay-badge")), /Simulated replay — bench only/);
+  assert.match(text(root.querySelector(".wk-replay-summary")), /“Second”/);
+  assert.match(text(root.querySelector(".wk-replay-progress")), /t = 0 s \/ 360 s · Step 1 \/ 13/);
+  assert.ok(replayControl(root, "prev")!.hasAttribute("disabled"));
+  for (let i = 0; i < 6; i += 1) root = act('[data-watchkeeper-replay="next"]', "click");
+  assert.match(text(root.querySelector(".wk-replay-progress")), /t = 180 s \/ 360 s · Step 7 \/ 13/);
+  assert.equal(root.querySelector(".wk-origin")!.getAttribute("data-origin"), "simulated");
+  assert.equal(root.querySelectorAll(".wk-option").length, 0, "withheld until the context is confirmed");
+  assert.equal(root.querySelectorAll(".wk-options-withheld li").length, 4);
+  for (const name of CONFIRM_ALL) root = act(`[data-watchkeeper-constraint="${name}"]`, "change");
+  const conflicted = root.querySelector('[data-option="starboard-30"]') as HTMLElement;
+  assert.equal(conflicted.dataset.outcome, "conflicted");
+  assert.match(text(conflicted), /Conflicts with Second: projected CPA 0\.\d\d NM in \d+ min/);
+  assert.equal((root.querySelector('[data-option="starboard-15"]') as HTMLElement).dataset.outcome, "clear");
+  assert.equal((root.querySelector('[data-option="reduce-speed"]') as HTMLElement).dataset.outcome, "clear");
+
+  // Changing the sail state re-evaluates the current step at once.
+  root = act('[data-watchkeeper-sail="mode"][value="sailing"]', "change");
+  root = act('[data-watchkeeper-sail="mainsail"][value="full"]', "change");
+  root = act('[data-watchkeeper-sail="drifter"]', "change");
+  assert.match(text(root.querySelector('[data-option="starboard-15"]')), /a sail change is needed/);
+  assert.match(text(root.querySelector('[data-option="starboard-15"]')), /Drifter set — douse\/furl/);
+  assert.match(text(root.querySelector(".wk-replay-progress")), /Step 7 \/ 13/, "still at the same step");
+  root = act('[data-watchkeeper-sail="mode"][value="motoring"]', "change");
+  assert.doesNotMatch(text(root.querySelector('[data-option="starboard-15"]')), /sail change/);
+  assert.equal((root.querySelector('[data-option="starboard-30"]') as HTMLElement).dataset.outcome, "conflicted", "traffic is still checked while motoring");
+  assert.match(text(root.querySelector(".wk-advice-lines")), /Sail state \(skipper-declared\): motoring/);
+  document.body.replaceChildren();
+});
+
+test("replay: step back, reset, play on sample(), and returning to the live feed", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  const liveBefore = bridge.snapshot().observation!.nowMs;
+  bridge.selectScenario("target-clears");
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  bridge.stepReplay(10);
+  assert.equal(bridge.snapshot().replay?.stepIndex, 10);
+  assert.equal(bridge.snapshot().advisory.recent[0].withdrawalReason, "cleared", "step 10 is 300 s, after the turn away");
+  bridge.stepReplay(-3);
+  assert.equal(bridge.snapshot().replay?.stepIndex, 7);
+  assert.equal(bridge.snapshot().advisory.recent.length, 0, "stepping back un-withdraws it");
+  assert.equal(bridge.snapshot().advisory.current?.kind, "traffic");
+  bridge.stepReplay(-50);
+  assert.equal(bridge.snapshot().replay?.stepIndex, 0, "clamped at the start");
+  bridge.stepReplay(500);
+  assert.equal(bridge.snapshot().replay?.stepIndex, 14, "clamped at the end");
+  bridge.resetReplay();
+  assert.deepEqual([bridge.snapshot().replay?.stepIndex, bridge.snapshot().replay?.playing], [0, false]);
+
+  // Play advances one step per sample, with no timers, and pauses at the end.
+  bridge.toggleReplayPlay();
+  assert.equal(bridge.snapshot().replay?.playing, true);
+  live(bridge);
+  live(bridge);
+  assert.equal(bridge.snapshot().replay?.stepIndex, 2);
+  assert.match(text(renderWatchkeeper(bridge.snapshot(), T0).querySelector(".wk-replay-progress")), /Step 3 \/ 15 · playing/);
+  for (let i = 0; i < 30; i += 1) live(bridge);
+  assert.deepEqual([bridge.snapshot().replay?.stepIndex, bridge.snapshot().replay?.playing], [14, false]);
+  bridge.toggleReplayPlay();
+  assert.deepEqual([bridge.snapshot().replay?.stepIndex, bridge.snapshot().replay?.playing], [0, true], "play from the end starts again");
+  bridge.toggleReplayPlay();
+  assert.equal(bridge.snapshot().replay?.playing, false);
+
+  // Back to the live feed: the live observation was kept up to date quietly.
+  const e = encounter(30);
+  bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+  assert.notEqual(bridge.snapshot().observation!.nowMs, liveBefore);
+  bridge.selectScenario(null);
+  const back = bridge.snapshot();
+  assert.equal(back.replay, null);
+  assert.equal(back.observation!.nowMs, e.nowMs);
+  assert.equal(back.observation!.id, "live");
+  assert.equal(back.instant!.nowMs, e.nowMs);
+  const root = renderWatchkeeper(back, T0);
+  assert.equal(root.querySelector(".wk-replay-badge"), null);
+  assert.equal(root.querySelector(".wk-replay-progress"), null);
+});
+
+test("replay: the sensor-loss scenario renders its degraded coverage and withdrawals", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  bridge.selectScenario("sensor-loss");
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  bridge.stepReplay(15);
+  const root = renderWatchkeeper(bridge.snapshot(), T0);
+  assert.match(text(root.querySelector(".wk-replay-progress")), /t = 600 s \/ 1000 s · Step 16 \/ 17 · feed stopped, evidence ageing/);
+  assert.match(text(root.querySelector(".wk-degraded")), /Own position stale/);
+  assert.equal(quality(root, "ais"), "stale");
+  assert.match(text(root.querySelector(".wk-recent")), /input went stale/);
+  assert.match(text(root.querySelector(".wk-recent")), /input missing/);
+  assert.match(text(root.querySelector(".wk-advice .wk-empty")), /No advisory open\. Coverage is degraded/);
+});
+
+test("replay: view key follows the step, the play state and the scenario", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  const base = watchkeeperViewKey(bridge.snapshot(), T0);
+  bridge.selectScenario("worked-example");
+  const loaded = watchkeeperViewKey(bridge.snapshot(), T0);
+  bridge.stepReplay(1);
+  const stepped = watchkeeperViewKey(bridge.snapshot(), T0);
+  bridge.toggleReplayPlay();
+  const playing = watchkeeperViewKey(bridge.snapshot(), T0);
+  assert.equal(new Set([base, loaded, stepped, playing]).size, 4);
+  bridge.selectScenario("second-contact");
+  assert.notEqual(watchkeeperViewKey(bridge.snapshot(), T0), loaded);
+});
+
+test("replay: only the replay controls were added, and the source stays free of timers and storage", () => {
+  const bridge = createWatchkeeperBridge();
+  live(bridge);
+  bridge.selectScenario("worked-example");
+  const root = renderWatchkeeper(bridge.snapshot(), T0);
+  assertOnlyLocalControls(root);
+  const buttons = ([...root.querySelectorAll("button")] as HTMLElement[]).map((b) => [b.dataset.watchkeeperReplay, text(b)]);
+  assert.deepEqual(buttons, [["prev", "Step back"], ["play", "Play"], ["next", "Step forward"], ["reset", "Reset"]]);
+  assert.equal(root.querySelectorAll("a, form, textarea").length, 0);
+  root.querySelector(".wk-note")?.remove();
+  assert.doesNotMatch(text(root), /\b(acknowledge|engage|steer|autopilot|send route|alarm limit)\b/i);
+  const source = readFileSync(new URL("../src/watchkeeper-view.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /setInterval|setTimeout|localStorage|sessionStorage|fetch\(/);
+});
+
+// ---- Live repaint keeps controls mounted and focused ------------------------------------------
+
+test("repaint: the scenario select keeps its identity and focus across live one-second repaints", () => {
+  const bridge = createWatchkeeperBridge();
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  live(bridge);
+  mountWatchkeeper(container, () => bridge.snapshot(), T0);
+  const select = container.querySelector('[data-watchkeeper-replay="select"]') as HTMLSelectElement;
+  const root = container.querySelector(".watchkeeper");
+  const boxes = [...container.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[];
+  const pills = [...container.querySelectorAll("[data-watchkeeper-sail]")] as HTMLInputElement[];
+  assert.ok(select && boxes.length === 4 && pills.length >= 4);
+  select.focus();
+  const tracksFocus = document.activeElement === select;
+  if (!tracksFocus) console.log("# linkedom does not track focus; focus retention is checked in the browser smoke test");
+
+  // Several one-second ticks, with new live samples every two seconds.
+  let foot = text(container.querySelector(".wk-foot"));
+  for (let s = 1; s <= 6; s += 1) {
+    const now = T0 + s * 1000;
+    const e = encounter(s * 2);
+    if (s % 2 === 0) bridge.sample(instantFromLive({ nowMs: now, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+    else bridge.tick(now);
+    mountWatchkeeper(container, () => bridge.snapshot(), now + 500);
+    assert.ok(container.querySelector('[data-watchkeeper-replay="select"]') === select, "same select node at " + s);
+    assert.ok(container.querySelector(".watchkeeper") === root, "same panel node");
+    if (tracksFocus) assert.ok(document.activeElement === select, "select keeps focus at " + s);
+    assert.ok([...container.querySelectorAll("[data-watchkeeper-constraint]")].every((n, i) => n === boxes[i]) && boxes.length === container.querySelectorAll("[data-watchkeeper-constraint]").length, "same context checkboxes");
+    assert.ok([...container.querySelectorAll("[data-watchkeeper-sail]")].every((n, i) => n === pills[i]), "same sail pills");
+  }
+  assert.notEqual(text(container.querySelector(".wk-foot")), foot, "the view clock still updates");
+  assert.match(text(container.querySelector(".wk-foot")), /Observed at/);
+
+  // Selecting a scenario from the same select works, and later ticks keep it selected.
+  for (const option of [...select.querySelectorAll("option")] as HTMLOptionElement[]) {
+    if (option.getAttribute("value") === "second-contact") option.setAttribute("selected", "");
+    else option.removeAttribute("selected");
+  }
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(bridge.snapshot().replay?.scenarioId, "second-contact", "choosing from the select loads the scenario");
+  mountWatchkeeper(container, () => bridge.snapshot(), T0 + 7_000);
+  assert.equal(bridge.snapshot().replay?.scenarioId, "second-contact");
+  assert.ok(container.querySelector('[data-watchkeeper-replay="select"]') === select, "select survives choosing a scenario");
+  const chosen = () => ([...select.querySelectorAll("option")] as HTMLOptionElement[]).find((o) => o.selected)?.getAttribute("value");
+  assert.equal(chosen(), "second-contact");
+  assert.ok(container.querySelector(".wk-replay-badge"));
+  const buttons = [...container.querySelectorAll("[data-watchkeeper-replay]")] as HTMLElement[];
+  assert.deepEqual(buttons.map((b) => b.dataset.watchkeeperReplay), ["select", "prev", "play", "next", "reset"]);
+  const next = container.querySelector('[data-watchkeeper-replay="next"]') as HTMLElement;
+  next.focus();
+  const tracksButtonFocus = document.activeElement === next;
+  for (let s = 8; s <= 11; s += 1) {
+    live(bridge);
+    mountWatchkeeper(container, () => bridge.snapshot(), T0 + s * 1000);
+    assert.ok(container.querySelector('[data-watchkeeper-replay="select"]') === select);
+    assert.ok(container.querySelector('[data-watchkeeper-replay="next"]') === next, "same button node");
+    if (tracksButtonFocus) assert.ok(document.activeElement === next, "button keeps focus");
+    assert.equal(chosen(), "second-contact", "selection stays");
+  }
+  // Step forward by clicking the kept button: the progress updates and focus stays.
+  next.dispatchEvent(new Event("click", { bubbles: true }));
+  assert.equal(bridge.snapshot().replay?.stepIndex, 1);
+  assert.match(text(container.querySelector(".wk-replay-progress")), /Step 2 \/ 13/);
+  assert.ok(container.querySelector('[data-watchkeeper-replay="next"]') === next);
+  if (tracksButtonFocus) assert.ok(document.activeElement === next);
+
+  // Ticking a context box through the kept checkbox updates the advisory in place.
+  const depth = container.querySelector('[data-watchkeeper-constraint="depthClear"]') as HTMLInputElement;
+  depth.checked = true;
+  depth.dispatchEvent(new Event("change", { bubbles: true }));
+  assert.equal(bridge.snapshot().constraints.depthClear, true);
+  assert.ok(container.querySelector('[data-watchkeeper-constraint="depthClear"]') === depth);
+  assert.equal(depth.checked, true);
+  document.body.replaceChildren();
+});
+
+test("repaint: switching to the observed feed removes the replay strip, and back again restores it", () => {
+  const bridge = createWatchkeeperBridge();
+  const container = document.createElement("div");
+  document.body.replaceChildren(container);
+  live(bridge);
+  mountWatchkeeper(container, () => bridge.snapshot(), T0);
+  bridge.selectScenario("worked-example");
+  mountWatchkeeper(container, () => bridge.snapshot(), T0 + 1000);
+  assert.ok(container.querySelector(".wk-replay"));
+  live(bridge, "observed");
+  mountWatchkeeper(container, () => bridge.snapshot(), T0 + 2000);
+  assert.ok(container.querySelector(".wk-replay") == null, "strip removed when observed");
+  assert.equal(container.querySelectorAll("[data-watchkeeper-replay]").length, 0);
+  live(bridge, "simulated");
+  mountWatchkeeper(container, () => bridge.snapshot(), T0 + 3000);
+  assert.ok(container.querySelector('[data-watchkeeper-replay="select"]'));
+  assert.equal(container.querySelectorAll(".watchkeeper").length, 1);
+  document.body.replaceChildren();
 });

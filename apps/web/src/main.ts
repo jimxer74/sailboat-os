@@ -25,7 +25,7 @@ import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, launcherItems, pageFromHash } from
 import { renderVoyage } from "./voyage-view";
 import "./voyage.css";
 import { WATCHKEEPER_PAGE } from "./home";
-import { createWatchkeeperBridge, instantFromLive, renderWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
+import { createWatchkeeperBridge, instantFromLive, mountWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
 import "./watchkeeper.css";
 import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
@@ -1457,7 +1457,7 @@ function paintWatchkeeper(): void {
   const key = `${WATCHKEEPER_PAGE}:${watchkeeperViewKey(snapshot, Date.now())}`;
   if (key === builtKey && pageRoot.firstElementChild?.classList.contains("watchkeeper")) return;
   builtKey = key;
-  pageRoot.replaceChildren(renderWatchkeeper(snapshot, Date.now()));
+  mountWatchkeeper(pageRoot, () => watchkeeper.snapshot(), Date.now());
 }
 
 setInterval(sampleWatchkeeper, 2000);
