@@ -19,6 +19,7 @@ import { mapUsesFullRow } from "./map-logic";
 import { mountMap, updateMap } from "./map-view";
 import { pagesForDevice } from "./pages";
 import { houseBatteriesBody } from "./house-batteries";
+import { replaceWidgetBody } from "./widget-refresh";
 import { paintWind, windInstrumentHtml, type AwaRange, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
 import { buildWindAis, loadWindAis } from "./wind-ais";
 
@@ -129,11 +130,8 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
       continue;
     }
     if (type === "generic") {
-      const tools = article.querySelector(".widget-tools");
       const widget = findWidget(model, article.dataset.widget ?? "");
-      article.replaceChildren();
-      if (tools) article.append(tools);
-      if (widget) article.append(genericBody(widget, model));
+      replaceWidgetBody(article, widget ? genericBody(widget, model) : null);
       continue;
     }
     if (type === "miniMap") {
@@ -144,26 +142,17 @@ export function updateLive(host: HTMLElement, model: ScreenModel): void {
     }
     if (type === "aisTargets") {
       if (article.querySelector(".ais-sort-menu:not([hidden])")) continue;
-      const tools = article.querySelector(".widget-tools");
       const widget = findWidget(model, article.dataset.widget ?? "");
-      article.replaceChildren();
-      if (tools) article.append(tools);
-      article.append(aisCompound(model, widget));
+      replaceWidgetBody(article, aisCompound(model, widget));
       continue;
     }
     if (type === "houseBatteries") {
-      const tools = article.querySelector(".widget-tools");
-      article.replaceChildren();
-      if (tools) article.append(tools);
-      article.append(houseBatteriesBody(model));
+      replaceWidgetBody(article, houseBatteriesBody(model));
       continue;
     }
     if (type === "alarms") {
-      const tools = article.querySelector(".widget-tools");
       const widget = findWidget(model, article.dataset.widget ?? "");
-      article.replaceChildren();
-      if (tools) article.append(tools);
-      article.append(alarmsCompound(model, widget));
+      replaceWidgetBody(article, alarmsCompound(model, widget));
     }
   }
 }
