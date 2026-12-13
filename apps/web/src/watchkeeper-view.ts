@@ -1,15 +1,31 @@
 /**
- * Read-only Intelligent Watchkeeper panel (phase 2 observer).
+ * Read-only Intelligent Watchkeeper panel (phase 2 observer, phase 3 advisory).
  *
  * Builds evidence instants from the browser's live Signal K readings and AIS targets,
- * feeds them to the pure observer through observeGuarded, and renders what the
- * observer sees: source quality, developing concerns with provenance, withheld
- * assessments and recent changes.
+ * feeds them to the pure observer through observeGuarded and to the pure advisor through
+ * adviseGuarded, and renders what they see: source quality, developing concerns with
+ * provenance, withheld assessments, recent changes, and a skipper-review advisory.
  *
- * Observe and advise only. The panel has no buttons, inputs or links that act on the
- * boat. It never calls the alarm engine and it is styled apart from alarms.
+ * Observe and advise only. The only inputs are four local checkboxes for context the
+ * skipper confirms (sea room, depth, visibility, wind limits). They live in memory, start
+ * unconfirmed on every load, and only unlock option evaluation in this view. The panel has
+ * no buttons or links, sends nothing to the boat, never calls the alarm engine and is
+ * styled apart from alarms.
  */
 import type { AisContact, AisLimits } from "./ais";
+import {
+  adviseGuarded,
+  createAdvisor,
+  CONSTRAINT_NAMES,
+  narrateAdvisory,
+  type AdvisoryOption,
+  type AdvisoryRecord,
+  type AdvisoryState,
+  type ConstraintName,
+  type GuardedAdvice,
+  type OptionOutcome,
+  type WithdrawalReason,
+} from "./watchkeeper-advisory";
 import type { ContactObservation, EvidenceInstant, Origin } from "./watchkeeper-evidence";
 import {
   createObserver,
@@ -118,6 +134,16 @@ export function instantFromLive(input: {
 
 export type WatchkeeperFailure = { atMs: number | null; message: string };
 
+export type WatchkeeperConstraints = Record<ConstraintName, boolean | null>;
+
+export type AdvisorySnapshot = {
+  /** Null while the advisor has stopped, so a stale advisory is never shown as current. */
+  current: AdvisoryRecord | null;
+  /** Withdrawn advisories, most recent first. */
+  recent: AdvisoryRecord[];
+  failure: WatchkeeperFailure | null;
+};
+
 export type WatchkeeperSnapshot = {
   origin: Origin | null;
   observation: Observation | null;
@@ -125,40 +151,106 @@ export type WatchkeeperSnapshot = {
   failure: WatchkeeperFailure | null;
   /** Most recent first. */
   history: ObserverEvent[];
+  advisory: AdvisorySnapshot;
+  /** What the skipper has confirmed in this view. Null means unconfirmed. */
+  constraints: WatchkeeperConstraints;
+  /** Set by the bridge. Records a local confirmation and returns the refreshed snapshot. */
+  onConstraint?: (name: ConstraintName, confirmed: boolean) => WatchkeeperSnapshot;
 };
 
 export type WatchkeeperBridge = {
   sample(instant: EvidenceInstant, origin: Origin): void;
   /** Re-age the last evidence when nothing new can be built, so a stopped feed turns stale. */
   tick(nowMs: number): void;
+  /** Confirm or clear one piece of local context. Unconfirmed is the default and is never inferred. */
+  setConstraint(name: ConstraintName, confirmed: boolean): void;
   snapshot(): WatchkeeperSnapshot;
 };
 
-export function createWatchkeeperBridge(historyShown = 12): WatchkeeperBridge {
+export type BridgeOptions = {
+  historyShown?: number;
+  recentAdvisories?: number;
+  /** For tests: replaces the advisory step so failure isolation can be checked. */
+  adviseStep?: typeof adviseGuarded;
+};
+
+const unconfirmed = (): WatchkeeperConstraints => ({ seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
+
+export function createWatchkeeperBridge(options: number | BridgeOptions = {}): WatchkeeperBridge {
+  const opts: BridgeOptions = typeof options === "number" ? { historyShown: options } : options;
+  const historyShown = opts.historyShown ?? 12;
+  const recentShown = opts.recentAdvisories ?? 6;
+  const adviseStep = opts.adviseStep ?? adviseGuarded;
   let state: ObserverState | null = null;
   let observation: Observation | null = null;
   let instant: EvidenceInstant | null = null;
   let failure: WatchkeeperFailure | null = null;
+  let advisor: AdvisoryState | null = null;
+  let advisoryFailure: WatchkeeperFailure | null = null;
+  let constraints = unconfirmed();
+
+  /** A new watch (first sample, origin change, clock step back) starts a new advisor and unconfirmed context. */
+  const startWatch = (origin: Origin) => {
+    state = createObserver({ origin, id: "live" });
+    observation = null;
+    advisor = createAdvisor({ origin, id: "live" });
+    advisoryFailure = null;
+    constraints = unconfirmed();
+  };
+  const stepAdvisor = (seen: Observation, evidence: EvidenceInstant) => {
+    if (!advisor) advisor = createAdvisor({ origin: seen.origin, id: seen.id });
+    let result: GuardedAdvice;
+    try {
+      result = adviseStep(advisor, seen, evidence, { constraints: { ...constraints } });
+    } catch (error) {
+      result = { ok: false, state: advisor, failure: { atMs: seen.nowMs, message: error instanceof Error ? error.message : String(error) } };
+    }
+    if (result.ok) {
+      advisor = result.state;
+      advisoryFailure = null;
+    } else {
+      advisoryFailure = result.failure;
+      if (/back in time/.test(result.failure.message)) advisor = null;
+    }
+  };
   const accept = (next: ObserverState, seen: Observation, evidence: EvidenceInstant) => {
     state = next;
     observation = seen;
     instant = evidence;
     failure = null;
+    stepAdvisor(seen, evidence);
   };
-  return {
+  const snapshot = (): WatchkeeperSnapshot => ({
+    origin: state?.origin ?? observation?.origin ?? null,
+    observation,
+    instant,
+    failure,
+    history: state ? [...state.events].reverse().slice(0, historyShown) : [],
+    advisory: {
+      current: advisoryFailure ? null : (advisor?.current ?? null),
+      recent: advisor ? [...advisor.history].reverse().slice(0, recentShown) : [],
+      failure: advisoryFailure,
+    },
+    constraints: { ...constraints },
+    onConstraint(name, confirmed) {
+      bridge.setConstraint(name, confirmed);
+      return bridge.snapshot();
+    },
+  });
+  const bridge: WatchkeeperBridge = {
     sample(next, origin) {
-      if (!state || state.origin !== origin) {
-        state = createObserver({ origin, id: "live" });
-        observation = null;
-      }
-      const result = observeGuarded(state, next);
+      if (!state || state.origin !== origin) startWatch(origin);
+      const result = observeGuarded(state as ObserverState, next);
       if (result.ok) {
         accept(result.state, result.observation, next);
         return;
       }
       failure = result.failure;
       // A clock that stepped backwards starts a fresh watch instead of stalling forever.
-      if (/back in time/.test(result.failure.message)) state = null;
+      if (/back in time/.test(result.failure.message)) {
+        state = null;
+        advisor = null;
+      }
     },
     tick(nowMs) {
       if (!state?.lastInstant) return;
@@ -169,16 +261,15 @@ export function createWatchkeeperBridge(historyShown = 12): WatchkeeperBridge {
         failure = { atMs: nowMs, message: error instanceof Error ? error.message : String(error) };
       }
     },
-    snapshot() {
-      return {
-        origin: state?.origin ?? observation?.origin ?? null,
-        observation,
-        instant,
-        failure,
-        history: state ? [...state.events].reverse().slice(0, historyShown) : [],
-      };
+    setConstraint(name, confirmed) {
+      if (!CONSTRAINT_NAMES.includes(name)) return;
+      constraints = { ...constraints, [name]: confirmed ? true : null };
+      // Re-assess the last evidence at the same instant so the view reflects the change at once.
+      if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
+    snapshot,
   };
+  return bridge;
 }
 
 const KN = 1852 / 3600;
@@ -298,8 +389,186 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.failure?.message ?? null,
     snapshot.history.length,
     snapshot.history[0]?.atMs ?? null,
+    snapshot.advisory.current?.id ?? null,
+    snapshot.advisory.current?.updatedAtMs ?? null,
+    snapshot.advisory.recent.length,
+    snapshot.advisory.failure?.message ?? null,
+    CONSTRAINT_NAMES.map((name) => snapshot.constraints[name]),
     Math.floor(nowMs / 1000),
   ]);
+}
+
+const CONSTRAINT_LABEL: Record<ConstraintName, string> = {
+  seaRoomVerified: "Sea room clear",
+  depthClear: "Depth clear",
+  visibilityClear: "Visibility clear",
+  windLimitsKnown: "Wind limits known",
+};
+
+const OUTCOME_LABEL: Record<OptionOutcome, string> = {
+  clear: "No conflict found",
+  insufficient: "Does not clear the contact",
+  conflicted: "Second-contact conflict",
+  "sailing-check": "Sailing check",
+};
+
+const WITHDRAWAL_LABEL: Record<WithdrawalReason, string> = {
+  cleared: "condition cleared",
+  "input-stale": "input went stale",
+  "input-missing": "input missing",
+  "input-invalid": "input invalid",
+  "not-assessable": "not assessable",
+  "contact-dropped": "contact dropped",
+  "primary-changed": "another contact became the primary",
+  "option-conflicted": "the listed option now conflicts with another contact",
+  "option-invalid": "the listed option no longer holds",
+  "constraints-unverified": "context no longer confirmed",
+  superseded: "superseded by a traffic advisory",
+};
+
+const nm = (m: number) => (m / 1852).toFixed(2);
+const minutes = (s: number | null) => (s == null ? "no relative motion" : `${Math.max(0, Math.round(s / 60))} min`);
+
+function optionRow(option: AdvisoryOption, leading: boolean): HTMLElement {
+  const row = el("li", "wk-option");
+  row.dataset.option = option.id;
+  row.dataset.outcome = option.outcome;
+  const title = el("div", "wk-option-title");
+  title.append(el("strong", undefined, option.label));
+  const chip = el("span", "wk-outcome", option.kind === "hold" && option.outcome === "insufficient" ? "Baseline · still closes" : OUTCOME_LABEL[option.outcome]);
+  chip.dataset.outcome = option.outcome;
+  title.append(chip);
+  if (leading) title.append(el("span", "wk-leading", "Listed first for review"));
+  row.append(title);
+  row.append(el("span", "wk-option-line", `Primary contact: CPA ${nm(option.primaryCpaM)} NM in ${minutes(option.primaryTcpaS)}`));
+  for (const conflict of option.conflicts) {
+    const line = el(
+      "span",
+      "wk-option-line wk-conflict",
+      `Conflicts with ${conflict.label}: projected CPA ${nm(conflict.cpaM)} NM in ${minutes(conflict.tcpaS)} (${nm(conflict.holdCpaM)} NM if present course is held)`,
+    );
+    line.dataset.contact = conflict.contactId;
+    row.append(line);
+  }
+  if (option.sailingFlags.length) {
+    row.append(el("span", "wk-option-line", option.sailingFlags.includes("near-gybe") ? "Wind would be near dead astern: possible gybe" : "Close to head to wind: possible tack or loss of drive"));
+  }
+  return row;
+}
+
+function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+  const section = el("section", "wk-advice");
+  section.dataset.watchkeeperAdvisory = "skipper-review";
+  const head = el("div", "wk-advice-head");
+  head.append(el("h2", undefined, "Advisory (skipper review)"), el("span", "wk-badge wk-review", "Review only — nothing is sent to the boat"));
+  section.append(head);
+
+  // Local context. Unchecked means unconfirmed. This only unlocks option evaluation in this view.
+  const context = el("fieldset", "wk-context");
+  context.append(el("legend", undefined, "Skipper-confirmed context (local view only)"));
+  const boxes = el("div", "wk-context-boxes");
+  for (const name of CONSTRAINT_NAMES) {
+    const label = el("label", "wk-check");
+    const input = el("input");
+    input.type = "checkbox";
+    input.checked = snapshot.constraints[name] === true;
+    input.dataset.watchkeeperConstraint = name;
+    input.addEventListener("change", () => {
+      const fresh = snapshot.onConstraint?.(name, input.checked);
+      if (!fresh || !root.parentElement) return;
+      const next = renderWatchkeeper(fresh, Date.now());
+      root.replaceWith(next);
+      (next.querySelector(`[data-watchkeeper-constraint="${name}"]`) as HTMLInputElement | null)?.focus?.();
+    });
+    label.append(input, document.createTextNode(` ${CONSTRAINT_LABEL[name]}`));
+    boxes.append(label);
+  }
+  context.append(boxes);
+  context.append(
+    el(
+      "p",
+      "wk-context-note",
+      "Confirming these only unlocks option evaluation in this view. It sends no commands, changes no alarms and is forgotten when the page reloads.",
+    ),
+  );
+  section.append(context);
+
+  const { advisory } = snapshot;
+  if (snapshot.failure) {
+    section.append(el("p", "wk-empty", "Advisory withheld while the observer is stopped."));
+  } else if (advisory.failure) {
+    const failure = el("p", "wk-failure", `Advisory stopped: ${advisory.failure.message}. Deterministic alarms keep running independently.`);
+    failure.setAttribute("role", "status");
+    section.append(failure);
+  } else if (!advisory.current) {
+    const degraded = snapshot.observation?.degraded;
+    section.append(
+      el("p", "wk-empty", degraded ? "No advisory open. Coverage is degraded, so absence is not reassurance." : "No advisory open."),
+    );
+  } else {
+    const current = advisory.current;
+    const narration = narrateAdvisory(current);
+    const body = el("div", "wk-advice-body");
+    body.dataset.advisory = current.id;
+    body.dataset.kind = current.kind;
+    body.dataset.status = current.status;
+    const headline = el("p", "wk-advice-headline", narration.headline);
+    body.append(headline);
+    const lines = el("ul", "wk-advice-lines");
+    for (const line of narration.lines) lines.append(el("li", undefined, line));
+    body.append(lines);
+    const p = current.provenance;
+    body.append(
+      el(
+        "p",
+        "wk-provenance",
+        `${p.origin === "observed" ? "Observed" : "Simulated"} data · ${current.id} · opened ${formatClock(current.openedAtMs)} · assessed ${formatClock(p.assessedAtMs)}` +
+          (p.evidenceFromMs != null && p.evidenceToMs != null ? ` · evidence ${formatClock(p.evidenceFromMs)}–${formatClock(p.evidenceToMs)}` : "") +
+          ` · from ${p.concernKeys.length} concern${p.concernKeys.length === 1 ? "" : "s"}${p.degraded ? " · coverage degraded" : ""}`,
+      ),
+    );
+    if (current.status === "options") {
+      const options = el("section", "wk-options");
+      options.append(el("h3", undefined, "Options to review (projections, not instructions)"));
+      const list = el("ul", "wk-list");
+      for (const option of current.options) list.append(optionRow(option, option.id === current.leadingOptionId));
+      options.append(list);
+      body.append(options);
+    } else if (current.status === "suppressed") {
+      const held = el("section", "wk-options wk-options-withheld");
+      held.append(el("h3", undefined, "Options withheld until this is confirmed or restored"));
+      const list = el("ul", "wk-list");
+      for (const reason of current.suppressedReasons) {
+        const row = el("li", undefined, reason.replace(/-/g, " ").replace(":", " · "));
+        row.dataset.reason = reason;
+        list.append(row);
+      }
+      held.append(list);
+      body.append(held);
+    }
+    section.append(body);
+  }
+
+  if (advisory.recent.length > 0) {
+    const recent = el("section", "wk-recent");
+    recent.append(el("h3", undefined, "Recent advisories and withdrawals"));
+    const list = el("ol", "wk-list");
+    for (const record of advisory.recent) {
+      const row = el("li", "wk-withdrawn");
+      row.dataset.advisory = record.id;
+      row.dataset.reason = record.withdrawalReason ?? "";
+      const reason = record.withdrawalReason ? WITHDRAWAL_LABEL[record.withdrawalReason] : "ended";
+      row.append(
+        el("time", undefined, formatClock(record.withdrawnAtMs ?? record.updatedAtMs)),
+        document.createTextNode(` Withdrawn · ${record.kind === "traffic" ? "traffic" : "conditions"}${record.primary ? ` · ${record.primary.label}` : ""} · ${reason}`),
+      );
+      if (record.withdrawalDetail) row.append(el("span", "wk-when", record.withdrawalDetail));
+      list.append(row);
+    }
+    recent.append(list);
+    section.append(recent);
+  }
+  return section;
 }
 
 export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number): HTMLElement {
@@ -308,7 +577,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
   root.setAttribute("aria-label", "Watchkeeper observer");
 
   const head = el("div", "wk-head");
-  head.append(el("p", "wk-eyebrow", "Intelligent Watchkeeper · Phase 2"), el("h1", undefined, "Watchkeeper"));
+  head.append(el("p", "wk-eyebrow", "Intelligent Watchkeeper · Phase 2 observer · Phase 3 advisory"), el("h1", undefined, "Watchkeeper"));
   const badges = el("div", "wk-badges");
   badges.append(el("span", "wk-badge wk-advisory", "Observer · Advisory only — independent of alarms"));
   if (snapshot.origin) {
@@ -321,7 +590,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
     el(
       "p",
       "wk-note",
-      "Records what is changing. It does not steer, send routes, change alarm limits or acknowledge anything. Keep a proper lookout; local alarms run on their own.",
+      "Records what is changing and offers options for the skipper to review. It does not steer, send routes, change alarm limits or acknowledge anything. Keep a proper lookout; local alarms run on their own.",
     ),
   );
   root.append(head);
@@ -362,6 +631,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
     sources.append(card);
   }
   root.append(sources);
+  root.append(advisorySection(snapshot, root));
 
   const concerns = el("section", "wk-concerns");
   concerns.append(el("h2", undefined, "Developing concerns"));

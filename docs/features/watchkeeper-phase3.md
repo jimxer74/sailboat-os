@@ -1,6 +1,6 @@
 # Watchkeeper phase 3: advisory watchkeeper
 
-**Design and implementation · 13 December 2026 · Pure module with replay tests. Not yet shown on `#watchkeeper`. No notice, no alarm change, no command path.**
+**Design and implementation · 13 December 2026 · Pure module with replay tests, shown read-only on `#watchkeeper`. No notice, no alarm change, no command path.**
 
 This is the Phase 3 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It consumes the [phase 2 observer](watchkeeper-phase2.md) output and does not change phase 1 or phase 2 code.
 
@@ -121,9 +121,27 @@ Fixture: own ship north at 6 kn, heading 000. A crosser on the starboard bow hea
 | Narration seam | A narrator that mutates the record or returns malformed output falls back to the template; the record is unchanged. |
 | Safety | Key scan, event types, alarm-engine isolation, imports. |
 
+## Panel integration
+
+`createWatchkeeperBridge` in `watchkeeper-view.ts` runs the advisor next to the observer. No shared file changed: `main.ts` already samples every 2 s and calls `tick` through the bridge.
+
+| Item | Behaviour |
+| --- | --- |
+| Stepping | Every `sample` and `tick` (`expire`) feeds the new observation and its instant to `adviseGuarded`. |
+| Reset | A new watch (first sample, switch between simulated and observed, or a clock that steps backwards) starts a fresh advisor and clears the confirmations. |
+| Failure | If the advisor step fails the panel shows "Advisory stopped: … Deterministic alarms keep running independently." and hides the advisory instead of showing it as current. The observer sections keep rendering. If the observer itself has stopped, the advisory is withheld too. |
+| Context | Four checkboxes under "Skipper-confirmed context (local view only)": Sea room clear, Depth clear, Visibility clear, Wind limits known. They map to `seaRoomVerified`, `depthClear`, `visibilityClear`, `windLimitsKnown`. Unchecked means unconfirmed (null). They live in memory only, start unchecked on every load, are never set automatically and are cleared by a new watch. A change re-assesses the last evidence at once. They only unlock option evaluation in this view. |
+| Section | "Advisory (skipper review)" with a "Review only — nothing is sent to the boat" badge, drawn with dashed outlines and the observer's theme variables for day and night, no alarm colours or classes. |
+| Active advisory | `narrateAdvisory` headline and lines, a provenance line (origin, advisory id, opened, assessed, evidence span, concern count, degraded), then either the six options (hold baseline, outcome chip, primary CPA/TCPA, each second-contact conflict with its contact, projected CPA/TCPA and the course-held figure, sailing flags, the option listed first) headed "projections, not instructions", or the exact suppression reasons. |
+| Nothing open | "No advisory open." and, when any source is not valid, "Coverage is degraded, so absence is not reassurance." |
+| History | "Recent advisories and withdrawals" lists the last six withdrawn advisories with time, contact, reason in words and the recorded detail. |
+| Controls | The four checkboxes are the only inputs on the page. There is no button, link, steering, autopilot, route, alarm-limit or acknowledgement control. Tests check the element list, class names and data attributes. |
+
+The view tests cover default withholding with exact reasons, confirming the four boxes (including the second-contact conflict), re-withholding when one box is cleared, withdrawal history, advisor and observer failure isolation, backwards clock and origin reset, feed stop, and the absence of controls.
+
 ## Held for later
 
-- **Panel wiring.** Showing the current advisory, withdrawn history and narration on `#watchkeeper`, visually distinct from deterministic alarms, after review of this core. The panel also needs a way for the skipper to state the external constraints; until then live advisories are suppressed by default.
+- **Skipper review of the panel** on a real watch. Confirmations are not remembered between page loads by design; whether they should expire or persist is a question for that review.
 - **Skipper review** of outcomes and **observed recordings**.
 - Chart, depth and sea-room data, radar, visibility, sail plan and encounter classification under specific COLREGs rules remain outside schema 1.
 - Phases 4 and 5 stay closed. Nothing here grants permission to steer.

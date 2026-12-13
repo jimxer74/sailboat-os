@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
+import { LOG_EPOCH_MS } from "../../../services/fake-boat/src/scenario.ts";
 import { DEFAULT_AIS_LIMITS, type AisContact } from "../src/ais.ts";
 import { manageButtonVisible } from "../src/manage-panel.ts";
 import { launcherItems, pageFromHash, WATCHKEEPER_PAGE } from "../src/home.ts";
@@ -14,8 +15,9 @@ import {
   watchkeeperViewKey,
   type LiveReading,
 } from "../src/watchkeeper-view.ts";
+import { adviseGuarded as adviseGuardedReal } from "../src/watchkeeper-advisory.ts";
 
-const { document } = parseHTML("<!doctype html><html><body></body></html>");
+const { document, Event } = parseHTML("<!doctype html><html><body></body></html>");
 (globalThis as { document?: unknown }).document = document;
 
 const KN = 1852 / 3600;
@@ -222,12 +224,17 @@ test("before any sample the panel waits and the view key moves with the clock", 
   assert.equal(formatAge(125_000), "2 min ago");
 });
 
-test("the panel is read-only: no controls, no alarm styling, no command words", () => {
+test("the panel has no action controls: only the four local context checkboxes, no alarm styling, no command words", () => {
   const bridge = createWatchkeeperBridge();
   bridge.sample(instant(T0), "simulated");
   bridge.sample(instant(T0 + 20_000, liveAt(T0)), "simulated");
   const root = renderWatchkeeper(bridge.snapshot(), T0 + 20_000);
-  assert.equal(root.querySelectorAll("button, input, select, textarea, form, a, [data-ack], [data-page], [onclick]").length, 0);
+  assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [data-page], [onclick], [role=button]").length, 0);
+  const inputs = [...root.querySelectorAll("input")] as HTMLInputElement[];
+  assert.equal(inputs.length, 4);
+  assert.deepEqual(inputs.map((i) => i.dataset.watchkeeperConstraint), ["seaRoomVerified", "depthClear", "visibilityClear", "windLimitsKnown"]);
+  assert.ok(inputs.every((i) => i.type === "checkbox" && !i.checked), "every context box starts unconfirmed");
+  assert.equal(root.querySelectorAll("[data-watchkeeper-constraint]").length, 4);
   for (const node of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
     assert.doesNotMatch(node.className || "", /alarm|danger|banner/i);
   }
@@ -248,4 +255,287 @@ test("the view and its stylesheet stay apart from the alarm engine and alarm col
   assert.deepEqual(imports.filter((spec) => !/^\.\/(ais|watchkeeper-[a-z-]+)$/.test(spec)), []);
   const css = readFileSync(new URL("../src/watchkeeper.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /--alarm|--header-alarm|\.alarm/);
+});
+
+// ---- Phase 3 advisory panel -------------------------------------------------------------------
+
+const R = 6_371_000;
+const BASE = { latitude: 38.9, longitude: 20.5 };
+const AT0 = LOG_EPOCH_MS;
+const PRIMARY = "vessels.urn:mrn:imo:mmsi:239000101";
+const SECOND = "vessels.urn:mrn:imo:mmsi:239000202";
+
+function at(northM: number, eastM: number) {
+  return {
+    latitude: BASE.latitude + northM / R / DEG,
+    longitude: BASE.longitude + eastM / (R * Math.cos(BASE.latitude * DEG)) / DEG,
+  };
+}
+
+/**
+ * Same geometry as the advisory replay tests: own ship north at 6 kn, a crosser on the starboard bow that
+ * turns west at 120 s (CPA about 0.35 NM, about 17 minutes out at 180 s), and optionally a second southbound vessel.
+ */
+function encounter(t: number, opts: { second?: boolean; turnAwayAt?: number } = {}) {
+  const nowMs = AT0 + t * 1000;
+  const turnNorth = 6 * KN * 120 + 3852;
+  const turnEast = 4056;
+  let north: number;
+  let east: number;
+  let cog: number;
+  if (t <= 120) {
+    north = turnNorth - 8 * KN * Math.cos(330 * DEG) * (120 - t);
+    east = turnEast - 8 * KN * Math.sin(330 * DEG) * (120 - t);
+    cog = 330 * DEG;
+  } else if (opts.turnAwayAt == null || t <= opts.turnAwayAt) {
+    north = turnNorth;
+    east = turnEast - 8 * KN * (t - 120);
+    cog = 270 * DEG;
+  } else {
+    north = turnNorth;
+    east = turnEast - 8 * KN * (opts.turnAwayAt - 120) + 8 * KN * (t - opts.turnAwayAt);
+    cog = 90 * DEG;
+  }
+  const contacts: AisContact[] = [
+    { id: PRIMARY, name: "Crosser", mmsi: "239000101", ...at(north, east), cogRad: cog, sogMps: 8 * KN, updatedAt: nowMs },
+  ];
+  if (opts.second) {
+    contacts.push({ id: SECOND, name: "Second", mmsi: "239000202", ...at(4000 - 6 * KN * t, 1500), cogRad: 180 * DEG, sogMps: 6 * KN, updatedAt: nowMs });
+  }
+  const live = new Map<string, LiveReading>(
+    Object.entries({
+      "navigation.position": { value: at(6 * KN * t, 0), at: nowMs },
+      "navigation.courseOverGroundTrue": { value: 0, at: nowMs },
+      "navigation.speedOverGround": { value: 6 * KN, at: nowMs },
+      "navigation.headingTrue": { value: 0, at: nowMs },
+      "environment.wind.speedTrue": { value: 17 * KN, at: nowMs },
+      "environment.wind.angleTrueWater": { value: -125 * DEG, at: nowMs },
+    }),
+  );
+  return { nowMs, live, contacts };
+}
+
+function runTo(bridge: ReturnType<typeof createWatchkeeperBridge>, untilS: number, opts: Parameters<typeof encounter>[1] = {}, fromS = 0) {
+  for (let t = fromS; t <= untilS; t += 30) {
+    const e = encounter(t, opts);
+    bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, paths: {}, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+  }
+}
+
+const CONFIRM_ALL = ["seaRoomVerified", "depthClear", "visibilityClear", "windLimitsKnown"] as const;
+
+test("advisory: default unconfirmed context withholds options with the exact reasons and shows the hazard", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 180);
+  const snapshot = bridge.snapshot();
+  assert.deepEqual(snapshot.constraints, { seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
+  assert.equal(snapshot.advisory.current?.status, "suppressed");
+  const root = renderWatchkeeper(snapshot, AT0 + 180_000);
+  const section = root.querySelector("[data-watchkeeper-advisory]") as HTMLElement;
+  assert.match(text(section.querySelector("h2")), /Advisory \(skipper review\)/);
+  assert.match(text(section), /Review only — nothing is sent to the boat/);
+  assert.match(text(section), /Skipper-confirmed context \(local view only\)/);
+  assert.match(text(section.querySelector(".wk-context-note")), /only unlocks option evaluation in this view\. It sends no commands, changes no alarms/);
+  const reasons = ([...section.querySelectorAll(".wk-options-withheld li")] as HTMLElement[]).map((li) => li.dataset.reason);
+  assert.deepEqual(reasons, ["sea-room-unverified", "depth-unverified", "visibility-unverified", "wind-limits-unverified"]);
+  assert.equal(section.querySelectorAll(".wk-option").length, 0, "no option is shown while context is unconfirmed");
+  assert.match(text(section), /AIS contact Crosser to starboard has a projected closest approach of 0\.3\d NM/);
+  assert.match(text(section), /Options withheld until confirmed: sea room unverified/);
+  assert.match(text(section.querySelector(".wk-provenance")), /Simulated data · live#1 · opened .* from \d+ concerns?/);
+});
+
+test("advisory: confirming the four local toggles evaluates and renders review options, including the second-contact conflict", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 180, { second: true });
+  document.body.replaceChildren();
+  const root = renderWatchkeeper(bridge.snapshot(), AT0 + 180_000);
+  document.body.append(root);
+  for (const name of CONFIRM_ALL) {
+    const box = document.querySelector(`[data-watchkeeper-constraint="${name}"]`) as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  // The change handler re-renders in place from the refreshed snapshot.
+  const live = document.querySelector(".watchkeeper") as HTMLElement;
+  assert.notEqual(live, root, "the panel was re-rendered");
+  assert.ok(([...live.querySelectorAll("input")] as HTMLInputElement[]).every((box) => box.checked));
+  const snapshot = bridge.snapshot();
+  assert.equal(snapshot.advisory.current?.status, "options");
+  assert.deepEqual(snapshot.constraints, { seaRoomVerified: true, depthClear: true, visibilityClear: true, windLimitsKnown: true });
+  assert.equal(live.querySelectorAll(".wk-options-withheld").length, 0);
+  const options = [...live.querySelectorAll(".wk-option")] as HTMLElement[];
+  assert.deepEqual(options.map((o) => o.dataset.option), ["hold", "starboard-15", "starboard-30", "port-15", "port-30", "reduce-speed"]);
+  const byId = (id: string) => options.find((o) => o.dataset.option === id)!;
+  assert.equal(byId("starboard-30").dataset.outcome, "conflicted");
+  assert.match(text(byId("starboard-30")), /Second-contact conflict/);
+  assert.match(text(byId("starboard-30")), /Conflicts with Second: projected CPA 0\.\d\d NM in \d+ min \(\d\.\d\d NM if present course is held\)/);
+  assert.equal(byId("starboard-15").dataset.outcome, "clear");
+  assert.match(text(byId("starboard-15")), /Listed first for review/);
+  assert.equal(byId("reduce-speed").dataset.outcome, "clear");
+  assert.equal(byId("port-15").dataset.outcome, "insufficient");
+  assert.match(text(live.querySelector(".wk-options h3")), /projections, not instructions/);
+  assert.match(text(live), /Options to review/);
+
+  // Clearing one box withdraws the options again and goes back to the exact reason.
+  const depth = live.querySelector('[data-watchkeeper-constraint="depthClear"]') as HTMLInputElement;
+  depth.checked = false;
+  depth.dispatchEvent(new Event("change", { bubbles: true }));
+  const after = document.querySelector(".watchkeeper") as HTMLElement;
+  assert.deepEqual(([...after.querySelectorAll(".wk-options-withheld li")] as HTMLElement[]).map((li) => li.dataset.reason), ["depth-unverified"]);
+  assert.equal(bridge.snapshot().advisory.recent[0].withdrawalReason, "constraints-unverified");
+  document.body.replaceChildren();
+});
+
+test("advisory: confirmations are local, in memory, and reset by a new watch", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 60);
+  bridge.setConstraint("seaRoomVerified", true);
+  assert.equal(bridge.snapshot().constraints.seaRoomVerified, true);
+  bridge.setConstraint("seaRoomVerified", false);
+  assert.equal(bridge.snapshot().constraints.seaRoomVerified, null, "unchecking returns to unconfirmed, never to a stated 'not clear'");
+  bridge.setConstraint("depthClear", true);
+  const e = encounter(90);
+  bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "observed");
+  assert.deepEqual(bridge.snapshot().constraints, { seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
+  assert.equal(createWatchkeeperBridge().snapshot().constraints.depthClear, null, "a fresh bridge, as after a reload, is unconfirmed");
+  const source = readFileSync(new URL("../src/watchkeeper-view.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /localStorage|sessionStorage|indexedDB|document\.cookie|fetch\(|XMLHttpRequest/);
+});
+
+test("advisory: a withdrawn advisory leaves a calm history with the reason", () => {
+  const bridge = createWatchkeeperBridge();
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  runTo(bridge, 270, { turnAwayAt: 270 });
+  assert.equal(bridge.snapshot().advisory.current?.kind, "traffic");
+  assert.equal(bridge.snapshot().advisory.recent.length, 0);
+  // Constraints were confirmed before the first sample; a new watch resets them, so confirm again after the first sample.
+  const bridge2 = createWatchkeeperBridge();
+  runTo(bridge2, 0);
+  for (const name of CONFIRM_ALL) bridge2.setConstraint(name, true);
+  runTo(bridge2, 300, { turnAwayAt: 270 }, 30);
+  const snapshot = bridge2.snapshot();
+  assert.equal(snapshot.advisory.recent.length, 1);
+  assert.equal(snapshot.advisory.recent[0].withdrawalReason, "cleared");
+  const root = renderWatchkeeper(snapshot, AT0 + 300_000);
+  const recent = root.querySelector(".wk-recent") as HTMLElement;
+  assert.match(text(recent.querySelector("h3")), /Recent advisories and withdrawals/);
+  const row = recent.querySelector(".wk-withdrawn") as HTMLElement;
+  assert.equal(row.dataset.reason, "cleared");
+  assert.match(text(row), /Withdrawn · traffic · Crosser · condition cleared/);
+  assert.match(text(row), /past its closest point or no longer closing/);
+  // The replacement is only a conditions brief with no options.
+  assert.equal(snapshot.advisory.current?.kind, "conditions");
+  assert.equal(root.querySelectorAll(".wk-option").length, 0);
+});
+
+test("advisory: with nothing open the panel is calm and says when coverage is degraded", () => {
+  const bridge = createWatchkeeperBridge();
+  bridge.sample(instant(T0, liveAt(T0), []), "simulated");
+  const root = renderWatchkeeper(bridge.snapshot(), T0);
+  assert.match(text(root.querySelector(".wk-advice .wk-empty")), /No advisory open\. Coverage is degraded, so absence is not reassurance\./);
+  assert.equal(root.querySelector(".wk-recent"), null);
+  const healthy = createWatchkeeperBridge();
+  healthy.sample(instant(T0), "simulated");
+  assert.equal(text(renderWatchkeeper(healthy.snapshot(), T0).querySelector(".wk-advice .wk-empty")), "No advisory open.");
+});
+
+test("advisory: an advisor failure is isolated from the observer display and hides the advisory", () => {
+  let failing = false;
+  const bridge = createWatchkeeperBridge({
+    adviseStep: (state, observation, evidence, context): ReturnType<typeof adviseGuardedReal> => {
+      if (failing) return { ok: false, state, failure: { atMs: observation.nowMs, message: "advisor test failure" } };
+      return adviseGuardedReal(state, observation, evidence, context);
+    },
+  });
+  runTo(bridge, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  runTo(bridge, 180, {}, 30);
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  failing = true;
+  runTo(bridge, 210, {}, 210);
+  const snapshot = bridge.snapshot();
+  assert.equal(snapshot.failure, null, "the observer is unaffected");
+  assert.equal(snapshot.observation?.nowMs, AT0 + 210_000);
+  assert.equal(snapshot.advisory.current, null, "a stale advisory is not shown as current");
+  const root = renderWatchkeeper(snapshot, AT0 + 210_000);
+  assert.match(text(root.querySelector(".wk-advice .wk-failure")), /Advisory stopped: advisor test failure\. Deterministic alarms keep running independently\./);
+  assert.equal(root.querySelectorAll(".wk-advice .wk-option").length, 0);
+  assert.equal(quality(root, "own-fix"), "valid");
+  assert.ok(root.querySelector(".wk-sources"), "observer sections are still rendered");
+  assert.ok(root.querySelector(".wk-concerns"));
+  failing = false;
+  runTo(bridge, 240, {}, 240);
+  assert.equal(bridge.snapshot().advisory.failure, null);
+  assert.ok(bridge.snapshot().advisory.current);
+});
+
+test("advisory: an observer failure withholds the advisory, and a backwards clock starts a clean watch", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  runTo(bridge, 180, {}, 30);
+  assert.ok(bridge.snapshot().advisory.current);
+  const early = encounter(60);
+  bridge.sample(instantFromLive({ nowMs: early.nowMs, live: early.live, contacts: early.contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+  let root = renderWatchkeeper(bridge.snapshot(), AT0 + 180_000);
+  assert.match(text(root.querySelector(".wk-failure")), /Observer stopped/);
+  assert.match(text(root.querySelector(".wk-advice")), /Advisory withheld while the observer is stopped\./);
+  assert.equal(root.querySelectorAll(".wk-option").length, 0);
+  const next = encounter(300);
+  bridge.sample(instantFromLive({ nowMs: next.nowMs, live: next.live, contacts: next.contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+  const snapshot = bridge.snapshot();
+  assert.equal(snapshot.failure, null);
+  assert.equal(snapshot.advisory.current, null);
+  assert.deepEqual(snapshot.advisory.recent, []);
+  assert.deepEqual(snapshot.constraints, { seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
+  root = renderWatchkeeper(snapshot, AT0 + 300_000);
+  assert.equal(root.querySelector(".wk-failure"), null);
+});
+
+test("advisory: a stopped feed turns the advisory into a withdrawal through tick()", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  runTo(bridge, 180, {}, 30);
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  bridge.tick(AT0 + 200_000);
+  const snapshot = bridge.snapshot();
+  assert.equal(snapshot.advisory.recent[0].withdrawalReason, "input-stale");
+  const root = renderWatchkeeper(snapshot, AT0 + 200_000);
+  assert.match(text(root.querySelector(".wk-recent")), /input went stale/);
+  assert.equal(root.querySelectorAll(".wk-option").length, 0);
+});
+
+test("advisory: the page offers no steering, autopilot, route, alarm-limit or acknowledgement control", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  runTo(bridge, 300, { second: true, turnAwayAt: 270 }, 30);
+  const out = [renderWatchkeeper(bridge.snapshot(), AT0 + 300_000)];
+  const early = createWatchkeeperBridge();
+  runTo(early, 180, { second: true });
+  out.push(renderWatchkeeper(early.snapshot(), AT0 + 180_000));
+  for (const root of out) {
+    assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [onclick], [role=button], [type=submit], [type=button]").length, 0);
+    assert.deepEqual(
+      ([...root.querySelectorAll("input")] as HTMLInputElement[]).map((i) => [i.type, i.dataset.watchkeeperConstraint]),
+      CONFIRM_ALL.map((name) => ["checkbox", name]),
+    );
+    for (const node of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
+      assert.doesNotMatch(node.className || "", /alarm|danger|banner|ack\b/i);
+      for (const attr of Object.keys(node.dataset ?? {})) assert.doesNotMatch(attr, /command|steer|autopilot|route|acknowledge|ack$|alarmLimit/i);
+    }
+    root.querySelector(".wk-note")?.remove();
+    assert.doesNotMatch(text(root), /\b(acknowledge|engage|steer|autopilot|send route|alarm limit)\b/i);
+  }
+});
+
+test("advisory view: source and stylesheet stay clear of storage, network and alarm colours", () => {
+  const css = readFileSync(new URL("../src/watchkeeper.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g, ""), /--alarm|--header-alarm|\.alarm|banner/);
+  assert.match(css, /\[data-theme="night"\] \.watchkeeper/);
+  assert.match(css, /\.wk-advice/);
+  for (const file of ["../src/watchkeeper-view.ts", "../src/watchkeeper.css"]) {
+    assert.equal(readFileSync(new URL(file, import.meta.url), "utf8").includes("\r"), false, file);
+  }
 });
