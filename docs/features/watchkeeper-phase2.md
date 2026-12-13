@@ -2,7 +2,7 @@
 
 **Design and implementation · 13 December 2026 · Pure modules with tests, plus a read-only panel at `#watchkeeper`. No notice, no alarm change, no command path.**
 
-This is the Phase 2 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It builds on the [phase 1 evidence record and replay](watchkeeper-phase1.md) and does not change it. Phase 3 (advisory text, a second-contact conflict, withdrawn suggestions) stays closed.
+This is the Phase 2 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It builds on the [phase 1 evidence record and replay](watchkeeper-phase1.md) and does not change it. Phase 3 (advisory text, a second-contact conflict, withdrawn suggestions) is built on top of it in the [phase 3 design](watchkeeper-phase3.md).
 
 Phase 2 is finished in code when:
 
@@ -133,5 +133,5 @@ Open **Watchkeeper** from the Home launcher, or go to `#watchkeeper`.
 ## Held for later
 
 - **Observed recordings** and comparison with a human watch.
-- **Phase 3.** Combining concerns into skipper-review text, the second-contact conflict, withdrawal of advice, and suppression of recommendations when constraints are missing.
+- **Phase 3.** Combining concerns into skipper-review text, the second-contact conflict, withdrawal of advice, and suppression of recommendations when constraints are missing. Now implemented as a pure module with replay tests in the [phase 3 design](watchkeeper-phase3.md); not yet shown on the panel.
 - Radar, visibility, sail plan, heel and pilot status remain outside schema 1.

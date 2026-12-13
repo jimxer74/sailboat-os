@@ -1,0 +1,129 @@
+# Watchkeeper phase 3: advisory watchkeeper
+
+**Design and implementation · 13 December 2026 · Pure module with replay tests. Not yet shown on `#watchkeeper`. No notice, no alarm change, no command path.**
+
+This is the Phase 3 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It consumes the [phase 2 observer](watchkeeper-phase2.md) output and does not change phase 1 or phase 2 code.
+
+Phase 3 is finished in code when:
+
+1. Open developing concerns combine into one skipper-review advisory with provenance.
+2. Review options are projected against every valid tracked contact, and an option that would bring a second contact too close is marked conflicted, naming that contact and its projected CPA and TCPA.
+3. Missing, stale, invalid or unverified constraints suppress options and say exactly what is missing, while the hazard is still described.
+4. Advice that no longer holds is withdrawn at the instant it stops holding, with a reason.
+5. No command is emitted, and the same fixture gives the same advisories on every run.
+
+Reviewing outcomes with skippers is still open. It needs the panel and observed recordings, which phase 3 does not make.
+
+## Files
+
+| Path | Role |
+| --- | --- |
+| `apps/web/src/watchkeeper-advisory.ts` | `createAdvisor`, `advise`, `adviseGuarded`, `runAdvisory`, option evaluation, suppression, withdrawal, and the narration seam (`narrateAdvisory`, `templateNarrator`, `renderAdvisorySummary`). |
+| `apps/web/test/watchkeeper-advisory.test.ts` | Replay tests for every acceptance criterion. |
+
+No shared file changed. `ais.ts`, `watchkeeper-evidence.ts`, `watchkeeper-observer.ts`, `watchkeeper-reference.ts`, `watchkeeper-view.ts`, the alarm engine and all voyage files are untouched. The module imports only `./ais` (`cpaTcpa`) and `./watchkeeper-*`.
+
+## Architecture
+
+`advise(state, observation, instant, { constraints })` is a pure reducer. It takes the phase 2 `Observation` and the evidence instant it came from (for raw contact positions and own wind angle) and returns the next `AdvisoryState` and an `AdvisoryOutput`: the current advisory (or none), the advisories withdrawn at this instant, and events. It rejects an observation from another watch or origin, a time mismatch, and time going backwards. `runAdvisory(fixture, options)` replays a fixture through the observer and the advisor.
+
+There is at most one current advisory per watch. It is identified `<watch id>#<n>`.
+
+| Kind | When | Status |
+| --- | --- | --- |
+| `traffic` | At least one `contact-closing` concern is open for a valid contact with a CPA ahead in time. The primary is the one with the earliest TCPA (then smallest CPA, then id). Wind and course-change concerns join it. | `options` or `suppressed` |
+| `conditions` | Only wind or course-change concerns are open. | `brief` (no manoeuvre question) |
+
+Each record carries the primary contact (range, bearing, bearing relative to heading or COG, side, CPA, TCPA), other valid traffic, contacts not assessed and why, the contributing concerns with their phase 2 evidence, options, the option listed first, suppression reasons, caveats, the list of changes, and provenance: origin, watch id, assessment time, evidence time span, concern keys, the five source qualities, the degraded flag and the constraints as given. Every record has `reviewOnly: true`.
+
+Events are `advisory-opened`, `advisory-updated`, `advisory-suppressed` and `advisory-withdrawn`. An update is emitted only when something material changes (concerns, status, primary, option outcomes, option listed first, suppression reasons). Numbers refresh silently, as phase 2 evidence does. Changes accumulate for the life of an advisory, so the reason an earlier advisory was withdrawn stays visible.
+
+## Options and the second-contact conflict
+
+When a traffic advisory is not suppressed, six bounded options are projected with `cpaTcpa` from `ais.ts` against every valid contact, assuming the change is made at once and every contact holds course and speed.
+
+| Option | Projection |
+| --- | --- |
+| `hold` | Present course and speed. Baseline only, never listed first. |
+| `starboard-15`, `starboard-30` | COG + 15° or 30°, same speed |
+| `port-15`, `port-30` | COG − 15° or 30°, same speed. Carries a COLREGs care note when the primary is ahead or to starboard. |
+| `reduce-speed` | Same course, 50% speed. Notes that slowing under sail needs sail handling Watchkeeper does not verify. |
+
+Each option gets an outcome, in this priority:
+
+| Outcome | When |
+| --- | --- |
+| `conflicted` | Another tracked contact would have a projected CPA under the review distance (0.5 NM) within 30 minutes. Each conflict names the contact and gives projected CPA and TCPA and the same contact's CPA and TCPA if course is held. |
+| `sailing-check` | The projected true wind angle (present boat-relative angle minus the alteration) is within 20° of dead downwind (`near-gybe`) or inside 35° (`head-to-wind`). |
+| `insufficient` | The primary's projected CPA stays under the review distance within 30 minutes. |
+| `clear` | None of the above. |
+
+The option listed first for review is the first `clear` option in `optionOrder` (starboard 30°, starboard 15°, reduce speed, port 30°, port 15°). If none is clear, the advisory says so. A larger projected CPA alone never makes an option clear: it must also leave every other contact clear and pass the wind-angle check. These sensitivities live in `DEFAULT_ADVISORY_CONFIG`. They are review distances, not alarm limits, and the AIS display limits and the alarm engine are not read or changed.
+
+## Constraint suppression
+
+Options are shown only when all of these hold. Otherwise the advisory is `suppressed`, `options` is empty and `suppressedReasons` lists every failing item in fixed order. The hazard (primary, concerns, coverage) is still described.
+
+| Required | Reason when not met |
+| --- | --- |
+| Own fix, own motion, heading and wind all `valid` | `own-fix-stale`, `heading-missing`, `wind-invalid`, … |
+| Primary contact `valid` | `primary-contact-stale`, `primary-contact-dropped`, … |
+| Every other present contact `valid` (otherwise a conflict cannot be ruled out) | `contact-stale:<id>`, … |
+| `seaRoomVerified`, `depthClear`, `visibilityClear`, `windLimitsKnown` explicitly `true` in `constraints` | `sea-room-unverified` when absent or null, `depth-not-clear` when false, … |
+
+The external constraints default to unverified, so with no context given every traffic advisory is suppressed. `requiredConstraints` in the config can narrow the list; the data-quality requirements cannot be turned off.
+
+## Withdrawal
+
+An advisory is withdrawn at the instant any of these happens, with the reason recorded on the record and in the event. The withdrawn record keeps its hazard brief, loses its options, and lists what is missing at that moment.
+
+| Reason | When |
+| --- | --- |
+| `cleared` | The primary passes its closest point or stops closing, or no concern remains. Withdrawal does not wait for the phase 2 exit hysteresis. |
+| `input-stale`, `input-missing`, `input-invalid` | The primary's closing concern closes because an input was lost, or options become suppressed because a required input was lost (for example heading). |
+| `contact-dropped` | The primary contact drops. |
+| `option-conflicted` | The option listed first now conflicts with a contact (for example a new vessel appears). |
+| `option-invalid` | The option listed first no longer clears the primary or now fails the wind-angle check. |
+| `constraints-unverified` | Options become suppressed because an external constraint is no longer confirmed. |
+| `primary-changed`, `superseded` | Another contact becomes the primary, or a conditions brief gives way to a traffic advisory. |
+
+If the hazard continues, a new advisory opens at the same instant with `supersedes` pointing at the withdrawn one and its first change reading "Earlier advisory … withdrawn (reason): detail". Suppressed advisories that become unsuppressed update in place, because nothing stale is being retracted.
+
+## Narration seam
+
+`AdvisoryNarrator` is `{ name, narrate(advisory) => { headline, lines } }`. `narrateAdvisory(record, narrator?)` gives the narrator a deep-frozen copy, checks the output (non-empty headline, at most 40 lines of at most 600 characters) and falls back to the built-in `templateNarrator` if the narrator throws, tries to modify the record, or returns anything malformed. The template follows the specification's worked example: hazard sentence, wind change, "Radar tracks are unavailable.", degraded sources, what changed, options or what is withheld, and "Skipper review — … No course change has been sent."
+
+A future local language model (for example on a Jetson) may only implement `AdvisoryNarrator`. It sits after the reducer and receives text-only output rights. It cannot alter geometry, conflicts, suppression, withdrawal, or anything else in the record, and the deterministic template remains the default and the fallback when no model is running.
+
+## Safety
+
+- No output key names a command, steering, the autopilot, a route, an acknowledgement or an alarm limit. A test walks every key.
+- Only the four advisory event types exist.
+- `adviseGuarded` catches any failure, returns the previous state unchanged and reports it. The observer, AIS display and alarm engine do not depend on the advisor.
+- `services/alarm-engine/src` has no reference to the watchkeeper, and the advisory module imports only `./ais` and `./watchkeeper-*` and does no I/O.
+
+## Tests
+
+Fixture: own ship north at 6 kn, heading 000. A crosser on the starboard bow heading 330 at 8 kn turns to 270 at 120 s, giving a CPA of 0.35 NM about 17 minutes later. Instants every 30 s.
+
+| Scenario | Checks |
+| --- | --- |
+| Worked example: wind 17 kn from the port quarter, rising to 23.5 kn and backing 16° from 210 s | Traffic advisory opens at 180 s with options, starboard 30° listed first, port options insufficient. At 270 s starboard 30° projects near a gybe: advisory withdrawn `option-invalid` and a new one opens listing starboard 15°. Wind rise and shift join it as updates at 360 s and 390 s. Provenance and template narration checked line by line. |
+| Second-contact conflict: a second vessel southbound 1500 m to starboard | Starboard 30° would clear the crosser but is `conflicted` with "Second", projected CPA under 0.5 NM while holding course passes clear. Starboard 15° is listed first; reduce speed is clear. No withdrawal. |
+| Target turns away at 270 s | Withdrawn `cleared` at 300 s; afterwards only a conditions brief with no options. |
+| Second vessel appears at 240 s | Starboard 30° was listed first; withdrawn `option-conflicted` naming "Second"; replacement lists starboard 15°. |
+| Heading lost at 270 s | Withdrawn `input-missing`; replacement `suppressed` with `heading-missing`, hazard still described. |
+| Own fix stops at 270 s | Withdrawn `input-stale` at 300 s with `own-fix-stale` listed; no options afterwards. |
+| Whole feed stops | Phase 2 `expire` 20 s later; withdrawn `input-stale`. |
+| No constraints given | Suppressed with all four unverified constraints; narration says what is withheld. Partial constraints and heading missing from the start give exact reasons. |
+| Determinism and origin | Same fixture twice gives identical JSON. The observed copy differs only in origin. |
+| Guarded step, purity | Wrong origin or time fails cleanly with state unchanged; `advise` does not mutate its input. |
+| Narration seam | A narrator that mutates the record or returns malformed output falls back to the template; the record is unchanged. |
+| Safety | Key scan, event types, alarm-engine isolation, imports. |
+
+## Held for later
+
+- **Panel wiring.** Showing the current advisory, withdrawn history and narration on `#watchkeeper`, visually distinct from deterministic alarms, after review of this core. The panel also needs a way for the skipper to state the external constraints; until then live advisories are suppressed by default.
+- **Skipper review** of outcomes and **observed recordings**.
+- Chart, depth and sea-room data, radar, visibility, sail plan and encounter classification under specific COLREGs rules remain outside schema 1.
+- Phases 4 and 5 stay closed. Nothing here grants permission to steer.
