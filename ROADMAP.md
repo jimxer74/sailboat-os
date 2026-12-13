@@ -41,7 +41,9 @@ The [product concept and phased roadmap](docs/product-concept.md#8-proposed-road
 
 ### Voyage Intelligence (multi-objective routing)
 
-The [Windows demo](docs/voyage-demo.md) compares two Preveza to Corfu itineraries at 5 kn, saves scenarios in the browser and compares two synthetic weather runs. Next, review forecast sources and offline caching terms before connecting real data.
+The [Windows demo](docs/voyage-demo.md) compares two Preveza to Corfu itineraries at 5 kn, saves scenarios in the browser and compares two synthetic weather runs. Windy.com links support independent visual checks.
+
+For a future non-commercial bench trial, evaluate [Open-Meteo wind](https://open-meteo.com/en/docs) and [marine waves](https://open-meteo.com/en/docs/marine-weather-api). Its [terms](https://open-meteo.com/en/terms) limit the free service to non-commercial use and require attribution under CC BY 4.0. Before enabling imports, check model-specific credit requirements and usage limits. Keep source, valid time, retrieval time, model run when known, units and expiry with each cached sample. Never treat retrieval time as issue time. Keep real data separate from synthetic fixtures.
 
 Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
 

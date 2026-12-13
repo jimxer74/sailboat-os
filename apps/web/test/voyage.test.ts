@@ -37,6 +37,21 @@ test("demo responds to departure and speed without replacing the controls", () =
 
 const plan = { departure: 360, speedKn: 5, windLimitKn: 20, waveLimitM: 1.5 };
 
+test("Windy maps use a fixed regional view and never include boat or scenario data", () => {
+  const { document, Event } = parseHTML("<html></html>");
+  const view = renderVoyage(document);
+  view.querySelector<HTMLOptionElement>('[name="departure"] option[value="900"]')!.selected = true;
+  view.dispatchEvent(new Event("change"));
+  const links = Array.from(view.querySelectorAll("a"));
+  assert.deepEqual(links.map(a => a.getAttribute("href")), ["wind", "gust", "waves"].map(layer =>
+    `https://www.windy.com/?${layer},39.27,20.33,8`));
+  for (const link of links) {
+    assert.equal(link.getAttribute("target"), "_blank");
+    assert.equal(link.getAttribute("rel"), "noopener noreferrer");
+  }
+  assert.equal(view.querySelector("[src]"), null);
+});
+
 test("all departure, speed and limit combinations match a minute-by-minute simulation", () => {
   for (const route of [...demoRoutes, ...revisedRoutes]) {
     for (const departure of choices.departure) for (const speedKn of choices.speedKn) {

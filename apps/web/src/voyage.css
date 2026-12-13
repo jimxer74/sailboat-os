@@ -41,6 +41,13 @@
 .voyage summary { cursor: pointer; color: var(--sail); padding: .85rem 0; }
 .voyage caption { text-align: left; margin-top: .75rem; }
 .voyage details table { margin-bottom: 1rem; }
+.voyage-windy { margin: 1rem 0; }
+.voyage-windy > div { display: flex; flex-wrap: wrap; gap: .5rem; }
+.voyage-windy a {
+  display: inline-flex; align-items: center; justify-content: center; flex: 1;
+  min-height: 44px; padding: .5rem; color: var(--sail); text-underline-offset: .2em;
+  background: var(--bg-raise); border: 1px solid var(--line); border-radius: .5rem;
+}
 @media (max-width: 36rem) {
   .voyage-saved > div > div { grid-area: auto; justify-self: start; }
   .voyage-controls { grid-template-columns: repeat(2, 1fr); }

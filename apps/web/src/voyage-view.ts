@@ -83,6 +83,15 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
     <details class="voyage-change"><summary>Compare a revised forecast</summary>
       <div aria-live="polite"></div>
     </details>
+    <nav class="voyage-windy" aria-label="Windy.com weather maps">
+      <h2>Check the passage on Windy.com</h2>
+      <p>Opens the Ionian Sea in a new tab. Choose the forecast time on Windy. The demo keeps using simulated weather.</p>
+      <div>
+        <a href="https://www.windy.com/?wind,39.27,20.33,8" target="_blank" rel="noopener noreferrer">Wind ↗</a>
+        <a href="https://www.windy.com/?gust,39.27,20.33,8" target="_blank" rel="noopener noreferrer">Gusts ↗</a>
+        <a href="https://www.windy.com/?waves,39.27,20.33,8" target="_blank" rel="noopener noreferrer">Waves ↗</a>
+      </div>
+    </nav>
     <section class="voyage-saved"></section>
     <details><summary>Weather source · ${edition}</summary>
       <p>Two built-in simulations for one example day. No live feed or issue date. Main results and saved summaries use the original run. Weather beyond 21:00 UTC is unknown.</p>

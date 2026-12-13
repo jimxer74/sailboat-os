@@ -20,6 +20,12 @@ Open **Compare a revised forecast** to hold the itinerary, departure, speed and 
 
 At 06:00 and 5 kn with the default limits, the original Mainland run exceeds both limits for four hours. The revised run exceeds only wind for two hours. Islands goes from zero to five hours over the wave limit. At 07:00, the final 36 minutes of Islands are unknown. Its revised exposure is at least five hours and the total change is unknown. The app never subtracts incomplete totals.
 
+## Check Windy.com separately
+
+Open **Wind**, **Gusts** or **Waves** below the forecast comparison. Each [Windy map link](https://community.windy.com/topic/77/windy-com-url-parameters) opens the Ionian region at a fixed centre and zoom. Pick the date, time and model in Windy. The demo uses an undated synthetic day, so the two timelines are independent. The links require internet. Local calculations and saved scenarios work without it.
+
+The links contain no vessel position, identifiers or saved inputs. SailboatOS does not read a Windy account, download tiles or import forecasts. [Windy Premium and API access are separate products](https://community.windy.com/topic/43626/windy-package-per-year-detail). The [Point Forecast testing tier](https://api.windy.com/point-forecast/pricing) changes data for development and cannot supply real forecast values for the comparison.
+
 ## Example data
 
 Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istion Yachting's Preveza sample itinerary, page 2](https://media.istion.com/bases/preveza/is_bb-7d-ionian_preveza-base-2.pdf#page=2). For timing comparisons, assume continuous travel at constant speed over ground with no stopovers.
