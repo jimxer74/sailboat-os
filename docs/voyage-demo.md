@@ -1,5 +1,26 @@
 # Preveza to Corfu on the Windows bench
 
+## Plan a passage
+
+The opening **Plan Preveza → Corfu** screen demonstrates the complete planning workflow using simulated weather and exclusion zones.
+
+1. Set the earliest and latest departure hours, fixed cruising speed, arrival deadline and wind/wave limits.
+2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
+3. Compare the shortlist and use **Show on map** to highlight an option. The map is a schematic geographic grid with no coastline or depth data.
+4. Change the trip request and search again. Previous results clear as soon as the inputs change.
+
+The default 06:00–12:00 window at 5 kn produces an earlier-arrival option and another with lower simulated wave exposure. Other requests may produce fewer options or none. The system never invents distinct choices when the candidates converge.
+
+### What the prototype calculates
+
+The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at its expected traversal times. Candidates exceeding a sampled weather limit or the arrival deadline are discarded.
+
+For each hourly departure, four search priorities retain up to eight labels at each node. This bounded search produces candidates, without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, accumulated squared-wave-height exposure and grid-direction changes. The shortlist selects distinct alternatives for those objectives. Explanations use these computed values and contain no language-model output.
+
+Wave exposure is an experimental proxy in square metres times hours. It does not predict comfort, seasickness or vessel motion. Changes of grid direction are not tacks or a validated crew-workload metric. Wind and wave direction, period, polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
+
+All dates in this workflow are relative to one synthetic day. The real-weather panels below remain separate. The example exclusions are not real land or navigation restrictions. Reviewed geographic data and spatial forecast fields are required before the generated paths can support real passage planning.
+
 Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts.
 
 ## Compare saved scenarios

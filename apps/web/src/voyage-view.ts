@@ -1,4 +1,5 @@
 import { forecastView } from "./forecast-view";
+import { plannerView } from "./voyage-planner-view";
 import { compareRoute, demoRoutes, revisedRoutes, type Candidate, type Comparison, type Passage } from "./voyage";
 import { choices, defaults, edition, maxScenarios, readScenarios, samePlan, writeScenarios, type ScenarioStorage } from "./voyage-scenarios";
 
@@ -214,5 +215,6 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   root.querySelector(".voyage-reset")!.addEventListener("click", () => restore(defaults));
   renderSaved();
   update();
+  root.prepend(plannerView(doc));
   return root;
 }
