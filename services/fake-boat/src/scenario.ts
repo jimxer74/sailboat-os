@@ -216,20 +216,45 @@ export function playbackFixes(): { label: string; latitude: number; longitude: n
   return fixes;
 }
 
-function aisTargetsAt(tSec: number) {
+export type PlaybackContact = {
+  id: string;
+  name: string | null;
+  mmsi: string;
+  latitude: number;
+  longitude: number;
+  cogRad: number;
+  sogMps: number;
+};
+
+/** Positions the playback log already publishes. Read-only. */
+export function contactsAt(tSec: number): PlaybackContact[] {
   return AIS_SEEDS.map((seed) => {
     const cogRad = (seed.cogDeg * Math.PI) / 180;
     const sogMps = (seed.sogKn * 1852) / 3600;
     const northM = seed.northNm * 1852 + sogMps * Math.cos(cogRad) * tSec;
     const eastM = seed.eastNm * 1852 + sogMps * Math.sin(cogRad) * tSec;
     const position = metersToAnchor(northM, eastM);
+    return {
+      id: `vessels.urn:mrn:imo:mmsi:${seed.mmsi}`,
+      name: "name" in seed ? seed.name : null,
+      mmsi: seed.mmsi,
+      latitude: position.latitude,
+      longitude: position.longitude,
+      cogRad: round(cogRad, 4),
+      sogMps: round(sogMps, 3),
+    };
+  });
+}
+
+function aisTargetsAt(tSec: number) {
+  return contactsAt(tSec).map((contact) => {
     const values: Array<{ path: string; value: unknown }> = [
-      { path: "navigation.position", value: position },
-      { path: "navigation.courseOverGroundTrue", value: round(cogRad, 4) },
-      { path: "navigation.speedOverGround", value: round(sogMps, 3) },
+      { path: "navigation.position", value: { latitude: contact.latitude, longitude: contact.longitude } },
+      { path: "navigation.courseOverGroundTrue", value: contact.cogRad },
+      { path: "navigation.speedOverGround", value: contact.sogMps },
     ];
-    if ("name" in seed) values.push({ path: "name", value: seed.name });
-    return { context: `vessels.urn:mrn:imo:mmsi:${seed.mmsi}`, updates: [{ values }] };
+    if (contact.name !== null) values.push({ path: "name", value: contact.name });
+    return { context: contact.id, updates: [{ values }] };
   });
 }
 
