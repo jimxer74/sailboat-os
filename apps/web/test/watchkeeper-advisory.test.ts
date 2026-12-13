@@ -12,7 +12,14 @@ import {
   renderAdvisorySummary,
   runAdvisory,
   templateNarrator,
+  classifyPointOfSail,
+  describePointOfSail,
+  sailingChecks,
+  DEFAULT_ADVISORY_CONFIG,
+  DEFAULT_SAIL_STATE,
+  normalizeSailState,
   type AdvisoryNarrator,
+  type SailState,
   type AdvisoryOutput,
   type AdvisoryRecord,
 } from "../src/watchkeeper-advisory.ts";
@@ -368,4 +375,128 @@ test("safety: no command-like output, only advisory events, and isolation from t
   assert.ok(imports.length > 0);
   for (const spec of imports) assert.match(spec, /^\.\/(ais|watchkeeper-[a-z-]+)$/, spec);
   assert.equal(/DEFAULT_AIS_LIMITS|alarm-engine"|fetch\(|WebSocket|localStorage/.test(text), false, "advisory module reads no alarm limits and does no I/O");
+});
+
+// ---- Point of sail and sail state -----------------------------------------------------------
+
+const sailing = (patch: Partial<SailState>): SailState => ({ ...DEFAULT_SAIL_STATE, source: "skipper-manual", mode: "sailing", ...patch });
+const check = (twaDeg: number, deltaDeg: number, sail: SailState, twsKn = 12) =>
+  sailingChecks(twaDeg * DEG, deltaDeg * DEG, twsKn * KN, sail, DEFAULT_ADVISORY_CONFIG);
+
+test("point of sail: six bands on both tacks", () => {
+  const cases: [number, string, string][] = [
+    [20, "head-to-wind", "starboard"],
+    [-45, "close-hauled", "port"],
+    [70, "close-reach", "starboard"],
+    [-95, "beam-reach", "port"],
+    [135, "broad-reach", "starboard"],
+    [-135, "broad-reach", "port"],
+    [170, "running", "starboard"],
+    [-165, "running", "port"],
+  ];
+  for (const [deg, point, tack] of cases) {
+    const r = classifyPointOfSail(deg * DEG)!;
+    assert.equal(r.pointOfSail, point, String(deg));
+    assert.equal(r.tack, tack, String(deg));
+    assert.ok(Math.abs(r.twaDeg - deg) < 1e-9);
+  }
+  assert.equal(classifyPointOfSail(0)!.tack, "none");
+  assert.equal(classifyPointOfSail(Math.PI)!.tack, "none");
+  assert.equal(classifyPointOfSail(Math.PI)!.pointOfSail, "running");
+  assert.equal(classifyPointOfSail(35 * DEG)!.pointOfSail, "head-to-wind");
+  assert.equal(classifyPointOfSail(160 * DEG)!.pointOfSail, "running");
+  assert.equal(classifyPointOfSail(Number.NaN), null);
+  assert.equal(describePointOfSail(classifyPointOfSail(-135 * DEG)!), "Port broad reach · TWA −135°");
+  assert.equal(describePointOfSail(classifyPointOfSail(20 * DEG)!), "Head to wind · TWA 20°");
+});
+
+test("sailing checks: tack and gybe crossings", () => {
+  // Starboard close-hauled, 30° to starboard: the bow crosses the wind.
+  assert.deepEqual(check(20, 30, DEFAULT_SAIL_STATE).flags, ["head-to-wind", "tack-required"]);
+  assert.deepEqual(check(50, 60, DEFAULT_SAIL_STATE).flags, ["head-to-wind", "tack-required"]);
+  // Port run, 30° to starboard: the stern crosses the wind.
+  assert.deepEqual(check(-170, 30, DEFAULT_SAIL_STATE).flags, ["near-gybe", "gybe-required"]);
+  // Port run, 30° to port: heads up, no crossing.
+  assert.deepEqual(check(-170, -30, DEFAULT_SAIL_STATE).flags, []);
+  // A turn that stays on the same side never crosses.
+  assert.deepEqual(check(-125, 30, DEFAULT_SAIL_STATE).flags, []);
+  assert.deepEqual(check(-125, 0, DEFAULT_SAIL_STATE).flags, []);
+  // Headsail only: the gybe note says there is no boom.
+  assert.match(check(-170, 30, sailing({ genoa: "full" })).notes.join(" "), /no boom/);
+});
+
+test("sailing checks: poled-out headsail and drifter need a sail change", () => {
+  const poled = sailing({ mainsail: "full", genoa: "full", poledOut: true });
+  assert.ok(check(-150, -45, poled).flags.includes("sail-change-needed"), "heading up forward of a broad reach");
+  assert.match(check(-150, -45, poled).notes.join(" "), /Headsail poled out — unpole before heading up or gybing/);
+  assert.ok(check(-170, 30, poled).flags.includes("sail-change-needed"), "gybe while poled out");
+  assert.deepEqual(check(-150, -15, poled).flags, [], "heading up a little, still aft of a broad reach, is fine");
+  const drifter = sailing({ mainsail: "full", drifter: true });
+  assert.deepEqual(check(100, 30, drifter).flags, ["sail-change-needed"], "heading up forward of a beam reach");
+  assert.match(check(100, 30, drifter).notes.join(" "), /Drifter set — douse\/furl before heading up or in freshening wind/);
+  assert.deepEqual(check(120, 0, drifter, 16).flags, ["sail-change-needed"], "freshening wind");
+  assert.deepEqual(check(120, -15, drifter, 10).flags, [], "bearing away in light air is fine");
+});
+
+test("sailing checks: powering up with full sail in 20 kn, not with R2 and staysail", () => {
+  const full = sailing({ mainsail: "full", genoa: "full" });
+  assert.deepEqual(check(130, 30, full, 20).flags, ["powering-up"]);
+  assert.match(check(130, 30, full, 20).notes.join(" "), /check trim or reef/);
+  assert.deepEqual(check(130, 30, full, 14).flags, [], "not in moderate breeze");
+  assert.deepEqual(check(130, -15, full, 20).flags, [], "bearing away does not power up");
+  assert.deepEqual(check(90, 30, full, 20).flags, [], "already on a reach");
+  const reefed = sailing({ mainsail: "r2", genoa: "reefed", staysail: true });
+  assert.deepEqual(check(130, 30, reefed, 20).flags, []);
+});
+
+test("sailing checks: motoring skips sailing-only flags, unknown stays conservative without rig checks", () => {
+  const motoring = { ...DEFAULT_SAIL_STATE, source: "skipper-manual" as const, mode: "motoring" as const, poledOut: true, drifter: true, mainsail: "full" as const };
+  for (const [twa, delta] of [[-170, 30], [20, 30], [130, 30], [100, 30]]) assert.deepEqual(check(twa, delta, motoring, 22), { flags: [], notes: [] });
+  const unknownRig = { ...DEFAULT_SAIL_STATE, poledOut: true, drifter: true, mainsail: "full" as const };
+  assert.deepEqual(check(-170, 30, unknownRig, 22).flags, ["near-gybe", "gybe-required"]);
+  assert.deepEqual(normalizeSailState({ mode: "bogus" as never, mainsail: "r9" as never }), DEFAULT_SAIL_STATE);
+  assert.equal(normalizeSailState({ mode: "sailing" }).source, "skipper-manual");
+});
+
+test("sail state: motoring keeps starboard 30° listed through the backing wind", () => {
+  const out = runAdvisory(scenario({ windChange: true }), { constraints: ALL_CLEAR, sailState: { source: "skipper-manual", mode: "motoring" } });
+  assert.equal(events(out).filter((e) => e.type === "advisory-withdrawn").length, 0);
+  const final = tAt(out, 420).current!;
+  assert.equal(final.leadingOptionId, "starboard-30");
+  assert.deepEqual(option(final, "starboard-30").sailingFlags, []);
+  assert.match(renderAdvisorySummary(final), /Sail state \(skipper-declared\): motoring\. Sailing checks are not applied\./);
+});
+
+test("sail state: a mid-watch change withdraws an option that now needs a sail change", () => {
+  const working = { source: "skipper-manual" as const, mode: "sailing" as const, mainsail: "full" as const, genoa: "full" as const };
+  const out = runAdvisory(scenario({}, 300), {
+    constraints: ALL_CLEAR,
+    sailState: (nowMs) => (nowMs < T0 + 240_000 ? working : { ...working, drifter: true }),
+  });
+  const at180 = tAt(out, 180).current!;
+  assert.equal(at180.leadingOptionId, "starboard-30");
+  assert.deepEqual(at180.pointOfSail, classifyPointOfSail(-125 * DEG));
+  assert.deepEqual(at180.provenance.sailState, normalizeSailState(working));
+  const text = renderAdvisorySummary(at180);
+  assert.match(text, /Point of sail: Port broad reach · TWA −125°\./);
+  assert.match(text, /Sail state \(skipper-declared\): sailing · main full · genoa full\./);
+  const at240 = tAt(out, 240);
+  assert.equal(at240.withdrawn[0].withdrawalReason, "option-invalid");
+  assert.match(at240.withdrawn[0].withdrawalDetail!, /30° to starboard now needs a sailing check: a sail change is needed/);
+  const replacement = at240.current!;
+  assert.equal(replacement.supersedes, at240.withdrawn[0].id);
+  assert.ok(replacement.options.filter((o) => o.kind !== "hold").every((o) => o.outcome !== "clear"), "17 kn is over the drifter limit for every option");
+  assert.equal(replacement.leadingOptionId, null);
+  assert.match(renderAdvisorySummary(replacement), /Drifter set|sail change is needed/);
+});
+
+test("sail state: a change that invalidates nothing is a quiet update", () => {
+  const out = runAdvisory(scenario({}, 240), {
+    constraints: ALL_CLEAR,
+    sailState: (nowMs) => (nowMs < T0 + 210_000 ? DEFAULT_SAIL_STATE : { mode: "sailing", mainsail: "r1", genoa: "reefed" }),
+  });
+  const at210 = tAt(out, 210);
+  assert.deepEqual(at210.events.map((e) => e.type), ["advisory-updated"]);
+  const ev = at210.events[0];
+  assert.ok(ev.type === "advisory-updated" && ev.changes.some((c) => /Sail state: unknown → sailing · main R1 · genoa reefed/.test(c)));
 });

@@ -224,17 +224,21 @@ test("before any sample the panel waits and the view key moves with the clock", 
   assert.equal(formatAge(125_000), "2 min ago");
 });
 
-test("the panel has no action controls: only the four local context checkboxes, no alarm styling, no command words", () => {
+test("the panel has no action controls: only local context and sail-state inputs, no alarm styling, no command words", () => {
   const bridge = createWatchkeeperBridge();
   bridge.sample(instant(T0), "simulated");
   bridge.sample(instant(T0 + 20_000, liveAt(T0)), "simulated");
   const root = renderWatchkeeper(bridge.snapshot(), T0 + 20_000);
   assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [data-page], [onclick], [role=button]").length, 0);
-  const inputs = [...root.querySelectorAll("input")] as HTMLInputElement[];
+  const inputs = [...root.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[];
   assert.equal(inputs.length, 4);
   assert.deepEqual(inputs.map((i) => i.dataset.watchkeeperConstraint), ["seaRoomVerified", "depthClear", "visibilityClear", "windLimitsKnown"]);
   assert.ok(inputs.every((i) => i.type === "checkbox" && !i.checked), "every context box starts unconfirmed");
-  assert.equal(root.querySelectorAll("[data-watchkeeper-constraint]").length, 4);
+  const all = [...root.querySelectorAll("input")] as HTMLInputElement[];
+  assert.ok(all.every((i) => i.dataset.watchkeeperConstraint || i.dataset.watchkeeperSail), "every input is local context or sail state");
+  const modes = all.filter((i) => i.dataset.watchkeeperSail === "mode");
+  assert.deepEqual(modes.map((i) => [i.type, i.value, i.checked]), [["radio", "unknown", true], ["radio", "sailing", false], ["radio", "motorsailing", false], ["radio", "motoring", false]]);
+  assert.equal(all.length, 8, "sail rows stay hidden while the mode is unknown");
   for (const node of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
     assert.doesNotMatch(node.className || "", /alarm|danger|banner/i);
   }
@@ -358,7 +362,7 @@ test("advisory: confirming the four local toggles evaluates and renders review o
   // The change handler re-renders in place from the refreshed snapshot.
   const live = document.querySelector(".watchkeeper") as HTMLElement;
   assert.notEqual(live, root, "the panel was re-rendered");
-  assert.ok(([...live.querySelectorAll("input")] as HTMLInputElement[]).every((box) => box.checked));
+  assert.ok(([...live.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[]).every((box) => box.checked));
   const snapshot = bridge.snapshot();
   assert.equal(snapshot.advisory.current?.status, "options");
   assert.deepEqual(snapshot.constraints, { seaRoomVerified: true, depthClear: true, visibilityClear: true, windLimitsKnown: true });
@@ -518,9 +522,13 @@ test("advisory: the page offers no steering, autopilot, route, alarm-limit or ac
   for (const root of out) {
     assert.equal(root.querySelectorAll("button, select, textarea, form, a, [data-ack], [onclick], [role=button], [type=submit], [type=button]").length, 0);
     assert.deepEqual(
-      ([...root.querySelectorAll("input")] as HTMLInputElement[]).map((i) => [i.type, i.dataset.watchkeeperConstraint]),
+      ([...root.querySelectorAll("[data-watchkeeper-constraint]")] as HTMLInputElement[]).map((i) => [i.type, i.dataset.watchkeeperConstraint]),
       CONFIRM_ALL.map((name) => ["checkbox", name]),
     );
+    for (const input of [...root.querySelectorAll("input")] as HTMLInputElement[]) {
+      assert.ok(input.type === "checkbox" || input.type === "radio", input.type);
+      assert.ok(input.dataset.watchkeeperConstraint || input.dataset.watchkeeperSail);
+    }
     for (const node of [root, ...root.querySelectorAll("*")] as HTMLElement[]) {
       assert.doesNotMatch(node.className || "", /alarm|danger|banner|ack\b/i);
       for (const attr of Object.keys(node.dataset ?? {})) assert.doesNotMatch(attr, /command|steer|autopilot|route|acknowledge|ack$|alarmLimit/i);
@@ -538,4 +546,91 @@ test("advisory view: source and stylesheet stay clear of storage, network and al
   for (const file of ["../src/watchkeeper-view.ts", "../src/watchkeeper.css"]) {
     assert.equal(readFileSync(new URL(file, import.meta.url), "utf8").includes("\r"), false, file);
   }
+});
+
+// ---- Point of sail and sail state ---------------------------------------------------------------
+
+test("point of sail: the header chip shows the live point of sail, or that it is unavailable", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 0);
+  let root = renderWatchkeeper(bridge.snapshot(), AT0);
+  const chip = root.querySelector(".wk-pos") as HTMLElement;
+  assert.equal(text(chip), "Port broad reach · TWA −125°");
+  assert.equal(chip.dataset.pointOfSail, "broad-reach");
+  const noWind = createWatchkeeperBridge();
+  noWind.sample(instant(T0, liveAt(T0, { "environment.wind.speedTrue": undefined, "environment.wind.angleTrueWater": undefined })), "simulated");
+  root = renderWatchkeeper(noWind.snapshot(), T0);
+  assert.equal(text(root.querySelector(".wk-pos")), "Point of sail unavailable");
+  assert.equal(text(renderWatchkeeper(createWatchkeeperBridge().snapshot(), T0).querySelector(".wk-pos")), "Point of sail unavailable");
+  bridge.tick(AT0 + 30_000);
+  assert.equal(text(renderWatchkeeper(bridge.snapshot(), AT0 + 30_000).querySelector(".wk-pos")), "Point of sail unavailable", "stale wind");
+});
+
+function pick(selector: string) {
+  const input = document.querySelector(selector) as HTMLInputElement;
+  assert.ok(input, selector);
+  input.checked = input.type === "checkbox" ? !input.checked : true;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  return document.querySelector(".watchkeeper") as HTMLElement;
+}
+
+test("sail state: Sailing reveals the HR38 rows, Motoring hides them and clears sailing-only flags", () => {
+  // Port run (TWA -170): 15° and 30° to starboard would gybe.
+  const bridge = createWatchkeeperBridge();
+  const runInstant = (t: number) => {
+    const e = encounter(t);
+    e.live.set("environment.wind.angleTrueWater", { value: -170 * DEG, at: e.nowMs });
+    return instantFromLive({ nowMs: e.nowMs, live: e.live, paths: {}, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS });
+  };
+  bridge.sample(runInstant(0), "simulated");
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  for (let t = 30; t <= 180; t += 30) bridge.sample(runInstant(t), "simulated");
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  document.body.replaceChildren(renderWatchkeeper(bridge.snapshot(), AT0 + 180_000));
+  let root = document.querySelector(".watchkeeper") as HTMLElement;
+  assert.match(text(root.querySelector(".wk-sail legend")), /Sail state \(local view only\)/);
+  assert.equal(root.querySelectorAll('[data-watchkeeper-sail="mainsail"]').length, 0);
+  const stbd = () => root.querySelector('[data-option="starboard-30"]') as HTMLElement;
+  assert.equal(stbd().dataset.outcome, "sailing-check");
+  assert.match(text(stbd()), /a gybe is required/);
+
+  root = pick('[data-watchkeeper-sail="mode"][value="sailing"]');
+  assert.equal(bridge.snapshot().sailState.mode, "sailing");
+  assert.equal(bridge.snapshot().sailState.source, "skipper-manual");
+  const values = (key: string) => ([...root.querySelectorAll(`[data-watchkeeper-sail="${key}"]`)] as HTMLInputElement[]).map((i) => i.value);
+  assert.deepEqual(values("mainsail"), ["down", "full", "r1", "r2", "r3"]);
+  assert.deepEqual(values("genoa"), ["off", "full", "reefed"]);
+  for (const key of ["staysail", "drifter", "poledOut"]) assert.equal(root.querySelectorAll(`[data-watchkeeper-sail="${key}"]`).length, 1, key);
+  assert.match(text(root.querySelector(".wk-sail")), /Down\s*Full\s*R1\s*R2\s*R3/);
+  assert.match(text(root.querySelector(".wk-sail")), /Staysail\s*Drifter\s*Poled out/);
+
+  root = pick('[data-watchkeeper-sail="mainsail"][value="r2"]');
+  root = pick('[data-watchkeeper-sail="genoa"][value="full"]');
+  root = pick('[data-watchkeeper-sail="poledOut"]');
+  assert.deepEqual(bridge.snapshot().sailState, { source: "skipper-manual", mode: "sailing", mainsail: "r2", genoa: "full", staysail: false, drifter: false, poledOut: true });
+  assert.ok((root.querySelector('[data-watchkeeper-sail="poledOut"]') as HTMLInputElement).checked);
+  assert.match(text(stbd()), /a sail change is needed/);
+  assert.match(text(root.querySelector(".wk-advice-lines")), /Sail state \(skipper-declared\): sailing · main R2 · genoa full · poled out\./);
+
+  root = pick('[data-watchkeeper-sail="mode"][value="motoring"]');
+  assert.equal(root.querySelectorAll('[data-watchkeeper-sail="mainsail"], [data-watchkeeper-sail="poledOut"]').length, 0, "sail rows hidden");
+  assert.notEqual(stbd().dataset.outcome, "sailing-check");
+  assert.doesNotMatch(text(stbd()), /gybe|sail change/);
+  assert.match(text(root.querySelector(".wk-sail")), /Motoring: gybe, tack and sail-change checks are not applied\./);
+
+  root = pick('[data-watchkeeper-sail="mode"][value="unknown"]');
+  assert.equal(bridge.snapshot().sailState.source, "unknown");
+  assert.equal(stbd().dataset.outcome, "sailing-check");
+  document.body.replaceChildren();
+});
+
+test("sail state: local only, reset by a new watch, never sent anywhere", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 30);
+  bridge.setSailState({ mode: "sailing", mainsail: "full" });
+  assert.equal(bridge.snapshot().sailState.mainsail, "full");
+  const e = encounter(60);
+  bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, contacts: e.contacts, limits: DEFAULT_AIS_LIMITS }), "observed");
+  assert.deepEqual(bridge.snapshot().sailState, { source: "unknown", mode: "unknown", mainsail: "down", genoa: "off", staysail: false, drifter: false, poledOut: false });
+  assert.equal(createWatchkeeperBridge().snapshot().sailState.mode, "unknown");
 });

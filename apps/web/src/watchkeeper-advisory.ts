@@ -44,6 +44,102 @@ const CONSTRAINT_SLUG: Record<ConstraintName, string> = {
   windLimitsKnown: "wind-limits",
 };
 
+/** Points of sail by absolute true wind angle. Bands: ≤35° head to wind, ≤60° close-hauled, ≤80° close reach, ≤110° beam reach, <160° broad reach, ≥160° running. */
+export type PointOfSail = "head-to-wind" | "close-hauled" | "close-reach" | "beam-reach" | "broad-reach" | "running";
+/** Signal K convention: positive TWA is wind from starboard (starboard tack). "none" when dead ahead or dead astern. */
+export type Tack = "starboard" | "port" | "none";
+export type PointOfSailReading = { pointOfSail: PointOfSail; tack: Tack; twaDeg: number };
+
+/** Classify a boat-relative true wind angle. Returns null for a non-finite angle. */
+export function classifyPointOfSail(twaRad: number): PointOfSailReading | null {
+  if (typeof twaRad !== "number" || !Number.isFinite(twaRad)) return null;
+  const twaDeg = angleDiff(twaRad, 0) / DEG;
+  const abs = Math.abs(twaDeg);
+  const pointOfSail: PointOfSail =
+    abs <= 35 ? "head-to-wind" : abs <= 60 ? "close-hauled" : abs <= 80 ? "close-reach" : abs <= 110 ? "beam-reach" : abs < 160 ? "broad-reach" : "running";
+  const tack: Tack = abs < 0.5 || abs > 179.5 ? "none" : twaDeg > 0 ? "starboard" : "port";
+  return { pointOfSail, tack, twaDeg };
+}
+
+const POINT_TEXT: Record<PointOfSail, string> = {
+  "head-to-wind": "head to wind",
+  "close-hauled": "close-hauled",
+  "close-reach": "close reach",
+  "beam-reach": "beam reach",
+  "broad-reach": "broad reach",
+  running: "running",
+};
+
+/** Plain text such as "Port broad reach · TWA −135°". */
+export function describePointOfSail(reading: PointOfSailReading): string {
+  const side = reading.tack === "none" || reading.pointOfSail === "head-to-wind" ? "" : reading.tack === "port" ? "Port " : "Starboard ";
+  const text = side ? side + POINT_TEXT[reading.pointOfSail] : POINT_TEXT[reading.pointOfSail].charAt(0).toUpperCase() + POINT_TEXT[reading.pointOfSail].slice(1);
+  const deg = Math.round(reading.twaDeg);
+  return text + " · TWA " + (deg < 0 ? "−" + Math.abs(deg) : String(deg)) + "°";
+}
+
+/**
+ * HR38 sail state. Skipper-declared for now ("skipper-manual"); "estimated" is the seam for
+ * future inference (for example a camera). Unknown is conservative: the boat is assumed to be
+ * under sail, and rig-specific checks are not applied.
+ */
+export type SailStateSource = "unknown" | "skipper-manual" | "estimated";
+export type PropulsionMode = "unknown" | "sailing" | "motorsailing" | "motoring";
+export type MainsailState = "down" | "full" | "r1" | "r2" | "r3";
+export type GenoaState = "off" | "full" | "reefed";
+export type SailState = {
+  source: SailStateSource;
+  mode: PropulsionMode;
+  mainsail: MainsailState;
+  genoa: GenoaState;
+  staysail: boolean;
+  drifter: boolean;
+  poledOut: boolean;
+};
+
+export const DEFAULT_SAIL_STATE: SailState = {
+  source: "unknown",
+  mode: "unknown",
+  mainsail: "down",
+  genoa: "off",
+  staysail: false,
+  drifter: false,
+  poledOut: false,
+};
+
+const SAIL_SOURCES: SailStateSource[] = ["unknown", "skipper-manual", "estimated"];
+export const PROPULSION_MODES: PropulsionMode[] = ["unknown", "sailing", "motorsailing", "motoring"];
+export const MAINSAIL_STATES: MainsailState[] = ["down", "full", "r1", "r2", "r3"];
+export const GENOA_STATES: GenoaState[] = ["off", "full", "reefed"];
+
+/** Fill gaps and reject unknown values with the conservative defaults. */
+export function normalizeSailState(input?: Partial<SailState> | null): SailState {
+  const s = input ?? {};
+  const mode = PROPULSION_MODES.includes(s.mode as PropulsionMode) ? (s.mode as PropulsionMode) : "unknown";
+  return {
+    source: mode === "unknown" ? "unknown" : SAIL_SOURCES.includes(s.source as SailStateSource) ? (s.source as SailStateSource) : "skipper-manual",
+    mode,
+    mainsail: MAINSAIL_STATES.includes(s.mainsail as MainsailState) ? (s.mainsail as MainsailState) : "down",
+    genoa: GENOA_STATES.includes(s.genoa as GenoaState) ? (s.genoa as GenoaState) : "off",
+    staysail: s.staysail === true,
+    drifter: s.drifter === true,
+    poledOut: s.poledOut === true,
+  };
+}
+
+/** Short text such as "sailing · main R2 · genoa reefed · staysail". */
+export function describeSailState(sail: SailState): string {
+  if (sail.mode === "unknown") return "unknown";
+  if (sail.mode === "motoring") return "motoring";
+  const parts: string[] = [sail.mode];
+  parts.push("main " + (sail.mainsail === "full" || sail.mainsail === "down" ? sail.mainsail : sail.mainsail.toUpperCase()));
+  parts.push("genoa " + sail.genoa);
+  if (sail.staysail) parts.push("staysail");
+  if (sail.drifter) parts.push("drifter");
+  if (sail.poledOut) parts.push("poled out");
+  return parts.join(" · ");
+}
+
 export const OPTION_IDS = ["hold", "starboard-15", "starboard-30", "port-15", "port-30", "reduce-speed"] as const;
 export type OptionId = (typeof OPTION_IDS)[number];
 export type OptionKind = "hold" | "alter-course" | "reduce-speed";
@@ -61,6 +157,18 @@ export type AdvisoryConfig = {
   gybeMarginRad: number;
   /** A projected true wind angle inside this is flagged head-to-wind. */
   headToWindRad: number;
+  /** A poled-out headsail needs a sail change when heading up inside this true wind angle. */
+  poledOutMinTwaRad: number;
+  /** A drifter needs a sail change when heading up inside this true wind angle. */
+  drifterMinTwaRad: number;
+  /** A drifter needs a sail change at or above this true wind speed. */
+  drifterMaxTwsMps: number;
+  /** Full main or genoa heading up from off the wind at or above this true wind speed is flagged powering-up. */
+  poweringUpTwsMps: number;
+  /** "Off the wind" for the powering-up check: present true wind angle at least this. */
+  offWindTwaRad: number;
+  /** Minimum head-up (reduction in true wind angle) for the powering-up check. */
+  poweringUpHeadUpRad: number;
   /** Order in which clear options are listed for review. "hold" is the baseline and never listed first. */
   optionOrder: Exclude<OptionId, "hold">[];
   /** External constraints that must be explicitly true before options are shown. */
@@ -77,6 +185,12 @@ export const DEFAULT_ADVISORY_CONFIG: AdvisoryConfig = {
   speedRatio: 0.5,
   gybeMarginRad: 20 * DEG,
   headToWindRad: 35 * DEG,
+  poledOutMinTwaRad: 110 * DEG,
+  drifterMinTwaRad: 85 * DEG,
+  drifterMaxTwsMps: 15 * KN,
+  poweringUpTwsMps: 18 * KN,
+  offWindTwaRad: 110 * DEG,
+  poweringUpHeadUpRad: 10 * DEG,
   optionOrder: ["starboard-30", "starboard-15", "reduce-speed", "port-30", "port-15"],
   requiredConstraints: [...CONSTRAINT_NAMES],
   historyLimit: 200,
@@ -108,7 +222,7 @@ export type OptionConflict = {
   holdTcpaS: number | null;
 };
 
-export type SailingFlag = "near-gybe" | "head-to-wind";
+export type SailingFlag = "near-gybe" | "head-to-wind" | "tack-required" | "gybe-required" | "sail-change-needed" | "powering-up";
 export type OptionOutcome = "clear" | "insufficient" | "conflicted" | "sailing-check";
 
 export type AdvisoryOption = {
@@ -153,6 +267,7 @@ export type AdvisoryProvenance = {
   sources: SourceStatus[];
   degraded: boolean;
   constraints: Record<ConstraintName, boolean | null>;
+  sailState: SailState;
 };
 
 export type AdvisoryRecord = {
@@ -169,6 +284,8 @@ export type AdvisoryRecord = {
   withdrawalReason: WithdrawalReason | null;
   withdrawalDetail: string | null;
   supersedes: string | null;
+  /** Present point of sail, or null when wind is not valid. */
+  pointOfSail: PointOfSailReading | null;
   primary: AdvisoryContact | null;
   otherTraffic: AdvisoryContact[];
   unassessedContacts: { id: string; label: string; quality: Quality }[];
@@ -208,14 +325,29 @@ export type AdvisoryOutput = {
   events: AdvisoryEvent[];
 };
 
-export type AdvisoryContext = { constraints?: AdvisoryConstraints };
+export type AdvisoryContext = { constraints?: AdvisoryConstraints; sailState?: Partial<SailState> | null };
 
 const ORIGINS = new Set<Origin>(["simulated", "observed"]);
 
 export function createAdvisor(input: { origin: Origin; id: string; config?: Partial<AdvisoryConfig> }): AdvisoryState {
   if (!ORIGINS.has(input.origin)) throw new Error("Watchkeeper advisor needs origin simulated or observed");
   const config: AdvisoryConfig = { ...DEFAULT_ADVISORY_CONFIG, ...input.config };
-  for (const key of ["reviewCpaM", "horizonS", "smallAlterationRad", "largeAlterationRad", "speedRatio", "gybeMarginRad", "headToWindRad", "historyLimit"] as const) {
+  for (const key of [
+    "reviewCpaM",
+    "horizonS",
+    "smallAlterationRad",
+    "largeAlterationRad",
+    "speedRatio",
+    "gybeMarginRad",
+    "headToWindRad",
+    "poledOutMinTwaRad",
+    "drifterMinTwaRad",
+    "drifterMaxTwsMps",
+    "poweringUpTwsMps",
+    "offWindTwaRad",
+    "poweringUpHeadUpRad",
+    "historyLimit",
+  ] as const) {
     const value = config[key];
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
       throw new Error("Watchkeeper advisor config " + key + " must be a finite, non-negative number");
@@ -364,9 +496,12 @@ export function evaluateOptions(
   primaryId: string,
   primarySide: Side | null,
   config: AdvisoryConfig,
+  sailState: SailState = DEFAULT_SAIL_STATE,
 ): AdvisoryOption[] {
   const own = instant.own;
   const twa = instant.wind?.angleTrueWaterRad;
+  const tws = instant.wind?.speedTrueMps;
+  const sail = normalizeSailState(sailState);
   if (!finite(own.latitude) || !finite(own.longitude) || !finite(own.cogRad) || !finite(own.sogMps) || !finite(twa)) {
     throw new Error("Watchkeeper advisor needs valid own fix, motion and wind to evaluate options");
   }
@@ -401,9 +536,8 @@ export function evaluateOptions(
       })
       .sort((a, b) => a.cpaM - b.cpaM || (a.contactId < b.contactId ? -1 : a.contactId > b.contactId ? 1 : 0));
     const projectedTwaRad = angleDiff((twa as number) - spec.delta, 0);
-    const sailingFlags: SailingFlag[] = [];
-    if (Math.abs(projectedTwaRad) > Math.PI - config.gybeMarginRad) sailingFlags.push("near-gybe");
-    if (Math.abs(projectedTwaRad) < config.headToWindRad) sailingFlags.push("head-to-wind");
+    const sailing = sailingChecks(twa as number, spec.delta, finite(tws) ? tws : null, sail, config);
+    const sailingFlags = sailing.flags;
     const primaryClears = clears(primary, config);
     const outcome: OptionOutcome = found.length > 0 ? "conflicted" : sailingFlags.length > 0 ? "sailing-check" : primaryClears ? "clear" : "insufficient";
     const notes: string[] = [];
@@ -413,8 +547,8 @@ export function evaluateOptions(
       notes.push("A port alteration for a vessel forward of the beam to starboard needs particular care under COLREGs; the skipper decides.");
     }
     if (spec.kind === "reduce-speed") notes.push("Under sail, slowing needs sail handling that Watchkeeper does not verify.");
-    if (sailingFlags.includes("near-gybe")) notes.push("Projected course puts the wind near dead astern: possible gybe.");
-    if (sailingFlags.includes("head-to-wind")) notes.push("Projected course is close to head to wind: possible tack or loss of drive.");
+    notes.push(...sailing.notes);
+    if (sail.mode === "motoring" && spec.kind === "alter-course") notes.push("Motoring (skipper-declared): sailing checks are not applied.");
     return {
       id: spec.id,
       kind: spec.kind,
@@ -435,6 +569,79 @@ export function evaluateOptions(
   });
 }
 
+/**
+ * Deterministic sailing checks for one projected alteration. A positive delta is a turn to
+ * starboard, which lowers the boat-relative true wind angle. Motoring skips every sailing-only
+ * flag. Unknown is treated as under sail, but rig-specific checks need a declared sail state.
+ */
+export function sailingChecks(
+  twaRad: number,
+  deltaRad: number,
+  twsMps: number | null,
+  sailState: SailState,
+  config: AdvisoryConfig,
+): { flags: SailingFlag[]; notes: string[] } {
+  const sail = normalizeSailState(sailState);
+  const flags: SailingFlag[] = [];
+  const notes: string[] = [];
+  if (sail.mode === "motoring") return { flags, notes };
+  const current = angleDiff(twaRad, 0);
+  const raw = current - deltaRad;
+  const projected = angleDiff(raw, 0);
+  const abs = Math.abs(projected);
+  const declared = sail.mode === "sailing" || sail.mode === "motorsailing";
+  const headsailOnly = declared && sail.mainsail === "down" && !sail.poledOut;
+  const add = (flag: SailingFlag, note: string) => {
+    if (!flags.includes(flag)) flags.push(flag);
+    if (!notes.includes(note)) notes.push(note);
+  };
+  const tackRequired = deltaRad !== 0 && ((current > 0 && raw < 0) || (current < 0 && raw > 0));
+  const gybeRequired = deltaRad !== 0 && (raw > Math.PI || raw < -Math.PI);
+  if (abs >= Math.PI - config.gybeMarginRad) {
+    add("near-gybe", headsailOnly
+      ? "Projected course puts the wind near dead astern; headsail only, no boom to gybe, but the headsail may collapse."
+      : "Projected course puts the wind near dead astern: possible gybe.");
+  }
+  if (abs <= config.headToWindRad) add("head-to-wind", "Projected course is close to head to wind: possible tack or loss of drive.");
+  if (tackRequired) add("tack-required", "This alteration turns the bow through the wind: a tack is required.");
+  if (gybeRequired) {
+    add("gybe-required", headsailOnly
+      ? "This alteration turns the stern through the wind: the headsail must be gybed (no boom with the main down)."
+      : "This alteration turns the stern through the wind: a gybe is required.");
+  }
+  if (declared) {
+    if (sail.poledOut && (gybeRequired || tackRequired || flags.includes("near-gybe") || abs < config.poledOutMinTwaRad)) {
+      add("sail-change-needed", "Headsail poled out — unpole before heading up or gybing.");
+    }
+    if (sail.drifter && (abs < config.drifterMinTwaRad || (twsMps != null && twsMps >= config.drifterMaxTwsMps))) {
+      add("sail-change-needed", "Drifter set — douse/furl before heading up or in freshening wind.");
+    }
+    const fullCanvas = sail.mainsail === "full" || sail.genoa === "full";
+    const headUp = Math.abs(current) - abs;
+    if (
+      fullCanvas &&
+      twsMps != null &&
+      twsMps >= config.poweringUpTwsMps &&
+      Math.abs(current) >= config.offWindTwaRad &&
+      headUp >= config.poweringUpHeadUpRad - 1e-9
+    ) {
+      add("powering-up", "Heading up with full main/genoa in strong breeze — check trim or reef.");
+    }
+  }
+  return { flags, notes };
+}
+
+const FLAG_TEXT: Record<SailingFlag, string> = {
+  "near-gybe": "near a possible gybe",
+  "head-to-wind": "close to head to wind",
+  "tack-required": "a tack is required",
+  "gybe-required": "a gybe is required",
+  "sail-change-needed": "a sail change is needed",
+  "powering-up": "powering up with full sail in strong breeze",
+};
+
+const flagText = (flags: SailingFlag[]) => flags.map((flag) => FLAG_TEXT[flag]).join(", ");
+
 const BASE_CAVEATS = [
   "Skipper review only. Nothing has been sent to the chartplotter or pilot, and no course or speed change has been made.",
   "Lookout and the applicable COLREGs remain the skipper's responsibility; a larger projected CPA alone does not make a course suitable.",
@@ -451,6 +658,7 @@ function assess(
   observation: Observation,
   instant: EvidenceInstant,
   constraints: Record<ConstraintName, boolean | null>,
+  sailState: SailState,
   config: AdvisoryConfig,
 ): Draft | null {
   const nowMs = observation.nowMs;
@@ -493,7 +701,7 @@ function assess(
       status = "suppressed";
     } else {
       status = "options";
-      options = evaluateOptions(observation, instant, primary.id, primary.side, config);
+      options = evaluateOptions(observation, instant, primary.id, primary.side, config, sailState);
       leadingOptionId = config.optionOrder.find((id) => options.find((option) => option.id === id)?.outcome === "clear") ?? null;
     }
   }
@@ -501,10 +709,14 @@ function assess(
   for (const contact of unassessedContacts) caveats.push("Contact " + contact.label + " is " + contact.quality + " and was not assessed.");
   const fromTimes = concerns.map((concern) => concern.evidence.fromMs);
   const toTimes = concerns.map((concern) => concern.evidence.toMs);
+  const twa = instant.wind?.angleTrueWaterRad;
+  const pointOfSail =
+    sourceQuality(observation, "wind") === "valid" && finite(twa) ? classifyPointOfSail(twa) : null;
   return {
     kind: primary ? "traffic" : "conditions",
     status,
     reviewOnly: true,
+    pointOfSail,
     primary,
     otherTraffic,
     unassessedContacts,
@@ -523,6 +735,7 @@ function assess(
       sources: observation.sources.map((item) => ({ ...item })),
       degraded: observation.degraded,
       constraints: { ...constraints },
+      sailState: { ...sailState },
     },
   };
 }
@@ -536,6 +749,7 @@ function signature(record: Draft): string {
     leading: record.leadingOptionId,
     options: record.options.map((option) => [option.id, option.outcome, option.conflicts.map((c) => c.contactId), option.sailingFlags]),
     suppressed: record.suppressedReasons,
+    sail: record.provenance.sailState,
   });
 }
 
@@ -549,7 +763,8 @@ function optionProblem(option: AdvisoryOption): string {
     return option.label + " now conflicts with " + c.label + ": projected CPA " + fmtNm(c.cpaM) + " NM in " + fmtMin(c.tcpaS) + ".";
   }
   if (option.outcome === "sailing-check") {
-    return option.label + " now projects " + (option.sailingFlags.includes("near-gybe") ? "near a possible gybe" : "close to head to wind") + " (true wind angle " + fmtDeg(option.projectedTwaRad) + ").";
+    const near = option.sailingFlags.includes("near-gybe") && option.sailingFlags.length === 1;
+    return option.label + (near ? " now projects near a possible gybe" : " now needs a sailing check: " + flagText(option.sailingFlags)) + " (true wind angle " + fmtDeg(option.projectedTwaRad) + ").";
   }
   return option.label + " no longer clears the primary contact: projected CPA " + fmtNm(option.primaryCpaM) + " NM.";
 }
@@ -621,6 +836,9 @@ function describeChanges(previous: AdvisoryRecord, draft: Draft): string[] {
     const old = previous.options.find((item) => item.id === option.id);
     if (old && old.outcome !== option.outcome) changes.push("Option " + option.id + ": " + old.outcome + " → " + option.outcome + ".");
   }
+  if (JSON.stringify(previous.provenance.sailState) !== JSON.stringify(draft.provenance.sailState)) {
+    changes.push("Sail state: " + describeSailState(previous.provenance.sailState) + " → " + describeSailState(draft.provenance.sailState) + ".");
+  }
   if (JSON.stringify(previous.suppressedReasons) !== JSON.stringify(draft.suppressedReasons)) {
     changes.push("Withheld because: " + (draft.suppressedReasons.join(", ") || "nothing") + ".");
   }
@@ -648,7 +866,8 @@ export function advise(
   const s: AdvisoryState = structuredClone(state);
   const nowMs = observation.nowMs;
   const constraints = normalizeConstraints(context.constraints);
-  const draft = assess(observation, instant, constraints, s.config);
+  const sailState = normalizeSailState(context.sailState);
+  const draft = assess(observation, instant, constraints, sailState, s.config);
   const events: AdvisoryEvent[] = [];
   const withdrawn: AdvisoryRecord[] = [];
   const previous = s.current;
@@ -770,6 +989,7 @@ export function runAdvisory(
     observerConfig?: Partial<ObserverConfig>;
     advisoryConfig?: Partial<AdvisoryConfig>;
     constraints?: AdvisoryConstraints | ((nowMs: number) => AdvisoryConstraints);
+    sailState?: Partial<SailState> | ((nowMs: number) => Partial<SailState>);
   } = {},
 ): AdvisoryOutput[] {
   if (fixture.schema !== 1) throw new Error("Watchkeeper fixture needs schema 1 and origin simulated or observed");
@@ -780,7 +1000,8 @@ export function runAdvisory(
     const observed = observe(observer, instant);
     observer = observed.state;
     const constraints = typeof options.constraints === "function" ? options.constraints(instant.nowMs) : options.constraints;
-    const advised = advise(advisor, observed.observation, instant, { constraints });
+    const sailState = typeof options.sailState === "function" ? options.sailState(instant.nowMs) : options.sailState;
+    const advised = advise(advisor, observed.observation, instant, { constraints, sailState });
     advisor = advised.state;
     out.push(advised.output);
   }
@@ -828,7 +1049,7 @@ function outcomeText(option: AdvisoryOption): string {
     return "conflicts with " + c.label + " (projected CPA " + fmtNm(c.cpaM) + " NM in " + fmtMin(c.tcpaS) + "); " + primary + ".";
   }
   if (option.outcome === "sailing-check") {
-    return (option.sailingFlags.includes("near-gybe") ? "near a possible gybe" : "close to head to wind") + " (true wind angle " + fmtDeg(option.projectedTwaRad) + "); " + primary + ".";
+    return "sailing check: " + flagText(option.sailingFlags) + " (true wind angle " + fmtDeg(option.projectedTwaRad) + "); " + primary + ".";
   }
   if (option.outcome === "insufficient") return "does not clear the primary contact; " + primary + ".";
   return "clears every tracked contact; " + primary + ".";
@@ -860,6 +1081,15 @@ export const templateNarrator: AdvisoryNarrator = {
       if (concern.kind === "contact-closing" && concern.subject !== advisory.primary?.id) {
         lines.push("Contact " + concern.subject + " is also closing.");
       }
+    }
+    if (advisory.pointOfSail) lines.push("Point of sail: " + describePointOfSail(advisory.pointOfSail) + ".");
+    const sail = advisory.provenance.sailState;
+    if (sail.mode === "unknown") {
+      if (advisory.kind === "traffic") lines.push("Sail state not declared: sailing checks assume the boat is under sail.");
+    } else if (sail.mode === "motoring") {
+      lines.push("Sail state (skipper-declared): motoring. Sailing checks are not applied.");
+    } else {
+      lines.push("Sail state (" + (sail.source === "estimated" ? "estimated" : "skipper-declared") + "): " + describeSailState(sail) + ".");
     }
     lines.push("Radar tracks are unavailable.");
     for (const source of advisory.provenance.sources) {

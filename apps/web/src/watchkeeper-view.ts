@@ -18,7 +18,15 @@ import {
   createAdvisor,
   CONSTRAINT_NAMES,
   narrateAdvisory,
+  classifyPointOfSail,
+  describePointOfSail,
+  normalizeSailState,
+  DEFAULT_SAIL_STATE,
+  GENOA_STATES,
+  MAINSAIL_STATES,
+  PROPULSION_MODES,
   type AdvisoryOption,
+  type SailState,
   type AdvisoryRecord,
   type AdvisoryState,
   type ConstraintName,
@@ -156,6 +164,10 @@ export type WatchkeeperSnapshot = {
   constraints: WatchkeeperConstraints;
   /** Set by the bridge. Records a local confirmation and returns the refreshed snapshot. */
   onConstraint?: (name: ConstraintName, confirmed: boolean) => WatchkeeperSnapshot;
+  /** Skipper-declared sail state for this view. Defaults to unknown; reset by a new watch. */
+  sailState: SailState;
+  /** Set by the bridge. Records a sail-state change and returns the refreshed snapshot. */
+  onSail?: (patch: Partial<SailState>) => WatchkeeperSnapshot;
 };
 
 export type WatchkeeperBridge = {
@@ -164,6 +176,8 @@ export type WatchkeeperBridge = {
   tick(nowMs: number): void;
   /** Confirm or clear one piece of local context. Unconfirmed is the default and is never inferred. */
   setConstraint(name: ConstraintName, confirmed: boolean): void;
+  /** Change the local sail state. Anything but mode "unknown" is recorded as skipper-manual. */
+  setSailState(patch: Partial<SailState>): void;
   snapshot(): WatchkeeperSnapshot;
 };
 
@@ -188,6 +202,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let advisor: AdvisoryState | null = null;
   let advisoryFailure: WatchkeeperFailure | null = null;
   let constraints = unconfirmed();
+  let sailState: SailState = { ...DEFAULT_SAIL_STATE };
 
   /** A new watch (first sample, origin change, clock step back) starts a new advisor and unconfirmed context. */
   const startWatch = (origin: Origin) => {
@@ -196,12 +211,13 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     advisor = createAdvisor({ origin, id: "live" });
     advisoryFailure = null;
     constraints = unconfirmed();
+    sailState = { ...DEFAULT_SAIL_STATE };
   };
   const stepAdvisor = (seen: Observation, evidence: EvidenceInstant) => {
     if (!advisor) advisor = createAdvisor({ origin: seen.origin, id: seen.id });
     let result: GuardedAdvice;
     try {
-      result = adviseStep(advisor, seen, evidence, { constraints: { ...constraints } });
+      result = adviseStep(advisor, seen, evidence, { constraints: { ...constraints }, sailState: { ...sailState } });
     } catch (error) {
       result = { ok: false, state: advisor, failure: { atMs: seen.nowMs, message: error instanceof Error ? error.message : String(error) } };
     }
@@ -236,6 +252,11 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       bridge.setConstraint(name, confirmed);
       return bridge.snapshot();
     },
+    sailState: { ...sailState },
+    onSail(patch) {
+      bridge.setSailState(patch);
+      return bridge.snapshot();
+    },
   });
   const bridge: WatchkeeperBridge = {
     sample(next, origin) {
@@ -265,6 +286,11 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       if (!CONSTRAINT_NAMES.includes(name)) return;
       constraints = { ...constraints, [name]: confirmed ? true : null };
       // Re-assess the last evidence at the same instant so the view reflects the change at once.
+      if (observation && instant && !failure) stepAdvisor(observation, instant);
+    },
+    setSailState(patch) {
+      const merged = { ...sailState, ...patch };
+      sailState = normalizeSailState({ ...merged, source: merged.mode === "unknown" ? "unknown" : "skipper-manual" });
       if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
     snapshot,
@@ -394,6 +420,7 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.advisory.recent.length,
     snapshot.advisory.failure?.message ?? null,
     CONSTRAINT_NAMES.map((name) => snapshot.constraints[name]),
+    snapshot.sailState,
     Math.floor(nowMs / 1000),
   ]);
 }
@@ -429,6 +456,15 @@ const WITHDRAWAL_LABEL: Record<WithdrawalReason, string> = {
 const nm = (m: number) => (m / 1852).toFixed(2);
 const minutes = (s: number | null) => (s == null ? "no relative motion" : `${Math.max(0, Math.round(s / 60))} min`);
 
+const SAILING_FLAG_TEXT: Record<AdvisoryOption["sailingFlags"][number], string> = {
+  "near-gybe": "wind near dead astern (possible gybe)",
+  "head-to-wind": "close to head to wind",
+  "tack-required": "a tack is required",
+  "gybe-required": "a gybe is required",
+  "sail-change-needed": "a sail change is needed",
+  "powering-up": "powering up with full sail in strong breeze",
+};
+
 function optionRow(option: AdvisoryOption, leading: boolean): HTMLElement {
   const row = el("li", "wk-option");
   row.dataset.option = option.id;
@@ -451,9 +487,85 @@ function optionRow(option: AdvisoryOption, leading: boolean): HTMLElement {
     row.append(line);
   }
   if (option.sailingFlags.length) {
-    row.append(el("span", "wk-option-line", option.sailingFlags.includes("near-gybe") ? "Wind would be near dead astern: possible gybe" : "Close to head to wind: possible tack or loss of drive"));
+    const line = el("span", "wk-option-line wk-sailing", `Sailing check: ${option.sailingFlags.map((flag) => SAILING_FLAG_TEXT[flag]).join(", ")}`);
+    line.dataset.flags = option.sailingFlags.join(" ");
+    row.append(line);
+    const rig = option.notes.filter((note) => /poled out|Drifter|trim or reef|no boom/.test(note));
+    for (const note of rig) row.append(el("span", "wk-option-line", note));
   }
   return row;
+}
+
+const MODE_LABEL: Record<SailState["mode"], string> = { unknown: "Unknown", sailing: "Sailing", motorsailing: "Motorsailing", motoring: "Motoring" };
+const MAIN_LABEL: Record<SailState["mainsail"], string> = { down: "Down", full: "Full", r1: "R1", r2: "R2", r3: "R3" };
+const GENOA_LABEL: Record<SailState["genoa"], string> = { off: "Off", full: "Full", reefed: "Reefed" };
+const MODIFIERS = [
+  ["staysail", "Staysail"],
+  ["drifter", "Drifter"],
+  ["poledOut", "Poled out"],
+] as const;
+
+/** Point of sail from the live evidence, or null when wind is not valid. */
+export function livePointOfSail(snapshot: WatchkeeperSnapshot) {
+  const wind = snapshot.observation?.sources.find((s) => s.source === "wind");
+  const twa = snapshot.instant?.wind?.angleTrueWaterRad;
+  if (wind?.quality !== "valid" || typeof twa !== "number") return null;
+  return classifyPointOfSail(twa);
+}
+
+function rerender(root: HTMLElement, fresh: WatchkeeperSnapshot | undefined, selector: string): void {
+  if (!fresh || !root.parentElement) return;
+  const next = renderWatchkeeper(fresh, Date.now());
+  root.replaceWith(next);
+  (next.querySelector(selector) as HTMLInputElement | null)?.focus?.();
+}
+
+function sailSelector(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+  const sail = snapshot.sailState;
+  const box = el("fieldset", "wk-context wk-sail");
+  box.dataset.sailMode = sail.mode;
+  box.append(el("legend", undefined, "Sail state (local view only)"));
+  const pill = (group: string, key: string, value: string, label: string, type: "radio" | "checkbox", checked: boolean, patch: (on: boolean) => Partial<SailState>) => {
+    const wrap = el("label", "wk-pill");
+    const input = el("input");
+    input.type = type;
+    if (type === "radio") input.name = "wk-sail-" + group;
+    input.value = value;
+    input.checked = checked;
+    input.dataset.watchkeeperSail = key;
+    const selector = type === "radio" ? `[data-watchkeeper-sail="${key}"][value="${value}"]` : `[data-watchkeeper-sail="${key}"]`;
+    input.addEventListener("change", () => rerender(root, snapshot.onSail?.(patch(input.checked)), selector));
+    wrap.append(input, el("span", undefined, label));
+    return wrap;
+  };
+  const row = (title: string, ...items: HTMLElement[]) => {
+    const r = el("div", "wk-pill-row");
+    r.append(el("span", "wk-pill-title", title), ...items);
+    return r;
+  };
+  box.append(row("Mode", ...PROPULSION_MODES.map((mode) => pill("mode", "mode", mode, MODE_LABEL[mode], "radio", sail.mode === mode, () => ({ mode })))));
+  if (sail.mode === "sailing" || sail.mode === "motorsailing") {
+    box.append(row("Mainsail", ...MAINSAIL_STATES.map((m) => pill("mainsail", "mainsail", m, MAIN_LABEL[m], "radio", sail.mainsail === m, () => ({ mainsail: m })))));
+    box.append(row("Genoa", ...GENOA_STATES.map((g) => pill("genoa", "genoa", g, GENOA_LABEL[g], "radio", sail.genoa === g, () => ({ genoa: g })))));
+    box.append(
+      row(
+        "Also",
+        ...MODIFIERS.map(([key, label]) => pill(key, key, "on", label, "checkbox", sail[key], (on) => ({ [key]: on }))),
+      ),
+    );
+  }
+  box.append(
+    el(
+      "p",
+      "wk-context-note",
+      sail.mode === "unknown"
+        ? "Unknown: sailing checks assume the boat is under sail. Declaring sails adds rig checks (poled out, drifter, full sail in strong breeze)."
+        : sail.mode === "motoring"
+          ? "Motoring: gybe, tack and sail-change checks are not applied."
+          : "Used only to check review options in this view. Nothing is sent to the boat.",
+    ),
+  );
+  return box;
 }
 
 function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
@@ -474,11 +586,7 @@ function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     input.checked = snapshot.constraints[name] === true;
     input.dataset.watchkeeperConstraint = name;
     input.addEventListener("change", () => {
-      const fresh = snapshot.onConstraint?.(name, input.checked);
-      if (!fresh || !root.parentElement) return;
-      const next = renderWatchkeeper(fresh, Date.now());
-      root.replaceWith(next);
-      (next.querySelector(`[data-watchkeeper-constraint="${name}"]`) as HTMLInputElement | null)?.focus?.();
+      rerender(root, snapshot.onConstraint?.(name, input.checked), `[data-watchkeeper-constraint="${name}"]`);
     });
     label.append(input, document.createTextNode(` ${CONSTRAINT_LABEL[name]}`));
     boxes.append(label);
@@ -492,6 +600,7 @@ function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     ),
   );
   section.append(context);
+  section.append(sailSelector(snapshot, root));
 
   const { advisory } = snapshot;
   if (snapshot.failure) {
@@ -585,6 +694,10 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
     origin.dataset.origin = snapshot.origin;
     badges.append(origin);
   }
+  const point = livePointOfSail(snapshot);
+  const chip = el("span", "wk-badge wk-pos", point ? describePointOfSail(point) : "Point of sail unavailable");
+  chip.dataset.pointOfSail = point ? point.pointOfSail : "unavailable";
+  badges.append(chip);
   head.append(
     badges,
     el(

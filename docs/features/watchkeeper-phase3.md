@@ -139,6 +139,29 @@ Fixture: own ship north at 6 kn, heading 000. A crosser on the starboard bow hea
 
 The view tests cover default withholding with exact reasons, confirming the four boxes (including the second-contact conflict), re-withholding when one box is cleared, withdrawal history, advisor and observer failure isolation, backwards clock and origin reset, feed stop, and the absence of controls.
 
+## Point of sail and sail state
+
+The advisor knows the present point of sail and a skipper-declared HR38 sail state, and checks every alteration option against them.
+
+**Point of sail.** `classifyPointOfSail(twaRad)` returns the point of sail and tack from the boat-relative true wind angle (Signal K: positive is wind from starboard, starboard tack; `none` dead ahead or astern). Bands by absolute angle: ≤35° head to wind, ≤60° close-hauled, ≤80° close reach, ≤110° beam reach, <160° broad reach, ≥160° running. Each record carries `pointOfSail` (null when wind is not valid) and the panel header shows a chip such as "Port broad reach · TWA −125°", or "Point of sail unavailable".
+
+**Sail state.** `SailState` is `{ source, mode, mainsail, genoa, staysail, drifter, poledOut }`: mode `unknown | sailing | motorsailing | motoring`, mainsail `down | full | r1 | r2 | r3`, genoa `off | full | reefed`. `source` is `skipper-manual` for now; `estimated` is the seam for future inference such as a camera. `DEFAULT_SAIL_STATE` is unknown. It is passed as `advise(…, { constraints, sailState })` (and to `runAdvisory`), normalised, and recorded in provenance, so a change re-assesses at once and withdraws the option listed first if it now needs a sail change.
+
+**Flags** (any flag makes the option `sailing-check`, below `conflicted` in precedence, so it is never listed first):
+
+| Flag | When | Applies |
+| --- | --- | --- |
+| `head-to-wind` | projected \|TWA\| ≤ 35° | under sail and unknown |
+| `near-gybe` | projected \|TWA\| ≥ 160° (headsail-only note when main is down and nothing is poled out) | under sail and unknown |
+| `tack-required` | the turn carries the wind across the bow (through 0°) | under sail and unknown |
+| `gybe-required` | the turn carries the wind across the stern (through ±180°) | under sail and unknown |
+| `sail-change-needed` | poled out and the turn tacks, gybes, ends near a gybe or heads up inside 110°; or drifter set and the turn heads up inside 85° or TWS ≥ 15 kn | sailing or motorsailing |
+| `powering-up` | full main or full genoa, TWS ≥ 18 kn, present \|TWA\| ≥ 110° and the turn heads up by at least 10° | sailing or motorsailing |
+
+Motoring skips every sailing-only flag. Unknown is conservative: the boat is assumed to be under sail, but rig-specific checks (poled out, drifter, full sail) need a declared state. The template narration adds the point of sail and the sail state.
+
+**Panel.** "Sail state (local view only)" sits under the context checkboxes: a Mode row (Unknown, Sailing, Motorsailing, Motoring) and, for Sailing or Motorsailing, Mainsail (Down, Full, R1, R2, R3), Genoa (Off, Full, Reefed) and Staysail, Drifter, Poled out. They are radio and checkbox inputs styled as pills with `data-watchkeeper-sail`, kept in memory, reset by a new watch, and re-assess the last evidence at once. Option rows list their sailing-check flags and rig notes. The only inputs on the page are these and the four context checkboxes.
+
 ## Held for later
 
 - **Skipper review of the panel** on a real watch. Confirmations are not remembered between page loads by design; whether they should expire or persist is a question for that review.
