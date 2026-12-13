@@ -50,6 +50,14 @@ Counts describe sampled stations only. Conditions between stations remain unknow
 
 Open **Inspect forecast locations** to see all eight requested coordinates and the grid locations returned by the wind and wave models. East uses stations 1–2–3–4–5 and West uses 1–6–7–8–5. Shared model cells do not supply independent observations.
 
+### Departure windows
+
+After a track forecast download, **Compare departure windows** evaluates all ten selectable departures from 06:00 through 15:00 for both tracks. It uses the current speed and limits and the same cached weather. Each time is resolved to its first occurrence at or after download, so some rows can fall on the following day. The table sorts by actual departure timestamp and displays explicit UTC dates.
+
+Each row shows arrival, highest sampled wind and waves, stations over either limit and stations with complete data. A dot marks the time currently selected in the controls. Changing speed or limits recalculates every row without contacting the provider. On narrow screens the table scrolls horizontally.
+
+If any station lacks a variable, its maximum is unknown. An incomplete row reports confirmed over-limit stations as a lower bound, or Unknown if none are confirmed. The table does not rank incomplete passages as better or calculate exposure duration between sparse samples. All rows disappear when the cache expires.
+
 Distances use a local latitude/longitude approximation suitable for these short Ionian test segments. It is not a general routing model. The next geometry milestone requires chart-aware candidates or reviewed tracks before applying this to a real passage.
 
 ## Example data

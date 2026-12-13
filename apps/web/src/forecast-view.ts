@@ -2,6 +2,7 @@ import { cacheAge, downloadBatch, forecastKey, hour, parseBatch, rowsAt, centre,
 import { stations, tracks, trackRows } from "./track-sampling";
 import type { Passage } from "./voyage";
 import { coverageDetails } from "./voyage-coverage";
+import { departureTable } from "./voyage-departures";
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 const utc = (time: number) => new Date(time).toISOString().slice(0, 16).replace("T", " ");
@@ -30,6 +31,7 @@ function samplingTables(batch: Forecast[], plan: Passage, now: number) {
     <p>Each ETA uses the nearest forecast hour. ↑ exceeds ${plan.windLimitKn} kn wind or ${plan.waveLimitM} m waves. Conditions between samples are unknown.</p>
     ${tables.join("")}
     ${coverageDetails(batch, plan, now)}
+    ${departureTable(batch, plan, now)}
     <p>10 m wind · ICON Global. Significant wave height · GWAM. Grid cells may differ between models.</p>`;
 }
 

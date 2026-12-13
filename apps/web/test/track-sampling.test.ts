@@ -7,6 +7,7 @@ import { cacheAge, forecastSources, hour, parseBatch } from "../src/ionian-forec
 import { sampleTrack, stations, tracks, trackRows } from "../src/track-sampling.ts";
 import { defaults } from "../src/voyage-scenarios.ts";
 import { sampleCoverage } from "../src/voyage-coverage.ts";
+import { departureWindows, departureTable } from "../src/voyage-departures.ts";
 
 const midnight = Date.UTC(2026, 11, 13);
 const urls = forecastSources(stations);
@@ -78,7 +79,7 @@ test("track refresh, offline reload and input changes leave the one-point cache 
   const panel = view();
   panel.querySelector("button")!.click();
   await setImmediate();
-  assert.equal(panel.querySelectorAll("tbody tr").length, 10);
+  assert.equal(panel.querySelectorAll(".track-samples tbody tr").length, 10);
   const offline = view();
   assert.match(offline.textContent!, /2026-12-14 06:00 UTC/);
   assert.match(offline.textContent!, /5\/5 stations have both variables/);
@@ -89,4 +90,26 @@ test("track refresh, offline reload and input changes leave the one-point cache 
   assert.match(offline.textContent!, /08:00\+1/);
   assert.equal(calls, 2);
   assert.equal(forecastView(document, storage).querySelector("table"), null);
+});
+
+test("departure windows are chronological, use one forecast and expose partial coverage", () => {
+  const raw = fixture();
+  const batch = parseBatch(raw, stations);
+  const windows = departureWindows(batch, defaults, raw.retrieved);
+  assert.equal(windows.length, 20);
+  assert.equal(windows[0].departure, midnight + 8 * hour);
+  assert.equal(windows[windows.length - 1].departure, midnight + 31 * hour);
+  assert.equal(windows.filter(w => w.selected).length, 2);
+  assert.ok(windows.every(w => w.arrival > w.departure));
+  const slower = departureWindows(batch, { ...defaults, speedKn: 4 }, raw.retrieved);
+  assert.ok(slower.every((w, i) => w.arrival > windows[i].arrival));
+  const selected = windows.find(w => w.selected && w.track === "East")!;
+  const sample = trackRows(tracks[0], batch, defaults, raw.retrieved)[1];
+  batch[1].wind.values.delete(sample.valid);
+  const partial = departureWindows(batch, defaults, raw.retrieved).find(w => w.selected && w.track === "East")!;
+  assert.equal(partial.arrival, selected.arrival);
+  assert.equal(partial.coverage.complete, 4);
+  assert.equal(partial.coverage.wind, null);
+  assert.match(departureTable(batch, defaults, raw.retrieved), /≥ /);
+  assert.deepEqual(departureWindows(batch, defaults, raw.retrieved + cacheAge), []);
 });

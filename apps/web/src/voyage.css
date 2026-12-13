@@ -51,6 +51,11 @@
 .voyage-coverage { margin-top: 1.2rem; }
 .voyage-coverage ol { padding-left: 1.4rem; }
 .voyage-coverage li { margin-bottom: .8rem; color: var(--muted); font-size: .85rem; }
+.voyage-departures { margin-top: 1.5rem; }
+.voyage-departures > div { overflow-x: auto; }
+.voyage-departures table { min-width: 40rem; }
+.voyage-departures td, .voyage-departures th { padding: .6rem .4rem; white-space: nowrap; }
+.voyage-departures tr.selected { background: var(--bg-raise); }
 .voyage-windy > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .voyage-windy a {
   display: inline-flex; align-items: center; justify-content: center; flex: 1;
