@@ -1,13 +1,19 @@
 import type { BoatConfig } from "@sailboat/boat-config";
+import { DEFAULT_AIS_ALARM_CONFIG, type AisAlarmConfig } from "./ais-alarm-config.js";
 import { DEFAULT_AWA_CONFIG, type AwaConfig } from "./awa-config.js";
 import {
   describeAnchor,
   evaluate,
+  evaluateAisCpa,
+  IDLE_AIS_CPA_LATCH,
+  ownShipFromWorld,
   latestBoatDataAt,
   readingTime,
   stepAwa,
   severityRank,
   type ActiveAlarm,
+  type AisCpaLatch,
+  type AisThreat,
   type AlarmId,
   type AnchorStatus,
   type AnchorWatch,
@@ -40,6 +46,18 @@ const TITLES: Record<AlarmId, string> = {
   "starter-voltage": "Starter battery",
   "bilge-float": "Bilge float",
   "awa-range": "Apparent wind",
+  "ais-cpa": "AIS CPA",
+};
+
+export type AisAlarmStatus = {
+  enabled: boolean;
+  /** False until the Signal K hello names our vessel and AIS targets are requested. */
+  subscribed: boolean;
+  ownShip: "valid" | "missing";
+  ownMissing: string[];
+  /** Targets heard recently. Zero means no AIS data, not clear water. */
+  targetsTracked: number;
+  threats: AisThreat[];
 };
 
 /**
@@ -54,6 +72,11 @@ export class AlarmRunner {
   private anchor: AnchorWatch | null = null;
   private awa: AwaConfig = DEFAULT_AWA_CONFIG;
   private awaLatch: AwaLatch = { outsideSince: null, alarming: false };
+  private aisAlarm: AisAlarmConfig = DEFAULT_AIS_ALARM_CONFIG;
+  private aisLatch: AisCpaLatch = IDLE_AIS_CPA_LATCH;
+  private aisStatus: AisAlarmStatus = {
+    enabled: false, subscribed: false, ownShip: "missing", ownMissing: [], targetsTracked: 0, threats: [],
+  };
   private world: Omit<World, "anchor"> | null = null;
   private firstStreamAt: number | null = null;
   private readonly listeners = new Set<() => void>();
@@ -90,6 +113,20 @@ export class AlarmRunner {
 
   get awaConfig(): AwaConfig {
     return this.awa;
+  }
+
+  setAisAlarm(config: AisAlarmConfig): void {
+    this.aisAlarm = config;
+    this.aisLatch = IDLE_AIS_CPA_LATCH;
+    this.recompute();
+  }
+
+  get aisAlarmConfig(): AisAlarmConfig {
+    return this.aisAlarm;
+  }
+
+  aisAlarmStatus(): AisAlarmStatus {
+    return this.aisStatus;
   }
 
   /** Latest Signal K values. The logbook reads this and does not feed alarms. */
@@ -151,6 +188,8 @@ export class AlarmRunner {
     const next = evaluate(this.config, world);
     const awa = this.apparentWindAlarm(world);
     if (awa) next.push(awa);
+    const ais = this.aisCpaAlarm(world);
+    if (ais) next.push(ais);
     const nextIds = new Set(next.map((alarm) => alarm.id));
     const at = new Date(world.now).toISOString();
 
@@ -196,6 +235,29 @@ export class AlarmRunner {
       latch: this.awaLatch,
     });
     this.awaLatch = stepped.latch;
+    return stepped.alarm;
+  }
+
+  private aisCpaAlarm(world: World): ActiveAlarm | null {
+    const own = ownShipFromWorld(this.config, world);
+    const targets = world.aisTargets ?? [];
+    const stepped = evaluateAisCpa({
+      config: this.aisAlarm,
+      own,
+      targets,
+      now: world.now,
+      targetMaxAgeMs: this.config.alarms.ais.staleAfterS * 1000,
+      latch: this.aisLatch,
+    });
+    this.aisLatch = stepped.latch;
+    this.aisStatus = {
+      enabled: this.aisAlarm.enabled,
+      subscribed: world.aisSubscribed ?? false,
+      ownShip: own.fix ? "valid" : "missing",
+      ownMissing: own.missing,
+      targetsTracked: targets.length,
+      threats: stepped.threats.slice(0, 5),
+    };
     return stepped.alarm;
   }
 

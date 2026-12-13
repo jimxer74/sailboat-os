@@ -568,6 +568,9 @@ article.wind-widget {
 .speed-read-right { text-align: right; }
 .ais-hit { fill: transparent; }
 .ais-target.selected .ais-triangle { stroke: var(--text); stroke-width: 1.8; }
+.ais-triangle { stroke: #0b1a24; stroke-width: 0.8; }
+[data-theme="night"] .ais-triangle { stroke: #1a0808; }
+[data-theme="night"] .ais-target.selected .ais-triangle { stroke: #ffd2c8; }
 .wind-ais {
   display: grid;
   gap: 0.28rem;
@@ -581,6 +584,7 @@ article.wind-widget {
   line-height: 1.2;
 }
 .wind-ais[hidden] { display: none; }
+.wind-ais.ais-alarmed { border: 2px solid #ff3b30; box-shadow: 0 0 0 1px #ff3b30, var(--shadow); }
 .wind-ais-head {
   display: flex;
   flex-wrap: wrap;
@@ -1075,3 +1079,9 @@ dialog { border-radius: 1rem; max-width: 28rem; width: calc(100% - 2rem); }
 .map-ship[data-approach="alarm"] { color: #e23b3b; }
 .map-ship[data-approach="stale"] { color: #8aa0ad; }
 .maplibregl-ctrl-attrib { font-size: 0.65rem; }
+
+.ais-alarm-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.4rem 0; }
+.ais-alarm-presets button[aria-pressed="true"] { color: var(--sail); }
+.ais-alarm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem 0.75rem; }
+.ais-alarm-grid label { display: grid; gap: 0.25rem; }
+#ais-alarm-status.error { color: #ff5c5c; }

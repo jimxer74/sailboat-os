@@ -36,3 +36,50 @@ export function watchRadiusM(
   const tolerance = Number.isFinite(swingToleranceM) ? Math.max(0, swingToleranceM) : 0;
   return horizontalScopeM(rodeOutM, depthM) + tolerance;
 }
+
+export const METERS_PER_NM = 1852;
+
+/** Longitude difference in degrees, wrapped into (-180, 180] so the antimeridian is not a jump. */
+function deltaLongitude(from: number, to: number): number {
+  const d = (((to - from + 180) % 360) + 360) % 360 - 180;
+  return d === -180 ? 180 : d;
+}
+
+/**
+ * East/north metres from one point to another on a local tangent plane at
+ * the first point. The same projection the dashboard AIS list uses for CPA;
+ * accurate for targets inside a few tens of miles, which is all a CPA alarm
+ * looks at.
+ */
+export function localMeters(from: LatLon, to: LatLon): { east: number; north: number } {
+  const lat = (from.latitude * Math.PI) / 180;
+  const north = (((to.latitude - from.latitude) * Math.PI) / 180) * EARTH_M;
+  const east = ((deltaLongitude(from.longitude, to.longitude) * Math.PI) / 180) * EARTH_M * Math.cos(lat);
+  return { east, north };
+}
+
+/** Course in radians, 0 at north, clockwise positive, matching Signal K. */
+export function velocity(cogRad: number, sogMps: number): { east: number; north: number } {
+  return { east: sogMps * Math.sin(cogRad), north: sogMps * Math.cos(cogRad) };
+}
+
+export type Mover = LatLon & { cogRad: number; sogMps: number };
+
+/**
+ * Closest point of approach between two vessels on straight courses.
+ * tcpaS is null when they have no relative motion (the range never changes).
+ * A negative tcpaS means the closest point is already behind.
+ */
+export function cpaTcpa(own: Mover, target: Mover): { rangeM: number; bearingRad: number; cpaM: number; tcpaS: number | null } {
+  const rel = localMeters(own, target);
+  const rangeM = Math.hypot(rel.east, rel.north);
+  const bearingRad = Math.atan2(rel.east, rel.north);
+  const ownV = velocity(own.cogRad, own.sogMps);
+  const targetV = velocity(target.cogRad, target.sogMps);
+  const relV = { east: targetV.east - ownV.east, north: targetV.north - ownV.north };
+  const speed2 = relV.east ** 2 + relV.north ** 2;
+  if (speed2 < 1e-4) return { rangeM, bearingRad, cpaM: rangeM, tcpaS: null };
+  const tcpaS = -(rel.east * relV.east + rel.north * relV.north) / speed2;
+  const cpaM = Math.hypot(rel.east + relV.east * tcpaS, rel.north + relV.north * tcpaS);
+  return { rangeM, bearingRad, cpaM, tcpaS };
+}

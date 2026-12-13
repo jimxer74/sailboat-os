@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
@@ -6,7 +7,9 @@ import { renderConfig, type ConfigModel } from "../src/config-view.ts";
 import { paintWind, windInstrumentHtml, type WindModel } from "../src/wind.ts";
 import {
   aisInfoRows,
-  aisRimColor,
+  AIS_ALARMED_COLOR,
+  AIS_IDLE_COLOR,
+  alarmedAisTargets,
   aisTargetIdFromClick,
   aisTriangleMarkup,
   aisTriangleSize,
@@ -65,14 +68,7 @@ test("CPA and TCPA limits are strict, and blank limits keep the five smallest CP
   assert.equal(parseOptionalLimit("-1"), null);
 });
 
-test("triangle color follows CPA and size follows SOG, clamped", () => {
-  const close = aisRimColor(0.1, 0.1, 2);
-  const mid = aisRimColor(1.05, 0.1, 2);
-  const far = aisRimColor(2, 0.1, 2);
-  assert.equal(close, "rgb(226, 59, 59)");
-  assert.equal(mid, "rgb(224, 168, 48)");
-  assert.equal(far, "rgb(122, 144, 163)");
-  assert.ok(redness(close) > redness(far));
+test("triangle size follows SOG, clamped", () => {
   const slow = aisTriangleSize(0);
   const fast = aisTriangleSize((20 * 1852) / 3600);
   const faster = aisTriangleSize((40 * 1852) / 3600);
@@ -249,11 +245,6 @@ test("home playback publishes several AIS targets the wind dial can show and tap
   assert.equal(shown.focus?.id, shown.markers.reduce((best, marker) => (marker.cpaNm < best.cpaNm ? marker : best)).id);
 });
 
-function redness(color: string): number {
-  const match = color.match(/rgb\((\d+), (\d+), (\d+)\)/);
-  assert.ok(match);
-  return Number(match[1]);
-}
 
 function markerOf(overrides: Partial<WindAisMarker> & { relBearingDeg?: number | null }): WindAisMarker {
   return {
@@ -342,3 +333,78 @@ function playbackContacts(log: string, stamp: number): AisContact[] {
   }
   return contacts;
 }
+
+const ALARM = (targetId: string, mmsi: string | null = null) => ({
+  id: "ais-cpa",
+  severity: "alarm",
+  details: { targetId, mmsi: mmsi ?? targetId.split("mmsi:")[1] ?? null },
+});
+
+test("only an active ais-cpa alarm at alarm severity marks targets, including every alarm-level threat", () => {
+  assert.deepEqual(alarmedAisTargets([], []), []);
+  assert.deepEqual(alarmedAisTargets([{ id: "awa-range", severity: "alarm" }]), []);
+  assert.deepEqual(alarmedAisTargets([{ ...ALARM("vessels.urn:mrn:imo:mmsi:111"), severity: "warning" }], [{ targetId: "x", level: "alarm" }]), []);
+  const marked = alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:111")], [
+    { targetId: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111", level: "alarm" },
+    { targetId: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222", level: "alarm" },
+    { targetId: "vessels.urn:mrn:imo:mmsi:333", mmsi: "333", level: "warning" },
+  ]);
+  assert.deepEqual([...new Set(marked.map((item) => item.mmsi))].sort(), ["111", "222"]);
+  // Held alarm after data loss: no current threats, details still name the target.
+  assert.deepEqual(alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:111")]).map((item) => item.mmsi), ["111"]);
+});
+
+test("alarmed targets are red, every other AIS triangle is gray, and the data block gets a red border", () => {
+  const own = { latitude: 38.933, longitude: 20.74, cogRad: 0, sogMps: 0.2, fixAt: 1_000 };
+  const contacts = [
+    { ...contact("near", "Near", 0.2, 0, 3), id: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111" },
+    { ...contact("far", "Far", 0.8, Math.PI / 2, 8), id: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222" },
+  ];
+  const base = { contacts, own, limits: DEFAULT_AIS_LIMITS, now: 1_000, headingRad: 0, settings: { enabled: true, maxCpaNm: null, maxTcpaH: null }, selectedId: null };
+  const alarmed = alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:222")], [
+    { targetId: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222", level: "alarm" },
+  ]);
+  const built = buildWindAis({ ...base, alarmed });
+  const byId = Object.fromEntries(built.markers.map((m) => [m.id, m]));
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:222"]?.color, AIS_ALARMED_COLOR);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:222"]?.alarmed, true);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:111"]?.color, AIS_IDLE_COLOR);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:111"]?.alarmed, false);
+  assert.match(aisTriangleMarkup(byId["vessels.urn:mrn:imo:mmsi:222"]!), new RegExp('fill="' + AIS_ALARMED_COLOR + '"'));
+
+  const none = buildWindAis({ ...base, alarmed: alarmedAisTargets([]) });
+  for (const marker of none.markers) {
+    assert.equal(marker.color, AIS_IDLE_COLOR);
+    assert.equal(marker.alarmed, false);
+  }
+
+  const { document, Event: DomEvent, Element, SVGElement, HTMLElement } = parseHTML('<!doctype html><body><div id="root">' + windInstrumentHtml() + "</div></body>");
+  const previousElement = globalThis.Element;
+  globalThis.Element = Element;
+  void SVGElement; void HTMLElement;
+  const box = () => document.getElementById("wind-ais")!;
+  // Closest target (111) is shown by default and is not alarmed: normal border.
+  paintWind(windModel(built.markers), document);
+  assert.equal(document.getElementById("wind-ais-name")?.textContent, "Near");
+  assert.equal(box().classList.contains("ais-alarmed"), false);
+  // Select the alarmed target: red border.
+  document.querySelector('[data-ais-target="vessels.urn:mrn:imo:mmsi:222"] polygon')!.dispatchEvent(new DomEvent("click", { bubbles: true }));
+  assert.equal(document.getElementById("wind-ais-name")?.textContent, "Far");
+  assert.equal(box().classList.contains("ais-alarmed"), true);
+  // Alarm clears: border back to normal, triangle gray.
+  paintWind(windModel(none.markers), document);
+  assert.equal(box().classList.contains("ais-alarmed"), false);
+  // Alarmed target leaves the dial: no target shown, no red border left behind.
+  paintWind(windModel(built.markers), document);
+  paintWind(windModel([]), document);
+  assert.equal(box().hasAttribute("hidden"), true);
+  assert.equal(box().classList.contains("ais-alarmed"), false);
+  globalThis.Element = previousElement;
+});
+
+test("the red data block border and triangle outline are styled for day and night", () => {
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.wind-ais\.ais-alarmed\s*\{[^}]*border:\s*2px solid #ff3b30/);
+  assert.equal(AIS_ALARMED_COLOR, "#ff3b30");
+  assert.equal(AIS_IDLE_COLOR, "#8a97a0");
+});

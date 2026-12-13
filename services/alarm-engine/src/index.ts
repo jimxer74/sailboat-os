@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBoatConfig } from "@sailboat/boat-config";
+import { loadAisAlarmFile, saveAisAlarmFile } from "./ais-alarm-config.js";
 import { loadAwaFile, saveAwaFile } from "./awa-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
 import { DEFAULT_QUEUE_MAX_AGE_MS, fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
@@ -54,6 +55,9 @@ const runner = new AlarmRunner(config, (notification: Notification) => {
 const awaFile = process.env.AWA_CONFIG_FILE;
 if (awaFile) runner.setAwa(loadAwaFile(awaFile));
 
+const aisAlarmFile = process.env.AIS_ALARM_CONFIG_FILE;
+if (aisAlarmFile) runner.setAisAlarm(loadAisAlarmFile(aisAlarmFile));
+
 if (process.env.AUTO_ANCHOR_FILE) {
   const anchor = JSON.parse(readFileSync(process.env.AUTO_ANCHOR_FILE, "utf8")) as {
     latitude?: number;
@@ -82,6 +86,7 @@ const signalk = new SignalKClient({
   httpBase,
   wsUrl,
   maxAgeMs: (path) => maxReadingAgeMs(config, path),
+  aisDropMs: config.alarms.ais.dropAfterS * 1000,
   onUpdate: (snapshot) => {
     signalkConnected = snapshot.connected;
     // Let the regular tick handle startup silence. A socket opening isn't a delta.
@@ -90,6 +95,8 @@ const signalk = new SignalKClient({
       now: Date.now(),
       readings: snapshot.readings,
       streamReceivedAt: snapshot.streamReceivedAt,
+      aisTargets: snapshot.aisTargets,
+      aisSubscribed: snapshot.aisSubscribed,
     });
   },
 });
@@ -102,6 +109,8 @@ const tick = setInterval(() => {
     now: Date.now(),
     readings: snapshot.readings,
     streamReceivedAt: snapshot.streamReceivedAt,
+    aisTargets: snapshot.aisTargets,
+    aisSubscribed: snapshot.aisSubscribed,
   });
 }, 1000);
 tick.unref();
@@ -113,6 +122,7 @@ const server = createApp({
   simulated,
   signalkConnected: () => signalkConnected,
   persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
+  persistAisAlarm: aisAlarmFile ? (next) => saveAisAlarmFile(aisAlarmFile, next) : undefined,
   notifierPending: async () => (queued ? (await queued.pending()).length : 0),
   logbook,
 });

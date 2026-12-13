@@ -17,7 +17,7 @@ import { CATALOG } from "./catalog";
 import { alarmBanner, noteAlarmTimes, type BannerAlarm } from "./alarm-banner";
 import { elementFromClick } from "./click-target";
 import { paintConfigStatus, renderConfig } from "./config-view";
-import { loadWindAis, saveWindAis, windAisFromInput } from "./wind-ais";
+import { alarmedAisTargets, loadWindAis, saveWindAis, windAisFromInput } from "./wind-ais";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
@@ -86,7 +86,7 @@ type BoatState = {
   };
   units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
   depthReference?: "belowTransducer" | "belowSurface";
-  alarms: { id: string; severity: string; message: string; acknowledged: boolean }[];
+  alarms: { id: string; severity: string; message: string; acknowledged: boolean; details?: Record<string, unknown> }[];
   anchor: ScreenModel["anchor"];
   notifications: { message: string; at: string }[];
   maxRode_m?: number | null;
@@ -610,6 +610,7 @@ function model(): ScreenModel {
     paths: boat?.paths ?? {},
     readings: live,
     alarms: boat?.alarms ?? [],
+    alarmedAis: alarmedAisTargets(boat?.alarms ?? [], aisAlarmThreats),
     notices: boat?.notifications ?? [],
     anchor: boat?.anchor ?? null,
     ais: [...aisTargets.values()],
@@ -1087,6 +1088,35 @@ function remember(path: string, value: unknown): void {
   live.set(path, { value, at: now, history });
 }
 
+/**
+ * Current ais-cpa threats with their level, from /api/ais-alarm/status. The
+ * alarm details name only the worst target, so this lists every target at
+ * alarm level. Refreshed whenever the engine publishes state.
+ */
+let aisAlarmThreats: { targetId?: unknown; mmsi?: unknown; level?: unknown }[] = [];
+let aisThreatFetch: Promise<void> | null = null;
+
+function refreshAisAlarmThreats(): Promise<void> {
+  const active = (boat?.alarms ?? []).some((alarm) => alarm.id === "ais-cpa" && alarm.severity === "alarm");
+  if (!active) {
+    aisAlarmThreats = [];
+    return Promise.resolve();
+  }
+  aisThreatFetch ??= (async () => {
+    try {
+      const response = await fetch("/api/ais-alarm/status");
+      if (!response.ok) return;
+      const body = (await response.json()) as { threats?: unknown };
+      aisAlarmThreats = Array.isArray(body.threats) ? (body.threats as typeof aisAlarmThreats) : [];
+    } catch {
+      // Keep the last list. The alarm details still name the worst target.
+    } finally {
+      aisThreatFetch = null;
+    }
+  })();
+  return aisThreatFetch;
+}
+
 async function refreshState(): Promise<void> {
   try {
     const response = await fetch("/api/state");
@@ -1096,6 +1126,7 @@ async function refreshState(): Promise<void> {
   } catch {
     apiOnline = false;
   }
+  await refreshAisAlarmThreats();
   paint();
 }
 
@@ -1158,7 +1189,7 @@ function listenForState(): void {
     try {
       boat = JSON.parse(event.data) as BoatState;
       apiOnline = true;
-      paint();
+      void refreshAisAlarmThreats().then(() => paint());
     } catch {
       apiOnline = false;
       paintStatus();

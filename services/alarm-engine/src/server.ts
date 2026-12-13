@@ -12,6 +12,7 @@ class HttpError extends Error {
 import { houseBatteryCurrents, houseCurrentPath, houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
 import { loadLayout } from "@sailboat/layout";
 import { createLayoutStore } from "./layouts.js";
+import { aisAlarmConfigSchema, type AisAlarmConfig } from "./ais-alarm-config.js";
 import { awaConfigSchema } from "./awa-config.js";
 import type { AwaConfig } from "./awa-config.js";
 import type { AlarmId } from "./engine.js";
@@ -29,6 +30,7 @@ const ALARM_IDS: readonly AlarmId[] = [
   "starter-voltage",
   "bilge-float",
   "awa-range",
+  "ais-cpa",
 ];
 
 export type AppDeps = {
@@ -38,6 +40,7 @@ export type AppDeps = {
   simulated: boolean;
   signalkConnected: () => boolean;
   persistAwa?: (config: AwaConfig) => void;
+  persistAisAlarm?: (config: AisAlarmConfig) => void;
   notifierPending?: () => Promise<number>;
   /** Absent in tests that do not exercise the log. The boat process always sets it. */
   logbook?: LogbookStore;
@@ -150,6 +153,26 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     }
     deps.runner.setAwa(parsed.data);
     deps.persistAwa?.(parsed.data);
+    sendJson(response, 200, state(deps));
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/ais-alarm") {
+    sendJson(response, 200, deps.runner.aisAlarmConfig);
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/ais-alarm/status") {
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, deps.runner.aisAlarmStatus());
+    return;
+  }
+  if (method === "PUT" && url.pathname === "/api/ais-alarm") {
+    const parsed = aisAlarmConfigSchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      sendJson(response, 400, { error: parsed.error.issues[0]?.message ?? "Invalid AIS CPA alarm." });
+      return;
+    }
+    deps.persistAisAlarm?.(parsed.data);
+    deps.runner.setAisAlarm(parsed.data);
     sendJson(response, 200, state(deps));
     return;
   }
@@ -278,6 +301,7 @@ function state(deps: AppDeps) {
     alarms: deps.runner.alarms(),
     anchor: deps.runner.anchorStatus(),
     awa: deps.runner.awaConfig,
+    aisAlarm: deps.runner.aisAlarmConfig,
     notifications: deps.local.inbox.slice(0, 20),
   };
 }

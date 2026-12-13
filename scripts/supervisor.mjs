@@ -196,6 +196,7 @@ export function stackSpecs(root) {
         NTFY_URL: `http://127.0.0.1:${ports.ntfy}/sailboat-hr38`,
         AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
+        AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
         SIMULATED: "1",
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
         QUEUE_MAX_AGE_MS: process.env.QUEUE_MAX_AGE_MS || "120000",

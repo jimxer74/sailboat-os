@@ -21,7 +21,7 @@ import { pagesForDevice } from "./pages";
 import { houseBatteriesBody } from "./house-batteries";
 import { replaceWidgetBody } from "./widget-refresh";
 import { paintWind, windInstrumentHtml, type AwaRange, type DepthReference, type DepthUnit, type SpeedUnit, type WindModel } from "./wind";
-import { buildWindAis, loadWindAis } from "./wind-ais";
+import { buildWindAis, loadWindAis, type AlarmedAisTarget } from "./wind-ais";
 
 export type ScreenReading = Reading & { history?: { value: unknown; at: number }[] };
 
@@ -40,6 +40,8 @@ export type ScreenModel = {
   notices: { message: string; at: string }[];
   ais: AisContact[];
   aisLimits: AisLimits;
+  /** AIS targets that caused an active ais-cpa alarm, from the alarm engine. */
+  alarmedAis?: readonly AlarmedAisTarget[];
   awa: AwaRange | null;
   house: {
     socPath?: string;
@@ -603,6 +605,7 @@ function windAisMarkers(
     headingRad,
     settings: loadWindAis(),
     selectedId: null,
+    alarmed: model.alarmedAis ?? [],
   }).markers;
 }
 

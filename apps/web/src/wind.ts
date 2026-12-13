@@ -265,7 +265,14 @@ function paintAisInfo(markers: WindAisMarker[]): void {
   if (!box || !facts) return;
   const focus = markers.find((marker) => marker.selected) ?? null;
   box.hidden = focus == null;
-  if (!focus || !name) return;
+  if (!focus || !name) {
+    box.classList.remove("ais-alarmed");
+    return;
+  }
+  // Red border while the data block shows a target that caused the AIS CPA alarm.
+  box.classList.toggle("ais-alarmed", focus.alarmed === true);
+  if (focus.alarmed === true) box.setAttribute("data-ais-alarmed", "true");
+  else box.removeAttribute("data-ais-alarmed");
   name.textContent = focus.label;
   const doc = box.ownerDocument;
   const mmsi = el("wind-ais-mmsi");

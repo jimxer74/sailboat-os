@@ -50,6 +50,8 @@ export type WindAisMarker = WindAisCandidate & {
   color: string;
   size: number;
   selected: boolean;
+  /** True when this target is at alarm level under an active ais-cpa alarm. */
+  alarmed: boolean;
 };
 
 export function readWindAis(raw: string | null): WindAisSettings {
@@ -106,15 +108,51 @@ export function relativeDegrees(targetRad: number | null, ownRad: number | null)
   return wrapDegrees(radiansToDegrees(targetRad) - radiansToDegrees(ownRad));
 }
 
-/** Smallest CPA is red. Larger CPA fades through amber to a cool muted tone. */
-export function aisRimColor(cpaNm: number, minCpaNm: number, maxCpaNm: number): string {
-  const span = maxCpaNm - minCpaNm;
-  const t = span <= 1e-6 ? 0 : Math.min(1, Math.max(0, (cpaNm - minCpaNm) / span));
-  const red: Rgb = [226, 59, 59];
-  const amber: Rgb = [224, 168, 48];
-  const muted: Rgb = [122, 144, 163];
-  const mixed = t < 0.5 ? mix(red, amber, t / 0.5) : mix(amber, muted, (t - 0.5) / 0.5);
-  return `rgb(${mixed[0]}, ${mixed[1]}, ${mixed[2]})`;
+/** An AIS target that caused the deterministic AIS CPA alarm, as the alarm engine names it. */
+export type AlarmedAisTarget = { id: string; mmsi: string | null };
+
+/** Triangle fill for a target at alarm level under an active ais-cpa alarm. */
+export const AIS_ALARMED_COLOR = "#ff3b30";
+/** Triangle fill for every other AIS target on the wind dial. */
+export const AIS_IDLE_COLOR = "#8a97a0";
+
+export function aisTriangleColor(alarmed: boolean): string {
+  return alarmed ? AIS_ALARMED_COLOR : AIS_IDLE_COLOR;
+}
+
+type AlarmLike = { id: string; severity: string; details?: Record<string, unknown> | null };
+type ThreatLike = { targetId?: unknown; mmsi?: unknown; level?: unknown };
+
+/**
+ * Targets that caused an alarm: the active ais-cpa alarm is at severity
+ * "alarm", and the target is either the one named in the alarm details (also
+ * kept while the alarm is held after data loss) or a current threat at alarm
+ * level. A warning-level ais-cpa alarm marks nobody.
+ */
+export function alarmedAisTargets(alarms: readonly AlarmLike[], threats: readonly ThreatLike[] = []): AlarmedAisTarget[] {
+  const active = alarms.find((alarm) => alarm.id === "ais-cpa" && alarm.severity === "alarm");
+  if (!active) return [];
+  const out: AlarmedAisTarget[] = [];
+  const add = (id: unknown, mmsi: unknown) => {
+    const targetId = typeof id === "string" && id ? id : null;
+    const mmsiText = typeof mmsi === "string" && mmsi ? mmsi : typeof mmsi === "number" ? String(mmsi) : null;
+    if (!targetId && !mmsiText) return;
+    out.push({ id: targetId ?? `vessels.urn:mrn:imo:mmsi:${mmsiText}`, mmsi: mmsiText ?? mmsiFromId(targetId) });
+  };
+  add(active.details?.targetId, active.details?.mmsi);
+  for (const threat of threats) {
+    if (threat.level === "alarm") add(threat.targetId, threat.mmsi);
+  }
+  return out;
+}
+
+function mmsiFromId(id: string | null): string | null {
+  return id?.match(/mmsi:(\d+)$/)?.[1] ?? null;
+}
+
+export function isAlarmedAisTarget(target: { id: string; mmsi: string | null }, alarmed: readonly AlarmedAisTarget[]): boolean {
+  const mmsi = target.mmsi ?? mmsiFromId(target.id);
+  return alarmed.some((item) => item.id === target.id || (mmsi != null && (item.mmsi === mmsi || mmsiFromId(item.id) === mmsi)));
 }
 
 const MIN_SIZE = 7;
@@ -135,6 +173,8 @@ export function buildWindAis(input: {
   headingRad: number | null;
   settings: WindAisSettings;
   selectedId: string | null;
+  /** Targets that caused an active AIS CPA alarm. Absent means none. */
+  alarmed?: readonly AlarmedAisTarget[];
 }): { markers: WindAisMarker[]; focus: WindAisMarker | null } {
   if (!input.settings.enabled) return { markers: [], focus: null };
   const tracks = evaluateAis(input.contacts, input.own, input.limits, input.now);
@@ -143,8 +183,6 @@ export function buildWindAis(input: {
   const shown = filterWindAis(candidates, input.settings).flatMap((item) =>
     item.cpaNm == null ? [] : [{ ...item, cpaNm: item.cpaNm }],
   );
-  const minCpa = Math.min(...shown.map((item) => item.cpaNm));
-  const maxCpa = Math.max(...shown.map((item) => item.cpaNm));
   const focusId = resolveSelection(
     shown.map((item) => item.id),
     shown.map((item) => item.cpaNm),
@@ -154,7 +192,8 @@ export function buildWindAis(input: {
     ...item,
     relBearingDeg: relativeDegrees(item.bearingRad, input.headingRad),
     relCogDeg: relativeDegrees(item.cogRad, input.headingRad),
-    color: aisRimColor(item.cpaNm, minCpa, maxCpa),
+    alarmed: isAlarmedAisTarget(item, input.alarmed ?? []),
+    color: aisTriangleColor(isAlarmedAisTarget(item, input.alarmed ?? [])),
     size: aisTriangleSize(item.sogMps),
     selected: item.id === focusId,
   }));
@@ -231,16 +270,6 @@ function rimPoint(deg: number, radius: number): [string, string] {
 
 function escapeAttr(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-}
-
-type Rgb = [number, number, number];
-
-function mix(from: Rgb, to: Rgb, t: number): Rgb {
-  return [
-    Math.round(from[0] + (to[0] - from[0]) * t),
-    Math.round(from[1] + (to[1] - from[1]) * t),
-    Math.round(from[2] + (to[2] - from[2]) * t),
-  ];
 }
 
 function optionalLimit(value: unknown): number | null {

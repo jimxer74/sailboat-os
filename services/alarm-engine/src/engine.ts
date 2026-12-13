@@ -1,6 +1,8 @@
 import type { BoatConfig } from "@sailboat/boat-config";
+import type { AisAlarmConfig } from "./ais-alarm-config.js";
+import { aisLabel, type AisTarget } from "./ais-targets.js";
 import type { AwaConfig } from "./awa-config.js";
-import { haversineM, watchRadiusM } from "./geo.js";
+import { cpaTcpa, haversineM, METERS_PER_NM, watchRadiusM, type Mover } from "./geo.js";
 import {
   asNumber,
   asPosition,
@@ -22,7 +24,8 @@ export type AlarmId =
   | "house-soc"
   | "starter-voltage"
   | "bilge-float"
-  | "awa-range";
+  | "awa-range"
+  | "ais-cpa";
 
 export type ActiveAlarm = {
   id: AlarmId;
@@ -60,6 +63,10 @@ export type World = {
   /** Baseline for data loss before any navigation or electrical reading arrives. */
   firstStreamAt?: number | null;
   anchor: AnchorWatch | null;
+  /** Other vessels heard on AIS. Absent or empty is "no AIS data", never "clear water". */
+  aisTargets?: readonly AisTarget[];
+  /** True once the Signal K client knows which vessel is ours and asked for AIS targets. */
+  aisSubscribed?: boolean;
 };
 
 export type AnchorStatus = {
@@ -334,4 +341,216 @@ export function describeAnchor(config: BoatConfig, world: World): AnchorStatus {
     dragging: distance != null && distance > radius,
     gpsFresh,
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* AIS CPA/TCPA                                                        */
+/* ------------------------------------------------------------------ */
+
+export const KNOTS_TO_MPS = METERS_PER_NM / 3600;
+
+/** Below this own speed over ground, own course does not change the CPA. */
+const OWN_STOPPED_MPS = 0.2 * KNOTS_TO_MPS;
+
+/** AIS navigation states that mean the target is not under way. */
+const NOT_UNDER_WAY = new Set(["anchored", "at anchor", "moored", "aground"]);
+
+export function isNotUnderWay(navState: string | undefined): boolean {
+  return navState != null && NOT_UNDER_WAY.has(navState.trim().toLowerCase());
+}
+
+export type AisCpaLatch = {
+  /** When a threat at warning level or worse was first seen without a break. */
+  threatSince: number | null;
+  /** When an alarm-level threat was first seen without a break. */
+  alarmSince: number | null;
+  /** Severity currently raised, or null while pending or clear. */
+  raised: Severity | null;
+  /** The last alarm raised, held while inputs are lost. */
+  last: ActiveAlarm | null;
+};
+
+export const IDLE_AIS_CPA_LATCH: AisCpaLatch = { threatSince: null, alarmSince: null, raised: null, last: null };
+
+export type OwnShip = { fix: Mover; missing: [] } | { fix: null; missing: string[] };
+
+export type AisThreat = {
+  targetId: string;
+  label: string;
+  mmsi: string | null;
+  level: Severity;
+  cpaNm: number;
+  tcpaMin: number;
+  rangeNm: number;
+  bearingDeg: number;
+  sogKn: number;
+};
+
+export type AisSkipReason = "stale" | "slow" | "not-under-way" | "diverging" | "beyond-window" | "clear";
+
+/** Own position, course and speed from fresh readings only. Missing parts are listed, never zeroed. */
+export function ownShipFromWorld(config: BoatConfig, world: World): OwnShip {
+  const paths = config.signalk.paths;
+  const streamMaxMs = config.alarms.stale.streamMaxAgeS * 1000;
+  const gpsMaxMs = config.alarms.stale.gpsMaxAgeS * 1000;
+  const streamFresh = world.streamReceivedAt != null && world.now - world.streamReceivedAt <= streamMaxMs;
+  const position = streamFresh ? asPosition(readingValue(world, paths.position, gpsMaxMs)) : null;
+  const sog = streamFresh ? asNumber(readingValue(world, paths.sog, streamMaxMs)) : null;
+  const cog = streamFresh ? asNumber(readingValue(world, paths.cog, streamMaxMs)) : null;
+  const missing: string[] = [];
+  if (!position) missing.push("GPS position");
+  if (sog == null || sog < 0) missing.push("SOG");
+  // Stopped, the course cannot move the CPA, so a missing COG is not needed.
+  const stopped = sog != null && sog >= 0 && sog < OWN_STOPPED_MPS;
+  if (cog == null && !stopped) missing.push("COG");
+  if (missing.length > 0 || !position || sog == null) return { fix: null, missing };
+  return {
+    fix: stopped
+      ? { ...position, cogRad: 0, sogMps: 0 }
+      : { ...position, cogRad: cog as number, sogMps: sog },
+    missing: [],
+  };
+}
+
+function fieldFresh(field: { at: number } | undefined, now: number, maxAgeMs: number): boolean {
+  return field != null && now - field.at <= maxAgeMs && now - field.at >= -1000;
+}
+
+/** Assess one target. Returns a threat, or why it was not one. */
+export function assessAisTarget(input: {
+  config: AisAlarmConfig;
+  own: Mover;
+  target: AisTarget;
+  now: number;
+  targetMaxAgeMs: number;
+  raised: Severity | null;
+}): AisThreat | AisSkipReason {
+  const { config, own, target, now, targetMaxAgeMs } = input;
+  if (!fieldFresh(target.position, now, targetMaxAgeMs) || !fieldFresh(target.cogRad, now, targetMaxAgeMs) ||
+      !fieldFresh(target.sogMps, now, targetMaxAgeMs)) return "stale";
+  const position = target.position!.value;
+  const sogMps = target.sogMps!.value;
+  const cogRad = target.cogRad!.value;
+  if (sogMps < config.minTargetSogKn * KNOTS_TO_MPS) return "slow";
+  if (config.ignoreMooredOrAnchored && isNotUnderWay(target.navState?.value)) return "not-under-way";
+  const approach = cpaTcpa(own, { ...position, cogRad, sogMps });
+  if (approach.tcpaS == null || approach.tcpaS <= 0) return "diverging";
+  if (approach.tcpaS > config.tcpaMin * 60) return "beyond-window";
+  const cpaNm = approach.cpaM / METERS_PER_NM;
+  const warnLimit = config.warnCpaNm + (input.raised ? config.hysteresisNm : 0);
+  const alarmLimit = config.alarmCpaNm + (input.raised === "alarm" ? config.hysteresisNm : 0);
+  const level: Severity | null = cpaNm <= alarmLimit ? "alarm" : cpaNm <= warnLimit ? "warning" : null;
+  if (!level) return "clear";
+  const bearing = ((approach.bearingRad * 180) / Math.PI + 360) % 360;
+  return {
+    targetId: target.id,
+    label: aisLabel(target),
+    mmsi: target.mmsi ?? null,
+    level,
+    cpaNm,
+    tcpaMin: approach.tcpaS / 60,
+    rangeNm: approach.rangeM / METERS_PER_NM,
+    bearingDeg: Math.round(bearing) % 360,
+    sogKn: sogMps / KNOTS_TO_MPS,
+  };
+}
+
+function worse(a: AisThreat, b: AisThreat): number {
+  return severityRank(b.level) - severityRank(a.level) || a.cpaNm - b.cpaNm || a.tcpaMin - b.tcpaMin;
+}
+
+function threatAlarm(threat: AisThreat, severity: Severity, config: AisAlarmConfig, count: number): ActiveAlarm {
+  const bearing = String(threat.bearingDeg).padStart(3, "0");
+  return {
+    id: "ais-cpa",
+    severity,
+    message:
+      `AIS CPA ${severity}: ${threat.label} CPA ${threat.cpaNm.toFixed(2)} NM in ${threat.tcpaMin.toFixed(1)} min, ` +
+      `bearing ${bearing}° at ${threat.rangeNm.toFixed(2)} NM.`,
+    details: {
+      targetId: threat.targetId,
+      target: threat.label,
+      mmsi: threat.mmsi,
+      cpa_nm: roundTo(threat.cpaNm, 2),
+      tcpa_min: roundTo(threat.tcpaMin, 1),
+      range_nm: roundTo(threat.rangeNm, 2),
+      bearing_deg: threat.bearingDeg,
+      targetSog_kn: roundTo(threat.sogKn, 1),
+      warnCpaNm: config.warnCpaNm,
+      alarmCpaNm: config.alarmCpaNm,
+      tcpaWindowMin: config.tcpaMin,
+      threats: count,
+    },
+  };
+}
+
+/** Keep the last raised alarm while its inputs are gone, so data loss never reads as "cleared". */
+function holdAlarm(last: ActiveAlarm, reason: string): ActiveAlarm {
+  const target = typeof last.details.target === "string" ? last.details.target : "target";
+  const cpa = typeof last.details.cpa_nm === "number" ? `${last.details.cpa_nm.toFixed(2)} NM` : "unknown";
+  return {
+    ...last,
+    message: `AIS CPA ${last.severity}: ${reason}; cannot re-check. Last: ${target} CPA ${cpa}.`,
+    details: { ...last.details, held: true, holdReason: reason },
+  };
+}
+
+/**
+ * Deterministic AIS CPA/TCPA alarm. Pure: no clock reads, no sockets.
+ *
+ * Only targets with a fresh position, course and speed, moving at least the
+ * minimum speed, under way when that filter is on, and approaching with a
+ * TCPA inside the window are considered. The delay holds a raise and an
+ * escalation; the hysteresis widens the CPA limits for clearing.
+ *
+ * Missing own position, course or speed never produces a CPA. A raised alarm
+ * is held, marked as not re-checked, until the inputs return; nothing raises
+ * meanwhile. The same applies when the threatening target's AIS goes stale.
+ */
+export function evaluateAisCpa(input: {
+  config: AisAlarmConfig;
+  own: OwnShip;
+  targets: readonly AisTarget[];
+  now: number;
+  targetMaxAgeMs: number;
+  latch: AisCpaLatch;
+}): { latch: AisCpaLatch; alarm: ActiveAlarm | null; threats: AisThreat[] } {
+  const { config, own, latch, now } = input;
+  if (!config.enabled) return { latch: IDLE_AIS_CPA_LATCH, alarm: null, threats: [] };
+  if (!own.fix) {
+    if (latch.raised && latch.last) {
+      const reason = `own ${own.missing.join(", ")} unavailable`;
+      return { latch: { ...latch, threatSince: null, alarmSince: null }, alarm: holdAlarm(latch.last, reason), threats: [] };
+    }
+    return { latch: IDLE_AIS_CPA_LATCH, alarm: null, threats: [] };
+  }
+  const threats: AisThreat[] = [];
+  let latchedTargetStale = false;
+  const latchedId = typeof latch.last?.details.targetId === "string" ? latch.last.details.targetId : null;
+  for (const target of input.targets) {
+    const result = assessAisTarget({ config, own: own.fix, target, now, targetMaxAgeMs: input.targetMaxAgeMs, raised: latch.raised });
+    if (typeof result === "string") {
+      if (result === "stale" && target.id === latchedId) latchedTargetStale = true;
+      continue;
+    }
+    threats.push(result);
+  }
+  threats.sort(worse);
+  const worst = threats[0];
+  if (latch.raised && latch.last && latchedTargetStale &&
+      (!worst || severityRank(worst.level) < severityRank(latch.raised))) {
+    const label = typeof latch.last.details.target === "string" ? latch.last.details.target : "target";
+    return { latch: { ...latch }, alarm: holdAlarm(latch.last, `AIS from ${label} lost`), threats };
+  }
+  if (!worst) return { latch: IDLE_AIS_CPA_LATCH, alarm: null, threats };
+
+  const delayMs = config.delayS * 1000;
+  const threatSince = latch.threatSince ?? now;
+  const alarmSince = worst.level === "alarm" ? latch.alarmSince ?? now : null;
+  const warnReady = latch.raised != null || now - threatSince >= delayMs;
+  const alarmReady = worst.level === "alarm" && (latch.raised === "alarm" || (alarmSince != null && now - alarmSince >= delayMs));
+  const severity: Severity | null = alarmReady ? "alarm" : warnReady ? "warning" : null;
+  if (!severity) return { latch: { threatSince, alarmSince, raised: null, last: null }, alarm: null, threats };
+  const alarm = threatAlarm(worst, severity, config, threats.length);
+  return { latch: { threatSince, alarmSince, raised: severity, last: alarm }, alarm, threats };
 }
