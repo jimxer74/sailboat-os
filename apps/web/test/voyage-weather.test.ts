@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { cacheAge, downloadBatch, hour } from "../src/ionian-forecast.ts";
-import { planTrip } from "../src/voyage-planner.ts";
+import { cacheAge, downloadBatch, hour, parseBatch } from "../src/ionian-forecast.ts";
+import { exposure, planTrip, relativeAngle } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
 import { forecastField, plannerPoints } from "../src/voyage-weather.ts";
 
@@ -12,18 +12,21 @@ const trip = { earliest: 6, latest: 12, speed: 5, arriveBy: 23, windLimit: 25, w
 const request: typeof fetch = async url => {
   const wind = String(url).includes("wind_speed_10m");
   const field = wind ? "wind_speed_10m" : "wave_height";
+  const direction = wind ? "wind_direction_10m" : "wave_direction";
+  assert.ok(String(url).includes(direction));
   const time = Array.from({ length: 48 }, (_, i) => (start + i * hour) / 1000);
   return Response.json(plannerPoints.map((point, location_id) => ({
     ...point, location_id, utc_offset_seconds: 0,
-    hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m" },
-    hourly: { time, [field]: time.map((_, i) => wind ? (i < 32 ? 30 : 10) : 0.5) },
+    hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
+    hourly: { time, [field]: time.map((_, i) => wind ? (i < 32 ? 30 : 10) : 0.5),
+      [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
   })).reverse());
 };
 
 test("forecast search rejects early departures and records actual leg samples", async () => {
-  const { forecasts } = await downloadBatch(plannerPoints, request, () => start);
+  const { forecasts } = await downloadBatch(plannerPoints, request, () => start, true);
   const sample = forecastField(forecasts, tomorrow, start);
-  assert.deepEqual(sample(0, 4, 7.5), { wind: 20, wave: 0.5 });
+  assert.deepEqual(sample(0, 4, 7.5), { wind: 20, wave: 0.5, windFrom: 150, waveFrom: 150, period: 7 });
   assert.equal(sample(0, 4, 23.01), null);
   const { options } = planTrip(trip, 120, sample);
   assert.equal(Math.min(...options.map(o => o.route.departure)), 8);
@@ -39,7 +42,7 @@ test("forecast search rejects early departures and records actual leg samples", 
 });
 
 test("a local wave limit violation changes the chosen path at a fixed departure", async () => {
-  const { forecasts } = await downloadBatch(plannerPoints, request, () => start);
+  const { forecasts } = await downloadBatch(plannerPoints, request, () => start, true);
   const search = () => planTrip({ ...trip, earliest: 8, latest: 8 }, 120,
     forecastField(forecasts, tomorrow, start)).preferred;
   const calm = search();
@@ -68,6 +71,8 @@ test("planner switches sources explicitly, handles failed refresh and blocks sta
   assert.equal(calls, 2);
   assert.match(results.textContent!, /forecast waves at 08:00/);
   assert.match(results.textContent!, /10.0 kn/);
+  assert.match(results.textContent!, /Following seas from 150° · 7.0 s period/);
+  assert.match(results.textContent!, /Headwind exposure 0.0/);
   const date = view.querySelector<HTMLInputElement>('[name="forecast-date"]')!;
   date.value = "2026-12-15";
   date.dispatchEvent(new Event("change"));
@@ -87,4 +92,48 @@ test("planner switches sources explicitly, handles failed refresh and blocks sta
   assert.equal(results.childElementCount, 0);
   click("simulate");
   assert.match(results.textContent!, /simulated waves/);
+});
+
+test("direction follows the short arc across north and ambiguous or missing inputs block samples", async () => {
+  const { forecasts, serialized } = await downloadBatch(plannerPoints, request, () => start, true);
+  const { wind, waves } = forecasts[1];
+  const read = forecastField(forecasts, start, start);
+  wind.direction!.set(start, 350).set(start + hour, 10);
+  waves.direction!.set(start, 10).set(start + hour, 350);
+  waves.period!.set(start, 3);
+  assert.deepEqual(read(0, 4, .5), { wind: 30, wave: .5, windFrom: 0, waveFrom: 0, period: 5 });
+  wind.direction!.set(start, 190);
+  assert.equal(read(0, 4, .5), null);
+  wind.direction!.set(start, null);
+  assert.equal(read(0, 4, 0), null);
+  wind.direction!.set(start, 360);
+  waves.period!.set(start, 0);
+  assert.equal(read(0, 4, .5), null);
+  const raw = JSON.parse(serialized);
+  raw.waves[0].hourly.wave_direction[0] = 361;
+  assert.throws(() => parseBatch(raw, plannerPoints, true), /Invalid hourly/);
+  raw.waves[0].hourly.wave_direction[0] = 90;
+  raw.waves[0].hourly_units.wave_period = "min";
+  assert.throws(() => parseBatch(raw, plannerPoints, true), /Unexpected forecast/);
+});
+
+test("short head seas add exposure and headwinds can create a separate departure alternative", () => {
+  assert.equal(relativeAngle(355, 5), 10);
+  const base = { wind: 12, wave: 1, windFrom: 0, waveFrom: 0, period: 3 };
+  assert.deepEqual(exposure(base, 0), { headwind: 12, dose: 1.75 });
+  assert.deepEqual(exposure({ ...base, period: 7 }, 180), { headwind: 0, dose: 1 });
+  const result = planTrip(trip, 120, (_r, _l, t) => ({ ...base, windFrom: t < 12 ? 320 : 150 }));
+  const option = result.options.find(o => o.label === "Less headwind");
+  assert.equal(option?.route.departure, 12);
+  assert.equal(option?.route.headwind, 0);
+  assert.ok(result.preferred!.headwind > 0);
+});
+
+test("period and wave direction independently change the crew choice at identical heights", () => {
+  const baseline = { wind: 10, windFrom: 150, wave: 1, waveFrom: 150, period: 8 };
+  const choose = (morning: Partial<typeof baseline>) => planTrip(trip, 120,
+    (_row, _lane, time) => time < 12 ? { ...baseline, ...morning } : baseline).preferred!.departure;
+  assert.equal(choose({}), 6);
+  assert.equal(choose({ period: 2 }), 8);
+  assert.equal(choose({ waveFrom: 320 }), 8);
 });

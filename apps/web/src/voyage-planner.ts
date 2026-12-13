@@ -1,8 +1,27 @@
 import { touchesLand } from "./voyage-coast";
 /** Fixed bench grid with synthetic exclusions and an optional forecast field. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
+type Directions = { windFrom: number; waveFrom: number; period: number };
+type Conditions = ReturnType<typeof weather> & Directions;
+const radians = Math.PI / 180;
+export function relativeAngle(from: number, course: number) {
+  return Math.abs((from - course + 540) % 360 - 180);
+}
+export function exposure(v: Conditions, course: number) {
+  const forward = (from: number) => Math.max(0, Math.cos(relativeAngle(from, course) * radians));
+  // Experimental, bounded preference weights. No speed or motion prediction.
+  const short = Math.max(0, 1 - v.period / 6);
+  return { dose: v.wave ** 2 * (1 + 0.5 * forward(v.waveFrom) + 0.5 * short),
+    headwind: v.wind * forward(v.windFrom) };
+}
+function courseAt(row: number, lane: number, to: number) {
+  const a = position(row, lane), b = position(row + 1, to);
+  const east = (b.longitude - a.longitude) * Math.cos((a.latitude + b.latitude) / 2 * radians);
+  return (Math.atan2(east, b.latitude - a.latitude) / radians + 360) % 360;
+}
 export type Route = {
-  legs: { start: number; end: number; wave: number; wind: number }[];
+  legs: { start: number; end: number; wave: number; wind: number; course: number; midpoint?: Conditions }[];
+  headwind: number;
   departure: number; arrival: number; miles: number; dose: number; turns: number;
   peakWind: number; peakWave: number; path: number[];
 };
@@ -41,13 +60,13 @@ export function weather(row: number, lane: number, time: number) {
 }
 
 export function dominates(a: Route, b: Route) {
-  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns];
-  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns];
+  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns, a.headwind];
+  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns, b.headwind];
   return x.every((v, i) => v <= y[i] + 1e-8) && x.some((v, i) => v < y[i] - 1e-8);
 }
 
-export type WeatherField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | null;
-export function planTrip(trip: Trip, extraMinutes = 120, sample: WeatherField = weather) {
+export type WeatherField = (row: number, lane: number, time: number) => Conditions | null;
+export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField) {
   let coverageGap = false;
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
@@ -58,9 +77,9 @@ export function planTrip(trip: Trip, extraMinutes = 120, sample: WeatherField = 
   // Diverse search priorities with eight labels retained per node.
   // This is a bounded candidate search, not an exhaustive optimizer.
   for (let departure = trip.earliest; departure <= trip.latest; departure++) {
-    for (const weight of [0, 0.3, 1, 3]) {
+    for (const weight of (forecast ? [0, 0.3, 1, 3, "wind"] as const : [0, 0.3, 1, 3])) {
       let states: Route[][] = Array.from({ length: lanes }, () => []);
-      states[4] = [{ departure, arrival: departure, miles: 0, dose: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
+      states[4] = [{ departure, arrival: departure, miles: 0, dose: 0, headwind: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
       for (let row = 0; row < levels; row++) {
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
@@ -72,20 +91,27 @@ export function planTrip(trip: Trip, extraMinutes = 120, sample: WeatherField = 
             const miles = distance(row, lane, to), duration = miles / trip.speed;
             const arrival = route.arrival + duration;
             if (arrival > trip.arriveBy) continue;
-            const samples = [0, 0.5, 1].map(f => sample(row + f, lane + f * (to - lane), route.arrival + f * duration));
+            const samples = [0, 0.5, 1].map(f => (forecast ?? weather)(row + f, lane + f * (to - lane), route.arrival + f * duration));
             if (!samples.every(s => s !== null)) { coverageGap = true; continue; }
             const wind = Math.max(...samples.map(s => s.wind)), wave = Math.max(...samples.map(s => s.wave));
             if (wind > trip.windLimit || wave > trip.waveLimit) continue;
+            const course = courseAt(row, lane, to);
+            const directional = (s: ReturnType<typeof weather>): s is Conditions => "windFrom" in s;
+            const effects = samples.map(s => directional(s) ? exposure(s, course) : { dose: s.wave ** 2, headwind: 0 });
+            const midpoint = samples[1];
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             next[to].push({ departure, arrival, miles: route.miles + miles,
-              legs: [...route.legs, { start: route.arrival, end: arrival, wave, wind }],
-              dose: route.dose + duration * samples.reduce((s, v) => s + v.wave ** 2, 0) / samples.length,
+              legs: [...route.legs, { start: route.arrival, end: arrival, wave, wind, course,
+                midpoint: directional(midpoint) ? midpoint : undefined }],
+              dose: route.dose + duration * effects.reduce((s, v) => s + v.dose, 0) / effects.length,
+              headwind: route.headwind + duration * effects.reduce((s, v) => s + v.headwind, 0) / effects.length,
               turns: route.turns + Number(previous !== direction), peakWind: Math.max(route.peakWind, wind),
               peakWave: Math.max(route.peakWave, wave), path: [...route.path, to] });
           }
         }
-        const cost = (r: Route) => r.arrival - r.departure + weight * r.dose + 0.04 * r.turns;
+        const cost = (r: Route) => weight === "wind" ? r.headwind :
+          r.arrival - r.departure + weight * r.dose + 0.04 * r.turns;
         states = next.map(list => list.sort((a, b) => cost(a) - cost(b)).slice(0, 8));
       }
       candidates.push(...states[4]);
@@ -102,7 +128,9 @@ export function planTrip(trip: Trip, extraMinutes = 120, sample: WeatherField = 
     ["Lower wave exposure", (r: Route) => r.dose],
     ["Shorter passage", (r: Route) => r.arrival - r.departure],
     ["Fewer course changes", (r: Route) => r.turns],
+    ["Less headwind", (r: Route) => r.headwind],
   ] as const) {
+    if (!forecast && label === "Less headwind") continue;
     const route = [...frontier].sort((a, b) => score(a) - score(b) || a.arrival - b.arrival || a.dose - b.dose)[0];
     if (route && !options.some(o => o.route === route)) options.push({ label, route });
   }

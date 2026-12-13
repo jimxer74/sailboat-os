@@ -15,9 +15,9 @@ Open **Weather through the passage** for the selected route's twelve legs, their
 
 ### Forecast coverage and offline use
 
-Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and [GWAM significant wave height](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
+Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped. Refresh once after upgrading to directional forecasts because older saved downloads lack these fields.
 
-Each leg uses the nearest returned cell independently for wind and waves at its start, midpoint and end. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner linearly interpolates between surrounding UTC hours and excludes legs missing either variable at any sample. It cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Each leg uses the nearest returned cell independently for wind and waves at its start, midpoint and end. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 **Use saved forecast** reuses the last validated planner download in this browser for up to six hours from retrieval. This age limit says nothing about when the weather model ran. If browser storage is unavailable, the download lasts only in the open view. A failed refresh clears results and leaves the previous download available for explicit selection. The single-point and synthetic-track experiments below use separate downloads.
 
@@ -31,9 +31,18 @@ Each possible grid leg is checked for contact with polygon edges and enclosure w
 
 The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at its expected traversal times. Candidates exceeding a sampled weather limit or the arrival deadline are discarded.
 
-For each hourly departure, four search priorities retain up to eight labels at each node. This bounded search produces candidates, without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, accumulated squared-wave-height exposure and grid-direction changes. The shortlist selects distinct alternatives for those objectives. Explanations use these computed values and contain no language-model output.
+For each hourly departure, four simulation search priorities retain up to eight labels at each node. Forecast mode adds a fifth search for lower headwind exposure. This bounded search produces candidates, without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and, in forecast mode, headwind exposure. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
 
-Wave exposure is an experimental proxy in square metres times hours. It does not predict comfort, seasickness or vessel motion. Changes of grid direction are not tacks or a validated crew-workload metric. Wind and wave direction, period, polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
+### Reading the directional comparison
+
+Open **Weather through the passage** after a forecast refresh. Each leg shows its approximate true course, where the wind and waves come from at mid-leg, and wave period in seconds. The table labels waves within 45° of the bow as head seas, from 45° to under 135° as beam seas and the remainder as following seas. The count on each card describes midpoints, so it cannot tell you exactly how long the boat would spend in head seas.
+
+The planner averages three samples per leg, multiplies by leg duration in hours and sums across legs. At each sample the forward component is the cosine of the angle between the incoming direction and course, clipped at zero.
+
+- **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately and keeps speed fixed.
+- **Wave exposure** in m²h starts with squared significant wave height. In forecast mode the multiplier is `1 + 0.5 × forward wave component + 0.5 × max(0, 1 − period / 6)`. For equal heights, 3 s waves directly ahead get a weight of 1.75, while following waves of 6 s or longer get 1. The crew arrival allowance selects the lowest weighted exposure within that time window. Hard limits still use unweighted wind speed and wave height.
+
+The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Changes of grid direction are not tacks or a validated workload metric. Polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
 
 Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 

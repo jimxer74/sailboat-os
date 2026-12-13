@@ -1,18 +1,24 @@
 import { cacheAge, hour, type Forecast } from "./ionian-forecast";
 import { position, type WeatherField } from "./voyage-planner";
 
-export const plannerKey = "sailboat-planner-dwd-v1";
+export const plannerKey = "sailboat-planner-dwd-v2";
 export const plannerPoints = [0, 2, 4, 6, 8, 10, 12].flatMap(row => [1, 4, 7].map(lane => {
   const p = position(row, lane);
   return { latitude: +p.latitude.toFixed(4), longitude: +p.longitude.toFixed(4) };
 }));
 
-function interpolate(values: Map<number, number | null>, timestamp: number) {
+function interpolate(values: Map<number, number | null> | undefined, timestamp: number, kind: "scalar" | "direction" | "period" = "scalar") {
+  if (!values) return null;
   const lower = Math.floor(timestamp / hour) * hour;
   const a = values.get(lower);
-  if (timestamp === lower) return a ?? null;
+  if (a == null || (kind === "period" && a <= 0)) return null;
+  if (timestamp === lower) return kind === "direction" ? a % 360 : a;
   const b = values.get(lower + hour);
-  return a == null || b == null ? null : a + (b - a) * (timestamp - lower) / hour;
+  if (b == null || (kind === "period" && b <= 0)) return null;
+  const fraction = (timestamp - lower) / hour;
+  if (kind !== "direction") return a + (b - a) * fraction;
+  const delta = (b - a + 540) % 360 - 180;
+  return delta === -180 ? null : (a + delta * fraction + 360) % 360;
 }
 
 export function forecastField(batch: Forecast[], midnight: number, now: number): WeatherField {
@@ -45,6 +51,10 @@ export function forecastField(batch: Forecast[], midnight: number, now: number):
     const timestamp = midnight + Math.round(time * hour);
     const wind = interpolate(pair.wind.values, timestamp);
     const wave = interpolate(pair.waves.values, timestamp);
-    return wind === null || wave === null ? null : { wind, wave };
+    const windFrom = interpolate(pair.wind.direction, timestamp, "direction");
+    const waveFrom = interpolate(pair.waves.direction, timestamp, "direction");
+    const period = interpolate(pair.waves.period, timestamp, "period");
+    return wind === null || wave === null || windFrom === null || waveFrom === null || period === null
+      ? null : { wind, wave, windFrom, waveFrom, period };
   };
 }

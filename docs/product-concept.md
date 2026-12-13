@@ -141,6 +141,8 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.
 
+The [directional comparison](voyage-demo.md#reading-the-directional-comparison) evaluates incoming wind and wave bearings against each leg's course. It compares headwind exposure separately and gives short-period and oncoming waves extra weight in the crew preference calculation. These experimental weights leave the assumed cruising speed unchanged.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.

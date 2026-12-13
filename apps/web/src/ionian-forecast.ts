@@ -1,10 +1,10 @@
 export type Point = { latitude: number; longitude: number };
 export const centre = { latitude: 39.27, longitude: 20.33 };
-export function forecastSources(points: Point[]) {
+export function forecastSources(points: Point[], directional = false) {
   const query = `latitude=${points.map(p => p.latitude).join(",")}&longitude=${points.map(p => p.longitude).join(",")}&forecast_days=2&timeformat=unixtime&cell_selection=sea`;
   return {
-    wind: `https://api.open-meteo.com/v1/forecast?${query}&hourly=wind_speed_10m&wind_speed_unit=kn&models=icon_global`,
-    waves: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=wave_height&models=gwam`,
+    wind: `https://api.open-meteo.com/v1/forecast?${query}&hourly=wind_speed_10m${directional ? ",wind_direction_10m" : ""}&wind_speed_unit=kn&models=icon_global`,
+    waves: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=wave_height${directional ? ",wave_direction,wave_period" : ""}&models=gwam`,
   };
 }
 export const sources = forecastSources([centre]);
@@ -12,7 +12,8 @@ export const hour = 3600000;
 export const cacheAge = 6 * hour;
 export const forecastKey = "sailboat-ionian-dwd-v1";
 
-type Series = { latitude: number; longitude: number; values: Map<number, number | null> };
+type Readings = Map<number, number | null>;
+type Series = { latitude: number; longitude: number; values: Readings; direction?: Readings; period?: Readings };
 export type Forecast = { retrieved: number; wind: Series; waves: Series };
 
 function object(value: unknown): Record<string, unknown> {
@@ -35,7 +36,8 @@ function series(raw: unknown, field: string, unit: string, point: Point): Series
   for (const [i, seconds] of times.entries()) {
     const value = readings[i];
     if (!Number.isSafeInteger(seconds) || seconds % 3600 !== 0 || (i && seconds <= times[i - 1]) ||
-        (value !== null && (!Number.isFinite(value) || value < 0))) throw new Error("Invalid hourly data");
+        (value !== null && (!Number.isFinite(value) || value < 0 || (unit === "°" && value > 360))))
+      throw new Error("Invalid hourly data");
     values.set(seconds * 1000, value);
   }
   return { latitude, longitude, values };
@@ -50,9 +52,9 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-export function parseBatch(raw: unknown, points: Point[]): Forecast[] {
+export function parseBatch(raw: unknown, points: Point[], directional = false): Forecast[] {
   const data = object(raw);
-  const expected = forecastSources(points);
+  const expected = forecastSources(points, directional);
   const retrieved = data.retrieved;
   if (data.windSource !== expected.wind || data.waveSource !== expected.waves ||
       typeof retrieved !== "number" || !Number.isSafeInteger(retrieved) || retrieved <= 0 ||
@@ -68,23 +70,35 @@ export function parseBatch(raw: unknown, points: Point[]): Forecast[] {
     return points.map((_, i) => object(indexed.get(i)));
   }
   const winds = locations(data.wind);
-  const waves = locations(data.waves);
-  const forecasts = points.map((point, i) => ({
-    retrieved,
-    wind: series(winds[i], "wind_speed_10m", "kn", point),
-    waves: series(waves[i], "wave_height", "m", point),
-  }));
-  if (!forecasts.some(f => rowsAt(f, retrieved).some(row => row.wind !== null && row.waves !== null)))
+  const waveLocations = locations(data.waves);
+  const forecasts = points.map((point, i) => {
+    const wind = series(winds[i], "wind_speed_10m", "kn", point);
+    const waves = series(waveLocations[i], "wave_height", "m", point);
+    if (directional) {
+      wind.direction = series(winds[i], "wind_direction_10m", "°", point).values;
+      waves.direction = series(waveLocations[i], "wave_direction", "°", point).values;
+      waves.period = series(waveLocations[i], "wave_period", "s", point).values;
+    }
+    return { retrieved, wind, waves };
+  });
+  if (!forecasts.some(f => rowsAt(f, retrieved).some(row => row.wind !== null && row.waves !== null &&
+      (!directional || hasDirections(f, row.time)))))
     throw new Error("No matching wind and wave hours");
   return forecasts;
+}
+
+export function hasDirections(f: Forecast, time: number) {
+  const period = f.waves.period?.get(time);
+  return f.wind.direction?.get(time) != null && f.waves.direction?.get(time) != null &&
+    period != null && period > 0;
 }
 
 export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now) {
-  const urls = forecastSources(points);
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false) {
+  const urls = forecastSources(points, directional);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
     const response = await request(url, { signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
@@ -93,7 +107,7 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
   }
   const [wind, waves] = await Promise.all([get(urls.wind), get(urls.waves)]);
   const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves };
-  return { forecasts: parseBatch(raw, points), serialized: JSON.stringify(raw) };
+  return { forecasts: parseBatch(raw, points, directional), serialized: JSON.stringify(raw) };
 }
 
 export async function downloadForecast(request = fetch, clock = Date.now) {

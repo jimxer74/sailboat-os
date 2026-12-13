@@ -1,8 +1,8 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { land } from "./voyage-land";
-import { cacheAge, downloadBatch, hour, parseBatch, type Forecast } from "./ionian-forecast";
+import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
 import { forecastField, plannerKey, plannerPoints } from "./voyage-weather";
-import type { WeatherField } from "./voyage-planner";
+import { relativeAngle, type WeatherField } from "./voyage-planner";
 
 const clock = (value: number) => {
   const minutes = Math.round(value * 60);
@@ -12,14 +12,21 @@ const hours = (value: number) => {
   const mins = Math.round(value * 60);
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 };
+const bearing = (angle: number) => Math.round(angle) % 360 + "°";
+function sea(angle: number) {
+  return angle < 45 ? "Head seas" : angle < 135 ? "Beam seas" : "Following seas";
+}
 function timeline(route: Route) {
   const legs = passageTimeline(route);
   const peak = legs.reduce((a, b) => a.wave >= b.wave ? a : b);
   return `<h2>Selected passage · UTC</h2>
     <p>Highest sampled waves of ${peak.wave.toFixed(2)} m occur on the ${clock(peak.start)}–${clock(peak.end)} leg.</p>
     <details><summary>Weather through the passage</summary>
+    ${legs[0].midpoint ? "<p>Bearings are true. Directions show where wind and waves come from at mid-leg. Peaks include both endpoints.</p>" : ""}
     <table><thead><tr><th>Leg</th><th>Peak wind</th><th>Peak waves</th></tr></thead>
-    <tbody>${legs.map(l => `<tr><th>${clock(l.start)}–${clock(l.end)}</th><td>${l.wind.toFixed(1)} kn</td><td>${l.wave.toFixed(2)} m</td></tr>`).join("")}</tbody></table>
+    <tbody>${legs.map(l => `<tr><th>${clock(l.start)}–${clock(l.end)}</th><td>${l.wind.toFixed(1)} kn</td><td>${l.wave.toFixed(2)} m</td></tr>
+      ${l.midpoint ? `<tr><td colspan="3" class="leg-weather">Course ${bearing(l.course)} · Wind from ${bearing(l.midpoint.windFrom)}<br>
+        ${sea(relativeAngle(l.midpoint.waveFrom, l.course))} from ${bearing(l.midpoint.waveFrom)} · ${l.midpoint.period.toFixed(1)} s period</td></tr>` : ""}`).join("")}</tbody></table>
     </details>`;
 }
 const x = (lon: number) => (lon - 19.65) * 410 / 1.3;
@@ -83,7 +90,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       </label>
       <p>Hours from 24 indicate the following day. The arrival deadline and weather limits always apply.</p>
       <button type="submit">Find route options</button>
-      <p>Exposure adds squared wave height over time. This estimate does not predict crew comfort or vessel motion.</p>
+      <p>Exposure adds squared wave height over time. Forecast mode gives extra weight to waves from ahead and periods under 6 s. Headwind is compared separately. These experimental weights do not predict comfort or change cruising speed.</p>
     </form>
     <p class="planner-status" role="status"></p>
     <div class="planner-results"></div>`;
@@ -105,7 +112,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   try {
     const raw = doc.defaultView?.localStorage.getItem(plannerKey);
     if (raw) {
-      const batch = parseBatch(JSON.parse(raw), plannerPoints);
+      const batch = parseBatch(JSON.parse(raw), plannerPoints, true);
       forecastField(batch, 0, now());
       saved = batch;
       cached.disabled = false;
@@ -120,7 +127,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const stamp = (t: number) => new Date(t).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown";
       const retrieved = saved[0].retrieved;
       const last = Math.max(...saved.flatMap(f => Array.from(f.wind.values.keys())
-        .filter(t => f.wind.values.get(t) != null && f.waves.values.get(t) != null)));
+        .filter(t => f.wind.values.get(t) != null && f.waves.values.get(t) != null && hasDirections(f, t))));
       state.textContent = `Downloaded ${stamp(retrieved)} UTC · Refresh by ${stamp(retrieved + cacheAge)} UTC · Last paired reading ${stamp(last)} UTC. Coverage varies by location.`;
     }
     calculate();
@@ -135,7 +142,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     status.textContent = "";
     state.textContent = "Downloading wind and waves…";
     try {
-      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now);
+      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true);
       saved = forecasts;
       busy = false;
       useForecast(true);
@@ -176,7 +183,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         (expiry as unknown as { unref?: () => void } | undefined)?.unref?.();
       }
       const { options, preferred, evaluated, frontier, coverageGap } = planTrip(trip, flex, sample);
-      status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure and course changes.` :
+      status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure${sample ? ", headwind" : ""} and course changes.` :
         "No option found within these limits and this search area.") +
         (coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
       let selected = options.findIndex(o => o.route === preferred);
@@ -198,7 +205,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             <div><dt>Peak sampled wind</dt><dd>${route.peakWind.toFixed(1)} kn</dd></div></dl>
             <p>${delay === 0 ? "Earliest arrival in this shortlist." : `Arrives ${hours(delay / 60)} after the earliest option.`}
             ${route.dose - leastDose < 0.001 ? "Lowest wave exposure in this shortlist." : leastDose === 0 ? "Higher exposure than the calmest option." : `${Math.round((route.dose / leastDose - 1) * 100)}% more wave exposure than the lowest-exposure option.`}</p>
-            <p>${route.turns} changes of grid direction · Exposure ${route.dose.toFixed(2)} m²h</p>`;
+            ${sample ? `<p>Headwind exposure ${route.headwind.toFixed(1)} kn·h · ${route.legs.filter(l => l.midpoint && relativeAngle(l.midpoint.waveFrom, l.course) < 45).length} of ${route.legs.length} leg midpoints in head seas</p>` : ""}
+            <p>${route.turns} changes of grid direction · ${sample ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>`;
           const button = doc.createElement("button");
           button.type = "button";
           button.textContent = index === selected ? "Selected on map" : "Show on map";
