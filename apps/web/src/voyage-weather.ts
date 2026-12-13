@@ -27,9 +27,9 @@ export function forecastField(batch: Forecast[], midnight: number, now: number):
       now < retrieved || now - retrieved >= cacheAge) throw new Error("Forecast unavailable or expired. Refresh the planner forecast.");
   if (!Number.isFinite(midnight) || midnight % (24 * hour)) throw new Error("Choose a UTC departure date.");
   // Resolve the closest returned cell per model once for each grid point and edge midpoint.
-  const cells = new Map<number, { wind?: Forecast["wind"]; waves?: Forecast["waves"] }>();
+  const cells = new Map<string, { wind?: Forecast["wind"]; waves?: Forecast["waves"] }>();
   return (row, lane, time) => {
-    const key = row * 100 + lane;
+    const key = row + "/" + lane;
     let pair = cells.get(key);
     if (!pair) {
       const p = position(row, lane);

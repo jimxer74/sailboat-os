@@ -11,7 +11,7 @@ The opening **Plan Preveza → Corfu** screen starts offline with simulated weat
 
 The simulated 06:00–12:00 window at 5 kn produces three options. Forecast results vary and can be empty. The crew can specify how much later they would accept arriving for less wave exposure. The planner highlights the least exposed candidate within that allowance after applying the hard limits. The default 120 minutes is an example. Set it to zero to prioritise earliest arrival, or 360 to explore a longer wait. If the crew preference matches an existing option, the planner highlights that option once.
 
-Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
+Open **Weather through the passage** for each segment's estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
 ### Compare speed models
 
@@ -31,6 +31,21 @@ Both sailing models exclude winds above 25 kn, the upper edge of the table. All 
 
 Each sailing leg has four equal-distance intervals. Each interval's starting wind determines its speed, elapsed time and the next forecast sample time. The end sample also checks the constraints. The cards show average speed and estimated sailing and motoring time. **Weather through the passage** shows mid-leg true wind angle, average speed and motor time for each leg. **Less motoring** appears when that search adds a distinct option. The highlighted crew choice continues to prioritise wave exposure within the arrival allowance.
 
+### Compare tacking and gybing
+
+1. Select **Use simulation**, **Sail only** and **Upwind · 340°**. Keep the default time window and leave **Explore tacks and gybes** off. The example polar blocks direct progress.
+2. Enable **Explore tacks and gybes**. The map traces each sailing segment. **T** marks a tack and **G** a gybe. Open **Weather through the passage** for the UTC time and allowance for each turn.
+3. Switch to **Downwind · 140°**. Compare distance, arrival, wave exposure and the number of gybes. Both examples hold the wind at 14 kn and use simulated waves. **Morning lull** restores the original example.
+4. Choose **Refresh and use forecast** or **Use saved forecast** to try the same search with forecast wind and waves. The simulation presets only apply in simulation. With motor fallback, the search can compare direct motoring with sailing a longer path.
+
+The switch defaults off for comparison. When enabled in either sailing mode, the planner can add one intermediate turn within each of the twelve grid legs. It also checks for changes of side at grid junctions under sail. A turn across the incoming wind counts as a tack and a turn across the downwind axis counts as a gybe. Both courses use the same local wind for this check. Motor transitions do not count.
+
+The bench model assumes 3 minutes per tack and 2 per gybe with no forward progress. It adds exposure during the allowance using conditions at the turn, then resamples at the delayed time. The ETA includes those minutes. The sailing and motoring durations on the card exclude them. The search compares total manoeuvre count separately from changes of grid direction. **Fewer manoeuvres** appears when that objective adds a distinct option.
+
+For candidate geometry, the planner rounds the starting wind direction to the nearest 5°. For a direct angle up to 45° it tries courses 50° either side of the wind. From 155° it tries courses 32° either side of downwind. Both orders are considered. The search retains the original grid exclusions and land checks, and screens both new segments against the coastline and hatched cells. The example polar and weather limits apply to each segment using unrounded forecasts. Both parts of a detour must be sailable.
+
+These are illustrative search settings. The planner omits turn radius, leeway, currents, sail handling and sea room. It can miss alternatives outside the grid or requiring more than one intermediate turn per leg. Never use this bench geometry for navigation.
+
 ### Forecast coverage and offline use
 
 Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped. Refresh once after upgrading to directional forecasts because older saved downloads lack these fields.
@@ -49,7 +64,7 @@ Each possible grid leg is checked for contact with polygon edges and enclosure w
 
 The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at fixed speed and five using the polar.
 
-For each hourly departure, four base search priorities retain up to eight labels at each node. Directional weather adds a fifth search for lower headwind exposure. Motor fallback adds a sixth for lower engine time. This bounded search produces candidates without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and, where applicable, headwind exposure and engine time. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
+For each hourly departure, four base search priorities retain up to eight labels at each node. Directional weather, motor fallback and manoeuvre exploration add searches for lower headwind exposure, engine time and manoeuvre count respectively. This bounded search produces candidates without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and the additional objectives in use. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
 
 ### Reading the directional comparison
 
@@ -60,7 +75,7 @@ At fixed speed the planner averages three samples per leg and multiplies by leg 
 - **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately.
 - **Wave exposure** in m²h starts with squared significant wave height. In forecast mode the multiplier is `1 + 0.5 × forward wave component + 0.5 × max(0, 1 − period / 6)`. For equal heights, 3 s waves directly ahead get a weight of 1.75, while following waves of 6 s or longer get 1. The crew arrival allowance selects the lowest weighted exposure within that time window. Hard limits still use unweighted wind speed and wave height.
 
-The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Changes of grid direction are not tacks or a validated workload metric. Vessel calibration, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
+The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Grid changes and manoeuvre counts are uncalibrated workload indicators. Vessel calibration, currents, stopovers and forecast uncertainty remain to be implemented.
 
 Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 

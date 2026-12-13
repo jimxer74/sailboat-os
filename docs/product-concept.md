@@ -143,6 +143,8 @@ The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candi
 
 The [directional comparison](voyage-demo.md#reading-the-directional-comparison) evaluates incoming wind and wave bearings against each leg's course. It compares headwind exposure separately and gives short-period and oncoming waves extra weight in the crew preference calculation. The [speed models](voyage-demo.md#compare-speed-models) offer fixed speed, sailing only and sailing with motor fallback. An invented bench polar relates true wind speed and angle to boat speed. HR38 calibration remains outstanding.
 
+Optional [tacking and gybing](voyage-demo.md#compare-tacking-and-gybing) adds sailing alternatives between grid points, compares manoeuvre counts and includes estimated turn time in arrival and weather calculations. The map and passage table show the turns. Manoeuvre timing and geometry remain bench assumptions.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.
