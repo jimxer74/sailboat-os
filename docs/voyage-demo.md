@@ -1,6 +1,12 @@
 # Preveza to Corfu on the Windows bench
 
-Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts. Reloading resets the demo.
+Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts.
+
+## Compare saved scenarios
+
+Save the default departure, change it to 07:00 and save again. Below the results, each entry shows the four assumptions, both arrivals and time over either limit. Use **Load** to restore inputs, **Remove** to discard one entry and **Reset inputs** to return to the 06:00 baseline. Reloading also restores the baseline.
+
+Up to six distinct input sets are stored per browser and site for the current demo edition. The standalone file and the PWA have separate storage. If reading storage fails, scenarios last only in the open tab. A failed write leaves existing entries unchanged. The weather source panel shows the edition and the exact values behind the comparison. Change the edition whenever the example weather or itinerary changes to keep previous results separate.
 
 ## What to try
 

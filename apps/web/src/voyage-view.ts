@@ -1,4 +1,5 @@
-import { compareRoute, demoRoutes } from "./voyage";
+import { compareRoute, demoRoutes, type Comparison, type Passage } from "./voyage";
+import { choices, defaults, edition, maxScenarios, readScenarios, samePlan, writeScenarios, type ScenarioStorage } from "./voyage-scenarios";
 
 function clock(minutes: number) {
   const total = Math.round(minutes);
@@ -18,7 +19,27 @@ function control(label: string, name: string, choices: number[], initial: number
   return `<label>${label}<select name="${name}">${options.join("")}</select></label>`;
 }
 
-export function renderVoyage(doc: Document = document) {
+function exposure(r: Comparison) {
+  return r.incomplete && !r.overMinutes ? "Unknown" : (r.incomplete ? "≥ " : "") + elapsed(r.overMinutes);
+}
+
+function weatherDetails() {
+  const rows = demoRoutes[0].forecast.map((period, i) => {
+    const values = demoRoutes.map(route => {
+      const { windKn, waveM } = route.forecast[i];
+      return `<td>${windKn} / ${waveM}</td>`;
+    });
+    return `<tr><th>${clock(period.start)}–${clock(period.end)}</th>${values.join("")}</tr>`;
+  });
+  return `<details><summary>Weather source · ${edition}</summary>
+    <p>Built-in simulation for one example day. No live feed or issue date. Values apply across each corridor. Weather beyond 21:00 UTC is unknown.</p>
+    <table><caption>Wind (kn) / waves (m)</caption>
+      <thead><tr><th>UTC</th>${demoRoutes.map(r => `<th>${r.name}</th>`).join("")}</tr></thead>
+      <tbody>${rows.join("")}</tbody>
+    </table></details>`;
+}
+
+export function renderVoyage(doc: Document = document, storage?: ScenarioStorage) {
   const root = doc.createElement("section");
   root.className = "voyage";
   root.innerHTML = `
@@ -26,17 +47,87 @@ export function renderVoyage(doc: Document = document) {
     <h1>Preveza → Corfu</h1>
     <p>Arrival at Mandraki. Approximate itinerary distances, no stops. Simulated weather covers 06:00–21:00 UTC. All times are UTC.</p>
     <div class="voyage-controls">
-      ${control("Departure UTC", "departure", [360, 420, 480, 540, 600, 660, 720, 780, 840, 900], 360, "")}
-      ${control("Fixed speed", "speed", [4, 5, 6], 5, "kn")}
-      ${control("Wind limit", "wind", [16, 20, 25], 20, "kn")}
-      ${control("Wave limit", "wave", [0.8, 1, 1.5, 2], 1.5, "m")}
+      ${control("Departure UTC", "departure", choices.departure, defaults.departure, "")}
+      ${control("Fixed speed", "speed", choices.speedKn, defaults.speedKn, "kn")}
+      ${control("Wind limit", "wind", choices.windLimitKn, defaults.windLimitKn, "kn")}
+      ${control("Wave limit", "wave", choices.waveLimitM, defaults.waveLimitM, "m")}
+    </div>
+    <div class="voyage-actions">
+      <button type="button" class="voyage-save">Save scenario</button>
+      <button type="button" class="voyage-reset">Reset inputs</button>
+      <small role="status"></small>
     </div>
     <div class="voyage-results" aria-live="polite"></div>
+    <section class="voyage-saved"></section>
+    ${weatherDetails()}
     <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>`;
   const results = root.querySelector(".voyage-results")!;
-  const read = (name: string) => Number(root.querySelector<HTMLSelectElement>(`[name="${name}"]`)!.value);
+  const save = root.querySelector<HTMLButtonElement>(".voyage-save")!;
+  const saved = root.querySelector(".voyage-saved")!;
+  const status = root.querySelector('[role="status"]')!;
+  const select = (name: string) => root.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
+  const read = (name: string) => Number(select(name).value);
+  const current = () => ({ departure: read("departure"), speedKn: read("speed"), windLimitKn: read("wind"), waveLimitM: read("wave") });
+  let plans: Passage[] = [];
+  try {
+    storage ??= doc.defaultView?.localStorage;
+    if (storage) plans = readScenarios(storage);
+  } catch {
+    storage = undefined;
+  }
+  function restore(plan: Passage) {
+    for (const [name, value] of Object.entries({ departure: plan.departure, speed: plan.speedKn, wind: plan.windLimitKn, wave: plan.waveLimitM })) {
+      select(name).querySelector<HTMLOptionElement>(`[value="${value}"]`)!.selected = true;
+    }
+    update();
+  }
+  function persist(next: Passage[]) {
+    try {
+      if (storage) writeScenarios(storage, next);
+      plans = next;
+    } catch {
+      status.textContent = "Could not update browser storage. Saved scenarios are unchanged.";
+      return;
+    }
+    renderSaved();
+    update();
+  }
+  function renderSaved() {
+    saved.replaceChildren();
+    if (!plans.length) return;
+    saved.innerHTML = "<h2>Saved scenarios</h2><p>Arrival UTC · Time over either limit</p>";
+    for (const plan of plans) {
+      const row = doc.createElement("div");
+      const label = `${clock(plan.departure)} · ${plan.speedKn} kn · Limits ${plan.windLimitKn} kn / ${plan.waveLimitM} m`;
+      const routes = demoRoutes.map(route => compareRoute(route, plan));
+      row.innerHTML = `<b>${label}</b>
+        ${routes.map(r => `<small>${r.name} ${clock(r.arrival)} · ${exposure(r)}${r.incomplete ? " (weather gap)" : ""}</small>`).join("")}`;
+      const actions = doc.createElement("div");
+      for (const action of ["Load", "Remove"]) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.textContent = action;
+        button.setAttribute("aria-label", action + " " + label);
+        button.addEventListener("click", () => {
+          if (action === "Remove") persist(plans.filter(p => p !== plan));
+          else {
+            restore(plan);
+            select("departure").focus();
+          }
+        });
+        actions.append(button);
+      }
+      row.append(actions);
+      saved.append(row);
+    }
+  }
   function update() {
-    const plan = { departure: read("departure"), speedKn: read("speed"), windLimitKn: read("wind"), waveLimitM: read("wave") };
+    const plan = current();
+    const exists = plans.some(p => samePlan(p, plan));
+    save.disabled = exists || plans.length >= maxScenarios;
+    save.textContent = exists ? "Scenario saved" : "Save scenario";
+    status.textContent = !storage ? "Storage unavailable · This tab only" :
+      plans.length >= maxScenarios ? "Remove a scenario to save another" : `${plans.length}/${maxScenarios} saved in this browser`;
     const routes = demoRoutes.map(route => compareRoute(route, plan));
     const [mainland, islands] = routes;
     const span = Math.max(...routes.map(r => r.duration));
@@ -71,11 +162,16 @@ export function renderVoyage(doc: Document = document) {
           <tr><th>Underway</th>${routes.map(r => `<td>${elapsed(r.duration)}</td>`).join("")}</tr>
           <tr><th>Peak wind</th>${routes.map(r => `<td>${peak(r.peakWind, "kn")}</td>`).join("")}</tr>
           <tr><th>Peak waves</th>${routes.map(r => `<td>${peak(r.peakWave, "m")}</td>`).join("")}</tr>
-          <tr><th>Over limit</th>${routes.map(r => `<td>${r.incomplete && !r.overMinutes ? "Unknown" : (r.incomplete ? "≥ " : "") + elapsed(r.overMinutes)}</td>`).join("")}</tr>
+          <tr><th>Over limit</th>${routes.map(r => `<td>${exposure(r)}</td>`).join("")}</tr>
         </tbody>
       </table>`;
   }
   root.addEventListener("change", update);
+  save.addEventListener("click", () => {
+    if (!save.disabled) persist([...plans, current()]);
+  });
+  root.querySelector(".voyage-reset")!.addEventListener("click", () => restore(defaults));
+  renderSaved();
   update();
   return root;
 }

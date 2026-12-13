@@ -4,6 +4,7 @@ import { compareRoute, demoRoutes } from "../src/voyage.ts";
 import { parseHTML } from "linkedom";
 import { renderVoyage } from "../src/voyage-view.ts";
 import { manageButtonVisible } from "../src/manage-panel.ts";
+import { maxScenarios, readScenarios } from "../src/voyage-scenarios.ts";
 
 test("demo responds to departure and speed without replacing the controls", () => {
   const { document, Event } = parseHTML("<html></html>");
@@ -35,6 +36,52 @@ test("demo responds to departure and speed without replacing the controls", () =
 });
 
 const plan = { departure: 360, speedKn: 5, windLimitKn: 20, waveLimitM: 1.5 };
+
+test("saved inputs survive reload, load together, and reset independently of removal", () => {
+  const { document, Event } = parseHTML("<html></html>");
+  let raw: string | null = null;
+  const storage = { getItem: () => raw, setItem: (_key: string, value: string) => { raw = value; } };
+  const view = renderVoyage(document, storage);
+  const save = view.querySelector<HTMLButtonElement>(".voyage-save")!;
+  save.click();
+  assert.ok(save.disabled);
+  assert.deepEqual(readScenarios(storage), [plan]);
+  for (const [field, value] of Object.entries({ departure: 420, speed: 4, wind: 25, wave: 2 })) {
+    view.querySelector<HTMLOptionElement>(`[name="${field}"] option[value="${value}"]`)!.selected = true;
+  }
+  view.dispatchEvent(new Event("change"));
+  save.click();
+  const reloaded = renderVoyage(document, storage);
+  const saved = reloaded.querySelector(".voyage-saved")!;
+  assert.match(saved.textContent!, /Islands 01:15\+1 · Unknown \(weather gap\)/);
+  saved.querySelectorAll("button")[2].click();
+  assert.deepEqual(Array.from(reloaded.querySelectorAll("select"), s => s.value), ["420", "4", "25", "2"]);
+  assert.match(reloaded.textContent!, /ETA 01:15\+1/);
+  reloaded.querySelector<HTMLButtonElement>(".voyage-reset")!.click();
+  assert.match(reloaded.textContent!, /ETA 20:36/);
+  assert.equal(readScenarios(storage).length, 2);
+  saved.querySelectorAll("button")[3].click();
+  assert.deepEqual(readScenarios(storage), [plan]);
+  assert.match(reloaded.querySelector("details")!.textContent!, /23 \/ 1.8/);
+});
+
+test("invalid saved data stays untouched, storage errors are visible, and the list is bounded", () => {
+  const { document } = parseHTML("<html></html>");
+  for (const raw of ["{", "null", JSON.stringify([{ ...plan, departure: -1 }]), JSON.stringify([{ ...plan, speedKn: "5" }])]) {
+    const view = renderVoyage(document, { getItem: () => raw, setItem: () => assert.fail() });
+    view.querySelector<HTMLButtonElement>(".voyage-save")!.click();
+    assert.match(view.textContent!, /This tab only/);
+    assert.match(view.querySelector(".voyage-saved")!.textContent!, /Mainland 18:00/);
+  }
+  const blocked = renderVoyage(document, { getItem: () => null, setItem() { throw new Error("quota"); } });
+  blocked.querySelector<HTMLButtonElement>(".voyage-save")!.click();
+  assert.match(blocked.textContent!, /Could not update/);
+  assert.equal(blocked.querySelector(".voyage-saved")!.childElementCount, 0);
+  const full = Array.from({ length: maxScenarios }, (_, i) => ({ ...plan, departure: 420 + i * 60 }));
+  const view = renderVoyage(document, { getItem: () => JSON.stringify(full), setItem: () => assert.fail() });
+  assert.ok(view.querySelector<HTMLButtonElement>(".voyage-save")!.disabled);
+  assert.match(view.textContent!, /Remove a scenario/);
+});
 
 test("Preveza to Mandraki at 5 kn takes 12h or 14h36 with no stops", () => {
   const [mainland, islands] = demoRoutes.map(route => compareRoute(route, plan));

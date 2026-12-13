@@ -27,7 +27,22 @@
 .voyage table { border-collapse: collapse; width: 100%; }
 .voyage th, .voyage td { padding: .45rem 0; text-align: right; border-bottom: 1px solid var(--line); }
 .voyage th:first-child { text-align: left; font-weight: normal; color: var(--muted); }
+.voyage-actions, .voyage-saved > div > div { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.voyage-actions { margin: -.5rem 0 1rem; }
+.voyage button {
+  min-height: 44px; padding: .5rem .75rem; background: var(--bg-raise); color: var(--text);
+  border: 1px solid var(--line); border-radius: .5rem; cursor: pointer;
+}
+.voyage .voyage-save:enabled { color: var(--bg); background: var(--sail); font-weight: 600; }
+.voyage button:disabled { color: var(--muted); cursor: default; }
+.voyage-saved > div { display: grid; gap: .25rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+.voyage-saved > div > div { grid-column: 2; grid-row: 1 / 4; justify-self: end; }
+.voyage details { border-block: 1px solid var(--line); margin-bottom: 1rem; }
+.voyage summary { cursor: pointer; color: var(--sail); padding: .85rem 0; }
+.voyage caption { text-align: left; margin-top: .75rem; }
+.voyage details table { margin-bottom: 1rem; }
 @media (max-width: 36rem) {
+  .voyage-saved > div > div { grid-area: auto; justify-self: start; }
   .voyage-controls { grid-template-columns: repeat(2, 1fr); }
   .voyage table { font-size: .9rem; }
 }
