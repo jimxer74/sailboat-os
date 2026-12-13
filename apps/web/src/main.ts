@@ -41,7 +41,7 @@ import {
   setWidgetHeader,
 } from "./layout-edit";
 import { browserAlarmPlayer, createAlarmSound } from "./alarm-sound";
-import { boatBanner, connectSignalk, flattenSignalk, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
+import { boatBanner, connectSignalk, seedReadings, isOwnBoat, linkLabel, type LinkStatus } from "./signalk";
 import {
   LOG_PAGE,
   draftBody,
@@ -1120,7 +1120,7 @@ async function clearAnchor(): Promise<void> {
 }
 
 function applyTree(tree: unknown): void {
-  for (const [path, value] of Object.entries(flattenSignalk(tree))) remember(path, value);
+  seedReadings(tree, live, Date.now(), (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000);
   paint();
 }
 

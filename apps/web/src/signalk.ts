@@ -60,22 +60,31 @@ export function isOwnBoat(context: unknown, self: string | null): boolean {
   return context === self || context === bare || context === `vessels.${bare}`;
 }
 
-export function flattenSignalk(node: unknown, prefix = ""): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  walk(node, prefix, out);
-  return out;
+/** A slow HTTP response must never replace a reading already supplied by the stream. */
+export function seedReadings(
+  tree: unknown,
+  readings: Map<string, { value: unknown; at: number }>,
+  now: number,
+  staleAfterMs: number,
+): void {
+  walk(tree, "", (path, record) => {
+    if (readings.has(path) || typeof record.timestamp !== "string") return;
+    const at = Date.parse(record.timestamp);
+    if (!Number.isFinite(at) || at > now || now - at > staleAfterMs) return;
+    readings.set(path, { value: record.value, at });
+  });
 }
 
-function walk(node: unknown, prefix: string, out: Record<string, unknown>): void {
+function walk(node: unknown, prefix: string, visit: (path: string, record: Record<string, unknown>) => void): void {
   if (!node || typeof node !== "object" || Array.isArray(node)) return;
   const record = node as Record<string, unknown>;
   if ("value" in record && ("timestamp" in record || "$source" in record || "source" in record)) {
-    if (prefix) out[prefix] = record.value;
+    if (prefix) visit(prefix, record);
     return;
   }
   for (const [key, child] of Object.entries(record)) {
     if (key.startsWith("$") || key === "meta") continue;
-    walk(child, prefix ? `${prefix}.${key}` : key, out);
+    walk(child, prefix ? `${prefix}.${key}` : key, visit);
   }
 }
 

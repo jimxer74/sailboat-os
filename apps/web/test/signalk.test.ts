@@ -7,7 +7,31 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startPlaybackFeed, writePlaybackSettings } from "../../../scripts/playback-feed.mjs";
-import { boatBanner, connectSignalk, linkLabel, OWN_DATA_QUIET_MS } from "../src/signalk.ts";
+import { boatBanner, connectSignalk, linkLabel, OWN_DATA_QUIET_MS, seedReadings } from "../src/signalk.ts";
+
+test("startup snapshot fills gaps without overwriting live values or resetting their age", () => {
+  const now = Date.parse("2026-12-13T10:00:00Z");
+  const live = new Map([["navigation.speedOverGround", { value: 4, at: now }]]);
+  const timestamp = new Date(now - 15_000).toISOString();
+  seedReadings({ navigation: {
+    speedOverGround: { value: 1, timestamp },
+    headingTrue: { value: 0, timestamp },
+    meta: { ignored: { value: 9, timestamp } },
+  } }, live, now, 15_000);
+  assert.deepEqual([...live], [
+    ["navigation.speedOverGround", { value: 4, at: now }],
+    ["navigation.headingTrue", { value: 0, at: now - 15_000 }],
+  ]);
+});
+
+test("expired, undated, malformed and future snapshot readings stay unavailable", () => {
+  const now = Date.parse("2026-12-13T10:00:00Z");
+  for (const timestamp of [new Date(now - 15_001).toISOString(), undefined, "invalid", new Date(now + 1).toISOString()]) {
+    const live = new Map();
+    seedReadings({ depth: { value: 7, $source: "bench", timestamp } }, live, now, 15_000);
+    assert.equal(live.size, 0);
+  }
+});
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const SELF = "urn:mrn:signalk:uuid:11111111-2222-4333-8444-555555555555";
@@ -187,9 +211,12 @@ test("own-boat values from the real server keep updating past 20s", { timeout: 9
     assert.ok(ais.length > 0, "AIS target was swallowed as own boat");
   } finally {
     stop();
+    // The child can exit while the TCP feed is closing, especially on Windows.
+    const exited = signalk.exitCode === null && signalk.signalCode === null
+      ? new Promise<void>((resolve) => signalk.once("exit", () => resolve()))
+      : Promise.resolve();
     signalk.kill();
-    await feed.close();
-    await new Promise((resolve) => signalk.once("exit", resolve));
+    await Promise.all([feed.close(), exited]);
   }
 });
 

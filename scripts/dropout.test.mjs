@@ -8,7 +8,7 @@ import { createSupervisor } from "./supervisor.mjs";
 
 const sleeper = path.join(path.dirname(fileURLToPath(import.meta.url)), "dropout-sleeper.mjs");
 
-test("killing one child restarts it and leaves its sibling running", async () => {
+test("killing one child restarts it and leaves its sibling running", async (t) => {
   const directory = await mkdtemp(path.join(tmpdir(), "sailboat-dropout-"));
   const supervisor = createSupervisor({
     specs: [
@@ -17,6 +17,12 @@ test("killing one child restarts it and leaves its sibling running", async () =>
     ],
     logDir: path.join(directory, "logs"),
     statusPath: path.join(directory, "status.json"),
+  });
+  t.after(async () => {
+    supervisor.stopAll();
+    // Windows holds the working directory until both children have exited.
+    await waitFor(() => Object.values(supervisor.status().children).every(child => child.pid === null));
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
   });
   supervisor.startAll();
   const first = await waitFor(() => {
@@ -33,8 +39,6 @@ test("killing one child restarts it and leaves its sibling running", async () =>
   });
   assert.equal(supervisor.status().children.stay.pid, first.stay);
   assert.ok(again.restarts >= 1);
-  supervisor.stopAll();
-  await rm(directory, { recursive: true, force: true });
 });
 
 async function waitFor(read) {

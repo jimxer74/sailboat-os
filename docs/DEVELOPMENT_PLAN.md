@@ -41,6 +41,16 @@ These windows do not promise completion of every idea. The first release is inte
 
 ## First twelve weeks
 
+### Cycle 1 progress · 13 December 2026
+
+The project root is the Git checkout tracking `origin/main`. The current bench uses Windows and Node 24.12.0. Follow the [quickstart](../README.md#quickstart) for local playback. The [architecture](architecture.md) describes the existing services.
+
+The first data quality change covers dashboard startup. A delayed HTTP response must preserve the observation time and leave any live reading in place. The [dropout checks](dropout-tests.md) describe how to reproduce this. Continuous stream readings still use local receipt time. Source identity, clock differences, invalid values and per-sensor expiry policies need further work before the recorder.
+
+The [bench baseline](bench-baseline.md) maps the HR38 inputs and describes recovery. Only Windows is available as of 13 December. The Pi is in transit. Continue software work on Windows until the hardware is available. Confirm vessel sources during commissioning.
+
+### Planned cycles
+
 | Cycle | Dates | Reviewable result |
 | --- | --- | --- |
 | 1 | 14–27 Dec 2026 | Baseline architecture, run instructions, current checks and prioritized issues. |

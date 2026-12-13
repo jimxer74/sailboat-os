@@ -6,15 +6,18 @@ The alarm engine runs on the boat computer. Closing the phone does not stop it.
 
 ## Automated
 
-Two checks run in `npm test`:
+The following checks run in `npm test`.
+
+- `apps/web/test/signalk.test.ts` covers the startup race between the HTTP snapshot and the live stream. The snapshot can fill a missing path only if its timestamp parses and falls within the freshness window. It retains the observation time. An existing stream reading always wins, even if the HTTP request finishes later.
 
 - `scripts/dropout.test.mjs` starts two real child processes, kills one, and asserts the supervisor starts that one again within a few seconds while the other keeps its PID. Backoff for the first crash is 1 second.
 - `services/alarm-engine/test/engine.test.ts` ("boat data lost fires after navigation and electrical go quiet, then clears") raises **Boat data lost** when navigation and electrical values go quiet, and clears it when a fresh one arrives. Wind alone does not count as boat data.
 - `services/alarm-engine/test/notifiers.test.ts` asserts that a reconnect sends only fresh, collapsed alarms.
 
-Run just those:
+Run the focused checks with these commands.
 
 ```powershell
+node --import tsx --test --test-name-pattern="snapshot" apps/web/test/signalk.test.ts
 node --import tsx --test scripts/dropout.test.mjs
 node --import tsx --test services/alarm-engine/test/engine.test.ts --test-name-pattern "boat data lost"
 node --import tsx --test services/alarm-engine/test/notifiers.test.ts
