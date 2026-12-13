@@ -186,6 +186,7 @@ npm run generate:log
 | [Product concept](docs/product-concept.md) | Three pillars, proposed development phases and the current v0 baseline. Voyage Intelligence remains the first priority after v0. |
 | [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) | Proposed offshore watch assistance, evidence and acceptance criteria. No steering authority. |
 | [Weather data sources](docs/weather-data-sources.md) | Research on marine weather models, point APIs and open GRIB/NetCDF feeds, with licences and a layered sourcing strategy. Not implemented. |
+| [AGENTS.md](AGENTS.md) | Which coding agent owns which feature area (Codex: Voyage Optimization; Grok Build: Intelligent Watchkeeper), coordination rules, and the safety constraints every change must respect. |
 
 ## Development without the full stack
 
