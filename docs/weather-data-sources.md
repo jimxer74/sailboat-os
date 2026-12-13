@@ -6,7 +6,7 @@ This page records which weather and marine data sources could feed SailboatOS, w
 
 Related: [product concept](product-concept.md), [ROADMAP](../ROADMAP.md).
 
-Repository implementation status is documented in [the voyage demo](voyage-demo.md). It includes a single-point Open-Meteo trial and eight fixed locations along two synthetic tracks, with manual retrieval and local caching. The broader sources and gridded-field architecture below remain research.
+The [voyage planner](voyage-demo.md#forecast-coverage-and-offline-use) can search paths and departure times using manually downloaded, locally cached Open-Meteo wind and wave forecasts at 21 fixed points. The single-point trial and eight locations on synthetic tracks remain separate. The broader sources and gridded-field architecture below remain research.
 
 ## Executive summary
 

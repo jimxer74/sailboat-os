@@ -2,16 +2,24 @@
 
 ## Plan a passage
 
-The opening **Plan Preveza → Corfu** screen demonstrates the complete planning workflow using simulated weather and exclusion zones.
+The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** returns to the repeatable example. Both modes use artificial exclusion zones and approximate offshore endpoints. Never use these routes for navigation.
 
 1. Set the earliest and latest departure hours, fixed cruising speed, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
 3. Compare the shortlist and use **Show on map** to highlight an option. The north-up map shows coarse land polygons and hatched synthetic exclusions. Depth data is unavailable.
 4. Change the trip request and search again. Previous results clear as soon as the inputs change.
 
-The default 06:00–12:00 window at 5 kn produces three options. The crew can specify how much later they would accept arriving for less wave exposure. The planner highlights the least exposed candidate within that allowance after applying the hard limits. The default 120 minutes is an example. Set it to zero to prioritise earliest arrival, or 360 to explore a longer wait. If the crew preference matches an existing option, the planner highlights that option once.
+The simulated 06:00–12:00 window at 5 kn produces three options. Forecast results vary and can be empty. The crew can specify how much later they would accept arriving for less wave exposure. The planner highlights the least exposed candidate within that allowance after applying the hard limits. The default 120 minutes is an example. Set it to zero to prioritise earliest arrival, or 360 to explore a longer wait. If the crew preference matches an existing option, the planner highlights that option once.
 
-Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber background on the map stays fixed at 14:00 UTC. The leg table uses expected traversal times.
+Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
+
+### Forecast coverage and offline use
+
+Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and [GWAM significant wave height](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
+
+Each leg uses the nearest returned cell independently for wind and waves at its start, midpoint and end. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner linearly interpolates between surrounding UTC hours and excludes legs missing either variable at any sample. It cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+**Use saved forecast** reuses the last validated planner download in this browser for up to six hours from retrieval. This age limit says nothing about when the weather model ran. If browser storage is unavailable, the download lasts only in the open view. A failed refresh clears results and leaves the previous download available for explicit selection. The single-point and synthetic-track experiments below use separate downloads.
 
 ### Offline land screening
 
@@ -27,7 +35,7 @@ For each hourly departure, four search priorities retain up to eight labels at e
 
 Wave exposure is an experimental proxy in square metres times hours. It does not predict comfort, seasickness or vessel motion. Changes of grid direction are not tacks or a validated crew-workload metric. Wind and wave direction, period, polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
 
-All dates in this workflow are relative to one synthetic day. The real-weather panels below remain separate. Hatched cells are artificial test restrictions. Reviewed geographic data and spatial forecast fields are required before the generated paths can support real passage planning.
+Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 
 Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts.
 

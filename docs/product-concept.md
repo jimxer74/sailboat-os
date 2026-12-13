@@ -139,7 +139,7 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 ## 6. Voyage Intelligence and multi-objective routing
 
-The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and shows trade-offs using simulated weather. Reviewed coastal and depth constraints, spatial forecast fields, vessel performance and calibrated comfort models remain required for operational route optimization.
+The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.
 
 **Inputs**
 

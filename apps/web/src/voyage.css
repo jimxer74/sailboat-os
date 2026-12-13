@@ -69,6 +69,9 @@
 }
 .voyage:has(.voyage-planner) { max-width: 70rem; }
 .voyage-planner { border-bottom: 2px solid var(--line); padding-bottom: 2rem; margin-bottom: 2rem; }
+.planner-weather { padding: .8rem 0; border-block: 1px solid var(--line); }
+.planner-weather button { margin: .25rem .25rem .25rem 0; }
+.planner-weather input { min-height: 44px; padding: .5rem; border: 1px solid var(--line); border-radius: .4rem; background: var(--bg-raise); }
 .planner-inputs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin: 1rem 0; }
 .planner-inputs input { display: block; width: 100%; min-height: 44px; margin-top: .3rem; padding: .6rem; background: var(--bg-raise); border: 1px solid var(--line); border-radius: .4rem; }
 .voyage-planner form > button { background: var(--sail); color: var(--bg); font-weight: 600; }

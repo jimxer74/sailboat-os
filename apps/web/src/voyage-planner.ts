@@ -1,7 +1,8 @@
 import { touchesLand } from "./voyage-coast";
-/** Deterministic workflow fixture. Weather and additional exclusion zones are synthetic. */
+/** Fixed bench grid with synthetic exclusions and an optional forecast field. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 export type Route = {
+  legs: { start: number; end: number; wave: number; wind: number }[];
   departure: number; arrival: number; miles: number; dose: number; turns: number;
   peakWind: number; peakWave: number; path: number[];
 };
@@ -28,15 +29,7 @@ function distance(row: number, a: number, b: number) {
   return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos(39.3 * Math.PI / 180));
 }
 export function passageTimeline(route: Route) {
-  const speed = route.miles / (route.arrival - route.departure);
-  let time = route.departure;
-  return route.path.slice(1).map((lane, row) => {
-    const from = route.path[row];
-    const start = time;
-    time += distance(row, from, lane) / speed;
-    const samples = [0, 0.5, 1].map(f => weather(row + f, from + f * (lane - from), start + f * (time - start)));
-    return { start, end: time, wave: Math.max(...samples.map(s => s.wave)), wind: Math.max(...samples.map(s => s.wind)) };
-  });
+  return route.legs;
 }
 export function weather(row: number, lane: number, time: number) {
   // A moving afternoon sea on the western side creates a departure/path trade-off.
@@ -53,7 +46,9 @@ export function dominates(a: Route, b: Route) {
   return x.every((v, i) => v <= y[i] + 1e-8) && x.some((v, i) => v < y[i] - 1e-8);
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120) {
+export type WeatherField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | null;
+export function planTrip(trip: Trip, extraMinutes = 120, sample: WeatherField = weather) {
+  let coverageGap = false;
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy > 48 ||
@@ -65,7 +60,7 @@ export function planTrip(trip: Trip, extraMinutes = 120) {
   for (let departure = trip.earliest; departure <= trip.latest; departure++) {
     for (const weight of [0, 0.3, 1, 3]) {
       let states: Route[][] = Array.from({ length: lanes }, () => []);
-      states[4] = [{ departure, arrival: departure, miles: 0, dose: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4] }];
+      states[4] = [{ departure, arrival: departure, miles: 0, dose: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
       for (let row = 0; row < levels; row++) {
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
@@ -77,12 +72,14 @@ export function planTrip(trip: Trip, extraMinutes = 120) {
             const miles = distance(row, lane, to), duration = miles / trip.speed;
             const arrival = route.arrival + duration;
             if (arrival > trip.arriveBy) continue;
-            const samples = [0, 0.5, 1].map(f => weather(row + f, lane + f * (to - lane), route.arrival + f * duration));
+            const samples = [0, 0.5, 1].map(f => sample(row + f, lane + f * (to - lane), route.arrival + f * duration));
+            if (!samples.every(s => s !== null)) { coverageGap = true; continue; }
             const wind = Math.max(...samples.map(s => s.wind)), wave = Math.max(...samples.map(s => s.wave));
             if (wind > trip.windLimit || wave > trip.waveLimit) continue;
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             next[to].push({ departure, arrival, miles: route.miles + miles,
+              legs: [...route.legs, { start: route.arrival, end: arrival, wave, wind }],
               dose: route.dose + duration * samples.reduce((s, v) => s + v.wave ** 2, 0) / samples.length,
               turns: route.turns + Number(previous !== direction), peakWind: Math.max(route.peakWind, wind),
               peakWave: Math.max(route.peakWave, wave), path: [...route.path, to] });
@@ -112,5 +109,5 @@ export function planTrip(trip: Trip, extraMinutes = 120) {
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  return { options, preferred, evaluated: unique.length, frontier: frontier.length };
+  return { options, preferred, evaluated: unique.length, frontier: frontier.length, coverageGap };
 }
