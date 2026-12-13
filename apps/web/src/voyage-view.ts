@@ -1,4 +1,4 @@
-import { compareRoute, demoRoutes, type Comparison, type Passage } from "./voyage";
+import { compareRoute, demoRoutes, revisedRoutes, type Candidate, type Comparison, type Passage } from "./voyage";
 import { choices, defaults, edition, maxScenarios, readScenarios, samePlan, writeScenarios, type ScenarioStorage } from "./voyage-scenarios";
 
 function clock(minutes: number) {
@@ -23,20 +23,42 @@ function exposure(r: Comparison) {
   return r.incomplete && !r.overMinutes ? "Unknown" : (r.incomplete ? "≥ " : "") + elapsed(r.overMinutes);
 }
 
-function weatherDetails() {
-  const rows = demoRoutes[0].forecast.map((period, i) => {
-    const values = demoRoutes.map(route => {
+function intervals(route: Comparison) {
+  return route.segments.filter(s => s.status !== "within").map(s => {
+    const cause = [s.windOver && "wind", s.waveOver && "waves"].filter(Boolean).join(" and ");
+    const description = cause ? "over limit · " + cause : "missing weather";
+    return `${clock(s.start)}–${clock(s.end)} ${description}`;
+  }).join(" · ") || "Within both limits throughout";
+}
+
+function weatherTable(routes: Candidate[], title: string) {
+  const rows = routes[0].forecast.map((period, i) => {
+    const values = routes.map(route => {
       const { windKn, waveM } = route.forecast[i];
       return `<td>${windKn} / ${waveM}</td>`;
     });
     return `<tr><th>${clock(period.start)}–${clock(period.end)}</th>${values.join("")}</tr>`;
   });
-  return `<details><summary>Weather source · ${edition}</summary>
-    <p>Built-in simulation for one example day. No live feed or issue date. Values apply across each corridor. Weather beyond 21:00 UTC is unknown.</p>
-    <table><caption>Wind (kn) / waves (m)</caption>
-      <thead><tr><th>UTC</th>${demoRoutes.map(r => `<th>${r.name}</th>`).join("")}</tr></thead>
+  return `<table><caption>${title} · Wind (kn) / waves (m)</caption>
+      <thead><tr><th>UTC</th>${routes.map(r => `<th>${r.name}</th>`).join("")}</tr></thead>
       <tbody>${rows.join("")}</tbody>
-    </table></details>`;
+    </table>`;
+}
+
+function forecastChange(plan: Passage, baseline: Comparison[]) {
+  const revised = revisedRoutes.map(route => compareRoute(route, plan));
+  const rows = revised.map((route, i) => {
+    const before = baseline[i];
+    const delta = route.overMinutes - before.overMinutes;
+    const change = before.incomplete || route.incomplete ? "Unknown" :
+      delta === 0 ? "Same" : elapsed(Math.abs(delta)) + (delta > 0 ? " more" : " less");
+    return `<tr><th>${route.name}</th><td>${exposure(before)}</td><td>${exposure(route)}</td><td>${change}</td></tr>`;
+  });
+  return `<p>Time over either limit for the same departure, speed and limits. Only the simulated weather changes.</p>
+    <table><thead><tr><th>Route</th><th>Original</th><th>Revised</th><th>Change</th></tr></thead>
+      <tbody>${rows.join("")}</tbody></table>
+    ${revised.map(route => `<p><b>${route.name} revised</b> · ${intervals(route)}</p>`).join("")}
+    ${revised.some(r => r.incomplete) ? "<p>Weather gaps prevent a full comparison. ≥ marks confirmed exposure only.</p>" : ""}`;
 }
 
 export function renderVoyage(doc: Document = document, storage?: ScenarioStorage) {
@@ -58,8 +80,15 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       <small role="status"></small>
     </div>
     <div class="voyage-results" aria-live="polite"></div>
+    <details class="voyage-change"><summary>Compare a revised forecast</summary>
+      <div aria-live="polite"></div>
+    </details>
     <section class="voyage-saved"></section>
-    ${weatherDetails()}
+    <details><summary>Weather source · ${edition}</summary>
+      <p>Two built-in simulations for one example day. No live feed or issue date. Main results and saved summaries use the original run. Weather beyond 21:00 UTC is unknown.</p>
+      ${weatherTable(demoRoutes, "Original")}
+      ${weatherTable(revisedRoutes, "Revised")}
+    </details>
     <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>`;
   const results = root.querySelector(".voyage-results")!;
   const save = root.querySelector<HTMLButtonElement>(".voyage-save")!;
@@ -129,6 +158,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
     status.textContent = !storage ? "Storage unavailable · This tab only" :
       plans.length >= maxScenarios ? "Remove a scenario to save another" : `${plans.length}/${maxScenarios} saved in this browser`;
     const routes = demoRoutes.map(route => compareRoute(route, plan));
+    root.querySelector(".voyage-change div")!.innerHTML = forecastChange(plan, routes);
     const [mainland, islands] = routes;
     const span = Math.max(...routes.map(r => r.duration));
     const rows = routes.map((route, index) => {
@@ -139,13 +169,11 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       }).join(" · ");
       const bar = route.segments.map(s =>
         `<i class="${s.status}" style="width:${100 * (s.end - s.start) / span}%"></i>`).join("");
-      const intervals = route.segments.filter(s => s.status !== "within").map(s =>
-        `${clock(s.start)}–${clock(s.end)} ${s.status === "over" ? "over limit" : "missing weather"}`).join(" · ");
       return `<div class="voyage-row">
         <div><b>${route.name} · ${route.distanceNm} NM</b><span>ETA ${clock(route.arrival)}</span></div>
         <small>Via ${via}</small>
         <div class="voyage-track" aria-hidden="true">${bar}</div>
-        <small>${intervals || "Within both limits throughout"}</small>
+        <small>${intervals(route)}</small>
       </div>`;
     });
     const peak = (n: number | null, unit: string) => n == null ? "Unknown" : `${n} ${unit}`;

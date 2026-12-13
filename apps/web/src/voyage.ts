@@ -2,7 +2,13 @@
 export type Period = { start: number; end: number; windKn: number | null; waveM: number | null };
 export type Candidate = { name: string; distanceNm: number; forecast: Period[] };
 export type Passage = { departure: number; speedKn: number; windLimitKn: number; waveLimitM: number };
-type Segment = { start: number; end: number; status: "within" | "over" | "unknown" };
+type Segment = {
+  start: number;
+  end: number;
+  status: "within" | "over" | "unknown";
+  windOver: boolean;
+  waveOver: boolean;
+};
 export type Comparison = {
   name: string;
   distanceNm: number;
@@ -38,6 +44,22 @@ export const demoRoutes = [
   ]),
 ];
 
+// A second, hypothetical run for the same day. Hold distances, speed and limits fixed.
+export const revisedRoutes: Candidate[] = demoRoutes.map(({ name, distanceNm }, index) => ({
+  name, distanceNm,
+  forecast: index === 0 ? [
+    { start: 360, end: 540, windKn: 14, waveM: 0.9 },
+    { start: 540, end: 660, windKn: 22, waveM: 1.4 },
+    { start: 660, end: 960, windKn: 18, waveM: 1.2 },
+    { start: 960, end: 1260, windKn: 16, waveM: 1.1 },
+  ] : [
+    { start: 360, end: 540, windKn: 10, waveM: 0.5 },
+    { start: 540, end: 660, windKn: 17, waveM: 1.0 },
+    { start: 660, end: 960, windKn: 19, waveM: 1.7 },
+    { start: 960, end: 1260, windKn: 12, waveM: 0.7 },
+  ],
+}));
+
 export function compareRoute(route: Candidate, plan: Passage): Comparison {
   const { departure, speedKn, windLimitKn, waveLimitM } = plan;
   if (![route.distanceNm, speedKn, windLimitKn, waveLimitM].every(n => Number.isFinite(n) && n > 0) ||
@@ -56,10 +78,10 @@ export function compareRoute(route: Candidate, plan: Passage): Comparison {
     else peakWind = Math.max(peakWind ?? 0, wind);
     if (wave == null || !Number.isFinite(wave) || wave < 0) missingWave = true;
     else peakWave = Math.max(peakWave ?? 0, wave);
-    const over = (wind != null && Number.isFinite(wind) && wind > windLimitKn) ||
-      (wave != null && Number.isFinite(wave) && wave > waveLimitM);
+    const windOver = wind != null && Number.isFinite(wind) && wind > windLimitKn;
+    const waveOver = wave != null && Number.isFinite(wave) && wave > waveLimitM;
     const unknown = wind == null || wave == null || !Number.isFinite(wind) || !Number.isFinite(wave) || wind < 0 || wave < 0;
-    segments.push({ start: cursor, end, status: over ? "over" : unknown ? "unknown" : "within" });
+    segments.push({ start: cursor, end, windOver, waveOver, status: windOver || waveOver ? "over" : unknown ? "unknown" : "within" });
     cursor = end;
   }
   for (const period of route.forecast) {

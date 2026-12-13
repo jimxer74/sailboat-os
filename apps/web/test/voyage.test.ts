@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareRoute, demoRoutes } from "../src/voyage.ts";
+import { compareRoute, demoRoutes, revisedRoutes } from "../src/voyage.ts";
 import { parseHTML } from "linkedom";
 import { renderVoyage } from "../src/voyage-view.ts";
 import { manageButtonVisible } from "../src/manage-panel.ts";
-import { maxScenarios, readScenarios } from "../src/voyage-scenarios.ts";
+import { choices, maxScenarios, readScenarios } from "../src/voyage-scenarios.ts";
 
 test("demo responds to departure and speed without replacing the controls", () => {
   const { document, Event } = parseHTML("<html></html>");
@@ -37,6 +37,26 @@ test("demo responds to departure and speed without replacing the controls", () =
 
 const plan = { departure: 360, speedKn: 5, windLimitKn: 20, waveLimitM: 1.5 };
 
+test("all departure, speed and limit combinations match a minute-by-minute simulation", () => {
+  for (const route of [...demoRoutes, ...revisedRoutes]) {
+    for (const departure of choices.departure) for (const speedKn of choices.speedKn) {
+      for (const windLimitKn of choices.windLimitKn) for (const waveLimitM of choices.waveLimitM) {
+        const result = compareRoute(route, { departure, speedKn, windLimitKn, waveLimitM });
+        let over = 0;
+        let missing = false;
+        for (let minute = departure; minute < result.arrival; minute++) {
+          const sample = route.forecast.find(p => minute >= p.start && minute < p.end);
+          if (sample?.windKn == null || sample.waveM == null) missing = true;
+          if ((sample?.windKn ?? 0) > windLimitKn || (sample?.waveM ?? 0) > waveLimitM) over++;
+        }
+        assert.equal(result.overMinutes, over);
+        assert.equal(result.incomplete, missing);
+        assert.equal(result.segments.reduce((sum, s) => sum + s.end - s.start, 0), result.duration);
+      }
+    }
+  }
+});
+
 test("saved inputs survive reload, load together, and reset independently of removal", () => {
   const { document, Event } = parseHTML("<html></html>");
   let raw: string | null = null;
@@ -62,7 +82,7 @@ test("saved inputs survive reload, load together, and reset independently of rem
   assert.equal(readScenarios(storage).length, 2);
   saved.querySelectorAll("button")[3].click();
   assert.deepEqual(readScenarios(storage), [plan]);
-  assert.match(reloaded.querySelector("details")!.textContent!, /23 \/ 1.8/);
+  assert.match(reloaded.querySelector("details:last-of-type")!.textContent!, /23 \/ 1.8/);
 });
 
 test("invalid saved data stays untouched, storage errors are visible, and the list is bounded", () => {
@@ -81,6 +101,27 @@ test("invalid saved data stays untouched, storage errors are visible, and the li
   const view = renderVoyage(document, { getItem: () => JSON.stringify(full), setItem: () => assert.fail() });
   assert.ok(view.querySelector<HTMLButtonElement>(".voyage-save")!.disabled);
   assert.match(view.textContent!, /Remove a scenario/);
+});
+
+test("revised weather isolates wind and waves and suppresses deltas for incomplete passages", () => {
+  const { document, Event } = parseHTML("<html></html>");
+  const view = renderVoyage(document);
+  const panel = view.querySelector("details.voyage-change")!;
+  panel.setAttribute("open", "");
+  const changes = () => Array.from(panel.querySelectorAll("tbody td:last-child"), cell => cell.textContent);
+  assert.deepEqual(changes(), ["2h less", "5h more"]);
+  assert.match(panel.textContent!, /09:00–11:00 over limit · wind/);
+  assert.match(panel.textContent!, /11:00–16:00 over limit · waves/);
+  assert.match(view.querySelector(".voyage-results")!.textContent!, /over limit · wind and waves/);
+  view.querySelector<HTMLOptionElement>('[name="departure"] option[value="420"]')!.selected = true;
+  view.dispatchEvent(new Event("change"));
+  assert.deepEqual(changes(), ["2h less", "Unknown"]);
+  assert.match(panel.textContent!, /≥ 5h/);
+  assert.ok(panel.hasAttribute("open"));
+  view.querySelector<HTMLOptionElement>('[name="wave"] option[value="2"]')!.selected = true;
+  view.querySelector<HTMLOptionElement>('[name="wind"] option[value="25"]')!.selected = true;
+  view.dispatchEvent(new Event("change"));
+  assert.deepEqual(changes(), ["Same", "Unknown"]);
 });
 
 test("Preveza to Mandraki at 5 kn takes 12h or 14h36 with no stops", () => {

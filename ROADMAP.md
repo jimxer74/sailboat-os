@@ -41,7 +41,7 @@ The [product concept and phased roadmap](docs/product-concept.md#8-proposed-road
 
 ### Voyage Intelligence (multi-objective routing)
 
-The [Windows demo](docs/voyage-demo.md) compares two Preveza to Corfu itineraries at 5 kn, saves scenarios in the browser and exposes the synthetic weather inputs. Next, compare changes across forecast runs.
+The [Windows demo](docs/voyage-demo.md) compares two Preveza to Corfu itineraries at 5 kn, saves scenarios in the browser and compares two synthetic weather runs. Next, review forecast sources and offline caching terms before connecting real data.
 
 Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
 

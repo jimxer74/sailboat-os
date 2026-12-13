@@ -14,6 +14,12 @@ Up to six distinct input sets are stored per browser and site for the current de
 2. Move departure to 07:00. Mainland arrives before weather coverage ends. Islands arrives at 21:36, with 36 minutes of unknown conditions.
 3. Choose 15:00 and 4 kn. Both arrivals fall on the following day, shown as 06:00+1 and 09:15+1.
 
+## Compare a revised forecast
+
+Open **Compare a revised forecast** to hold the itinerary, departure, speed and limits constant while swapping the weather. The original run stays on the main timeline and in saved summaries. Loading a saved scenario also recalculates the revised run. Both runs are synthetic and have no issue date. The comparison measures sensitivity to a change in conditions, without assigning probabilities.
+
+At 06:00 and 5 kn with the default limits, the original Mainland run exceeds both limits for four hours. The revised run exceeds only wind for two hours. Islands goes from zero to five hours over the wave limit. At 07:00, the final 36 minutes of Islands are unknown. Its revised exposure is at least five hours and the total change is unknown. The app never subtracts incomplete totals.
+
 ## Example data
 
 Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istion Yachting's Preveza sample itinerary, page 2](https://media.istion.com/bases/preveza/is_bb-7d-ionian_preveza-base-2.pdf#page=2). For timing comparisons, assume continuous travel at constant speed over ground with no stopovers.
@@ -23,11 +29,26 @@ Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istio
 
 Weather is invented for testing. Each row applies to its entire corridor during the indicated period, including the start and excluding the end. Conditions beyond 21:00 UTC remain unknown.
 
+### Original simulation
+
 | UTC | Mainland, 60 NM | Islands, 73 NM |
 | --- | --- | --- |
 | 06:00–09:00 | 14 kn / 0.9 m | 10 kn / 0.5 m |
 | 09:00–13:00 | 23 kn / 1.8 m | 17 kn / 1.0 m |
 | 13:00–21:00 | 16 kn / 1.1 m | 12 kn / 0.7 m |
+
+### Revised simulation
+
+| UTC | Mainland, 60 NM | Islands, 73 NM |
+| --- | --- | --- |
+| 06:00–09:00 | 14 kn / 0.9 m | 10 kn / 0.5 m |
+| 09:00–11:00 | 22 kn / 1.4 m | 17 kn / 1.0 m |
+| 11:00–16:00 | 18 kn / 1.2 m | 19 kn / 1.7 m |
+| 16:00–21:00 | 16 kn / 1.1 m | 12 kn / 0.7 m |
+
+### Verification
+
+Run `node --import tsx --test apps/web/test/voyage.test.ts`. A minute-by-minute reference checks exposure and missing coverage across 10 departures, 3 speeds, 3 wind limits, 4 wave limits, 2 itineraries and 2 simulations.
 
 The [evaluator](../apps/web/src/voyage.ts) intersects the time underway with each forecast period. Time strictly above either limit counts once. Where data is incomplete, confirmed exceedances give a lower bound. A missing measurement prevents reporting a peak for that variable.
 
