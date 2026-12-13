@@ -35,11 +35,17 @@ One forward-deck PoE camera is planned, RTSP and ONVIF, and not installed. The b
 
 ## Product concept (preliminary design)
 
-**Concept only. Not built.** [docs/product-concept.md](docs/product-concept.md) sets out SailboatOS as a whole-yacht, locally capable decision-support system on top of the v0 core, with ten principles and ten capability areas. It keeps the v0 TypeScript/Node core, treats Python as sidecar services, leaves MQTT out until justified, and keeps autopilot and MOB work as separate parked topics. Its Chapter 8 (Roadmap) was missing from the source files and is not incorporated.
+The [product concept and phased roadmap](docs/product-concept.md#8-proposed-roadmap) describe the long-term direction. Voyage Intelligence is the first proposed application after v0. Vessel Intelligence brings together performance, energy and technical monitoring. Watchkeeper Intelligence uses that evidence to help the skipper recognise developing situations. Keep the TypeScript and Signal K core. Additional services must leave local alarms independent.
 
 ### Voyage Intelligence (multi-objective routing)
 
 Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
+
+### Intelligent Watchkeeper
+
+The [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) is a long-term proposal for short-handed offshore sailing. Build on existing AIS closest-approach estimates, wind instruments and playback. Capture time-stamped evidence first, then evaluate a read-only observer and advisory recommendations against recorded encounters. Reassess whenever traffic, wind, sail configuration or data quality changes.
+
+The final two research phases concern supervised adjustments and bounded autonomy. Both would require a separate change to the advisory boundary, independent safeguards and review. Neither is authorised. The human lookout and independent Axiom and Quantum equipment remain essential.
 
 ### Vessel performance and polar calibration
 

@@ -1,0 +1,63 @@
+# Intelligent Watchkeeper
+
+**Feature proposal · 13 December 2026 · No Watchkeeper service or steering authority in v0**
+
+Watchkeeper Intelligence is the third pillar of [SailboatOS](../product-concept.md). Voyage Intelligence asks where and when to sail. Vessel Intelligence asks how this particular boat is performing. Watchkeeper asks **what is changing around us, what might matter next, and why should the skipper look now?**
+
+The primary use case is short-handed offshore sailing, including night watches. The immediate aim is to help a person on watch connect changes across instruments. Voyage Intelligence remains the first substantial development priority.
+
+## What the skipper would see
+
+> **Illustrative playback · Attention required**  
+> An AIS contact to starboard has a projected closest approach of 0.35 NM in 18 minutes if both tracks hold. Wind has risen from 17 to 23 knots and shifted 15°. Radar tracks are unavailable.  
+> **What changed** — The wind shift puts the previously considered course near a possible gybe. The earlier suggestion has been withdrawn.  
+> **Skipper review** — Check the contact and surrounding traffic on independent instruments and by lookout. Confirm the sail configuration. No course change has been sent.
+
+These are synthetic values, not alert thresholds. Each assessment should show observation times, sources, assumptions, uncertainty, missing inputs and the reason for any revision. Keep a visible history when a suggestion expires or is withdrawn. Acknowledging a notice never approves a manoeuvre.
+
+## Starting point on the HR38
+
+The [AIS code](../../apps/web/src/ais.ts) and chart already present closest point of approach (CPA) and time to closest point of approach (TCPA). The wind dial, local alarms, [logbook](../logbook.md) and simulated Signal K playback provide a starting point. Displaying individual estimates does not establish a continuous watch or a validated collision assessment.
+
+The Quantum radar connects independently to the Raymarine Axiom 7. No radar tracks reach the app today. Never join, bridge or intercept that Wi-Fi link. Radar data would require an approved, verified interface. EV-200 status and feedback remain unverified. The [daylight camera](../vision-and-jetson-concept.md) is planned and provides no present coverage. Keep the [manual remote-control study](../autopilot-control.md) separate.
+
+## Proposed Watchkeeper Intelligence Engine
+
+One local service would combine time-stamped evidence from four sources. It consumes validated observations and publishes assessments to the skipper interface. Existing alarms continue independently if this service stops.
+
+| Input | What to assess | When evidence is incomplete |
+| --- | --- | --- |
+| Traffic | AIS and any approved radar tracks, relative motion, CPA/TCPA trends, traffic density and possible crossing, overtaking or head-on encounters | Show source coverage and conflicting tracks. Withhold estimates without adequate motion data. Never infer clear water from silence. |
+| Environment | Wind shifts and gusts, waves, weather and visibility where known | Separate observations from forecasts. Mark expired forecasts and unknown visibility. |
+| Sailing | Heading, course over ground, speed, sail plan, heel and performance against the vessel profile | Flag possible tacks, gybes, reefing needs or excessive heel. Ask for missing sail information. Never operate sails. |
+| Vessel and navigation | Position, route context, chart constraints, lee shores, configured limits, sensor health and available pilot status | Identify unknown constraints. Withhold course suggestions if required evidence is missing or contradictory. |
+
+Reassess on new observations and when inputs expire. Distinguish routine conditions, developing concerns and requests for immediate human review. Show degraded coverage separately at every level. For any proposed course, check the entire encounter, including other contacts, wind angle, sail handling, sea room, vessel limits and applicable navigation rules. Explain why alternatives were rejected. A larger projected CPA alone cannot establish that a course is suitable.
+
+## Safety and authority
+
+The [IMO overview of COLREGs](https://www.imo.org/en/about/conventions/pages/colreg.aspx) describes the continuous lookout obligation under Rule 5, risk assessment under Rule 7 and action under Rule 8. Review encounter-specific rules and restricted visibility as applicable. A small heading change may be inappropriate or hard for another vessel to recognise. The product must never imply that software fulfils lookout duties, authorises sleep underway or guarantees compliance.
+
+Deterministic software owns track calculations, limits, alert decisions and invalidation. An optional language model may explain an assessment. It has no command permissions. Keep Watchkeeper notices distinct from local alarms. A lost feed must be visible even when the last assessment was routine.
+
+Any future control research would require a separately approved change to the advisory-only product boundary. An independent deterministic supervisor would check permissions, input integrity, limits and expiry before any action through an approved interface. Require immediate manual override, independent feedback, interruption alerts and a validated fallback for each failure mode. Reassess the original course before considering a return. Never presume an automatic return is safe.
+
+## Five proposed phases and acceptance criteria
+
+The first three phases are read-only. The last two are research questions with no release commitment. Passing a phase does not grant permission to steer.
+
+| Phase | Scope | Evidence required to finish |
+| --- | --- | --- |
+| 1. Evidence and replay | Define input quality and record local scenarios. | Replaying the same time-stamped fixture reproduces the same inputs and gaps. Simulated and observed records remain distinguishable. |
+| 2. Electronic observer | Track contacts, own motion and wind. Record developing concerns. | Compare CPA/TCPA with independent reference cases. Verify stale tracks expire, source losses are visible and observer failure leaves alarms running. |
+| 3. Advisory watchkeeper | Combine hazards, explain options and request skipper review. | Replay the example above and a second-contact conflict. Verify invalid advice is withdrawn, missing constraints suppress recommendations and no command is emitted. Review outcomes with skippers. |
+| 4. Supervised integration study | Study a bounded adjustment with fresh, explicit skipper approval for each proposal. | In isolation, demonstrate rejection of expired approvals, manual override, feedback checks and escalation on deviations. Require separate safety review and approval before any vessel trial. |
+| 5. Bounded autonomy research | Investigate tightly limited pre-authorisation and continuous reassessment. | Require independent safety mechanisms, documented operating limits, fault testing, extensive supervised sea evidence and regulatory review. Leave disabled if any requirement is unresolved. Human lookout remains essential. |
+
+## Evidence and implementation guidance
+
+Start with the existing fake boat and recorded Signal K data. Where available, retain target histories, own heading and speed, wind changes, pilot corrections, manual course changes, sail and reefing events, and observed outcomes. Record source, units, observation and ingestion times, quality, configuration version and the reason each assessment changed. Distinguish reported actions from inferred ones. Set local retention and export rules before continuous recording. The v0 logbook records snapshots only.
+
+Test diverging and converging tracks, parallel motion, a target changing course, conflicting sensors, stale own position, a wind shift, multiple contacts, poor visibility and loss of power or connectivity. Compare against independently reviewed scenarios. Report misses, false alerts, warning lead time, time to withdraw obsolete advice and performance by condition. Agree on tolerances before trials. Record limitations and rollback procedures.
+
+For initial development, reuse the TypeScript and Signal K foundation. Keep calculations testable without the dashboard, internet or AI. Use read-only replay first, then compare assessments with a human watch during supervised observation. Do not add a command adapter, enable pilot writes or change alarm thresholds as part of this proposal.
