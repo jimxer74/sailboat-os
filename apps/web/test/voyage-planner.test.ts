@@ -1,10 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { dominates, excluded, levels, passageTimeline, planTrip } from "../src/voyage-planner.ts";
+import { crossesLand, dominates, excluded, levels, passageTimeline, planTrip } from "../src/voyage-planner.ts";
+import { touchesLand } from "../src/voyage-coast.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
 
 const trip = { earliest: 6, latest: 12, speed: 5, arriveBy: 23, windLimit: 25, waveLimit: 2 };
+
+test("land screening catches crossings, boundary contact and enclosed legs", () => {
+  const island: [number, number][][] = [[[1,1],[1,2],[2,2],[2,1]]];
+  assert.ok(touchesLand([0,1.5], [3,1.5], island));
+  assert.ok(touchesLand([0,0], [1,1], island));
+  assert.ok(touchesLand([0,1], [3,1], island));
+  assert.ok(touchesLand([1.2,1.2], [1.7,1.7], island));
+  assert.equal(touchesLand([0,0], [0,3], island), false);
+  assert.ok(crossesLand(6,5,5));
+});
 
 test("crew flexibility selects among feasible routes and the timeline agrees with the search", () => {
   const first = planTrip(trip, 0).preferred!;
@@ -12,6 +23,7 @@ test("crew flexibility selects among feasible routes and the timeline agrees wit
   const later = planTrip(trip, 360).preferred!;
   assert.ok(first.arrival < middle.arrival && middle.arrival <= first.arrival + 2);
   assert.ok(first.dose > middle.dose && middle.dose > later.dose);
+  assert.ok(planTrip(trip, 359).preferred!.dose > later.dose);
   assert.ok(later.arrival <= trip.arriveBy);
   assert.throws(() => planTrip(trip, -1));
   const legs = passageTimeline(middle);
@@ -35,6 +47,7 @@ test("planner generates distinct earlier and lower-exposure routes within constr
     route.path.forEach((lane, row) => {
       assert.equal(excluded(row, lane), false);
       if (row) {
+        assert.equal(crossesLand(row - 1, route.path[row - 1], lane), false);
         assert.ok(Math.abs(lane - route.path[row - 1]) <= 1);
         assert.equal(excluded(row - 1, lane), false);
         assert.equal(excluded(row, route.path[row - 1]), false);

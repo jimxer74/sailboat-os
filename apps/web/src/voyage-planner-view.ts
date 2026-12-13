@@ -1,4 +1,5 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
+import { land } from "./voyage-land";
 
 const clock = (value: number) => {
   const minutes = Math.round(value * 60);
@@ -18,8 +19,12 @@ function timeline(route: Route) {
     <tbody>${legs.map(l => `<tr><th>${clock(l.start)}–${clock(l.end)}</th><td>${l.wind.toFixed(1)} kn</td><td>${l.wave.toFixed(2)} m</td></tr>`).join("")}</tbody></table>
     </details>`;
 }
-const x = (lane: number) => 45 + lane * 40;
-const y = (row: number) => 485 - row * 35;
+const x = (lon: number) => (lon - 19.65) * 410 / 1.3;
+const y = (lat: number) => 14 + (39.74 - lat) * 408;
+function projected(row: number, lane: number) {
+  const p = position(row, lane);
+  return `${x(p.longitude)},${y(p.latitude)}`;
+}
 const field = (name: keyof Trip, label: string, value: number, min: number, max: number, step = 1) =>
   `<label>${label}<input name="planner-${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required></label>`;
 
@@ -27,18 +32,21 @@ function map(options: { label: string; route: Route }[], selected: number) {
   let grid = "";
   for (let row = 0; row <= levels; row++) for (let lane = 0; lane < lanes; lane++) {
     const wave = weather(row, lane, 14).wave;
-    grid += `<rect x="${x(lane) - 19}" y="${y(row) - 17}" width="38" height="33" fill="${excluded(row, lane) ? "var(--line)" : "var(--warn)"}" opacity="${excluded(row, lane) ? 1 : wave / 4}"/>`;
+    const corners = [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]].map(([r,l]) => projected(row+r, lane+l));
+    grid += `<polygon points="${corners.join(" ")}" fill="${excluded(row, lane) ? "url(#voyage-hatch)" : "var(--warn)"}" opacity="${excluded(row, lane) ? 1 : wave / 4}"/>`;
   }
-  const routes = options.map((o, i) => `<polyline points="${o.route.path.map((lane, row) => x(lane) + "," + y(row)).join(" ")}"
+  const coast = land.map(ring => `<polygon points="${ring.map(([lon,lat]) => x(lon)+","+y(lat)).join(" ")}" fill="var(--line)" stroke="var(--muted)" stroke-width=".7"/>`).join("");
+  const routes = options.map((o, i) => `<polyline points="${o.route.path.map((lane, row) => projected(row, lane)).join(" ")}"
     fill="none" stroke="${i === selected ? "var(--sail)" : "var(--muted)"}" stroke-width="${i === selected ? 4 : 1.5}" ${i === selected ? "" : 'stroke-dasharray="4 5"'}/>`);
   const ends = [0, levels].map(row => {
     const p = position(row, 4);
-    return `<circle cx="${x(4)}" cy="${y(row)}" r="5" fill="var(--text)"/>
-      <text x="205" y="${row ? 28 : 525}" text-anchor="middle" fill="var(--text)">${row ? "Corfu" : "Preveza"} · ${p.latitude.toFixed(2)}° N, ${p.longitude.toFixed(2)}° E</text>`;
+    return `<circle cx="${x(p.longitude)}" cy="${y(p.latitude)}" r="5" fill="var(--text)"/>
+      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="middle" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${row ? "Corfu" : "Preveza"}</text>`;
   });
-  return `<svg viewBox="0 0 410 550" role="img" aria-label="Schematic search grid showing example paths and synthetic exclusion cells">
-    ${grid}${routes.filter((_, i) => i !== selected).join("")}${routes[selected] ?? ""}${ends.join("")}</svg>
-    <p>Schematic geographic grid · Not a chart.<br>Grey cells are synthetic exclusions. Amber shows simulated waves at 14:00 UTC. Solid line is the selected option.</p>`;
+  return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up Ionian bench map with example paths, coarse coastline and synthetic exclusions">
+    <defs><pattern id="voyage-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)"/></pattern></defs>
+    ${grid}${coast}${routes.filter((_, i) => i !== selected).join("")}${routes[selected] ?? ""}${ends.join("")}</svg>
+    <p>North up · Natural Earth coastline · Never use for navigation.<br>Hatching marks simulated exclusions. Amber shows simulated waves at 14:00 UTC. The solid line is selected.</p>`;
 }
 
 export function plannerView(doc: Document = document) {
@@ -46,7 +54,7 @@ export function plannerView(doc: Document = document) {
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
     <h1>Plan Preveza → Corfu</h1>
-    <p>Explore routes and departure times together. This example uses a synthetic day and assumes constant speed. No real coastline, depths or navigation restrictions are included.</p>
+    <p>Explore paths and departure times at constant speed. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable.</p>
     <form>
       <div class="planner-inputs">
         ${field("earliest", "Leave from (UTC hour)", 6, 0, 23)}

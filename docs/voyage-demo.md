@@ -6,12 +6,18 @@ The opening **Plan Preveza → Corfu** screen demonstrates the complete planning
 
 1. Set the earliest and latest departure hours, fixed cruising speed, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
-3. Compare the shortlist and use **Show on map** to highlight an option. The map is a schematic geographic grid with no coastline or depth data.
+3. Compare the shortlist and use **Show on map** to highlight an option. The north-up map shows coarse land polygons and hatched synthetic exclusions. Depth data is unavailable.
 4. Change the trip request and search again. Previous results clear as soon as the inputs change.
 
 The default 06:00–12:00 window at 5 kn produces three options. The crew can specify how much later they would accept arriving for less wave exposure. The planner highlights the least exposed candidate within that allowance after applying the hard limits. The default 120 minutes is an example. Set it to zero to prioritise earliest arrival, or 360 to explore a longer wait. If the crew preference matches an existing option, the planner highlights that option once.
 
-Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber background on the schematic stays fixed at 14:00 UTC. The leg table uses expected traversal times.
+Open **Weather through the passage** for the selected route's twelve legs, their estimated times and highest sampled wind and waves. The amber background on the map stays fixed at 14:00 UTC. The leg table uses expected traversal times.
+
+### Offline land screening
+
+The planner uses [Natural Earth land at 1:10 million](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) under its [public domain terms](https://www.naturalearthdata.com/about/terms-of-use/). The [source file](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_10m_land.geojson) had SHA-256 `1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416`. The bundled extract retains exterior rings clipped to 19.65–20.95° E and 38.82–39.74° N, rounded to five decimal places. It is specific to this search area.
+
+Each possible grid leg is checked for contact with polygon edges and enclosure within land. This includes legs with both endpoints offshore that cross a mapped island. The display uses the same polygons. The demo endpoints are offshore approximations. The land data is generalised, may omit islands and hazards, and supplies no clearance margin, depth or harbour approaches. The local Ionian chart pack ends south of the demo endpoint and is not used by this check.
 
 ### What the prototype calculates
 
@@ -21,7 +27,7 @@ For each hourly departure, four search priorities retain up to eight labels at e
 
 Wave exposure is an experimental proxy in square metres times hours. It does not predict comfort, seasickness or vessel motion. Changes of grid direction are not tacks or a validated crew-workload metric. Wind and wave direction, period, polars, currents, sailing manoeuvres, stopovers and forecast uncertainty remain to be implemented.
 
-All dates in this workflow are relative to one synthetic day. The real-weather panels below remain separate. The example exclusions are not real land or navigation restrictions. Reviewed geographic data and spatial forecast fields are required before the generated paths can support real passage planning.
+All dates in this workflow are relative to one synthetic day. The real-weather panels below remain separate. Hatched cells are artificial test restrictions. Reviewed geographic data and spatial forecast fields are required before the generated paths can support real passage planning.
 
 Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts.
 

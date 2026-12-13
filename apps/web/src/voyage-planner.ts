@@ -1,4 +1,5 @@
-/** Deterministic workflow fixture. All weather and exclusion zones are synthetic. */
+import { touchesLand } from "./voyage-coast";
+/** Deterministic workflow fixture. Weather and additional exclusion zones are synthetic. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 export type Route = {
   departure: number; arrival: number; miles: number; dose: number; turns: number;
@@ -14,6 +15,14 @@ export function position(row: number, lane: number) {
   const fraction = row / levels;
   return { latitude: 38.93 + 0.69 * fraction, longitude: 20.68 - 0.72 * fraction + (lane - 4) * 0.045 };
 }
+export function crossesLand(row: number, from: number, to: number) {
+  const a = position(row, from), b = position(row + 1, to);
+  return touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude]);
+}
+const blocked = Array.from({ length: levels }, (_, row) =>
+  Array.from({ length: lanes }, (_, from) =>
+    [-1, 0, 1].map(delta => crossesLand(row, from, from + delta))));
+
 function distance(row: number, a: number, b: number) {
   const p = position(row, a), q = position(row + 1, b);
   return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos(39.3 * Math.PI / 180));
@@ -64,6 +73,7 @@ export function planTrip(trip: Trip, extraMinutes = 120) {
             if (to < 0 || to >= lanes || excluded(row + 1, to) || (row + 1 === levels && to !== 4)) continue;
             // Both sides of a diagonal must also be clear, avoiding corner cutting.
             if (excluded(row, to) || excluded(row + 1, lane)) continue;
+            if (blocked[row][lane][to - lane + 1]) continue;
             const miles = distance(row, lane, to), duration = miles / trip.speed;
             const arrival = route.arrival + duration;
             if (arrival > trip.arriveBy) continue;
@@ -88,7 +98,7 @@ export function planTrip(trip: Trip, extraMinutes = 120) {
   const frontier = unique.filter(r => !unique.some(other => dominates(other, r)));
   const first = Math.min(...frontier.map(r => r.arrival));
   const lowestExposure = (a: Route, b: Route) => a.dose - b.dose || a.arrival - b.arrival;
-  const preferred = frontier.filter(r => r.arrival <= first + extraMinutes / 60).sort(lowestExposure)[0];
+  const preferred = frontier.filter(r => r.arrival <= first + extraMinutes / 60 + 1e-8).sort(lowestExposure)[0];
   const options: { label: string; route: Route }[] = [];
   for (const [label, score] of [
     ["Earlier arrival", (r: Route) => r.arrival],
