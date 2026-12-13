@@ -185,6 +185,7 @@ npm run generate:log
 | `docs/vision-and-jetson-concept.md` | Preliminary design for a switched Jetson Orin Nano Super vision node and forward camera (floating-hazard look-out aid), beside the Pi 4 core. Concept only. Not implemented. |
 | [Product concept](docs/product-concept.md) | Three pillars, proposed development phases and the current v0 baseline. Voyage Intelligence remains the first priority after v0. |
 | [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) | Proposed offshore watch assistance, evidence and acceptance criteria. No steering authority. |
+| [Weather data sources](docs/weather-data-sources.md) | Research on marine weather models, point APIs and open GRIB/NetCDF feeds, with licences and a layered sourcing strategy. Not implemented. |
 
 ## Development without the full stack
 

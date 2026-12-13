@@ -41,6 +41,8 @@ The [product concept and phased roadmap](docs/product-concept.md#8-proposed-road
 
 ### Voyage Intelligence (multi-objective routing)
 
+The [weather data sources research](docs/weather-data-sources.md) compares open point APIs, gridded GRIB2/NetCDF feeds, Mediterranean high-resolution sources and optional paid APIs, and proposes a layered sourcing strategy. It is a research reference only. Nothing in it is implemented.
+
 Compare route alternatives by boat performance, wind, waves, currents, forecast uncertainty, crew comfort and workload, safety margins, daylight arrival, and energy. Hard constraints stay separate from soft objectives, and trade-offs are shown per component, never as one unexplained score. It is advice and does not steer. The first deliverable is a laptop prototype with deterministic test scenarios, with no AI hardware. It extends the weather routing agent and time-series log notes below, and runs on the boat where it can.
 
 ### Intelligent Watchkeeper
