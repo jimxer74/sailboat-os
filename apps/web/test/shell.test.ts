@@ -11,7 +11,7 @@ import {
 } from "../src/header-points.ts";
 import { launcherItems, pageFromHash } from "../src/home.ts";
 
-test("Home lists every layout page and Log, and unknown hashes return Home", () => {
+test("Home lists layout pages and built-in tools, and unknown hashes return Home", () => {
   const items = launcherItems([
     { id: "now", name: "Now", icon: "boat" },
     { id: "wind", name: "Wind", icon: "wind" },
@@ -19,11 +19,12 @@ test("Home lists every layout page and Log, and unknown hashes return Home", () 
   ]);
   assert.deepEqual(
     items.map((item) => item.id),
-    ["now", "wind", "alarms", "log"],
+    ["now", "wind", "alarms", "log", "voyage/demo"],
   );
   assert.equal(pageFromHash("", ["now"]), "home");
   assert.equal(pageFromHash("#now", ["now"]), "now");
   assert.equal(pageFromHash("#log", ["now"]), "log");
+  assert.equal(pageFromHash("#voyage/demo", ["now"]), "voyage/demo");
   assert.equal(pageFromHash("#config", ["now"]), "config");
   assert.equal(pageFromHash("#missing", ["now"]), "home");
 });

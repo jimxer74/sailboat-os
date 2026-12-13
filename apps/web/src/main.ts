@@ -21,7 +21,9 @@ import { loadWindAis, saveWindAis, windAisFromInput } from "./wind-ais";
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
-import { CONFIG_PAGE, HOME_PAGE, launcherItems, pageFromHash } from "./home";
+import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, launcherItems, pageFromHash } from "./home";
+import { renderVoyage } from "./voyage-view";
+import "./voyage.css";
 import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
 import {
@@ -121,6 +123,7 @@ let logBusy = false;
 let logStamp = 0;
 let appNight = false;
 let builtKey = "";
+let voyageView: HTMLElement | undefined;
 let layoutBand = layoutWidthBand(window.innerWidth);
 let deferredPaint = false;
 let pendingSlot = "list";
@@ -351,7 +354,7 @@ byId("manage-toggle").addEventListener("click", () => {
   returnPageId = activePageId;
   editing = true;
   undo = [];
-  if (activePageId === LOG_PAGE || activePageId === HOME_PAGE || activePageId === CONFIG_PAGE) {
+  if (isSpecialPage(activePageId)) {
     activePageId = pagesForDevice(layout)[0]?.id ?? "now";
   }
   builtKey = "";
@@ -444,6 +447,12 @@ function paint(): void {
   }
   if (activePageId === CONFIG_PAGE) {
     paintConfig();
+    return;
+  }
+  if (activePageId === VOYAGE_PAGE) {
+    voyageView ??= renderVoyage();
+    if (pageRoot.firstElementChild !== voyageView) pageRoot.replaceChildren(voyageView);
+    builtKey = VOYAGE_PAGE;
     return;
   }
   if (activePageId === LOG_PAGE) {
@@ -1012,11 +1021,11 @@ function syncConfigureButton(): void {
 }
 
 function isSpecialPage(id: string): boolean {
-  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE;
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE;
 }
 
 function openPage(id: string): void {
-  if (id === HOME_PAGE || id === CONFIG_PAGE) editing = false;
+  if (isSpecialPage(id)) editing = false;
   activePageId = id;
   const hash = id === HOME_PAGE ? "" : `#${id}`;
   if (location.hash !== hash) history.replaceState(null, "", `${location.pathname}${location.search}${hash}`);

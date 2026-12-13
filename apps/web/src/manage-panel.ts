@@ -1,6 +1,8 @@
+import { VOYAGE_PAGE } from "./home";
+
 /** The Manage icon is only for a page whose layout can be edited. */
 export function manageButtonVisible(pageId: string): boolean {
-  return pageId !== "home" && pageId !== "config" && pageId !== "log";
+  return pageId !== "home" && pageId !== "config" && pageId !== "log" && pageId !== VOYAGE_PAGE;
 }
 
 /** Manage is only for a layout page, and only while editing is on. */

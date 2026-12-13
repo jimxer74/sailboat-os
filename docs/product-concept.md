@@ -1,6 +1,6 @@
 # SailboatOS product concept
 
-**Status: Product concept / architecture direction. Not implemented, beyond the v0 foundation.** Nothing in this page adds code, a build step, or a dependency. SailboatOS v0 stays observe and advise only. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
+**Status as of 13 December 2026.** The v0 foundation now includes an optional [bench recorder](history.md) and a [simulated voyage comparison](voyage-demo.md). The broader architecture remains proposed. SailboatOS stays observe and advise only. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
 
 Updated 13 December 2026 using the complete 12 December handbook (chapters 1–11), the local HR38 implementation and the [Intelligent Watchkeeper](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) proposal. The roadmap describes intended work. The v0 column below records what exists.
 
@@ -92,7 +92,7 @@ Ten areas. They are prospective, unless already in v0. The "In v0 today" column 
 | # | Area | Handbook content | In v0 today |
 | --- | --- | --- | --- |
 | 1 | Navigation and voyage awareness | Position, course, SOG, heading, passage planning, route alternatives, ETA, watch handover and log summaries. The certified plotter stays authoritative. | Chart widget (observe-only), logbook v1, Nav page from the layout. No planning or ETA. |
-| 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | Nothing. |
+| 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | Fictional routes only. Fixed-speed ETA, peak wind and waves, time above chosen limits and weather gaps. |
 | 3 | Weather and sea-state intelligence | Ingest and cache forecasts, track age, source and uncertainty, compare forecast with observed onboard conditions, and visually distinguish forecast, observation, estimate, and AI explanation. | Nothing. No forecast source is in the repo. |
 | 4 | Vessel performance and sailing intelligence | Vessel profile, polars or empirical curves calibrated from real sailing data, actual against expected performance, leeway and current, sail configuration notes, detection of persistent deviation. | Wind dial and apparent-wind alarm. No polars, no performance log. |
 | 5 | Collision and floating-hazard awareness | A daylight-first forward marine IP/RTSP camera for floating hazards that AIS and radar do not show. Conservative, sensor-fused warnings with confidence and limitations. Night detection is harder and costlier. Never claim clear water from an absence of detections. | AIS target list and CPA/TCPA highlight. See [vision-and-jetson-concept.md](vision-and-jetson-concept.md). |
@@ -100,7 +100,7 @@ Ten areas. They are prospective, unless already in v0. The "In v0 today" column 
 | 7 | Energy management | Battery state, voltage, current and charge sources, major-load tracking, energy balance and autonomy, conservation suggestions, accounting for the draw of onboard compute and sensors. Never treat a state-of-charge estimate as a safety guarantee. | House-bank current from the SmartShunt, battery alarms. Per-Renogy paths show "not available". |
 | 8 | Technical monitoring and maintenance | Engine and electrical measurements, run time and service intervals, maintenance log, parts and notes, evidence-based trend detection without diagnosing a mechanical fault from a single reading. | Nothing. Engine RPM on NMEA 2000 is unverified. |
 | 9 | Local AI assistant | Natural-language questions on current state, explaining route comparisons and alerts, summarising weather, passage, and watch handovers, searching local manuals, checklists and maintenance logs, exploring scenarios through approved deterministic services. Never fabricates sensor values, citations, or actions. | Nothing. Hardware research in [local-llm-hardware.md](local-llm-hardware.md). |
-| 10 | Logging, history and learning | Voyage and route history, observed against forecast, polar calibration, energy and maintenance logs, exportable records. Adaptive learning must be inspectable and never silently alter safety limits. | Logbook v1 (append-only, CSV export). No time-series log yet. |
+| 10 | Logging, history and learning | Voyage and route history, observed against forecast, polar calibration, energy and maintenance logs, exportable records. Adaptive learning must be inspectable and never silently alter safety limits. | Logbook v1 (append-only, CSV export). Optional bounded SQLite bench history with JSONL export and offline replay. |
 
 ## 4. Safety and operational boundaries
 
@@ -243,7 +243,7 @@ The handbook has an established-direction table, open product and technical ques
 
 ### Still open
 
-- Which passage, forecast fixture and performance assumptions should anchor the first Voyage Intelligence comparison?
+- Which representative passage and performance assumptions should follow the fictional comparison?
 - Sources and licences for forecasts, polars, and maritime vision datasets.
 - Where heavy analysis runs: laptop, a later Jetson, or the cloud when online. The principle is that alarms never depend on it.
 - Whether and when SQLite replaces JSON and JSONL for structured history.
@@ -280,11 +280,12 @@ One correction to a path sometimes quoted: the alarm engine and the ntfy stub li
 | Alarm styling | AI and decision-support notices are visually distinct from the deterministic alarm engine's alarms. |
 | 13 December 2026 · Handbook | The complete handbook supersedes the partial summary from 12 December. Section 8 restores the proposed sequence alongside the existing project roadmap. |
 | 13 December 2026 · Watchkeeper | Treat integrated watch assistance as a long-term pillar because traffic and sailing conditions interact. Preserve the advisory boundary and keep control research separate. |
+| 13 December 2026 · Voyage demo | Use fictional corridors and adjustable constant speed for a repeatable comparison while verified HR38 performance and route data are unavailable. Defer polar-based and geographic evaluation. |
 
 ### Tensions and caveats found
 
 - **Forecast data needs an uplink.** Forecasts are fetched when the boat is online, then cached. Routing must degrade to "forecast stale or missing", which is one of the test scenarios.
-- **Polars are not recorded.** No designer or measured polar for the HR38 is in the repository. Hull dimensions are not in the boat file. Measured polars need the time-series log, which is not built.
+- **Polars are not recorded.** No designer or measured polar for the HR38 is in the repository. Hull dimensions are not in the boat file. Measured polars require verified sailing observations. The bench recorder captures simulated data.
 - **Crew comfort needs motion data.** Without attitude on the bus, comfort and fatigue proxies are weak. Keep the handbook's rule: no medical or psychological claims.
 - **Energy autonomy figures are estimates.** The SmartShunt state of charge is an estimate. The handbook already says never to treat it as a safety guarantee.
 - **Maintenance monitoring needs data sources.** Engine hours and RPM are unverified on the bus.
