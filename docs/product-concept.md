@@ -191,6 +191,8 @@ Relation to the roadmap: the existing "Weather routing agent" and "Time-series l
 
 ## 8. Proposed roadmap
 
+The [dated development plan](DEVELOPMENT_PLAN.md) schedules these capabilities against boat availability. Development uses a bench and simulated data through May 2027, with onboard survey, wiring and setup starting in June 2027 at the earliest. It includes a capacity assumption, release scope and acceptance evidence.
+
 The handbook proposes the following sequence. Existing v0 work overlaps several phases. The numbers describe development order, without certifying completion.
 
 | Phase | Outcome |
