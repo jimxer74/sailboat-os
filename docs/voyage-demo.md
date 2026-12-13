@@ -26,6 +26,18 @@ Open **Wind**, **Gusts** or **Waves** below the forecast comparison. Each [Windy
 
 The links contain no vessel position, identifiers or saved inputs. SailboatOS does not read a Windy account, download tiles or import forecasts. [Windy Premium and API access are separate products](https://community.windy.com/topic/43626/windy-package-per-year-detail). The [Point Forecast testing tier](https://api.windy.com/point-forecast/pricing) changes data for development and cannot supply real forecast values for the comparison.
 
+## Real forecast at the Ionian test point
+
+Open **Real forecast · Ionian test point** and select **Refresh from Open-Meteo** while online. The browser requests wind and waves for 39.27° N, 20.33° E. This fixed regional example has no relationship to the boat's current location. No login, live position or saved scenario is sent. The two requests run only on a manual refresh.
+
+The panel shows the next twelve whole UTC hours. Times in the table use month-day and hour-minute. DWD ICON Global provides wind at 10 m in knots and DWD GWAM provides significant wave height in metres. The nearest model cells can differ. The panel displays both returned locations, matches times exactly and labels missing values. The forecast applies to one point only. It never feeds the passage comparison, alarm engine or Windy links.
+
+To check offline behaviour, refresh once, disconnect, then reopen the panel in the same browser and site. For an offline page reload use the standalone demo or a previously cached PWA. The last validated pair is stored locally. Failed requests leave that pair intact. A storage failure limits the new download to the current tab.
+
+The six-hour expiry is a bench policy measured from retrieval. The API responses do not establish when the models ran. The display suppresses readings after expiry, when the device clock precedes retrieval or when no matching hours remain. A refresh can retrieve the same model run. Do not use this experiment for navigation.
+
+Data credit goes to [Deutscher Wetterdienst](https://www.dwd.de/) through [Open-Meteo weather](https://open-meteo.com/en/docs) and [marine forecasts](https://open-meteo.com/en/docs/marine-weather-api). The display aligns and rounds the data under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [free API terms](https://open-meteo.com/en/terms) restrict use to non-commercial purposes and impose rate limits. Revisit these terms before distribution or scheduled downloads.
+
 ## Example data
 
 Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istion Yachting's Preveza sample itinerary, page 2](https://media.istion.com/bases/preveza/is_bb-7d-ionian_preveza-base-2.pdf#page=2). For timing comparisons, assume continuous travel at constant speed over ground with no stopovers.

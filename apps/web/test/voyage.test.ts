@@ -42,7 +42,7 @@ test("Windy maps use a fixed regional view and never include boat or scenario da
   const view = renderVoyage(document);
   view.querySelector<HTMLOptionElement>('[name="departure"] option[value="900"]')!.selected = true;
   view.dispatchEvent(new Event("change"));
-  const links = Array.from(view.querySelectorAll("a"));
+  const links = Array.from(view.querySelectorAll(".voyage-windy a"));
   assert.deepEqual(links.map(a => a.getAttribute("href")), ["wind", "gust", "waves"].map(layer =>
     `https://www.windy.com/?${layer},39.27,20.33,8`));
   for (const link of links) {

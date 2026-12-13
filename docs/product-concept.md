@@ -282,6 +282,7 @@ One correction to a path sometimes quoted: the alarm engine and the ntfy stub li
 | 13 December 2026 · Watchkeeper | Treat integrated watch assistance as a long-term pillar because traffic and sailing conditions interact. Preserve the advisory boundary and keep control research separate. |
 | 13 December 2026 · Voyage demo | Use fictional corridors and adjustable constant speed for a repeatable comparison while verified HR38 performance and route data are unavailable. Defer polar-based and geographic evaluation. |
 | 13 December 2026 · Passage selection | The owner chose Preveza to Corfu at 5 kn, superseding the fictional corridors. The demo assumes Mandraki as the endpoint and uses approximate itinerary distances with synthetic weather. |
+| 13 December 2026 · Weather bench | Keep Windy.com for visual review. Test DWD wind and waves through Open-Meteo in a [separate single-point panel](voyage-demo.md#real-forecast-at-the-ionian-test-point) with a manual refresh and local expiry. The route simulator remains independent until time and location coverage are established. |
 
 ### Tensions and caveats found
 

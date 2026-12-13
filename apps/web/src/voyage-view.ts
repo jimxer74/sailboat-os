@@ -1,3 +1,4 @@
+import { forecastView } from "./forecast-view";
 import { compareRoute, demoRoutes, revisedRoutes, type Candidate, type Comparison, type Passage } from "./voyage";
 import { choices, defaults, edition, maxScenarios, readScenarios, samePlan, writeScenarios, type ScenarioStorage } from "./voyage-scenarios";
 
@@ -99,6 +100,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       ${weatherTable(revisedRoutes, "Revised")}
     </details>
     <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>`;
+  root.querySelector(".voyage-windy")!.after(forecastView(doc, storage));
   const results = root.querySelector(".voyage-results")!;
   const save = root.querySelector<HTMLButtonElement>(".voyage-save")!;
   const saved = root.querySelector(".voyage-saved")!;

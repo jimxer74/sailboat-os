@@ -59,6 +59,8 @@ The [Windows recorder](history.md) captures selected simulated readings in a sep
 
 The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for early owner review. It compares two Preveza to Corfu itineraries at the owner's assumed 5 kn, shows synthetic weather inputs and gaps, and saves scenarios locally. Vessel inputs, real forecast provenance and the wider scenario matrix remain open. The earlier recovery and Pi checks still apply.
 
+An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ionian-test-point) now shows real forecasts at one fixed point. Windows checks covered manual download and offline display. This leaves route-wide coverage, issue times and onboard validation open.
+
 ### Planned cycles
 
 | Cycle | Dates | Reviewable result |

@@ -42,6 +42,9 @@
 .voyage caption { text-align: left; margin-top: .75rem; }
 .voyage details table { margin-bottom: 1rem; }
 .voyage-windy { margin: 1rem 0; }
+.ionian-forecast a { color: var(--sail); }
+.ionian-forecast small { display: block; padding: .8rem 0; }
+.ionian-forecast table { font-size: .85rem; }
 .voyage-windy > div { display: flex; flex-wrap: wrap; gap: .5rem; }
 .voyage-windy a {
   display: inline-flex; align-items: center; justify-content: center; flex: 1;
