@@ -4,6 +4,7 @@ export const HOME_PAGE = "home";
 export const CONFIG_PAGE = "config";
 export const LOG_PAGE_ID = "log";
 export const VOYAGE_PAGE = "voyage/demo";
+export const WATCHKEEPER_PAGE = "watchkeeper";
 
 export type LauncherItem = { id: string; name: string; icon: string };
 
@@ -13,6 +14,7 @@ export function launcherItems(pages: readonly Pick<Page, "id" | "name" | "icon">
     ...pages.map(({ id, name, icon }) => ({ id, name, icon })),
     { id: LOG_PAGE_ID, name: "Log", icon: "log" },
     { id: VOYAGE_PAGE, name: "Voyage demo", icon: "voyage" },
+    { id: WATCHKEEPER_PAGE, name: "Watchkeeper", icon: "watch" },
   ];
 }
 
@@ -20,7 +22,7 @@ export function launcherItems(pages: readonly Pick<Page, "id" | "name" | "icon">
 export function pageFromHash(hash: string, pageIds: readonly string[]): string {
   const id = decodeURIComponent(hash.replace(/^#/, "").trim());
   if (!id || id === HOME_PAGE) return HOME_PAGE;
-  if (id === LOG_PAGE_ID || id === CONFIG_PAGE || id === VOYAGE_PAGE) return id;
+  if (id === LOG_PAGE_ID || id === CONFIG_PAGE || id === VOYAGE_PAGE || id === WATCHKEEPER_PAGE) return id;
   if (pageIds.includes(id)) return id;
   return HOME_PAGE;
 }

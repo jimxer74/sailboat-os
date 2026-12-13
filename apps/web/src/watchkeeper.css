@@ -1,0 +1,50 @@
+/* Intelligent Watchkeeper observer panel. Calm, outlined advisory styling:
+   never the filled red of the alarm banner. Uses theme variables so day and night (red) both work. */
+.watchkeeper {
+  --wk-accent: #7cc4e8;
+  --wk-accent-soft: rgb(124 196 232 / 12%);
+  --wk-caution: #d9c27a;
+  max-width: 56rem; margin: 1.25rem auto; padding: 0 1rem 2rem;
+  color: var(--text); font-variant-numeric: tabular-nums;
+}
+[data-theme="night"] .watchkeeper {
+  --wk-accent: #e7b2aa;
+  --wk-accent-soft: rgb(231 178 170 / 10%);
+  --wk-caution: #e6c27a;
+}
+.watchkeeper h1 { margin: .2rem 0 .5rem; font-size: clamp(1.5rem, 5vw, 2.2rem); }
+.watchkeeper h2 { margin: 0 0 .5rem; font-size: 1rem; color: var(--sail); text-transform: none; letter-spacing: normal; }
+.watchkeeper p { margin: .35rem 0; line-height: 1.45; }
+.wk-eyebrow { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; }
+.wk-badges { display: flex; flex-wrap: wrap; gap: .4rem; margin: .3rem 0 .4rem; }
+.wk-badge {
+  display: inline-block; padding: .2rem .6rem; border-radius: 999px; font-size: .8rem;
+  border: 1px dashed var(--wk-accent); color: var(--wk-accent); background: var(--wk-accent-soft);
+}
+.wk-origin[data-origin="simulated"] { border-style: dotted; color: var(--muted); border-color: var(--muted); background: transparent; }
+.wk-note, .wk-foot, .wk-empty, .wk-age, .wk-since, .wk-source-note, .wk-when { color: var(--muted); font-size: .88rem; }
+.wk-degraded, .wk-failure {
+  border: 1px dashed var(--wk-caution); border-left-width: 4px; color: var(--text);
+  background: transparent; padding: .55rem .75rem; border-radius: .5rem; margin: .75rem 0;
+}
+.wk-failure { border-color: var(--wk-accent); }
+.wk-sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr)); gap: .6rem; margin: 1rem 0; }
+.wk-source { border: 1px solid var(--line); border-radius: .6rem; padding: .65rem .75rem; background: var(--bg-raise); }
+.wk-source h2 { font-size: .95rem; margin-bottom: .35rem; }
+.wk-quality {
+  display: inline-block; padding: .1rem .5rem; border-radius: .35rem; font-size: .8rem; font-weight: 600;
+  border: 1px solid var(--line); color: var(--muted);
+}
+.wk-quality[data-quality="valid"] { color: var(--ok); border-color: var(--ok); }
+.wk-quality[data-quality="stale"], .wk-quality[data-quality="estimated"] { color: var(--wk-caution); border-color: var(--wk-caution); border-style: dashed; }
+.wk-quality[data-quality="missing"] { color: var(--muted); border-style: dotted; }
+.wk-quality[data-quality="invalid"] { color: var(--wk-caution); border-color: var(--wk-caution); text-decoration: line-through; }
+.wk-concerns, .wk-withheld, .wk-history { border-top: 1px solid var(--line); padding-top: .8rem; margin-top: .8rem; }
+.wk-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .45rem; }
+.wk-list li { font-size: .92rem; }
+.wk-concern {
+  display: grid; gap: .15rem; padding: .55rem .7rem; border-radius: .5rem;
+  border: 1px solid var(--wk-accent); border-left-width: 4px; background: var(--wk-accent-soft);
+}
+.wk-evidence { font-size: .9rem; }
+.wk-history time { color: var(--muted); margin-right: .35rem; }

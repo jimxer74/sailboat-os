@@ -1,6 +1,6 @@
 # Watchkeeper phase 2: electronic observer
 
-**Design and implementation · 13 December 2026 · Pure modules with tests. Not wired to a screen. No notice, no alarm change, no command path.**
+**Design and implementation · 13 December 2026 · Pure modules with tests, plus a read-only panel at `#watchkeeper`. No notice, no alarm change, no command path.**
 
 This is the Phase 2 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It builds on the [phase 1 evidence record and replay](watchkeeper-phase1.md) and does not change it. Phase 3 (advisory text, a second-contact conflict, withdrawn suggestions) stays closed.
 
@@ -112,9 +112,26 @@ A steady close-quarters situation with no further change closes the concern afte
 | Invalid values | NaN, negative SOG, latitude 95 and future time are `invalid`, never numbers or 0. |
 | Safety | No output key names a command, acknowledgement, steering, autopilot or alarm limit. Purity. Isolation from the alarm engine. |
 
+## Read-only panel
+
+Open **Watchkeeper** from the Home launcher, or go to `#watchkeeper`.
+
+| Path | Role |
+| --- | --- |
+| `apps/web/src/watchkeeper-view.ts` | `instantFromLive` (live Signal K readings and AIS targets to an evidence instant), `createWatchkeeperBridge` (`sample` through `observeGuarded`, `tick` through `expire`), `renderWatchkeeper`. |
+| `apps/web/src/watchkeeper.css` | Outlined, calm styling with theme variables for day and night. No alarm colours or banner classes. |
+| `apps/web/test/watchkeeper-view.test.ts` | linkedom tests for the panel and the bridge. |
+
+- The browser samples every 2 seconds from the same `live` readings and AIS targets the other pages use, whichever page is open, so trends keep building in the background. Ages come from each reading's receive time, so a stopped feed turns `stale` and then `missing` on its own.
+- Own course, speed and heading share the fix time. A reading more than 15 s older than the position counts as not present.
+- A present but malformed value becomes `invalid`, never 0. Paths come from the boat config.
+- Origin is `observed` only when the server reports `simulated: false`. Otherwise it is `simulated`. Switching origin starts a separate watch.
+- The panel shows a badge reading "Observer · Advisory only — independent of alarms", the origin, a degraded-coverage line, five source cards (quality, data age, time of last change), open concerns with evidence and times, assessments not made and why, and recent changes. A failed step shows "Observer stopped … Deterministic alarms keep running independently." The previous observation stays visible.
+- It has no buttons, inputs, links or acknowledgement. A test checks this.
+- Shared wiring is additive: `WATCHKEEPER_PAGE` and a launcher item in `home.ts`, an icon in `home-view.ts`, no Manage panel in `manage-panel.ts`, and in `main.ts` imports, one page branch, the special-page check and a 2 s sampler. `shell.test.ts` expects the new launcher item.
+
 ## Held for later
 
-- **Wiring.** A read-only Watchkeeper panel fed from the browser's existing Signal K state, visually distinct from alarms, showing sources, open concerns and withheld kinds. This touches shared files (`main.ts` or `screen.ts`) and waits for Jani's go-ahead.
 - **Observed recordings** and comparison with a human watch.
 - **Phase 3.** Combining concerns into skipper-review text, the second-contact conflict, withdrawal of advice, and suppression of recommendations when constraints are missing.
 - Radar, visibility, sail plan, heel and pilot status remain outside schema 1.

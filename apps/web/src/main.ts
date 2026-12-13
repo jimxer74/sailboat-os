@@ -24,6 +24,9 @@ import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint,
 import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, launcherItems, pageFromHash } from "./home";
 import { renderVoyage } from "./voyage-view";
 import "./voyage.css";
+import { WATCHKEEPER_PAGE } from "./home";
+import { createWatchkeeperBridge, instantFromLive, renderWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
+import "./watchkeeper.css";
 import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
 import {
@@ -124,6 +127,7 @@ let logStamp = 0;
 let appNight = false;
 let builtKey = "";
 let voyageView: HTMLElement | undefined;
+const watchkeeper = createWatchkeeperBridge();
 let layoutBand = layoutWidthBand(window.innerWidth);
 let deferredPaint = false;
 let pendingSlot = "list";
@@ -457,6 +461,10 @@ function paint(): void {
   }
   if (activePageId === LOG_PAGE) {
     paintLog();
+    return;
+  }
+  if (activePageId === WATCHKEEPER_PAGE) {
+    paintWatchkeeper();
     return;
   }
   const key = JSON.stringify({
@@ -1021,7 +1029,7 @@ function syncConfigureButton(): void {
 }
 
 function isSpecialPage(id: string): boolean {
-  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE;
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === WATCHKEEPER_PAGE;
 }
 
 function openPage(id: string): void {
@@ -1427,3 +1435,29 @@ function asPosition(value: unknown): { latitude: number; longitude: number } | n
   if (typeof record.latitude !== "number" || typeof record.longitude !== "number") return null;
   return { latitude: record.latitude, longitude: record.longitude };
 }
+
+// Intelligent Watchkeeper: read-only observer panel. Samples live readings every 2 s; never acts on the boat.
+function sampleWatchkeeper(): void {
+  watchkeeper.sample(
+    instantFromLive({
+      nowMs: Date.now(),
+      live,
+      paths: boat?.paths ?? {},
+      contacts: [...aisTargets.values()],
+      limits: boat?.ais ?? DEFAULT_AIS_LIMITS,
+    }),
+    boat?.simulated === false ? "observed" : "simulated",
+  );
+  if (activePageId === WATCHKEEPER_PAGE) paintWatchkeeper();
+}
+
+function paintWatchkeeper(): void {
+  if (!watchkeeper.snapshot().observation) sampleWatchkeeper();
+  const snapshot = watchkeeper.snapshot();
+  const key = `${WATCHKEEPER_PAGE}:${watchkeeperViewKey(snapshot, Date.now())}`;
+  if (key === builtKey && pageRoot.firstElementChild?.classList.contains("watchkeeper")) return;
+  builtKey = key;
+  pageRoot.replaceChildren(renderWatchkeeper(snapshot, Date.now()));
+}
+
+setInterval(sampleWatchkeeper, 2000);
