@@ -52,6 +52,8 @@ export type WindAisMarker = WindAisCandidate & {
   selected: boolean;
   /** True when this target is at alarm level under an active ais-cpa alarm. */
   alarmed: boolean;
+  /** Level under an active ais-cpa alarm. Absent means none. */
+  level?: AisThreatLevel;
 };
 
 export function readWindAis(raw: string | null): WindAisSettings {
@@ -108,40 +110,46 @@ export function relativeDegrees(targetRad: number | null, ownRad: number | null)
   return wrapDegrees(radiansToDegrees(targetRad) - radiansToDegrees(ownRad));
 }
 
-/** An AIS target that caused the deterministic AIS CPA alarm, as the alarm engine names it. */
-export type AlarmedAisTarget = { id: string; mmsi: string | null };
+/** An AIS target under an active deterministic AIS CPA alarm, as the alarm engine names it. */
+export type AlarmedAisTarget = { id: string; mmsi: string | null; level: "warning" | "alarm" };
+export type AisThreatLevel = "none" | "warning" | "alarm";
 
 /** Triangle fill for a target at alarm level under an active ais-cpa alarm. */
 export const AIS_ALARMED_COLOR = "#ff3b30";
+/** Triangle fill for a target at warning level: SailboatOS --warn, day #f0c36a and night #ff8d78. */
+export const AIS_WARNING_COLOR = "var(--warn)";
 /** Triangle fill for every other AIS target on the wind dial. */
 export const AIS_IDLE_COLOR = "#8a97a0";
 
-export function aisTriangleColor(alarmed: boolean): string {
-  return alarmed ? AIS_ALARMED_COLOR : AIS_IDLE_COLOR;
+export function aisTriangleColor(level: AisThreatLevel): string {
+  if (level === "alarm") return AIS_ALARMED_COLOR;
+  if (level === "warning") return AIS_WARNING_COLOR;
+  return AIS_IDLE_COLOR;
 }
 
 type AlarmLike = { id: string; severity: string; details?: Record<string, unknown> | null };
 type ThreatLike = { targetId?: unknown; mmsi?: unknown; level?: unknown };
 
 /**
- * Targets that caused an alarm: the active ais-cpa alarm is at severity
- * "alarm", and the target is either the one named in the alarm details (also
- * kept while the alarm is held after data loss) or a current threat at alarm
- * level. A warning-level ais-cpa alarm marks nobody.
+ * Targets under an active ais-cpa alarm, with their level. The target named in
+ * the alarm details (also kept while the alarm is held after data loss) takes
+ * the alarm's severity. Current threats add their own level while the alarm is
+ * active. Where a target appears twice, alarm beats warning. Nothing is listed
+ * when no ais-cpa alarm is active.
  */
 export function alarmedAisTargets(alarms: readonly AlarmLike[], threats: readonly ThreatLike[] = []): AlarmedAisTarget[] {
-  const active = alarms.find((alarm) => alarm.id === "ais-cpa" && alarm.severity === "alarm");
+  const active = alarms.find((alarm) => alarm.id === "ais-cpa" && (alarm.severity === "alarm" || alarm.severity === "warning"));
   if (!active) return [];
   const out: AlarmedAisTarget[] = [];
-  const add = (id: unknown, mmsi: unknown) => {
+  const add = (id: unknown, mmsi: unknown, level: "warning" | "alarm") => {
     const targetId = typeof id === "string" && id ? id : null;
     const mmsiText = typeof mmsi === "string" && mmsi ? mmsi : typeof mmsi === "number" ? String(mmsi) : null;
     if (!targetId && !mmsiText) return;
-    out.push({ id: targetId ?? `vessels.urn:mrn:imo:mmsi:${mmsiText}`, mmsi: mmsiText ?? mmsiFromId(targetId) });
+    out.push({ id: targetId ?? `vessels.urn:mrn:imo:mmsi:${mmsiText}`, mmsi: mmsiText ?? mmsiFromId(targetId), level });
   };
-  add(active.details?.targetId, active.details?.mmsi);
+  add(active.details?.targetId, active.details?.mmsi, active.severity === "alarm" ? "alarm" : "warning");
   for (const threat of threats) {
-    if (threat.level === "alarm") add(threat.targetId, threat.mmsi);
+    if (threat.level === "alarm" || threat.level === "warning") add(threat.targetId, threat.mmsi, threat.level);
   }
   return out;
 }
@@ -150,9 +158,24 @@ function mmsiFromId(id: string | null): string | null {
   return id?.match(/mmsi:(\d+)$/)?.[1] ?? null;
 }
 
-export function isAlarmedAisTarget(target: { id: string; mmsi: string | null }, alarmed: readonly AlarmedAisTarget[]): boolean {
+function matches(target: { id: string; mmsi: string | null }, item: AlarmedAisTarget): boolean {
   const mmsi = target.mmsi ?? mmsiFromId(target.id);
-  return alarmed.some((item) => item.id === target.id || (mmsi != null && (item.mmsi === mmsi || mmsiFromId(item.id) === mmsi)));
+  return item.id === target.id || (mmsi != null && (item.mmsi === mmsi || mmsiFromId(item.id) === mmsi));
+}
+
+export function aisTargetLevel(target: { id: string; mmsi: string | null }, alarmed: readonly AlarmedAisTarget[]): AisThreatLevel {
+  let level: AisThreatLevel = "none";
+  for (const item of alarmed) {
+    if (!matches(target, item)) continue;
+    if (item.level === "alarm") return "alarm";
+    level = "warning";
+  }
+  return level;
+}
+
+/** True when the target is at alarm level. */
+export function isAlarmedAisTarget(target: { id: string; mmsi: string | null }, alarmed: readonly AlarmedAisTarget[]): boolean {
+  return aisTargetLevel(target, alarmed) === "alarm";
 }
 
 const MIN_SIZE = 7;
@@ -173,7 +196,7 @@ export function buildWindAis(input: {
   headingRad: number | null;
   settings: WindAisSettings;
   selectedId: string | null;
-  /** Targets that caused an active AIS CPA alarm. Absent means none. */
+  /** Targets under an active AIS CPA alarm, with level. Absent means none. */
   alarmed?: readonly AlarmedAisTarget[];
 }): { markers: WindAisMarker[]; focus: WindAisMarker | null } {
   if (!input.settings.enabled) return { markers: [], focus: null };
@@ -192,8 +215,9 @@ export function buildWindAis(input: {
     ...item,
     relBearingDeg: relativeDegrees(item.bearingRad, input.headingRad),
     relCogDeg: relativeDegrees(item.cogRad, input.headingRad),
-    alarmed: isAlarmedAisTarget(item, input.alarmed ?? []),
-    color: aisTriangleColor(isAlarmedAisTarget(item, input.alarmed ?? [])),
+    alarmed: aisTargetLevel(item, input.alarmed ?? []) === "alarm",
+    level: aisTargetLevel(item, input.alarmed ?? []),
+    color: aisTriangleColor(aisTargetLevel(item, input.alarmed ?? [])),
     size: aisTriangleSize(item.sogMps),
     selected: item.id === focusId,
   }));
@@ -232,7 +256,11 @@ export function aisTriangleMarkup(marker: WindAisMarker): string {
   const turn = marker.relBearingDeg;
   const points = `0,${round1(-size)} ${round1(size * 0.72)},${round1(size * 0.78)} ${round1(-size * 0.72)},${round1(size * 0.78)}`;
   const selected = marker.selected ? " selected" : "";
-  return `<g class="ais-target${selected}" data-ais-target="${escapeAttr(marker.id)}" transform="translate(${x} ${y}) rotate(${turn.toFixed(2)})"><circle class="ais-hit" r="${Math.max(14, size + 4)}" fill="transparent"/><polygon class="ais-triangle" points="${points}" fill="${marker.color}"/></g>`;
+  // Dotted ring around the selected triangle, drawn under it and not clickable.
+  const ring = marker.selected
+    ? `<circle class="ais-select-ring" r="${round1(size + 5)}" fill="none" pointer-events="none"/>`
+    : "";
+  return `<g class="ais-target${selected}" data-ais-target="${escapeAttr(marker.id)}" transform="translate(${x} ${y}) rotate(${turn.toFixed(2)})"><circle class="ais-hit" r="${Math.max(14, size + 4)}" fill="transparent"/>${ring}<polygon class="ais-triangle" points="${points}" fill="${marker.color}"/></g>`;
 }
 
 export function aisInfoRows(marker: WindAisMarker | null): Array<[string, string]> {

@@ -9,6 +9,8 @@ import {
   aisInfoRows,
   AIS_ALARMED_COLOR,
   AIS_IDLE_COLOR,
+  AIS_WARNING_COLOR,
+  aisTargetLevel,
   alarmedAisTargets,
   aisTargetIdFromClick,
   aisTriangleMarkup,
@@ -340,18 +342,29 @@ const ALARM = (targetId: string, mmsi: string | null = null) => ({
   details: { targetId, mmsi: mmsi ?? targetId.split("mmsi:")[1] ?? null },
 });
 
-test("only an active ais-cpa alarm at alarm severity marks targets, including every alarm-level threat", () => {
+test("an active ais-cpa alarm lists targets with their level: warning or alarm", () => {
   assert.deepEqual(alarmedAisTargets([], []), []);
   assert.deepEqual(alarmedAisTargets([{ id: "awa-range", severity: "alarm" }]), []);
-  assert.deepEqual(alarmedAisTargets([{ ...ALARM("vessels.urn:mrn:imo:mmsi:111"), severity: "warning" }], [{ targetId: "x", level: "alarm" }]), []);
+  // Warning-level ais-cpa: the named target and warning threats are warning level.
+  const warned = alarmedAisTargets([{ ...ALARM("vessels.urn:mrn:imo:mmsi:111"), severity: "warning" }], [
+    { targetId: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222", level: "warning" },
+  ]);
+  assert.deepEqual(warned.map((item) => [item.mmsi, item.level]), [["111", "warning"], ["222", "warning"]]);
+  // Alarm-level ais-cpa with a mixed set of threats.
   const marked = alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:111")], [
     { targetId: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111", level: "alarm" },
     { targetId: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222", level: "alarm" },
     { targetId: "vessels.urn:mrn:imo:mmsi:333", mmsi: "333", level: "warning" },
   ]);
-  assert.deepEqual([...new Set(marked.map((item) => item.mmsi))].sort(), ["111", "222"]);
+  const levels = Object.fromEntries(marked.map((item) => [item.mmsi, item.level]));
+  assert.deepEqual(levels, { "111": "alarm", "222": "alarm", "333": "warning" });
   // Held alarm after data loss: no current threats, details still name the target.
-  assert.deepEqual(alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:111")]).map((item) => item.mmsi), ["111"]);
+  assert.deepEqual(alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:111")]).map((item) => [item.mmsi, item.level]), [["111", "alarm"]]);
+  // Alarm beats warning for the same target.
+  assert.equal(aisTargetLevel({ id: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111" }, [
+    { id: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111", level: "warning" },
+    { id: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111", level: "alarm" },
+  ]), "alarm");
 });
 
 test("alarmed targets are red, every other AIS triangle is gray, and the data block gets a red border", () => {
@@ -402,9 +415,79 @@ test("alarmed targets are red, every other AIS triangle is gray, and the data bl
   globalThis.Element = previousElement;
 });
 
+test("warning, alarm and normal targets are warning color, red and gray; a warning target gets no red border", () => {
+  const own = { latitude: 38.933, longitude: 20.74, cogRad: 0, sogMps: 0.2, fixAt: 1_000 };
+  const contacts = [
+    { ...contact("near", "Near", 0.2, 0, 3), id: "vessels.urn:mrn:imo:mmsi:111", mmsi: "111" },
+    { ...contact("far", "Far", 0.8, Math.PI / 2, 8), id: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222" },
+    { ...contact("mid", "Mid", 0.6, Math.PI, 6), id: "vessels.urn:mrn:imo:mmsi:333", mmsi: "333" },
+  ];
+  const base = { contacts, own, limits: DEFAULT_AIS_LIMITS, now: 1_000, headingRad: 0, settings: { enabled: true, maxCpaNm: null, maxTcpaH: null }, selectedId: null };
+  const mixed = alarmedAisTargets([ALARM("vessels.urn:mrn:imo:mmsi:222")], [
+    { targetId: "vessels.urn:mrn:imo:mmsi:222", mmsi: "222", level: "alarm" },
+    { targetId: "vessels.urn:mrn:imo:mmsi:333", mmsi: "333", level: "warning" },
+  ]);
+  const byId = Object.fromEntries(buildWindAis({ ...base, alarmed: mixed }).markers.map((m) => [m.id, m]));
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:222"]?.color, AIS_ALARMED_COLOR);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:333"]?.color, AIS_WARNING_COLOR);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:333"]?.level, "warning");
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:333"]?.alarmed, false);
+  assert.equal(byId["vessels.urn:mrn:imo:mmsi:111"]?.color, AIS_IDLE_COLOR);
+
+  // Warning-only ais-cpa alarm: warning color, not red.
+  const warnOnly = alarmedAisTargets([{ ...ALARM("vessels.urn:mrn:imo:mmsi:111"), severity: "warning" }]);
+  const warned = buildWindAis({ ...base, alarmed: warnOnly });
+  assert.equal(warned.markers.find((m) => m.mmsi === "111")?.color, AIS_WARNING_COLOR);
+  assert.equal(warned.markers.find((m) => m.mmsi === "111")?.alarmed, false);
+
+  const { document, Element } = parseHTML('<!doctype html><body><div id="root">' + windInstrumentHtml() + "</div></body>");
+  const previousElement = globalThis.Element;
+  globalThis.Element = Element;
+  try {
+    paintWind(windModel(warned.markers), document);
+    assert.equal(document.getElementById("wind-ais-name")?.textContent, "Near");
+    assert.equal(document.getElementById("wind-ais")?.classList.contains("ais-alarmed"), false);
+  } finally {
+    globalThis.Element = previousElement;
+  }
+});
+
+test("the selected AIS target gets a dotted circle around its triangle, and only that target", () => {
+  const close = markerOf({ id: "near", relBearingDeg: 20, size: 12, selected: true });
+  const far = markerOf({ id: "far", relBearingDeg: -40, size: 8, selected: false });
+  const selectedMarkup = aisTriangleMarkup(close);
+  const ring = selectedMarkup.match(/<circle class="ais-select-ring" r="([\d.]+)"[^>]*>/);
+  assert.ok(ring);
+  assert.equal(Number(ring[1]), 17);
+  assert.ok(selectedMarkup.indexOf("ais-select-ring") < selectedMarkup.indexOf("<polygon"));
+  assert.doesNotMatch(aisTriangleMarkup(far), /ais-select-ring/);
+
+  const { document, Element } = parseHTML('<!doctype html><body><div id="root">' + windInstrumentHtml() + "</div></body>");
+  const previousElement = globalThis.Element;
+  globalThis.Element = Element;
+  try {
+    paintWind(windModel([{ ...far, selected: true }, close]), document);
+    const rings = document.querySelectorAll("circle.ais-select-ring");
+    assert.equal(rings.length, 1);
+    const ringOwner = rings[0]?.closest("[data-ais-target]");
+    assert.match(ringOwner?.getAttribute("class") ?? "", /\bselected\b/);
+    assert.equal(document.querySelectorAll(".ais-target.selected").length, 1);
+    paintWind(windModel([]), document);
+    assert.equal(document.querySelectorAll("circle.ais-select-ring").length, 0);
+  } finally {
+    globalThis.Element = previousElement;
+  }
+  const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.ais-select-ring\s*\{[^}]*stroke-dasharray:/);
+  assert.doesNotMatch(css, /\.ais-target\.selected \.ais-triangle/);
+});
+
 test("the red data block border and triangle outline are styled for day and night", () => {
   const css = readFileSync(new URL("../src/styles.css", import.meta.url), "utf8");
   assert.match(css, /\.wind-ais\.ais-alarmed\s*\{[^}]*border:\s*2px solid #ff3b30/);
   assert.equal(AIS_ALARMED_COLOR, "#ff3b30");
   assert.equal(AIS_IDLE_COLOR, "#8a97a0");
+  assert.equal(AIS_WARNING_COLOR, "var(--warn)");
+  assert.match(css, /--warn: #f0c36a/);
+  assert.match(css, /--warn: #ff8d78/);
 });

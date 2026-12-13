@@ -567,10 +567,10 @@ article.wind-widget {
 }
 .speed-read-right { text-align: right; }
 .ais-hit { fill: transparent; }
-.ais-target.selected .ais-triangle { stroke: var(--text); stroke-width: 1.8; }
 .ais-triangle { stroke: #0b1a24; stroke-width: 0.8; }
 [data-theme="night"] .ais-triangle { stroke: #1a0808; }
-[data-theme="night"] .ais-target.selected .ais-triangle { stroke: #ffd2c8; }
+.ais-select-ring { stroke: var(--text); stroke-width: 1.6; stroke-dasharray: 2.2 2.6; stroke-linecap: round; }
+[data-theme="night"] .ais-select-ring { stroke: #ffd2c8; }
 .wind-ais {
   display: grid;
   gap: 0.28rem;

@@ -1097,7 +1097,7 @@ let aisAlarmThreats: { targetId?: unknown; mmsi?: unknown; level?: unknown }[] =
 let aisThreatFetch: Promise<void> | null = null;
 
 function refreshAisAlarmThreats(): Promise<void> {
-  const active = (boat?.alarms ?? []).some((alarm) => alarm.id === "ais-cpa" && alarm.severity === "alarm");
+  const active = (boat?.alarms ?? []).some((alarm) => alarm.id === "ais-cpa" && (alarm.severity === "alarm" || alarm.severity === "warning"));
   if (!active) {
     aisAlarmThreats = [];
     return Promise.resolve();
