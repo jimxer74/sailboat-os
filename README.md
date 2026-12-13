@@ -1,5 +1,7 @@
 # Sailboat OS
 
+See the [development schedule](docs/DEVELOPMENT_PLAN.md) for the full app roadmap, bench milestones through May 2027 and onboard work from June 2027.
+
 Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. The software in this repository still runs at home, on a fake boat. A small bench kit has been ordered; the MacArthur HAT is not part of that kit yet.
 
 The core does not know that hull. A boat is a JSON file. v0 ships the file for the HR38 and the pieces that have to exist before anything else is worth building: a config schema, a Signal K playback, an alarm engine, and an installable web app.
