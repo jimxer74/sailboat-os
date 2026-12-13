@@ -53,6 +53,10 @@ The [bench baseline](bench-baseline.md) maps the HR38 inputs and describes recov
 
 The alarm service retains source identity when available and separates observation and receipt times for snapshots and stream updates. Tests cover delayed HTTP responses, invalid GPS fixes, wind-only startup, replay and clock differences. The [bench report](bench-baseline.md#sensor-diagnostics) showed 14 of 15 inputs during simulated playback. Live expiry still uses receipt time. Next, define the recorder format, sampling limits and retention budget using this evidence.
 
+### Cycle 3 progress · 13 December 2026
+
+The [Windows recorder](history.md) captures selected simulated readings in a separate process. A 45-sample trial produced matching database and export replays. Tests cover retention, reopening, disconnected samples and oversized input. Pi storage endurance and full backup restoration remain open.
+
 ### Planned cycles
 
 | Cycle | Dates | Reviewable result |

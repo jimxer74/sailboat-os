@@ -76,6 +76,8 @@ Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process.
 
 Run `npm run sensors` in a second terminal to see which configured inputs are arriving, their sources and ages, and any clock differences. See the [bench guide](docs/bench-baseline.md#sensor-diagnostics) for an example.
 
+On Node 24, use `npm run history -- record 60` to capture a minute of simulated readings. See [recording and offline replay](docs/history.md) for retention, export and review.
+
 | Port | What it is |
 | --- | --- |
 | 8080 | The PWA. `/signalk` and `/api` are proxied here, same as the Docker nginx config. |
