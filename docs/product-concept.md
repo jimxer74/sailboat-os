@@ -92,7 +92,7 @@ Ten areas. They are prospective, unless already in v0. The "In v0 today" column 
 | # | Area | Handbook content | In v0 today |
 | --- | --- | --- | --- |
 | 1 | Navigation and voyage awareness | Position, course, SOG, heading, passage planning, route alternatives, ETA, watch handover and log summaries. The certified plotter stays authoritative. | Chart widget (observe-only), logbook v1, Nav page from the layout. No planning or ETA. |
-| 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | Fictional routes only. Fixed-speed ETA, peak wind and waves, time above chosen limits and weather gaps. |
+| 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | Preveza to Corfu with synthetic weather. Fixed-speed ETA, peak wind and waves, time above chosen limits and weather gaps. |
 | 3 | Weather and sea-state intelligence | Ingest and cache forecasts, track age, source and uncertainty, compare forecast with observed onboard conditions, and visually distinguish forecast, observation, estimate, and AI explanation. | Nothing. No forecast source is in the repo. |
 | 4 | Vessel performance and sailing intelligence | Vessel profile, polars or empirical curves calibrated from real sailing data, actual against expected performance, leeway and current, sail configuration notes, detection of persistent deviation. | Wind dial and apparent-wind alarm. No polars, no performance log. |
 | 5 | Collision and floating-hazard awareness | A daylight-first forward marine IP/RTSP camera for floating hazards that AIS and radar do not show. Conservative, sensor-fused warnings with confidence and limitations. Night detection is harder and costlier. Never claim clear water from an absence of detections. | AIS target list and CPA/TCPA highlight. See [vision-and-jetson-concept.md](vision-and-jetson-concept.md). |
@@ -243,7 +243,7 @@ The handbook has an established-direction table, open product and technical ques
 
 ### Still open
 
-- Which representative passage and performance assumptions should follow the fictional comparison?
+- Which measured performance inputs should eventually replace the assumed 5 kn?
 - Sources and licences for forecasts, polars, and maritime vision datasets.
 - Where heavy analysis runs: laptop, a later Jetson, or the cloud when online. The principle is that alarms never depend on it.
 - Whether and when SQLite replaces JSON and JSONL for structured history.
@@ -281,6 +281,7 @@ One correction to a path sometimes quoted: the alarm engine and the ntfy stub li
 | 13 December 2026 · Handbook | The complete handbook supersedes the partial summary from 12 December. Section 8 restores the proposed sequence alongside the existing project roadmap. |
 | 13 December 2026 · Watchkeeper | Treat integrated watch assistance as a long-term pillar because traffic and sailing conditions interact. Preserve the advisory boundary and keep control research separate. |
 | 13 December 2026 · Voyage demo | Use fictional corridors and adjustable constant speed for a repeatable comparison while verified HR38 performance and route data are unavailable. Defer polar-based and geographic evaluation. |
+| 13 December 2026 · Passage selection | The owner chose Preveza to Corfu at 5 kn, superseding the fictional corridors. The demo assumes Mandraki as the endpoint and uses approximate itinerary distances with synthetic weather. |
 
 ### Tensions and caveats found
 

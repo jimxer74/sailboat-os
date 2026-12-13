@@ -16,25 +16,35 @@ test("demo responds to departure and speed without replacing the controls", () =
     select.dispatchEvent(new Event("change", { bubbles: true }));
   };
   const departure = view.querySelector("select");
-  assert.match(view.textContent!, /09:00–10:48 over limit/);
+  assert.match(view.textContent!, /Preveza → Corfu/);
+  assert.equal(view.querySelector<HTMLSelectElement>('[name="speed"]')!.value, "5");
+  assert.match(view.textContent!, /Parga 11:24 · Syvota 13:48/);
+  assert.match(view.textContent!, /Antipaxos 14:00 · Paxos 15:12/);
+  assert.match(view.textContent!, /09:00–13:00 over limit/);
   change("departure", "780");
   assert.equal(view.querySelectorAll(".voyage-track .over").length, 0);
   assert.equal(view.querySelector("select"), departure);
   change("departure", "900");
   change("speed", "4");
-  assert.match(view.textContent!, /21:00–22:30 missing weather/);
+  assert.match(view.textContent!, /21:00–09:15\+1 missing weather/);
+  assert.match(view.textContent!, /ETA 06:00\+1/);
+  change("speed", "6");
+  assert.match(view.textContent!, /ETA 03:10\+1/);
+  assert.doesNotMatch(view.querySelector(".voyage-axis")!.textContent!, /\./);
   assert.equal(view.querySelector("tbody tr:last-child td:last-child")!.textContent, "Unknown");
 });
 
 const plan = { departure: 360, speedKn: 5, windLimitKn: 20, waveLimitM: 1.5 };
 
-test("shorter passage saves 72 minutes but crosses both limits for 108 minutes total", () => {
-  const [direct, inside] = demoRoutes.map(route => compareRoute(route, plan));
-  assert.equal(inside.arrival - direct.arrival, 72);
-  assert.equal(direct.overMinutes, 108);
-  assert.equal(inside.overMinutes, 0);
-  assert.equal(direct.peakWave, 1.8);
-  assert.equal(inside.peakWind, 17);
+test("Preveza to Mandraki at 5 kn takes 12h or 14h36 with no stops", () => {
+  const [mainland, islands] = demoRoutes.map(route => compareRoute(route, plan));
+  assert.deepEqual([mainland.distanceNm, islands.distanceNm], [60, 73]);
+  assert.deepEqual([mainland.arrival, islands.arrival], [1080, 1236]);
+  assert.equal(islands.arrival - mainland.arrival, 156);
+  assert.equal(mainland.overMinutes, 240);
+  assert.equal(islands.overMinutes, 0);
+  assert.equal(mainland.peakWave, 1.8);
+  assert.equal(islands.peakWind, 17);
   assert.equal(compareRoute(demoRoutes[0], { ...plan, departure: 780 }).overMinutes, 0);
   assert.equal(compareRoute(demoRoutes[0], { ...plan, windLimitKn: 23, waveLimitM: 1.8 }).overMinutes, 0);
 });

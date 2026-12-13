@@ -15,17 +15,27 @@ export type Comparison = {
   incomplete: boolean;
 };
 
-export const demoRoutes: Candidate[] = [
-  { name: "Direct", distanceNm: 24, forecast: [
+// Approximate itinerary distances only. Source and direction in docs/voyage-demo.md.
+type Leg = { to: string; nm: number };
+function corridor(name: string, legs: Leg[], forecast: Period[]) {
+  return { name, legs, distanceNm: legs.reduce((total, leg) => total + leg.nm, 0), forecast };
+}
+
+export const demoRoutes = [
+  corridor("Mainland", [
+    { to: "Parga", nm: 27 }, { to: "Syvota", nm: 12 }, { to: "Mandraki", nm: 21 },
+  ], [
     { start: 360, end: 540, windKn: 14, waveM: 0.9 },
     { start: 540, end: 780, windKn: 23, waveM: 1.8 },
     { start: 780, end: 1260, windKn: 16, waveM: 1.1 },
-  ] },
-  { name: "Inside", distanceNm: 30, forecast: [
+  ]),
+  corridor("Islands", [
+    { to: "Antipaxos", nm: 40 }, { to: "Paxos", nm: 6 }, { to: "Mandraki", nm: 27 },
+  ], [
     { start: 360, end: 540, windKn: 10, waveM: 0.5 },
     { start: 540, end: 780, windKn: 17, waveM: 1.0 },
     { start: 780, end: 1260, windKn: 12, waveM: 0.7 },
-  ] },
+  ]),
 ];
 
 export function compareRoute(route: Candidate, plan: Passage): Comparison {

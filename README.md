@@ -78,7 +78,7 @@ Run `npm run sensors` in a second terminal to see which configured inputs are ar
 
 On Node 24, use `npm run history -- record 60` to capture a minute of simulated readings. See [recording and offline replay](docs/history.md) for retention, export and review.
 
-Open **Home → Voyage demo** to [compare two fictional passages](docs/voyage-demo.md) using simulated wind and waves. This exercise is for bench review only.
+Open **Home → Voyage demo** to [compare Preveza to Corfu at 5 kn](docs/voyage-demo.md) using simulated wind and waves. This exercise is for bench review only.
 
 | Port | What it is |
 | --- | --- |

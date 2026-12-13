@@ -1,18 +1,23 @@
-# Voyage comparison on the Windows bench
+# Preveza to Corfu on the Windows bench
 
 Run `npm run local` and open [Voyage demo](http://localhost:8080/#voyage/demo) from Home. The comparison runs in the browser. The header continues to show instrument and alarm status independently. Changing a demo limit has no effect on alarms, boat settings or stored layouts. Reloading resets the demo.
 
 ## What to try
 
-1. Leave at 06:00 UTC at 5 kn with limits of 20 kn wind and 1.5 m waves. Direct arrives at 10:48, 72 minutes ahead of Inside. Both limits are exceeded from 09:00 to 10:48 on Direct. Inside stays within both until its 12:00 arrival.
-2. Move departure to 13:00. Both passages stay within the selected limits. The same 72-minute difference remains because speed is fixed.
-3. Choose 15:00 and 4 kn. Inside arrives at 22:30. Its final 90 minutes have no weather. Unknown peak conditions and exposure should be visible.
+1. Leave at 06:00 UTC at the owner's assumed 5 kn with limits of 20 kn wind and 1.5 m waves. Mainland arrives at 18:00. Its simulated weather exceeds both limits from 09:00 to 13:00. Islands stays within both until its 20:36 arrival.
+2. Move departure to 07:00. Mainland arrives before weather coverage ends. Islands arrives at 21:36, with 36 minutes of unknown conditions.
+3. Choose 15:00 and 4 kn. Both arrivals fall on the following day, shown as 06:00+1 and 09:15+1.
 
 ## Example data
 
-Both alternatives have the same fictional endpoints. Each row gives constant wind in knots and wave height in metres across the entire route during that time. Times use a single synthetic day in UTC. A period includes its start and excludes its end.
+Mandraki is the assumed Corfu endpoint. Approximate leg lengths come from [Istion Yachting's Preveza sample itinerary, page 2](https://media.istion.com/bases/preveza/is_bb-7d-ionian_preveza-base-2.pdf#page=2). For timing comparisons, assume continuous travel at constant speed over ground with no stopovers.
 
-| UTC | Direct, 24 NM | Inside, 30 NM |
+- Mainland totals 60 NM via Parga (27 NM), Syvota (12 NM) and Mandraki (21 NM).
+- Islands reverses the sample's return legs for 73 NM via Antipaxos (40 NM), Paxos (6 NM) and Mandraki (27 NM).
+
+Weather is invented for testing. Each row applies to its entire corridor during the indicated period, including the start and excluding the end. Conditions beyond 21:00 UTC remain unknown.
+
+| UTC | Mainland, 60 NM | Islands, 73 NM |
 | --- | --- | --- |
 | 06:00–09:00 | 14 kn / 0.9 m | 10 kn / 0.5 m |
 | 09:00–13:00 | 23 kn / 1.8 m | 17 kn / 1.0 m |
@@ -20,4 +25,4 @@ Both alternatives have the same fictional endpoints. Each row gives constant win
 
 The [evaluator](../apps/web/src/voyage.ts) intersects the time underway with each forecast period. Time strictly above either limit counts once. Where data is incomplete, confirmed exceedances give a lower bound. A missing measurement prevents reporting a peak for that variable.
 
-These are synthetic inputs for comparing trade-offs. There is no geographic route, chart clearance check, real forecast, current model, measured HR38 speed or recommendation to sail. The next review should identify a familiar passage and the trade-offs worth showing first.
+The named legs provide distance benchmarks only. There is no navigable track, chart clearance check, real forecast, current model, measured HR38 speed or recommendation to sail.

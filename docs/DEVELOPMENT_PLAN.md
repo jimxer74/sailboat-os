@@ -57,7 +57,7 @@ The alarm service retains source identity when available and separates observati
 
 The [Windows recorder](history.md) captures selected simulated readings in a separate process. A 45-sample trial produced matching database and export replays. Tests cover retention, reopening, disconnected samples and oversized input. Pi storage endurance and full backup restoration remain open.
 
-The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for early owner review. It compares two fictional passages at a fixed speed and shows forecast gaps. Vessel inputs, forecast provenance, saved scenarios and the wider scenario matrix remain open. The earlier recovery and Pi checks still apply.
+The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for early owner review. It compares two Preveza to Corfu itineraries at the owner's assumed 5 kn and shows forecast gaps. Vessel inputs, forecast provenance, saved scenarios and the wider scenario matrix remain open. The earlier recovery and Pi checks still apply.
 
 ### Planned cycles
 
