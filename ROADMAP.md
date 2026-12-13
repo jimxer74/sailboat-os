@@ -1,5 +1,7 @@
 # Roadmap
 
+The [development schedule](docs/DEVELOPMENT_PLAN.md) sets delivery dates, dependencies and completion criteria for the full vision. Bench and simulated work runs through May 2027. Boat survey and installation start in June 2027 at the earliest. The sections below retain the feature backlog.
+
 v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below that are not already in the app should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
 
 The wind dial, its apparent-wind alarm, and the AIS overlay are in the app. The HR38 wind transducer model is still not recorded. The approximate electrical diagram has a wind circuit. The dial shows `--` until Signal K publishes `environment.wind.*`. The fake-boat log publishes a breeze so the dial can be tried ashore.
@@ -85,7 +87,7 @@ Not planned yet. These are notes, not a commitment to build them.
 
 ### Time-series log
 
-Keep a long-term record of every Signal K datapoint: wind, speeds, heading, depth, energy, and the rest. The Pi writes it first and keeps it locally, so a passage with no internet still produces a complete log.
+The January 2027 plan introduces a bounded recorder for selected Signal K paths, including wind, speed, heading, depth and energy. Sampling and retention are configurable. Recording stays local, with gaps reported explicitly. This replaces the earlier unscheduled proposal to retain every datapoint.
 
 When an uplink is up (Starlink, marina Wi-Fi, or a phone hotspot), the log can sync to long-term storage. The data stays the owner's. The file format and the place it lands should both be open, in line with no accounts and no lock-in. A different disk, a different host, or a copy the owner keeps themselves should all be possible.
 
@@ -121,7 +123,7 @@ Widgets stay read-only. Alarms stay in the alarm engine. A layout does not decid
 
 An agent could plan a passage from a weather forecast and the boat's polars. It would start from the designer's polars, and later use measured polars from the [time-series log](#time-series-log): target boat speed for a true wind angle and true wind speed. During the passage it would watch progress. When a new forecast arrives, or the boat is slower than the plan, or the wind shifts, it would propose a route change with a short reason.
 
-The skipper accepts or rejects each proposal. The agent never commands the autopilot or any other equipment. It runs in the cloud while the uplink is up. Offline, the last accepted plan stays on the boat. Onboard alarms never read the plan or the forecast. They keep running on the live bus alone.
+The skipper reviews each proposal. Route evaluation should run locally with cached forecasts and visible expiry. Cloud analysis is optional when connected. Offline, the last accepted plan stays on the boat. Onboard alarms continue using the live bus independently of planning.
 
 ## Still out of scope
 
