@@ -8,3 +8,5 @@ The engine exports these fields from [voyage-corridor.ts](../../apps/web/src/voy
 - Catch `PointConflict` first for explicit nearby choices. It extends `CorridorError` with code `point-conflict` and preserves index and scale. Other codes are `too-many-waypoints`, `too-close`, `too-long`, `no-passage`, `invalid-coordinate`, `invalid-margin` and `date-line`. Distance errors carry `limitNm` and `actualNm`. Unexpected loading errors remain separate. Clear stale results and preserve all input points on failure.
 
 The preview is geometry only. Weather routing can select other valid paths. Keep the original corridor for weather sampling and search. Run `node --import tsx --test apps/web/test/voyage-contract.test.ts` for the engine checks.
+
+For the next step retain the corridor and use the [wizard scheduling contract](voyage-schedule-contract.md).

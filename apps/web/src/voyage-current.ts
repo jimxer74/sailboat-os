@@ -1,4 +1,4 @@
-import { polarSpeed, type Propulsion } from "./voyage-polar";
+import { polarSpeed, type Propulsion, type PerformanceModel } from "./voyage-polar";
 
 export type Current = { speed: number; toward: number };
 export type CurrentField = (row: number, lane: number, time: number) => Current | null;
@@ -32,9 +32,9 @@ export function groundTrack(course: number, through: number, current: Current) {
 }
 
 export function progress(course: number, current: Current, propulsion: Propulsion, fixed: number,
-    wind: number, windFrom?: number) {
+    wind: number, windFrom?: number, model?: PerformanceModel) {
   const powered = () => {
-    const track = groundTrack(course, fixed, current);
+    const track = groundTrack(course, propulsion === "fallback" ? model?.motorKn ?? fixed : fixed, current);
     return track && { ...track, motor: propulsion === "fallback" };
   };
   if (propulsion === "fixed") return powered();
@@ -43,7 +43,11 @@ export function progress(course: number, current: Current, propulsion: Propulsio
   let heading = course;
   for (let i = 0; i < 10; i++) {
     const angle = Math.abs((windFrom - heading + 540) % 360 - 180);
-    const through = polarSpeed(wind, angle);
+    const through = polarSpeed(wind, angle, model?.polar);
+    // A proposed tack must remain under sail. Reject a sub-threshold
+    // manoeuvre and let the normal fallback edge use the motor instead.
+    if (model?.minSailingKn !== undefined && (through === null || through < model.minSailingKn))
+      return propulsion === "fallback" ? powered() : null;
     if (through === null) return null;
     if (!through) return propulsion === "fallback" ? powered() : null;
     const track = groundTrack(course, through, current);

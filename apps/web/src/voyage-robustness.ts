@@ -39,7 +39,7 @@ export function replayRoute(route: Route, context: Context, scenario: Scenario) 
   for (const [index, original] of route.legs.entries()) {
     const result = evaluateLeg(previous?.endPoint ?? { row: 0, lane: 4 }, original.endPoint, time,
       context.trip, field, original.propulsion, stretch, context.comfort, context.currents,
-      context.manoeuvres ? previous : undefined, context.grid);
+      context.manoeuvres ? previous : undefined, context.grid, context.model);
     if (typeof result === "string") {
       return { label: scenario.label, status: result === "gap" ? "unknown" as const : "failed" as const,
         reason: result, segment: index + 1, start: time } as const;

@@ -11,12 +11,26 @@ export const polar = {
   ],
 };
 
+export type PolarTable = {
+  winds: readonly number[];
+  rows: readonly { angle: number; speeds: readonly number[] }[];
+};
+export type PerformanceModel = { polar?: PolarTable; minSailingKn?: number; motorKn?: number };
+
+export function validPolar(table: PolarTable) {
+  const { winds, rows } = table;
+  return winds.length >= 2 && rows.length >= 2 &&
+    winds.every((w, i) => Number.isFinite(w) && w >= 0 && (!i || w > winds[i - 1])) &&
+    rows.every(({ angle, speeds }, i) => angle >= 0 && angle <= 180 && (!i || angle > rows[i - 1].angle) &&
+      speeds.length === winds.length && speeds.every(s => Number.isFinite(s) && s >= 0));
+}
+
 export type Propulsion = "fixed" | "sail" | "fallback";
 
 // Zero means the example excludes sailing. Null means no model coverage.
-export function polarSpeed(wind: number, angle: number) {
-  const { winds, rows } = polar;
-  if (!Number.isFinite(wind) || !Number.isFinite(angle) || angle < 0 || angle > 180 ||
+export function polarSpeed(wind: number, angle: number, table: PolarTable = polar) {
+  const { winds, rows } = table;
+  if (!Number.isFinite(wind) || !Number.isFinite(angle) || angle < 0 || angle > rows.at(-1)!.angle ||
       wind < 0 || wind > winds[winds.length - 1]) return null;
   if (wind < winds[0] || angle < rows[0].angle) return 0;
   const i = Math.max(1, winds.findIndex(w => w >= wind));

@@ -2,7 +2,7 @@ import type { Corridor } from "./voyage-corridor";
 import { touchesLand } from "./voyage-coast";
 import { crossing, minutes, position, turnPoints, type Point, type Manoeuvre } from "./voyage-manoeuvres";
 export { position };
-import type { Propulsion } from "./voyage-polar";
+import { polar, validPolar, type PerformanceModel, type Propulsion } from "./voyage-polar";
 import { opposingFlow, progress, type Current, type CurrentField } from "./voyage-current";
 import { accumulate, checkComfort, emptyStretch, seaState, type Comfort, type Stretch } from "./voyage-comfort";
 /** Synthetic exclusions apply only to the original demo. */
@@ -93,7 +93,7 @@ const still = { speed: 0, toward: 0 };
 export type PassageField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | Conditions | null;
 export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
     field: PassageField, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
-    currents?: CurrentField, previous?: Route["legs"][number], grid?: Corridor) {
+    currents?: CurrentField, previous?: Route["legs"][number], grid?: Corridor, model?: PerformanceModel) {
   const comfort = limits ? { steepness: 0, frequency: 0, reasons: [] as string[], outside: 0 } : undefined;
   function record(s: Conditions, heading: number, speed: number, flow: Current, time: number, hours: number) {
     if (!comfort || !limits) return;
@@ -121,7 +121,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     if (!at || !directional(at)) return "gap";
     const flow = currents ? currents(row, lane, start) : still;
     if (!flow) return "gap";
-    const next = progress(course, flow, propulsion, trip.speed, at.wind, at.windFrom);
+    const next = progress(course, flow, propulsion, trip.speed, at.wind, at.windFrom, model);
     if (next && !next.motor) {
       manoeuvre = crossing(previous.finalHeading, next.heading, at.windFrom);
       if (manoeuvre) {
@@ -162,7 +162,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
       const component = opposingFlow(s.wind, s.windFrom, flow);
       if (component > (opposition?.component ?? 0)) opposition = { time, weather: s, flow, component };
     }
-    const track = progress(course, flow, propulsion, trip.speed, s.wind, directional(s) ? s.windFrom : undefined);
+    const track = progress(course, flow, propulsion, trip.speed, s.wind, directional(s) ? s.windFrom : undefined, model);
     if (!track) return currents ? "track" : "polar";
     if (i === 0 && manoeuvre && track.motor) return "polar";
     if (i === steps / 2) {
@@ -190,7 +190,11 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     midpoint, speed: miles / duration, motorHours } };
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor) {
+export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor, model?: PerformanceModel) {
+  const table = model?.polar ?? polar;
+  if (model && (!validPolar(table) || (propulsion === "fallback" &&
+      !(model.motorKn! >= 2 && model.motorKn! <= 10 && model.minSailingKn! >= .5 && model.minSailingKn! <= 10))))
+    throw Error("Check the polar, motoring speed and minimum sailing speed.");
   const blocked = grid ? barriers(grid) : demoBarriers;
   const rowCount = grid?.levels ?? levels;
   // Explain the furthest grid step reached by any departure. Earlier rejected
@@ -215,7 +219,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const simulated = sailing ? simulatedSailing : comfort ? fixedExample : weather;
   const field: PassageField = forecast ?? ((r, l, t) => simulated(r * levels / rowCount, l, t));
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
-  if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
+  if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest >= 24 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy >= 120 ||
       trip.arriveBy <= trip.earliest || trip.windLimit <= 0 || trip.waveLimit <= 0)
     throw new Error("Check the departure window, speed, limits and arrival deadline.");
@@ -247,7 +251,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             function advance(base: Route, from: Point, end: Point, detour: boolean) {
               const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, base.stretch, comfort, currents,
-                manoeuvres ? base.legs.at(-1) : undefined, grid);
+                manoeuvres ? base.legs.at(-1) : undefined, grid, model);
               if (typeof result === "string") rejected(row, result);
               if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
@@ -270,7 +274,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             if (direct) add(direct);
             if (!manoeuvres) continue;
             const at = field(row, lane, route.arrival);
-            if (!at || !directional(at) || at.wind < 4 || at.wind > 25) continue;
+            if (!at || !directional(at) || at.wind < table.winds[0] || at.wind > table.winds.at(-1)!) continue;
             const from = Math.round(at.windFrom / 5) * 5 % 360;
             const key = [row, lane, to, from].join("/");
             if (!bends.has(key)) bends.set(key, turnPoints(a, b, from, grid));
@@ -322,7 +326,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  const replay = { grid, trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
+  const replay = { grid, model, trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
   const failure = options.length ? undefined : { step: furthest + 1, rowCount, reasons: [...reasons],
     waypoint: grid?.stops.findIndex(stop => stop > furthest) ?? -1 };
   return { options, preferred, baseline, failure, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
