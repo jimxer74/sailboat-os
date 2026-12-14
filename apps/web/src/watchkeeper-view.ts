@@ -10,7 +10,11 @@
  * (watchkeeper-scenarios.ts) and step, play or reset it. It is never offered, and any running
  * replay is dropped at once, when the live feed is observed. It changes only what this view shows.
  *
- * Observe and advise only. The only inputs are four local checkboxes for context the
+ * Decision-first layout (see renderWatchkeeper). Decision cards carry structured actions
+ * (watchkeeper-actions.ts) the skipper can Accept or Cancel: actionable later, display-only now.
+ * Accept goes through a display-only executor that sends nothing and says where to make the change.
+ *
+ * Observe and advise only. Besides those card buttons, the only inputs are four local checkboxes for context the
  * skipper confirms (sea room, depth, visibility, wind limits). They live in memory, start
  * unconfirmed on every load, and only unlock option evaluation in this view. The panel has
  * no buttons or links, sends nothing to the boat, never calls the alarm engine and is
@@ -18,9 +22,17 @@
  */
 import type { AisContact, AisLimits } from "./ais";
 import {
+  actionDetail,
+  actionFromOption,
+  actionLabel,
+  DISPLAY_ONLY_EXECUTOR,
+  type WatchkeeperAction,
+  type WatchkeeperActionExecutor,
+} from "./watchkeeper-actions";
+import {
+  replayScenario,
   scenarioById,
   scenarioTotalS,
-  stepScenario,
   WATCHKEEPER_SCENARIOS,
   type ScenarioFrame,
 } from "./watchkeeper-scenarios";
@@ -31,7 +43,9 @@ import {
   narrateAdvisory,
   classifyPointOfSail,
   describePointOfSail,
+  describeSailState,
   normalizeSailState,
+  DEFAULT_ADVISORY_CONFIG,
   DEFAULT_SAIL_STATE,
   GENOA_STATES,
   MAINSAIL_STATES,
@@ -50,6 +64,7 @@ import {
   createObserver,
   expire,
   observeGuarded,
+  angleDiff,
   type ConcernKind,
   type Observation,
   type ObserverEvent,
@@ -181,6 +196,41 @@ export type ReplayAction =
   | { type: "play" }
   | { type: "reset" };
 
+/** One point of the trend strip. Null means the input was not valid at that time: never drawn, never 0. */
+export type TrendSample = { atMs: number; twsKn: number | null; twaDeg: number | null; cpaNm: number | null; pressureHpa: number | null };
+
+/** Local, in-memory state of one decision card. Nothing here is sent anywhere. */
+export type DecisionUi = {
+  acknowledgedAtMs: number | null;
+  snoozedUntilMs: number | null;
+  /** Option ids the skipper cancelled on this card. */
+  cancelled: string[];
+  accepted: { optionId: string; atMs: number; label: string; message: string; sent: boolean } | null;
+};
+
+export type DecisionCommand =
+  | { type: "acknowledge"; card: string }
+  | { type: "snooze"; card: string; minutes: number }
+  | { type: "unsnooze"; card: string }
+  | { type: "accept"; card: string; optionId: string }
+  | { type: "cancel"; card: string; optionId: string };
+
+export type DecisionLogEntry = {
+  atMs: number;
+  card: string;
+  type: "accepted" | "cancelled" | "acknowledged" | "snoozed";
+  text: string;
+  /** Whether anything left this view. Always false with the display-only executor. */
+  sent: boolean;
+};
+
+export const SNOOZE_MINUTES = 10;
+/** How much trend the strip keeps and draws. */
+export const TREND_WINDOW_MS = 30 * 60_000;
+const TREND_MAX_SAMPLES = 1200;
+/** A barometer reading older than this is not drawn. */
+const PRESSURE_MAX_AGE_MS = 10 * 60_000;
+
 export type WatchkeeperSnapshot = {
   origin: Origin | null;
   observation: Observation | null;
@@ -209,10 +259,30 @@ export type WatchkeeperSnapshot = {
    * place, keeping the same control elements, so a control never loses focus when it is used.
    */
   onRefresh?: (focusSelector?: string) => void;
+  /** Oldest first, inside TREND_WINDOW_MS. */
+  trend: TrendSample[];
+  /** First sample time of this watch, or null before any sample. */
+  watchStartMs: number | null;
+  /** Local card state by card id. */
+  decisions: Record<string, DecisionUi>;
+  /** Most recent first. */
+  decisionLog: DecisionLogEntry[];
+  /**
+   * How many deterministic alarms the app shell shows in its red banner, as told by setActiveAlarms.
+   * Used only so the status line never says "All good" under an active alarm. Never read from or sent to the alarm engine.
+   */
+  activeAlarms: number;
+  /** Set by the bridge. Applies a local card command and returns the refreshed snapshot. */
+  onDecision?: (command: DecisionCommand) => WatchkeeperSnapshot;
 };
 
 export type WatchkeeperBridge = {
-  sample(instant: EvidenceInstant, origin: Origin): void;
+  /** extras.pressure is the outside barometer reading, used only for the trend strip. */
+  sample(instant: EvidenceInstant, origin: Origin, extras?: { pressure?: LiveReading }): void;
+  /** Acknowledge, snooze, accept or cancel on a decision card. Local only; accept goes through the executor, which sends nothing today. */
+  decide(command: DecisionCommand): void;
+  /** The number of active deterministic alarms the app shell already shows. Display only. */
+  setActiveAlarms(count: number): void;
   /** Re-age the last evidence when nothing new can be built, so a stopped feed turns stale. */
   tick(nowMs: number): void;
   /** Confirm or clear one piece of local context. Unconfirmed is the default and is never inferred. */
@@ -233,7 +303,36 @@ export type BridgeOptions = {
   recentAdvisories?: number;
   /** For tests: replaces the advisory step so failure isolation can be checked. */
   adviseStep?: typeof adviseGuarded;
+  /** Runs accepted actions. Defaults to DISPLAY_ONLY_EXECUTOR, which sends nothing. */
+  executor?: WatchkeeperActionExecutor;
 };
+
+const KN_MPS = 1852 / 3600;
+
+/** One trend point from an observation. Wind only when valid; CPA only from valid contacts closing within the advisory horizon (30 min). */
+export function trendSample(observation: Observation, instant: EvidenceInstant, pressure: LiveReading | null | undefined): TrendSample {
+  const quality = (source: SourceId) => observation.sources.find((s) => s.source === source)?.quality;
+  const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+  const windOk = quality("wind") === "valid" && instant.wind != null;
+  const twsKn = windOk && finite(instant.wind?.speedTrueMps) ? instant.wind.speedTrueMps / KN_MPS : null;
+  let twaDeg: number | null = null;
+  if (windOk && finite(instant.wind?.angleTrueWaterRad)) {
+    twaDeg = (instant.wind.angleTrueWaterRad * 180) / Math.PI;
+    twaDeg = ((((twaDeg + 180) % 360) + 360) % 360) - 180;
+  }
+  let cpaNm: number | null = null;
+  if (quality("ais") === "valid") {
+    const closing = observation.contacts.filter((c) => c.quality === "valid" && finite(c.cpaM) && finite(c.tcpaS) && (c.tcpaS as number) >= 0 && (c.tcpaS as number) <= DEFAULT_ADVISORY_CONFIG.horizonS);
+    if (closing.length) cpaNm = Math.min(...closing.map((c) => c.cpaM as number)) / 1852;
+  }
+  let pressureHpa: number | null = null;
+  if (pressure && finite(pressure.value) && instant.nowMs - pressure.at <= PRESSURE_MAX_AGE_MS && pressure.at <= instant.nowMs + 1000) {
+    pressureHpa = pressure.value / 100;
+  }
+  return { atMs: observation.nowMs, twsKn, twaDeg, cpaNm, pressureHpa };
+}
+
+const emptyDecision = (): DecisionUi => ({ acknowledgedAtMs: null, snoozedUntilMs: null, cancelled: [], accepted: null });
 
 const unconfirmed = (): WatchkeeperConstraints => ({ seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
 
@@ -242,6 +341,24 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   const historyShown = opts.historyShown ?? 12;
   const recentShown = opts.recentAdvisories ?? 6;
   const adviseStep = opts.adviseStep ?? adviseGuarded;
+  const executor = opts.executor ?? DISPLAY_ONLY_EXECUTOR;
+  let trend: TrendSample[] = [];
+  let watchStartMs: number | null = null;
+  let pressure: LiveReading | null = null;
+  let decisions: Record<string, DecisionUi> = {};
+  let decisionLog: DecisionLogEntry[] = [];
+  let activeAlarms = 0;
+  const resetDecisions = () => {
+    decisions = {};
+    decisionLog = [];
+  };
+  const pushTrend = (seen: Observation, evidence: EvidenceInstant) => {
+    const point = trendSample(seen, evidence, pressure);
+    const last = trend[trend.length - 1];
+    if (last && last.atMs === point.atMs) trend[trend.length - 1] = point;
+    else trend.push(point);
+    trend = trend.filter((p) => point.atMs - p.atMs <= TREND_WINDOW_MS).slice(-TREND_MAX_SAMPLES);
+  };
   let state: ObserverState | null = null;
   let observation: Observation | null = null;
   let instant: EvidenceInstant | null = null;
@@ -252,8 +369,8 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let sailState: SailState = { ...DEFAULT_SAIL_STATE };
   let liveOrigin: Origin | null = null;
   let replay: { scenarioId: string; stepIndex: number; playing: boolean } | null = null;
-  let replayCache: { key: string; frame: ScenarioFrame } | null = null;
-  const replayFrame = (): { frame: ScenarioFrame; info: ReplayInfo } | null => {
+  let replayCache: { key: string; frame: ScenarioFrame; trend: TrendSample[] } | null = null;
+  const replayFrame = (): { frame: ScenarioFrame; info: ReplayInfo; trend: TrendSample[] } | null => {
     if (!replay) return null;
     const scenario = scenarioById(replay.scenarioId);
     if (!scenario) {
@@ -262,10 +379,14 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     }
     const key = JSON.stringify([replay.scenarioId, replay.stepIndex, constraints, sailState]);
     if (replayCache?.key !== key) {
-      replayCache = { key, frame: stepScenario(scenario, replay.stepIndex, { constraints, sailState }) };
+      const frames = replayScenario(scenario, { constraints, sailState }, replay.stepIndex);
+      const frame = frames[frames.length - 1];
+      const points = frames.map((f) => trendSample(f.observation, f.instant, null));
+      replayCache = { key, frame, trend: points.filter((p) => frame.nowMs - p.atMs <= TREND_WINDOW_MS) };
     }
     const frame = replayCache.frame;
     return {
+      trend: replayCache.trend,
       frame,
       info: {
         scenarioId: scenario.id,
@@ -295,6 +416,9 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     advisoryFailure = null;
     constraints = unconfirmed();
     sailState = { ...DEFAULT_SAIL_STATE };
+    trend = [];
+    watchStartMs = null;
+    resetDecisions();
   };
   const stepAdvisor = (seen: Observation, evidence: EvidenceInstant) => {
     if (!advisor) advisor = createAdvisor({ origin: seen.origin, id: seen.id });
@@ -317,9 +441,18 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     observation = seen;
     instant = evidence;
     failure = null;
+    if (watchStartMs == null) watchStartMs = seen.nowMs;
+    pushTrend(seen, evidence);
     stepAdvisor(seen, evidence);
   };
   const replayExtras = () => ({
+    activeAlarms,
+    decisions: structuredClone(decisions),
+    decisionLog: [...decisionLog],
+    onDecision(command: DecisionCommand) {
+      bridge.decide(command);
+      return bridge.snapshot();
+    },
     allowReplay: liveOrigin !== "observed",
     scenarios: WATCHKEEPER_SCENARIOS.map((s) => ({ id: s.id, title: s.title })),
     onReplay(action: ReplayAction) {
@@ -335,6 +468,8 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     if (shown) {
       const { frame, info } = shown;
       return {
+        trend: shown.trend,
+        watchStartMs: frame.nowMs - frame.elapsedS * 1000,
         origin: "simulated",
         observation: frame.observation,
         instant: frame.instant,
@@ -358,6 +493,8 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     return liveSnapshot();
   };
   const liveSnapshot = (): WatchkeeperSnapshot => ({
+    trend: [...trend],
+    watchStartMs,
     replay: null,
     ...replayExtras(),
     origin: state?.origin ?? observation?.origin ?? null,
@@ -382,8 +519,9 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     },
   });
   const bridge: WatchkeeperBridge = {
-    sample(next, origin) {
+    sample(next, origin, extras) {
       liveOrigin = origin;
+      if (extras && "pressure" in extras) pressure = extras.pressure ?? null;
       // Observed data is never masked by a bench scenario. A running replay advances one step per sample.
       if (origin === "observed") replay = null;
       else if (replay?.playing) moveReplay(replay.stepIndex + 1);
@@ -420,11 +558,50 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       sailState = normalizeSailState({ ...merged, source: merged.mode === "unknown" ? "unknown" : "skipper-manual" });
       if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
+    setActiveAlarms(count) {
+      activeAlarms = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    },
+    decide(command) {
+      const shown = bridge.snapshot();
+      const nowMs = shown.observation?.nowMs;
+      if (nowMs == null) return;
+      const card = decisionCards(shown).find((c) => c.id === command.card);
+      if (!card) return;
+      const ui = (decisions[card.id] ??= emptyDecision());
+      const log = (type: DecisionLogEntry["type"], text: string, sent = false) => {
+        decisionLog = [{ atMs: nowMs, card: card.id, type, text, sent }, ...decisionLog].slice(0, 50);
+      };
+      if (command.type === "acknowledge") {
+        if (ui.acknowledgedAtMs == null) ui.acknowledgedAtMs = nowMs;
+        log("acknowledged", "Acknowledged · " + card.summary);
+      } else if (command.type === "snooze") {
+        const minutes = Number.isFinite(command.minutes) && command.minutes > 0 ? Math.min(60, command.minutes) : SNOOZE_MINUTES;
+        ui.snoozedUntilMs = nowMs + minutes * 60_000;
+        log("snoozed", "Snoozed " + minutes + " min · " + card.summary);
+      } else if (command.type === "unsnooze") {
+        ui.snoozedUntilMs = null;
+      } else {
+        const proposal = card.proposals.find((p) => p.option.id === command.optionId);
+        if (!proposal) return;
+        if (command.type === "cancel") {
+          if (!ui.cancelled.includes(proposal.option.id)) ui.cancelled.push(proposal.option.id);
+          log("cancelled", "Cancelled · " + actionLabel(proposal.action) + " · " + card.summary);
+        } else {
+          // Display-only today: the executor sends nothing and says where to make the change.
+          const result = executor.execute(proposal.action, { confirmedBySkipper: true, atMs: nowMs });
+          ui.accepted = { optionId: proposal.option.id, atMs: nowMs, label: actionLabel(proposal.action), message: result.message, sent: result.sent };
+          if (ui.acknowledgedAtMs == null) ui.acknowledgedAtMs = nowMs;
+          ui.snoozedUntilMs = null;
+          log("accepted", "Skipper accepted · " + actionLabel(proposal.action) + " (" + actionDetail(proposal.action) + ") · " + (result.sent ? "sent by " + result.executor : "not sent: make the change yourself"), result.sent);
+        }
+      }
+    },
     selectScenario(id) {
       if (liveOrigin === "observed") {
         replay = null;
         return;
       }
+      resetDecisions();
       replay = id && scenarioById(id) ? { scenarioId: id, stepIndex: 0, playing: false } : null;
     },
     stepReplay(delta) {
@@ -573,6 +750,12 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.sailState,
     snapshot.allowReplay,
     snapshot.replay ? [snapshot.replay.scenarioId, snapshot.replay.stepIndex, snapshot.replay.playing] : null,
+    snapshot.decisions,
+    snapshot.decisionLog.length,
+    snapshot.trend.length,
+    snapshot.trend[snapshot.trend.length - 1] ?? null,
+    snapshot.watchStartMs,
+    snapshot.activeAlarms,
     Math.floor(nowMs / 1000),
   ]);
 }
@@ -808,14 +991,387 @@ function sailSelector(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLEle
   return box;
 }
 
-function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+/** Advisory body with the full narration, provenance and every evaluated option. Lives in the card's "Full reasoning" drawer. */
+function advisoryDetail(current: AdvisoryRecord): HTMLElement {
+  const narration = narrateAdvisory(current);
+  const body = el("div", "wk-advice-body");
+  body.dataset.advisory = current.id;
+  body.dataset.kind = current.kind;
+  body.dataset.status = current.status;
+  body.append(el("p", "wk-advice-headline", narration.headline));
+  const lines = el("ul", "wk-advice-lines");
+  for (const line of narration.lines) lines.append(el("li", undefined, line));
+  body.append(lines);
+  const p = current.provenance;
+  body.append(
+    el(
+      "p",
+      "wk-provenance",
+      (p.origin === "observed" ? "Observed" : "Simulated") + " data · " + current.id + " · opened " + formatClock(current.openedAtMs) + " · assessed " + formatClock(p.assessedAtMs) +
+        (p.evidenceFromMs != null && p.evidenceToMs != null ? " · evidence " + formatClock(p.evidenceFromMs) + "–" + formatClock(p.evidenceToMs) : "") +
+        ` · from ${p.concernKeys.length} concern${p.concernKeys.length === 1 ? "" : "s"}` + (p.degraded ? " · coverage degraded" : ""),
+    ),
+  );
+  if (current.status === "options") {
+    const options = el("section", "wk-options");
+    options.append(el("h3", undefined, "Every evaluated option (projections, not instructions)"));
+    const list = el("ul", "wk-list");
+    for (const option of current.options) list.append(optionRow(option, option.id === current.leadingOptionId));
+    options.append(list);
+    body.append(options);
+  } else if (current.status === "suppressed") {
+    const held = el("section", "wk-options wk-options-withheld");
+    held.append(el("h3", undefined, "Options withheld until this is confirmed or restored"));
+    const list = el("ul", "wk-list");
+    for (const reason of current.suppressedReasons) {
+      const row = el("li", undefined, reason.replace(/-/g, " ").replace(":", " · "));
+      row.dataset.reason = reason;
+      list.append(row);
+    }
+    held.append(list);
+    body.append(held);
+  }
+  return body;
+}
+
+// ---- Decision cards ---------------------------------------------------------------------------
+
+export type Proposal = { option: AdvisoryOption; action: WatchkeeperAction };
+
+export type DecisionCard = {
+  /** Card id: the advisory id, plus ":wind" for the wind card split from a traffic advisory. */
+  id: string;
+  advisory: AdvisoryRecord;
+  kind: "traffic" | "conditions";
+  /** One sentence with the real numbers. */
+  what: string;
+  /** Short form for the status line and the history. */
+  summary: string;
+  /** Time to act in seconds when known (time to closest approach), else null. */
+  dueS: number | null;
+  /** At most two, each a structured action. Cancelled ones are left out. */
+  proposals: Proposal[];
+  /** One line saying why nothing (or nothing more) is proposed, or null. */
+  withheld: string | null;
+  ui: DecisionUi;
+};
+
+export const MAX_DECISION_CARDS = 2;
+
+const SIDE_TEXT: Record<string, string> = { ahead: "ahead", starboard: "to starboard", port: "to port", astern: "astern" };
+
+const humanReason = (reason: string) =>
+  reason
+    .replace(/^.*:/, "")
+    .replace(/-unverified$/, " not confirmed")
+    .replace(/-/g, " ");
+
+function windWhat(concerns: AdvisoryRecord["concerns"]): string | null {
+  const parts: string[] = [];
+  for (const c of concerns) {
+    const e = c.evidence;
+    const over = " over " + span(e.toMs - e.fromMs);
+    if (c.kind === "wind-rising") parts.push(`True wind up from ${(e.from / KN).toFixed(1)} to ${(e.to / KN).toFixed(1)} kn${over}`);
+    if (c.kind === "wind-shift") parts.push("Wind shifted " + Math.round(Math.abs(angleDiff(e.to, e.from)) * 180 / Math.PI) + "° (TWD " + degrees(e.from) + " → " + degrees(e.to) + ")" + over);
+  }
+  return parts.length ? parts.join("; ") + "." : null;
+}
+
+/**
+ * The decision cards for a snapshot, at most MAX_DECISION_CARDS. The current advisory is the first
+ * card. When a traffic advisory also carries wind concerns, those get a second card of their own, so a
+ * closing ship and a rising wind are two separate decisions. No card while the observer is stopped.
+ */
+export function decisionCards(snapshot: WatchkeeperSnapshot): DecisionCard[] {
+  const current = snapshot.advisory.current;
+  if (!current || snapshot.failure || !snapshot.observation) return [];
+  const ui = (id: string) => snapshot.decisions?.[id] ?? emptyDecision();
+  const instant = snapshot.instant;
+  const quality = (source: SourceId) => snapshot.observation?.sources.find((x) => x.source === source)?.quality ?? "missing";
+  const own = {
+    headingRad: instant?.own.headingRad ?? null,
+    sogMps: instant?.own.sogMps ?? null,
+    headingValid: quality("heading") === "valid",
+  };
+  const cards: DecisionCard[] = [];
+  const windConcerns = current.concerns.filter((c) => c.kind === "wind-rising" || c.kind === "wind-shift");
+  const sailWithheld = () =>
+    quality("wind") !== "valid"
+      ? "Can't suggest a sail change: wind data " + quality("wind") + "."
+      : "No sail change proposed: Watchkeeper does not evaluate sail plans yet. Sails set: " + sailText(snapshot.sailState) + ".";
+  if (current.kind === "traffic") {
+    const primary = current.primary;
+    const id = current.id;
+    const state = ui(id);
+    const who = primary ? "AIS contact " + primary.label + (primary.side ? " " + SIDE_TEXT[primary.side] : "") : "An AIS contact";
+    const what =
+      primary && primary.cpaM != null
+        ? who + " closes to " + nm(primary.cpaM) + " NM in " + minutes(primary.tcpaS) + " if both hold course and speed."
+        : who + " is closing; its closest approach cannot be computed.";
+    const summary = primary && primary.cpaM != null ? "Ship " + primary.label + " CPA " + nm(primary.cpaM) + " NM in " + minutes(primary.tcpaS) : "Contact closing";
+    let proposals: Proposal[] = [];
+    let withheld: string | null = null;
+    if (current.status === "options") {
+      const order = [current.leadingOptionId, ...current.options.map((o) => o.id)];
+      const clear = current.options.filter((o) => o.kind !== "hold" && o.outcome === "clear");
+      clear.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+      for (const option of clear) {
+        if (state.cancelled.includes(option.id) && state.accepted?.optionId !== option.id) continue;
+        const action = actionFromOption(option, own);
+        if (action) proposals.push({ option, action });
+      }
+      proposals = proposals.slice(0, 2);
+      if (!clear.length) withheld = "No evaluated change clears every tracked contact. See the full reasoning.";
+      else if (!proposals.length) withheld = "Every proposed change was cancelled. See the full reasoning for all options.";
+    } else if (current.status === "suppressed") {
+      withheld = "Can't suggest a course change: " + current.suppressedReasons.map(humanReason).join(", ") + ". Confirm context under Change setup.";
+    }
+    cards.push({ id, advisory: current, kind: "traffic", what, summary, dueS: primary?.tcpaS ?? null, proposals, withheld, ui: state });
+    const wind = windWhat(windConcerns);
+    if (wind) {
+      const wid = id + ":wind";
+      cards.push({ id: wid, advisory: current, kind: "conditions", what: wind, summary: wind.replace(/\.$/, ""), dueS: null, proposals: [], withheld: sailWithheld(), ui: ui(wid) });
+    }
+  } else {
+    const what =
+      windWhat(windConcerns) ??
+      current.concerns.map((c) => KIND_LABEL[c.kind] + " · " + (snapshot.observation ? subjectLabel(c.subject, snapshot.observation) : c.subject) + " · " + describeEvidence(c)).join("; ");
+    cards.push({
+      id: current.id,
+      advisory: current,
+      kind: "conditions",
+      what,
+      summary: what.replace(/\.$/, ""),
+      dueS: null,
+      proposals: [],
+      withheld: windConcerns.length ? sailWithheld() : null,
+      ui: ui(current.id),
+    });
+  }
+  return cards.slice(0, MAX_DECISION_CARDS);
+}
+
+type CardState = "open" | "acknowledged" | "snoozed" | "accepted";
+
+function cardState(card: DecisionCard, nowMs: number | null): CardState {
+  if (card.ui.accepted) return "accepted";
+  if (card.ui.snoozedUntilMs != null && nowMs != null && nowMs < card.ui.snoozedUntilMs) return "snoozed";
+  if (card.ui.acknowledgedAtMs != null) return "acknowledged";
+  return "open";
+}
+
+function sailText(sail: SailState): string {
+  if (sail.mode === "unknown") return "not declared";
+  return describeSailState(sail);
+}
+
+// ---- Status line ------------------------------------------------------------------------------
+
+export type StatusLevel = "waiting" | "quiet" | "watch" | "decision";
+export type WatchStatus = { level: StatusLevel; label: string; detail: string };
+
+const STATUS_LABEL: Record<StatusLevel, string> = {
+  waiting: "Waiting for data",
+  quiet: "All good",
+  watch: "Keep an eye on this",
+  decision: "Decision needed",
+};
+
+function lostSources(observation: Observation, instant: EvidenceInstant | null): string[] {
+  return observation.sources
+    .filter((x) => x.quality !== "valid")
+    .map((x) => {
+      const age = sourceAge(x.source, instant);
+      const label = x.source === "ais" ? "AIS" : SOURCE_LABEL[x.source];
+      return label + " " + x.quality + (x.quality === "stale" && age != null ? " " + formatAge(age).replace(" ago", "") : "");
+    });
+}
+
+/** The one line at the top. Derived only from what the snapshot holds; never invents a value. */
+export function watchStatus(snapshot: WatchkeeperSnapshot): WatchStatus {
+  const observation = snapshot.observation;
+  const make = (level: StatusLevel, detail: string): WatchStatus => ({ level, label: STATUS_LABEL[level], detail });
+  if (!observation) return make("waiting", snapshot.failure ? "Observer stopped: " + snapshot.failure.message + "." : "No observation yet, so nothing is assessed.");
+  if (snapshot.failure) return make("watch", "Watchkeeper observer stopped. Deterministic alarms keep running independently.");
+  const nowMs = observation.nowMs;
+  const cards = decisionCards(snapshot);
+  const open = cards.find((c) => cardState(c, nowMs) === "open");
+  if (open) return make("decision", open.summary);
+  const handled = cards[0];
+  if (handled) {
+    const state = cardState(handled, nowMs);
+    const prefix =
+      state === "accepted"
+        ? "Accepted, make the change yourself: " + (handled.ui.accepted?.label ?? "")
+        : state === "snoozed"
+          ? "Snoozed until " + formatClock(handled.ui.snoozedUntilMs as number)
+          : "Acknowledged";
+    return make("watch", prefix + " · " + handled.summary);
+  }
+  if (snapshot.advisory.failure) return make("watch", "Advisory stopped: " + snapshot.advisory.failure.message + ". Deterministic alarms keep running.");
+  if (observation.open.length) {
+    const c = observation.open[0];
+    return make("watch", KIND_LABEL[c.kind] + " · " + subjectLabel(c.subject, observation) + " · " + describeEvidence(c).replace(/ · \d+ samples.*$/, ""));
+  }
+  if (observation.degraded) {
+    const lost = lostSources(observation, snapshot.instant);
+    const ais = observation.sources.find((x) => x.source === "ais")?.quality;
+    return make("watch", "Coverage degraded: " + lost.join(", ") + (ais !== "valid" ? ". Silence is not clear water." : "."));
+  }
+  // A contact already inside the advisory review distance is worth watching even without a trend concern.
+  const cfg = DEFAULT_ADVISORY_CONFIG;
+  const near = observation.contacts
+    .filter((c) => c.quality === "valid" && c.cpaM != null && Number.isFinite(c.cpaM) && c.tcpaS != null && c.tcpaS >= 0 && c.tcpaS <= cfg.horizonS)
+    .sort((x, y) => (x.cpaM as number) - (y.cpaM as number))[0];
+  if (near && (near.cpaM as number) < cfg.reviewCpaM) {
+    return make("watch", "Ship " + near.label + " CPA " + nm(near.cpaM as number) + " NM in " + minutes(near.tcpaS) + ", inside the " + (cfg.reviewCpaM / 1852).toFixed(1) + " NM review distance");
+  }
+  if (snapshot.activeAlarms > 0) {
+    return make("watch", "Deterministic alarm active: see the red banner above. Watchkeeper itself sees no developing concerns.");
+  }
+  const closing = snapshot.trend[snapshot.trend.length - 1]?.cpaNm ?? null;
+  const n = observation.contacts.length;
+  return make(
+    "quiet",
+    "No developing concerns · " + n + " contact" + (n === 1 ? "" : "s") + " tracked" + (closing != null ? " · nearest CPA " + closing.toFixed(2) + " NM" : " · none closing within " + Math.round(cfg.horizonS / 60) + " min"),
+  );
+}
+
+function statusLine(snapshot: WatchkeeperSnapshot): HTMLElement {
+  const status = watchStatus(snapshot);
+  const line = el("div", "wk-status");
+  line.dataset.status = status.level;
+  line.setAttribute("role", "status");
+  line.append(el("strong", "wk-status-label", status.label), el("span", "wk-status-detail", status.detail));
+  return line;
+}
+
+function decisionButton(snapshot: WatchkeeperSnapshot, root: HTMLElement, command: DecisionCommand, label: string, title?: string): HTMLButtonElement {
+  const b = el("button", "wk-decision-button", label);
+  b.type = "button";
+  b.dataset.watchkeeperDecision = command.type;
+  b.dataset.card = command.card;
+  if ("optionId" in command) b.dataset.option = command.optionId;
+  if (title) b.title = title;
+  const selector = '[data-watchkeeper-decision="' + command.type + '"][data-card="' + command.card + '"]' + ("optionId" in command ? '[data-option="' + command.optionId + '"]' : "");
+  b.addEventListener("click", () => {
+    const panel = panelOf(b, root);
+    const live = mounts.get(panel)?.snapshot ?? snapshot;
+    rerender(panel, live.onDecision?.(command), selector);
+  });
+  return b;
+}
+
+function projectionLine(option: AdvisoryOption): string {
+  const parts = ["Projected CPA " + nm(option.primaryCpaM) + " NM in " + minutes(option.primaryTcpaS)];
+  parts.push(option.conflicts.length ? "conflicts with " + option.conflicts.map((c) => c.label).join(", ") : "no conflict with other tracked traffic");
+  return parts.join(" · ");
+}
+
+function basisLine(snapshot: WatchkeeperSnapshot, card: DecisionCard): string {
+  const observation = snapshot.observation as Observation;
+  const used: SourceId[] = card.kind === "traffic" ? ["ais", "own-fix", "own-motion", "heading"] : ["wind", "own-motion"];
+  const parts = used.map((id) => {
+    const q = observation.sources.find((x) => x.source === id)?.quality ?? "missing";
+    const age = sourceAge(id, snapshot.instant);
+    return (id === "ais" ? "AIS" : SOURCE_LABEL[id]) + " " + q + (age != null && q !== "missing" ? " (" + formatAge(age) + ")" : "");
+  });
+  const p = card.advisory.provenance;
+  return "Based on " + (p.origin === "observed" ? "observed" : "simulated") + " data: " + parts.join(" · ") +
+    (p.evidenceFromMs != null && p.evidenceToMs != null ? " · evidence " + formatClock(p.evidenceFromMs) + "–" + formatClock(p.evidenceToMs) : "");
+}
+
+function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: DecisionCard, withDetail: boolean): HTMLElement {
+  const nowMs = snapshot.observation?.nowMs ?? null;
+  const state = cardState(card, nowMs);
+  const node = el("article", "wk-card");
+  node.dataset.card = card.id;
+  node.dataset.kind = card.kind;
+  node.dataset.cardState = state;
+  if (state === "snoozed") {
+    node.append(el("p", "wk-snoozed", "Snoozed until " + formatClock(card.ui.snoozedUntilMs as number) + " · " + card.summary));
+    node.append(decisionButton(snapshot, root, { type: "unsnooze", card: card.id }, "Show now"));
+    return node;
+  }
+  const head = el("div", "wk-card-head");
+  head.append(el("span", "wk-card-kind", card.kind === "traffic" ? "Traffic" : "Wind and sails"));
+  if (state === "acknowledged") head.append(el("span", "wk-card-state", "Acknowledged " + formatClock(card.ui.acknowledgedAtMs as number)));
+  if (state === "accepted") head.append(el("span", "wk-card-state", "Accepted " + formatClock(card.ui.accepted?.atMs as number)));
+  node.append(head);
+  node.append(el("p", "wk-card-what", card.what));
+  node.append(el("p", "wk-card-due", card.dueS != null ? "Time to act: closest approach in " + minutes(card.dueS) + "." : "No deadline computed. Review when ready."));
+  if (card.ui.accepted) {
+    const done = el("p", "wk-accepted", card.ui.accepted.message);
+    done.setAttribute("role", "status");
+    done.dataset.sent = String(card.ui.accepted.sent);
+    node.append(done);
+  }
+  if (card.proposals.length && !card.ui.accepted) {
+    node.append(el("h3", undefined, "Proposed changes (projections, not instructions)"));
+    const list = el("ul", "wk-proposals");
+    for (const { option, action } of card.proposals) {
+      const row = el("li", "wk-proposal");
+      row.dataset.option = option.id;
+      row.dataset.outcome = option.outcome;
+      row.dataset.actionKind = action.kind;
+      row.append(el("strong", "wk-proposal-label", actionLabel(action)));
+      row.append(el("span", "wk-proposal-line", actionDetail(action)));
+      row.append(el("span", "wk-proposal-line", projectionLine(option)));
+      for (const note of option.notes.filter((n) => /poled out|Drifter|trim or reef|no boom|sail handling/.test(n))) row.append(el("span", "wk-proposal-line", note));
+      const buttons = el("div", "wk-proposal-actions");
+      buttons.append(
+        decisionButton(snapshot, root, { type: "accept", card: card.id, optionId: option.id }, "Accept", "Records your decision here. Nothing is sent to the boat."),
+        decisionButton(snapshot, root, { type: "cancel", card: card.id, optionId: option.id }, "Cancel"),
+      );
+      row.append(buttons);
+      list.append(row);
+    }
+    node.append(list);
+  }
+  if (card.withheld) node.append(el("p", "wk-withheld-line", card.withheld));
+  node.append(el("p", "wk-card-basis", basisLine(snapshot, card)));
+  if (state === "open") {
+    const actions = el("div", "wk-card-actions");
+    actions.append(
+      decisionButton(snapshot, root, { type: "acknowledge", card: card.id }, "Acknowledge", "Marks this card as seen in this view. Does not silence any alarm."),
+      decisionButton(snapshot, root, { type: "snooze", card: card.id, minutes: SNOOZE_MINUTES }, "Snooze " + SNOOZE_MINUTES + " min"),
+    );
+    node.append(actions);
+  }
+  if (withDetail) {
+    const more = el("details", "wk-card-detail");
+    more.append(el("summary", undefined, "Full reasoning and every option"), advisoryDetail(card.advisory));
+    node.append(more);
+  }
+  return node;
+}
+
+function decisionSection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement | null {
+  const { advisory } = snapshot;
   const section = el("section", "wk-advice");
   section.dataset.watchkeeperAdvisory = "skipper-review";
   const head = el("div", "wk-advice-head");
   head.append(el("h2", undefined, "Advisory (skipper review)"), el("span", "wk-badge wk-review", "Review only — nothing is sent to the boat"));
+  if (snapshot.failure) {
+    section.append(head, el("p", "wk-empty", "Advisory withheld while the observer is stopped."));
+    return section;
+  }
+  if (advisory.failure) {
+    const failure = el("p", "wk-failure", "Advisory stopped: " + advisory.failure.message + ". Deterministic alarms keep running independently.");
+    failure.setAttribute("role", "status");
+    section.append(head, failure);
+    return section;
+  }
+  const cards = decisionCards(snapshot);
+  if (!cards.length) return null;
   section.append(head);
+  cards.forEach((card, i) => section.append(renderCard(snapshot, root, card, i === 0)));
+  return section;
+}
 
-  // Local context. Unchecked means unconfirmed. This only unlocks option evaluation in this view.
+// ---- Setup strip ------------------------------------------------------------------------------
+
+function contextFieldset(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
   const context = el("fieldset", "wk-context");
   context.append(el("legend", undefined, "Skipper-confirmed context (local view only)"));
   const boxes = el("div", "wk-context-boxes");
@@ -828,9 +1384,9 @@ function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     input.addEventListener("change", () => {
       const panel = panelOf(input, root);
       const live = mounts.get(panel)?.snapshot ?? snapshot;
-      rerender(panel, live.onConstraint?.(name, input.checked), `[data-watchkeeper-constraint="${name}"]`);
+      rerender(panel, live.onConstraint?.(name, input.checked), '[data-watchkeeper-constraint="' + name + '"]');
     });
-    label.append(input, document.createTextNode(` ${CONSTRAINT_LABEL[name]}`));
+    label.append(input, document.createTextNode(" " + CONSTRAINT_LABEL[name]));
     boxes.append(label);
   }
   context.append(boxes);
@@ -841,98 +1397,319 @@ function advisorySection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
       "Confirming these only unlocks option evaluation in this view. It sends no commands, changes no alarms and is forgotten when the page reloads.",
     ),
   );
-  section.append(context);
-  section.append(sailSelector(snapshot, root));
+  return context;
+}
 
-  const { advisory } = snapshot;
-  if (snapshot.failure) {
-    section.append(el("p", "wk-empty", "Advisory withheld while the observer is stopped."));
-  } else if (advisory.failure) {
-    const failure = el("p", "wk-failure", `Advisory stopped: ${advisory.failure.message}. Deterministic alarms keep running independently.`);
-    failure.setAttribute("role", "status");
-    section.append(failure);
-  } else if (!advisory.current) {
-    const degraded = snapshot.observation?.degraded;
-    section.append(
-      el("p", "wk-empty", degraded ? "No advisory open. Coverage is degraded, so absence is not reassurance." : "No advisory open."),
-    );
-  } else {
-    const current = advisory.current;
-    const narration = narrateAdvisory(current);
-    const body = el("div", "wk-advice-body");
-    body.dataset.advisory = current.id;
-    body.dataset.kind = current.kind;
-    body.dataset.status = current.status;
-    const headline = el("p", "wk-advice-headline", narration.headline);
-    body.append(headline);
-    const lines = el("ul", "wk-advice-lines");
-    for (const line of narration.lines) lines.append(el("li", undefined, line));
-    body.append(lines);
-    const p = current.provenance;
-    body.append(
-      el(
-        "p",
-        "wk-provenance",
-        `${p.origin === "observed" ? "Observed" : "Simulated"} data · ${current.id} · opened ${formatClock(current.openedAtMs)} · assessed ${formatClock(p.assessedAtMs)}` +
-          (p.evidenceFromMs != null && p.evidenceToMs != null ? ` · evidence ${formatClock(p.evidenceFromMs)}–${formatClock(p.evidenceToMs)}` : "") +
-          ` · from ${p.concernKeys.length} concern${p.concernKeys.length === 1 ? "" : "s"}${p.degraded ? " · coverage degraded" : ""}`,
-      ),
-    );
-    if (current.status === "options") {
-      const options = el("section", "wk-options");
-      options.append(el("h3", undefined, "Options to review (projections, not instructions)"));
-      const list = el("ul", "wk-list");
-      for (const option of current.options) list.append(optionRow(option, option.id === current.leadingOptionId));
-      options.append(list);
-      body.append(options);
-    } else if (current.status === "suppressed") {
-      const held = el("section", "wk-options wk-options-withheld");
-      held.append(el("h3", undefined, "Options withheld until this is confirmed or restored"));
-      const list = el("ul", "wk-list");
-      for (const reason of current.suppressedReasons) {
-        const row = el("li", undefined, reason.replace(/-/g, " ").replace(":", " · "));
-        row.dataset.reason = reason;
-        list.append(row);
-      }
-      held.append(list);
-      body.append(held);
-    }
-    section.append(body);
+function setupStrip(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+  const section = el("section", "wk-setup");
+  const row = el("div", "wk-setup-row");
+  const item = (key: string, label: string, value: string) => {
+    const node = el("span", "wk-setup-item");
+    node.dataset.setup = key;
+    node.append(el("span", "wk-setup-key", label), el("span", "wk-setup-value", value));
+    return node;
+  };
+  row.append(item("sails", "Sails", sailText(snapshot.sailState)));
+  const own = snapshot.instant?.own;
+  const q = (id: SourceId) => snapshot.observation?.sources.find((x) => x.source === id)?.quality ?? "missing";
+  const course: string[] = [];
+  if (own && q("own-motion") === "valid" && typeof own.cogRad === "number" && typeof own.sogMps === "number") {
+    course.push("COG " + degrees(own.cogRad), "SOG " + (own.sogMps / KN).toFixed(1) + " kn");
+  } else course.push("course and speed " + q("own-motion"));
+  if (own && q("heading") === "valid" && typeof own.headingRad === "number") course.push("HDG " + degrees(own.headingRad));
+  row.append(item("course", "Course", course.join(" · ")));
+  row.append(item("watch", "Watch", snapshot.watchStartMs != null ? "since " + formatClock(snapshot.watchStartMs).slice(0, 5) : "not started"));
+  const confirmed = CONSTRAINT_NAMES.filter((n) => snapshot.constraints[n] === true).length;
+  row.append(item("context", "Context", confirmed + "/" + CONSTRAINT_NAMES.length + " confirmed"));
+  section.append(row);
+  const drawer = el("details", "wk-setup-drawer");
+  drawer.append(el("summary", undefined, "Change setup"), contextFieldset(snapshot, root), sailSelector(snapshot, root));
+  section.append(drawer);
+  return section;
+}
+
+// ---- Trends -----------------------------------------------------------------------------------
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SPARK_W = 160;
+const SPARK_H = 40;
+
+function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>): SVGElementTagNameMap[K] {
+  const node = document.createElementNS(SVG_NS, tag) as SVGElementTagNameMap[K];
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
+
+export type Threshold = { value: number; label: string };
+
+/**
+ * A small inline sparkline. Null values break the line: missing data is a gap, never 0 and never a
+ * flat line. Thresholds are dashed lines. Returns null when there is no value to draw.
+ */
+export function sparkline(points: { atMs: number; v: number | null }[], window: [number, number], thresholds: Threshold[], floor?: number): SVGSVGElement | null {
+  const values = points.filter((p) => p.v != null && Number.isFinite(p.v)).map((p) => p.v as number);
+  if (!values.length) return null;
+  const all = [...values, ...thresholds.map((t) => t.value)];
+  let lo = Math.min(...all);
+  let hi = Math.max(...all);
+  const pad = Math.max((hi - lo) * 0.15, 0.5);
+  lo = floor != null ? Math.max(floor, lo - pad) : lo - pad;
+  hi += pad;
+  const [t0, t1] = window;
+  const x = (t: number) => (t1 > t0 ? ((t - t0) / (t1 - t0)) * (SPARK_W - 4) + 2 : SPARK_W - 2);
+  const y = (v: number) => SPARK_H - 2 - ((v - lo) / (hi - lo)) * (SPARK_H - 4);
+  const node = svg("svg", { viewBox: "0 0 " + SPARK_W + " " + SPARK_H, width: SPARK_W, height: SPARK_H, class: "wk-spark", role: "img" });
+  for (const t of thresholds) {
+    const line = svg("line", { x1: 0, x2: SPARK_W, y1: y(t.value).toFixed(1), y2: y(t.value).toFixed(1), class: "wk-spark-threshold" });
+    const title = svg("title", {});
+    title.textContent = t.label;
+    line.append(title);
+    node.append(line);
   }
+  const sorted = [...points].sort((p, q) => p.atMs - q.atMs);
+  const steps = sorted.slice(1).map((p, i) => p.atMs - sorted[i].atMs).sort((p, q) => p - q);
+  const typical = steps.length ? steps[Math.floor(steps.length / 2)] : 0;
+  const gapMs = Math.max(10_000, typical * 3);
+  let run: string[] = [];
+  let prevAt: number | null = null;
+  const flush = () => {
+    if (run.length === 1) {
+      const [px, py] = run[0].split(",");
+      node.append(svg("circle", { cx: px, cy: py, r: 1.8, class: "wk-spark-dot" }));
+    } else if (run.length > 1) node.append(svg("polyline", { points: run.join(" "), class: "wk-spark-line" }));
+    run = [];
+  };
+  for (const p of sorted) {
+    if (p.v == null || !Number.isFinite(p.v) || (prevAt != null && p.atMs - prevAt > gapMs)) flush();
+    if (p.v != null && Number.isFinite(p.v)) run.push(x(p.atMs).toFixed(1) + "," + y(p.v).toFixed(1));
+    prevAt = p.atMs;
+  }
+  flush();
+  return node;
+}
 
-  if (advisory.recent.length > 0) {
+function trendsSection(snapshot: WatchkeeperSnapshot): HTMLElement {
+  const section = el("section", "wk-trends");
+  const observation = snapshot.observation as Observation;
+  const trend = snapshot.trend;
+  const nowMs = observation.nowMs;
+  const first = trend[0]?.atMs ?? nowMs;
+  const window: [number, number] = [Math.max(first, nowMs - TREND_WINDOW_MS), nowMs];
+  const spanMin = Math.max(1, Math.round((window[1] - window[0]) / 60_000));
+  section.append(el("h2", undefined, "Trends · last " + spanMin + " min"));
+  const grid = el("div", "wk-trend-grid");
+  const latest = trend[trend.length - 1];
+  const q = (id: SourceId) => observation.sources.find((x) => x.source === id)?.quality ?? "missing";
+  const cfg = DEFAULT_ADVISORY_CONFIG;
+  const card = (key: string, label: string, quality: string, value: string, points: { atMs: number; v: number | null }[], thresholds: Threshold[], floor?: number) => {
+    const node = el("figure", "wk-trend");
+    node.dataset.trend = key;
+    node.dataset.quality = quality;
+    const head = el("figcaption", "wk-trend-head");
+    head.append(el("span", "wk-trend-label", label), el("span", "wk-trend-value", value));
+    node.append(head);
+    const chart = sparkline(points, window, thresholds, floor);
+    if (chart) node.append(chart);
+    else node.append(el("p", "wk-trend-missing", "No valid data in this window"));
+    node.append(el("p", "wk-trend-note", thresholds.length ? "Dashed: " + thresholds.map((t) => t.label).join(" · ") : "No threshold configured"));
+    return node;
+  };
+  const windQ = q("wind");
+  grid.append(
+    card("tws", "TWS", windQ, windQ === "valid" && latest?.twsKn != null ? latest.twsKn.toFixed(1) + " kn" : "Wind " + windQ,
+      trend.map((p) => ({ atMs: p.atMs, v: p.twsKn })),
+      [
+        { value: cfg.poweringUpTwsMps / KN, label: Math.round(cfg.poweringUpTwsMps / KN) + " kn full-sail check" },
+        ...(snapshot.sailState.drifter ? [{ value: cfg.drifterMaxTwsMps / KN, label: Math.round(cfg.drifterMaxTwsMps / KN) + " kn drifter limit" }] : []),
+      ], 0),
+  );
+  grid.append(
+    card("twa", "TWA", windQ,
+      windQ === "valid" && latest?.twaDeg != null ? Math.abs(Math.round(latest.twaDeg)) + "° " + (latest.twaDeg < 0 ? "port" : latest.twaDeg > 0 ? "starboard" : "") : "Wind " + windQ,
+      trend.map((p) => ({ atMs: p.atMs, v: p.twaDeg == null ? null : Math.abs(p.twaDeg) })),
+      [
+        { value: cfg.headToWindRad / (Math.PI / 180), label: Math.round(cfg.headToWindRad / (Math.PI / 180)) + "° head to wind" },
+        { value: 180 - cfg.gybeMarginRad / (Math.PI / 180), label: Math.round(180 - cfg.gybeMarginRad / (Math.PI / 180)) + "° near gybe" },
+      ], 0),
+  );
+  const aisQ = q("ais");
+  grid.append(
+    card("cpa", "Nearest CPA · " + Math.round(cfg.horizonS / 60) + " min", aisQ,
+      aisQ !== "valid" ? "AIS " + aisQ : latest?.cpaNm != null ? latest.cpaNm.toFixed(2) + " NM" : "None closing",
+      trend.map((p) => ({ atMs: p.atMs, v: p.cpaNm })),
+      [{ value: cfg.reviewCpaM / 1852, label: (cfg.reviewCpaM / 1852).toFixed(1) + " NM advisory review distance" }], 0),
+  );
+  if (trend.some((p) => p.pressureHpa != null)) {
+    grid.append(
+      card("pressure", "Barometer", latest?.pressureHpa != null ? "valid" : "stale", latest?.pressureHpa != null ? latest.pressureHpa.toFixed(1) + " hPa" : "Not current",
+        trend.map((p) => ({ atMs: p.atMs, v: p.pressureHpa })), []),
+    );
+  }
+  section.append(grid);
+  return section;
+}
+
+// ---- Collapsed sections -----------------------------------------------------------------------
+
+function coverageDrawer(snapshot: WatchkeeperSnapshot, observation: Observation): HTMLElement {
+  const drawer = el("details", "wk-coverage");
+  const summary = el("summary");
+  const lost = lostSources(observation, snapshot.instant);
+  const chip = el("span", "wk-coverage-chip", lost.length ? lost.join(" · ") : "All sources live");
+  chip.dataset.quality = lost.length ? "degraded" : "valid";
+  summary.append(chip);
+  drawer.append(summary);
+  if (observation.degraded) {
+    const missing = observation.sources.filter((x) => x.quality !== "valid").map((x) => SOURCE_LABEL[x.source] + " " + QUALITY_LABEL[x.quality].toLowerCase());
+    drawer.append(el("p", "wk-degraded", "Degraded coverage: " + missing.join(" · ")));
+  }
+  const sources = el("div", "wk-sources");
+  for (const status of observation.sources) {
+    const card = el("article", "wk-source");
+    card.dataset.source = status.source;
+    card.dataset.quality = status.quality;
+    const q = el("span", "wk-quality", QUALITY_LABEL[status.quality]);
+    q.dataset.quality = status.quality;
+    card.append(el("h3", undefined, SOURCE_LABEL[status.source]), q);
+    card.append(el("p", "wk-age", "Last data " + formatAge(sourceAge(status.source, snapshot.instant))));
+    card.append(el("p", "wk-since", QUALITY_LABEL[status.quality] + " since " + formatClock(status.sinceMs)));
+    const note = sourceNote(status.source, status.quality, observation);
+    if (note) card.append(el("p", "wk-source-note", note));
+    sources.append(card);
+  }
+  drawer.append(sources);
+  return drawer;
+}
+
+function withheldDrawer(observation: Observation): HTMLElement {
+  const seen = new Set<string>();
+  const withheld = observation.withheld.filter((item) => {
+    const key = item.kind + "|" + item.subject + "|" + item.reason;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  if (!withheld.length) {
+    const none = el("p", "wk-withheld wk-withheld-none", "Every assessment has the inputs it needs.");
+    return none;
+  }
+  const drawer = el("details", "wk-withheld");
+  const reasons = [...new Set(withheld.map((w) => w.reason.replace(/-/g, " ")))];
+  drawer.append(el("summary", undefined, withheld.length + " assessment" + (withheld.length === 1 ? "" : "s") + " not made: " + reasons.join(", ")));
+  const list = el("ul", "wk-list");
+  for (const item of withheld) {
+    const row = el("li", undefined, KIND_LABEL[item.kind] + " · " + subjectLabel(item.subject, observation) + " — " + item.reason.replace(/-/g, " "));
+    row.dataset.reason = item.reason;
+    list.append(row);
+  }
+  drawer.append(list);
+  return drawer;
+}
+
+function historyDrawer(snapshot: WatchkeeperSnapshot, observation: Observation): HTMLElement {
+  const drawer = el("details", "wk-history-drawer");
+  const count = snapshot.decisionLog.length + snapshot.advisory.recent.length + snapshot.history.length + observation.open.length;
+  drawer.append(el("summary", undefined, "History · " + count + " entr" + (count === 1 ? "y" : "ies")));
+
+  const log = el("section", "wk-decision-log");
+  log.append(el("h3", undefined, "Your decisions (this view only, nothing sent)"));
+  if (!snapshot.decisionLog.length) log.append(el("p", "wk-empty", "None yet."));
+  else {
+    const list = el("ol", "wk-list");
+    for (const entry of snapshot.decisionLog) {
+      const row = el("li");
+      row.dataset.type = entry.type;
+      row.dataset.sent = String(entry.sent);
+      row.append(el("time", undefined, formatClock(entry.atMs)), document.createTextNode(" " + entry.text));
+      list.append(row);
+    }
+    log.append(list);
+  }
+  drawer.append(log);
+
+  const concerns = el("section", "wk-concerns");
+  concerns.append(el("h3", undefined, "Developing concerns"));
+  if (observation.open.length === 0) {
+    concerns.append(el("p", "wk-empty", observation.degraded ? "None open. Coverage is degraded, so absence is not reassurance." : "None open."));
+  } else {
+    const list = el("ul", "wk-list");
+    for (const concern of observation.open) {
+      const item = el("li", "wk-concern");
+      item.dataset.kind = concern.kind;
+      item.dataset.key = concern.key;
+      item.append(
+        el("strong", undefined, KIND_LABEL[concern.kind] + " · " + subjectLabel(concern.subject, observation)),
+        el("span", "wk-evidence", describeEvidence(concern)),
+        el("span", "wk-when", "Open since " + formatClock(concern.openedAtMs) + " · evidence " + formatClock(concern.evidence.fromMs) + "–" + formatClock(concern.evidence.toMs)),
+      );
+      list.append(item);
+    }
+    concerns.append(list);
+  }
+  drawer.append(concerns);
+
+  if (snapshot.advisory.recent.length > 0) {
     const recent = el("section", "wk-recent");
     recent.append(el("h3", undefined, "Recent advisories and withdrawals"));
     const list = el("ol", "wk-list");
-    for (const record of advisory.recent) {
+    for (const record of snapshot.advisory.recent) {
       const row = el("li", "wk-withdrawn");
       row.dataset.advisory = record.id;
       row.dataset.reason = record.withdrawalReason ?? "";
       const reason = record.withdrawalReason ? WITHDRAWAL_LABEL[record.withdrawalReason] : "ended";
       row.append(
         el("time", undefined, formatClock(record.withdrawnAtMs ?? record.updatedAtMs)),
-        document.createTextNode(` Withdrawn · ${record.kind === "traffic" ? "traffic" : "conditions"}${record.primary ? ` · ${record.primary.label}` : ""} · ${reason}`),
+        document.createTextNode(" Withdrawn · " + (record.kind === "traffic" ? "traffic" : "conditions") + (record.primary ? " · " + record.primary.label : "") + " · " + reason),
       );
       if (record.withdrawalDetail) row.append(el("span", "wk-when", record.withdrawalDetail));
       list.append(row);
     }
     recent.append(list);
-    section.append(recent);
+    drawer.append(recent);
   }
-  return section;
+
+  const history = el("section", "wk-history");
+  history.append(el("h3", undefined, "Recent changes"));
+  if (snapshot.history.length === 0) history.append(el("p", "wk-empty", "No changes recorded yet."));
+  else {
+    const list = el("ol", "wk-list");
+    for (const event of snapshot.history) {
+      const row = el("li", undefined);
+      row.dataset.type = event.type;
+      row.append(el("time", undefined, formatClock(event.atMs)), document.createTextNode(" " + eventText(event, observation)));
+      list.append(row);
+    }
+    history.append(list);
+  }
+  drawer.append(history);
+  return drawer;
 }
 
+function benchDrawer(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
+  const drawer = el("details", "wk-bench");
+  if (snapshot.replay) drawer.setAttribute("open", "");
+  drawer.append(el("summary", undefined, "Bench tools · simulated feed only"), replayStrip(snapshot, root));
+  return drawer;
+}
+
+/**
+ * Decision-first layout, top to bottom: status line, decision cards (only when something needs the
+ * skipper, at most two), current setup strip with a Change setup drawer, trend sparklines, then
+ * collapsed drawers for what was not assessed, data sources, history and (simulated feed only) bench
+ * tools. The red deterministic alarm banner is the app shell's, above this page, and is never drawn here.
+ */
 export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number): HTMLElement {
   const root = el("section", "watchkeeper");
   root.dataset.watchkeeper = "observer";
   root.setAttribute("aria-label", "Watchkeeper observer");
 
   const head = el("div", "wk-head");
-  head.append(el("p", "wk-eyebrow", "Intelligent Watchkeeper · Phase 2 observer · Phase 3 advisory"), el("h1", undefined, "Watchkeeper"));
+  const title = el("div", "wk-title-row");
+  title.append(el("h1", undefined, "Watchkeeper"));
   const badges = el("div", "wk-badges");
   badges.append(el("span", "wk-badge wk-advisory", "Observer · Advisory only — independent of alarms"));
   if (snapshot.origin) {
-    const origin = el("span", `wk-badge wk-origin`, snapshot.origin === "observed" ? "Observed data" : "Simulated data");
+    const origin = el("span", "wk-badge wk-origin", snapshot.origin === "observed" ? "Observed data" : "Simulated data");
     origin.dataset.origin = snapshot.origin;
     badges.append(origin);
   }
@@ -945,113 +1722,40 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
     replayBadge.dataset.replayActive = snapshot.replay.scenarioId;
     badges.append(replayBadge);
   }
-  head.append(
-    badges,
-    el(
-      "p",
-      "wk-note",
-      "Records what is changing and offers options for the skipper to review. It does not steer, send routes, change alarm limits or acknowledge anything. Keep a proper lookout; local alarms run on their own.",
-    ),
-  );
+  title.append(badges);
+  head.append(title);
   root.append(head);
-  if (snapshot.allowReplay) root.append(replayStrip(snapshot, root));
+  root.append(statusLine(snapshot));
 
   if (snapshot.failure) {
-    const failure = el("p", "wk-failure", `Observer stopped: ${snapshot.failure.message}. Deterministic alarms keep running independently.`);
-    failure.setAttribute("role", "status");
+    const failure = el("p", "wk-failure", "Observer stopped: " + snapshot.failure.message + ". Deterministic alarms keep running independently.");
     root.append(failure);
   }
 
   const observation = snapshot.observation;
   if (!observation) {
     root.append(el("p", "wk-empty", "Waiting for the first observation."));
+    root.append(setupStrip(snapshot, root));
+    if (snapshot.allowReplay) root.append(benchDrawer(snapshot, root));
     return root;
   }
 
-  if (observation.degraded) {
-    const lost = observation.sources
-      .filter((s) => s.quality !== "valid")
-      .map((s) => `${SOURCE_LABEL[s.source]} ${QUALITY_LABEL[s.quality].toLowerCase()}`);
-    const banner = el("p", "wk-degraded", `Degraded coverage: ${lost.join(" · ")}`);
-    banner.setAttribute("role", "status");
-    root.append(banner);
-  }
-
-  const sources = el("div", "wk-sources");
-  for (const status of observation.sources) {
-    const card = el("article", "wk-source");
-    card.dataset.source = status.source;
-    card.dataset.quality = status.quality;
-    const chip = el("span", "wk-quality", QUALITY_LABEL[status.quality]);
-    chip.dataset.quality = status.quality;
-    card.append(el("h2", undefined, SOURCE_LABEL[status.source]), chip);
-    card.append(el("p", "wk-age", `Last data ${formatAge(sourceAge(status.source, snapshot.instant))}`));
-    card.append(el("p", "wk-since", `${QUALITY_LABEL[status.quality]} since ${formatClock(status.sinceMs)}`));
-    const note = sourceNote(status.source, status.quality, observation);
-    if (note) card.append(el("p", "wk-source-note", note));
-    sources.append(card);
-  }
-  root.append(sources);
-  root.append(advisorySection(snapshot, root));
-
-  const concerns = el("section", "wk-concerns");
-  concerns.append(el("h2", undefined, "Developing concerns"));
-  if (observation.open.length === 0) {
-    concerns.append(el("p", "wk-empty", observation.degraded ? "None open. Coverage is degraded, so absence is not reassurance." : "None open."));
-  } else {
-    const list = el("ul", "wk-list");
-    for (const concern of observation.open) {
-      const item = el("li", "wk-concern");
-      item.dataset.kind = concern.kind;
-      item.dataset.key = concern.key;
-      item.append(
-        el("strong", undefined, `${KIND_LABEL[concern.kind]} · ${subjectLabel(concern.subject, observation)}`),
-        el("span", "wk-evidence", describeEvidence(concern)),
-        el("span", "wk-when", `Open since ${formatClock(concern.openedAtMs)} · evidence ${formatClock(concern.evidence.fromMs)}–${formatClock(concern.evidence.toMs)}`),
-      );
-      list.append(item);
-    }
-    concerns.append(list);
-  }
-  root.append(concerns);
-
-  const seen = new Set<string>();
-  const withheld = observation.withheld.filter((item) => {
-    const key = `${item.kind}|${item.subject}|${item.reason}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  const held = el("section", "wk-withheld");
-  held.append(el("h2", undefined, "Not assessed"));
-  if (withheld.length === 0) held.append(el("p", "wk-empty", "Every assessment has the inputs it needs."));
-  else {
-    const list = el("ul", "wk-list");
-    for (const item of withheld) {
-      const row = el("li", undefined, `${KIND_LABEL[item.kind]} · ${subjectLabel(item.subject, observation)} — ${item.reason.replace(/-/g, " ")}`);
-      row.dataset.reason = item.reason;
-      list.append(row);
-    }
-    held.append(list);
-  }
-  root.append(held);
-
-  const history = el("section", "wk-history");
-  history.append(el("h2", undefined, "Recent changes"));
-  if (snapshot.history.length === 0) history.append(el("p", "wk-empty", "No changes recorded yet."));
-  else {
-    const list = el("ol", "wk-list");
-    for (const event of snapshot.history) {
-      const row = el("li", undefined);
-      row.dataset.type = event.type;
-      row.append(el("time", undefined, formatClock(event.atMs)), document.createTextNode(` ${eventText(event, observation)}`));
-      list.append(row);
-    }
-    history.append(list);
-  }
-  root.append(history);
-
-  root.append(el("p", "wk-foot", `Observed at ${formatClock(observation.nowMs)} · view ${formatClock(nowMs)}`));
+  const decisions = decisionSection(snapshot, root);
+  if (decisions) root.append(decisions);
+  root.append(setupStrip(snapshot, root));
+  root.append(trendsSection(snapshot));
+  root.append(withheldDrawer(observation));
+  root.append(coverageDrawer(snapshot, observation));
+  root.append(historyDrawer(snapshot, observation));
+  if (snapshot.allowReplay) root.append(benchDrawer(snapshot, root));
+  root.append(
+    el(
+      "p",
+      "wk-note",
+      "Records what is changing and offers options for the skipper to review. It does not steer, send routes, change alarm limits or silence anything. Keep a proper lookout; local alarms run on their own.",
+    ),
+  );
+  root.append(el("p", "wk-foot", "Observed at " + formatClock(observation.nowMs) + " · view " + formatClock(nowMs)));
   return root;
 }
 
@@ -1104,7 +1808,8 @@ function withRefresh(snapshot: WatchkeeperSnapshot, root: HTMLElement): Watchkee
   };
 }
 
-const CONTROL_SELECTOR = "input, select, button, textarea";
+/** Details drawers count as controls: they are patched in place, never replaced, so an open drawer stays open. */
+const CONTROL_SELECTOR = "input, select, button, textarea, details";
 
 function hasControls(node: Node): boolean {
   if (node.nodeType !== 1) return false;
@@ -1121,6 +1826,8 @@ function nodeKey(node: Node): string | null {
   const tag = element.tagName.toLowerCase();
   if (d.watchkeeperReplay) return `replay:${d.watchkeeperReplay}`;
   if (d.watchkeeperConstraint) return `constraint:${d.watchkeeperConstraint}`;
+  if (d.watchkeeperDecision) return `decision:${d.watchkeeperDecision}:${d.card ?? ""}:${d.option ?? ""}`;
+  if (d.card) return `card:${d.card}`;
   if (d.watchkeeperSail) return `sail:${d.watchkeeperSail}:${element.getAttribute("value") ?? ""}`;
   if (d.source) return `source:${d.source}`;
   if (tag === "option") return `option:${element.getAttribute("value") ?? ""}`;
@@ -1129,12 +1836,13 @@ function nodeKey(node: Node): string | null {
 }
 
 function patchElement(current: Element, next: Element): void {
-  // Attributes.
+  // Attributes. A drawer's open state belongs to the skipper, so the repaint never changes it.
+  const keep = (name: string) => name === "open" && current.tagName.toLowerCase() === "details";
   for (const attr of [...current.attributes]) {
-    if (!next.hasAttribute(attr.name)) current.removeAttribute(attr.name);
+    if (!next.hasAttribute(attr.name) && !keep(attr.name)) current.removeAttribute(attr.name);
   }
   for (const attr of [...next.attributes]) {
-    if (current.getAttribute(attr.name) !== attr.value) current.setAttribute(attr.name, attr.value);
+    if (current.getAttribute(attr.name) !== attr.value && !keep(attr.name)) current.setAttribute(attr.name, attr.value);
   }
   // Form state lives in properties, not attributes.
   const tag = current.tagName.toLowerCase();

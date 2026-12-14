@@ -187,3 +187,44 @@ A step is `{ kind: "instant", instant }` or `{ kind: "expire", nowMs }`. `replay
 - **Skipper review** of outcomes and **observed recordings**.
 - Chart, depth and sea-room data, radar, visibility, sail plan and encounter classification under specific COLREGs rules remain outside schema 1.
 - Phases 4 and 5 stay closed. Nothing here grants permission to steer.
+
+## Decision-first page layout (13 December 2026)
+
+The \`#watchkeeper\` page was reorganised around the question a skipper asks on watch: do I need to do anything, and by when? Nothing in the observer or the advisor changed. The page reads the same snapshot.
+
+Top to bottom:
+
+1. **Deterministic alarm banner.** The app shell's red banner stays above every page and is never drawn by Watchkeeper. Watchkeeper uses only the outlined advisory colours, so advice can't be mistaken for an alarm.
+2. **Status line** (\`.wk-status\`, \`watchStatus()\`). One large line with three states and the most urgent item, built only from snapshot data:
+   - *All good* (green): no advisory, no open concern, full coverage, for example "No developing concerns · 2 contacts tracked · nearest CPA 1.42 NM".
+   - *Keep an eye on this* (caution, dashed): an open concern, degraded coverage ("AIS missing. Silence is not clear water."), a stopped observer or advisor, or a card the skipper has acknowledged, snoozed or accepted.
+   - *Decision needed* (accent): an open decision card, for example "Ship Crosser CPA 0.35 NM in 17 min".
+   Before the first sample it says *Waiting for data*.
+3. **Decision cards** (\`decisionCards()\`, at most \`MAX_DECISION_CARDS\` = 2). The current advisory is the first card. When a traffic advisory also carries wind concerns, those get a second "Wind and sails" card. Each card has one sentence with the real numbers, the time to act when known (time to the closest approach), at most two proposed changes taken from the advisor's *clear* options in its listing order, one withheld line (for example "Can't suggest a course change: sea room not confirmed, …" or "Can't suggest a sail change: wind data stale."), the basis with source quality and age, and Acknowledge and Snooze 10 min buttons. The full narration, provenance and every evaluated option sit in a closed "Full reasoning and every option" drawer.
+4. **Current setup strip.** The skipper-declared sail plan from the HR38 inventory (main full/R1/R2/R3, genoa, staysail, drifter, poled out), COG, SOG and heading when valid, watch start, and how many context items are confirmed. "Change setup" is a closed \`<details>\` holding the existing context checkboxes and sail selector.
+5. **Trends.** Inline SVG sparklines for TWS, TWA (absolute, 0–180°), nearest closing AIS CPA and, only when a reading exists, the barometer (\`environment.outside.pressure\`, hPa). They cover up to the last 30 minutes. The dashed lines are the advisor's own configured thresholds: 18 kn full-sail check (plus 15 kn drifter limit when the drifter is set), 35° head to wind, 160° near gybe, and 0.5 NM advisory review distance. These are not the alarm engine's limits, and the barometer has no threshold. A value that is not valid is stored as \`null\` and drawn as a gap. A window with no valid value says "No valid data in this window". Missing data is never drawn as 0 or as a flat line.
+6. **Collapsed by default.**
+   - Not assessed is one line ("2 assessments not made: contact too slow, heading missing") that expands to the list.
+   - Data sources are one chip ("All sources live" or "AIS stale 3 min · Heading missing") that expands to the source cards.
+   - History is one drawer holding your decisions, developing concerns, recent advisories and withdrawals, and recent changes.
+   - **Bench tools** is a closed drawer at the bottom holding the scenario replay. It is rendered only while the feed is simulated, opens itself when a scenario is loaded, and is absent with an observed feed.
+
+The one-second repaint still patches in place (\`mountWatchkeeper\`). \`<details>\` drawers are matched and patched like controls, and their \`open\` state is never changed by a repaint, so an open drawer stays open and a focused button or checkbox keeps its node.
+
+### Proposed changes: actionable later, display-only now
+
+Each proposal on a card carries a structured \`WatchkeeperAction\` (\`apps/web/src/watchkeeper-actions.ts\`):
+
+| Kind | Built from | Example label and detail |
+| --- | --- | --- |
+| \`alter-course\` | \`starboard-15/30\`, \`port-15/30\` options: direction, degrees, present heading when valid, projected COG | "Change course 15° to starboard" · "15° to starboard, new heading 015°". Without a valid heading it gives the new COG and says that heading is not available. It never makes up a heading. |
+| \`reduce-speed\` | \`reduce-speed\` option: ratio, present and projected SOG | "Reduce speed to about 3.0 kn" |
+| \`sail-plan\` | Defined for the executor seam only. The advisor does not propose sail changes yet, so none are built. | — |
+
+\`hold\` produces no action. Each proposal has **Accept** and **Cancel**:
+
+- **Accept** runs the action through a \`WatchkeeperActionExecutor\`. The only executor is \`DISPLAY_ONLY_EXECUTOR\` (\`connected: false\`). It sends nothing and returns a local confirmation, for example "Not connected to the autopilot yet. Make the change on the Axiom: 15° to starboard, new heading 015°." The card is marked accepted and acknowledged, and the history drawer records "Skipper accepted · … · not sent: make the change yourself" with \`sent: false\`.
+- **Cancel** drops that proposal from the card and records it in the history drawer.
+- **Acknowledge** marks the card as seen. **Snooze** hides it for 10 minutes of observation time, with "Show now" to bring it back. Neither one silences or touches any alarm.
+
+All of this is in-memory view state. A new watch forgets it, and nothing reaches the network, Signal K, the autopilot or the alarm engine. Tests stub \`fetch\`, \`XMLHttpRequest\`, \`WebSocket\` and \`EventSource\` and check that Accept calls none of them. A future autopilot adapter (SAI-38, parked) would implement \`WatchkeeperActionExecutor\` behind an explicit confirm, without changing the advisor or the cards.

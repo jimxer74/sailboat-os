@@ -113,3 +113,77 @@
 .wk-replay-select:focus-visible, .wk-replay-button:focus-visible { outline: 2px solid var(--wk-accent); outline-offset: 2px; }
 .wk-replay-summary { font-size: .92rem; }
 .wk-replay-progress { color: var(--muted); font-size: .88rem; }
+
+/* Decision-first layout. Status line, cards, setup strip, trends, then collapsed drawers.
+   Advisory colours only (accent, caution, ok); the filled red of the deterministic alarm banner is never used here. */
+.wk-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
+.wk-title-row h1 { margin: .2rem 0; }
+.wk-status {
+  display: grid; gap: .15rem; margin: .8rem 0; padding: .8rem 1rem; border-radius: .7rem;
+  border: 2px solid var(--line); border-left-width: 10px; background: var(--bg-raise);
+}
+.wk-status-label { font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.15; }
+.wk-status-detail { font-size: 1.05rem; color: var(--text); }
+.wk-status[data-status="quiet"] { border-color: var(--ok); }
+.wk-status[data-status="quiet"] .wk-status-label { color: var(--ok); }
+.wk-status[data-status="watch"] { border-color: var(--wk-caution); border-style: dashed; border-left-style: solid; }
+.wk-status[data-status="watch"] .wk-status-label { color: var(--wk-caution); }
+.wk-status[data-status="decision"] { border-color: var(--wk-accent); background: var(--wk-accent-soft); }
+.wk-status[data-status="decision"] .wk-status-label { color: var(--wk-accent); }
+.wk-status[data-status="waiting"] .wk-status-label { color: var(--muted); }
+
+.wk-card { border: 1px solid var(--wk-accent); border-left-width: 6px; border-radius: .6rem; padding: .7rem .85rem; margin: .6rem 0; background: var(--bg-raise); }
+.wk-card[data-card-state="acknowledged"], .wk-card[data-card-state="accepted"] { border-color: var(--line); border-left-color: var(--wk-accent); }
+.wk-card[data-card-state="snoozed"] { border-style: dashed; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.wk-card-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
+.wk-card-kind { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em; color: var(--wk-accent); }
+.wk-card-state { font-size: .82rem; color: var(--muted); }
+.watchkeeper .wk-card-what { font-size: 1.15rem; font-weight: 600; margin: .35rem 0 .15rem; }
+.wk-card-due { color: var(--text); }
+.wk-card-basis, .wk-snoozed { color: var(--muted); font-size: .85rem; }
+.wk-withheld-line { border-left: 3px dashed var(--wk-caution); padding-left: .6rem; }
+.wk-proposals { list-style: none; margin: .3rem 0; padding: 0; display: grid; gap: .45rem; }
+.wk-proposal { display: grid; gap: .15rem; padding: .55rem .7rem; border-radius: .5rem; border: 1px solid var(--line); border-left: 4px solid var(--ok); }
+.wk-proposal-label { font-size: 1.05rem; }
+.wk-proposal-line { font-size: .88rem; color: var(--muted); }
+.wk-proposal-actions, .wk-card-actions { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .35rem; }
+.wk-decision-button {
+  min-height: 2.6rem; min-width: 5.5rem; padding: .4rem .9rem; border-radius: 999px; font: inherit; font-size: .95rem; cursor: pointer;
+  border: 1px solid var(--line); background: transparent; color: var(--text);
+}
+.wk-decision-button[data-watchkeeper-decision="accept"] { border-color: var(--wk-accent); color: var(--wk-accent); font-weight: 600; }
+.wk-decision-button:hover { border-color: var(--wk-accent); }
+.wk-decision-button:focus-visible { outline: 2px solid var(--wk-accent); outline-offset: 2px; }
+.wk-accepted { border: 1px solid var(--wk-accent); border-radius: .5rem; padding: .5rem .7rem; background: var(--wk-accent-soft); font-weight: 600; }
+
+.watchkeeper details > summary { cursor: pointer; min-height: 2.2rem; padding: .35rem 0; color: var(--text); }
+.wk-card-detail > summary { color: var(--muted); font-size: .88rem; }
+.wk-setup { margin: .8rem 0; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: .6rem; }
+.wk-setup-row { display: flex; flex-wrap: wrap; gap: .35rem 1.2rem; }
+.wk-setup-item { display: inline-flex; gap: .4rem; align-items: baseline; }
+.wk-setup-key { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; }
+.wk-setup-value { font-size: 1rem; }
+.wk-setup-drawer > summary { color: var(--wk-accent); font-weight: 600; }
+
+.wk-trends { margin: .8rem 0; }
+.wk-trend-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .6rem; }
+.wk-trend { margin: 0; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: .55rem; }
+.wk-trend-head { display: flex; justify-content: space-between; gap: .4rem; align-items: baseline; }
+.wk-trend-label { color: var(--muted); font-size: .82rem; }
+.wk-trend-value { font-size: 1.15rem; font-weight: 600; }
+.wk-trend[data-quality="missing"] .wk-trend-value, .wk-trend[data-quality="stale"] .wk-trend-value,
+.wk-trend[data-quality="invalid"] .wk-trend-value { color: var(--wk-caution); font-weight: 400; font-size: .95rem; }
+.wk-spark { display: block; width: 100%; height: 2.5rem; margin: .25rem 0; }
+.wk-spark-line { fill: none; stroke: var(--wk-accent); stroke-width: 1.8; stroke-linejoin: round; }
+.wk-spark-dot { fill: var(--wk-accent); }
+.wk-spark-threshold { stroke: var(--wk-caution); stroke-width: 1; stroke-dasharray: 4 3; }
+.wk-trend-missing { color: var(--muted); font-size: .85rem; font-style: italic; }
+.wk-trend-note { color: var(--muted); font-size: .75rem; margin: 0; }
+
+.wk-withheld, .wk-coverage, .wk-history-drawer, .wk-bench { border-top: 1px solid var(--line); margin-top: .5rem; padding-top: .3rem; }
+.wk-withheld-none { color: var(--muted); font-size: .9rem; }
+.wk-coverage-chip { display: inline-block; padding: .15rem .6rem; border-radius: 999px; border: 1px solid var(--ok); color: var(--ok); font-size: .9rem; }
+.wk-coverage-chip[data-quality="degraded"] { border-color: var(--wk-caution); color: var(--wk-caution); border-style: dashed; }
+.wk-history-drawer section { margin-top: .6rem; }
+.wk-decision-log time { color: var(--muted); margin-right: .35rem; }
+.wk-bench > summary { color: var(--muted); font-size: .88rem; }

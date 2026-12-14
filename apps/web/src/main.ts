@@ -1469,6 +1469,8 @@ function asPosition(value: unknown): { latitude: number; longitude: number } | n
 
 // Intelligent Watchkeeper: read-only observer panel. Samples live readings every 2 s; never acts on the boat.
 function sampleWatchkeeper(): void {
+  // Display only: lets the status line avoid "All good" while the red alarm banner is up.
+  watchkeeper.setActiveAlarms((boat?.alarms ?? []).length);
   watchkeeper.sample(
     instantFromLive({
       nowMs: Date.now(),
@@ -1478,6 +1480,8 @@ function sampleWatchkeeper(): void {
       limits: boat?.ais ?? DEFAULT_AIS_LIMITS,
     }),
     boat?.simulated === false ? "observed" : "simulated",
+    // Barometer only feeds the Watchkeeper trend strip; it is drawn only when a reading exists.
+    { pressure: live.get("environment.outside.pressure") },
   );
   if (activePageId === WATCHKEEPER_PAGE) paintWatchkeeper();
 }
