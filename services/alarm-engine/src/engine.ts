@@ -25,7 +25,8 @@ export type AlarmId =
   | "starter-voltage"
   | "bilge-float"
   | "awa-range"
-  | "ais-cpa";
+  | "ais-cpa"
+  | "autopilot-overload";
 
 export type ActiveAlarm = {
   id: AlarmId;

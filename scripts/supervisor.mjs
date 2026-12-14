@@ -197,6 +197,7 @@ export function stackSpecs(root) {
         AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
         AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
+        AUTOPILOT_OVERLOAD_CONFIG_FILE: path.join(dataDir, "autopilot-overload.json"),
         SIMULATED: "1",
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
         QUEUE_MAX_AGE_MS: process.env.QUEUE_MAX_AGE_MS || "120000",

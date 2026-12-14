@@ -14,6 +14,7 @@ import { loadLayout } from "@sailboat/layout";
 import { createLayoutStore } from "./layouts.js";
 import { aisAlarmConfigSchema, type AisAlarmConfig } from "./ais-alarm-config.js";
 import { awaConfigSchema } from "./awa-config.js";
+import { autopilotOverloadConfigSchema, type AutopilotOverloadConfig } from "./autopilot-overload-config.js";
 import type { AwaConfig } from "./awa-config.js";
 import type { AlarmId } from "./engine.js";
 import { captureSnapshot, parseEntryInput, type LogbookStore } from "./logbook.js";
@@ -31,6 +32,7 @@ const ALARM_IDS: readonly AlarmId[] = [
   "bilge-float",
   "awa-range",
   "ais-cpa",
+  "autopilot-overload",
 ];
 
 export type AppDeps = {
@@ -41,6 +43,7 @@ export type AppDeps = {
   signalkConnected: () => boolean;
   persistAwa?: (config: AwaConfig) => void;
   persistAisAlarm?: (config: AisAlarmConfig) => void;
+  persistAutopilotOverload?: (config: AutopilotOverloadConfig) => void;
   notifierPending?: () => Promise<number>;
   /** Absent in tests that do not exercise the log. The boat process always sets it. */
   logbook?: LogbookStore;
@@ -176,6 +179,26 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     sendJson(response, 200, state(deps));
     return;
   }
+  if (method === "GET" && url.pathname === "/api/autopilot-overload") {
+    sendJson(response, 200, deps.runner.autopilotOverloadConfig);
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/autopilot-overload/status") {
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, deps.runner.autopilotOverloadStatus());
+    return;
+  }
+  if (method === "PUT" && url.pathname === "/api/autopilot-overload") {
+    const parsed = autopilotOverloadConfigSchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      sendJson(response, 400, { error: parsed.error.issues[0]?.message ?? "Invalid autopilot overload alarm." });
+      return;
+    }
+    deps.persistAutopilotOverload?.(parsed.data);
+    deps.runner.setAutopilotOverload(parsed.data);
+    sendJson(response, 200, state(deps));
+    return;
+  }
   if (method === "DELETE" && url.pathname === "/api/anchor") {
     deps.runner.clearAnchor();
     sendJson(response, 200, state(deps));
@@ -302,6 +325,7 @@ function state(deps: AppDeps) {
     anchor: deps.runner.anchorStatus(),
     awa: deps.runner.awaConfig,
     aisAlarm: deps.runner.aisAlarmConfig,
+    autopilotOverload: deps.runner.autopilotOverloadConfig,
     notifications: deps.local.inbox.slice(0, 20),
   };
 }

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { loadBoatConfig } from "@sailboat/boat-config";
 import { loadAisAlarmFile, saveAisAlarmFile } from "./ais-alarm-config.js";
 import { loadAwaFile, saveAwaFile } from "./awa-config.js";
+import { loadAutopilotOverloadFile, saveAutopilotOverloadFile } from "./autopilot-overload-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
 import { DEFAULT_QUEUE_MAX_AGE_MS, fanout, LocalNotifier, NtfyNotifier, QueueingNotifier, type Notifier } from "./notifiers.js";
 import { createLogbook } from "./logbook.js";
@@ -57,6 +58,9 @@ if (awaFile) runner.setAwa(loadAwaFile(awaFile));
 
 const aisAlarmFile = process.env.AIS_ALARM_CONFIG_FILE;
 if (aisAlarmFile) runner.setAisAlarm(loadAisAlarmFile(aisAlarmFile));
+
+const autopilotOverloadFile = process.env.AUTOPILOT_OVERLOAD_CONFIG_FILE;
+if (autopilotOverloadFile) runner.setAutopilotOverload(loadAutopilotOverloadFile(autopilotOverloadFile));
 
 if (process.env.AUTO_ANCHOR_FILE) {
   const anchor = JSON.parse(readFileSync(process.env.AUTO_ANCHOR_FILE, "utf8")) as {
@@ -123,6 +127,9 @@ const server = createApp({
   signalkConnected: () => signalkConnected,
   persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
   persistAisAlarm: aisAlarmFile ? (next) => saveAisAlarmFile(aisAlarmFile, next) : undefined,
+  persistAutopilotOverload: autopilotOverloadFile
+    ? (next) => saveAutopilotOverloadFile(autopilotOverloadFile, next)
+    : undefined,
   notifierPending: async () => (queued ? (await queued.pending()).length : 0),
   logbook,
 });

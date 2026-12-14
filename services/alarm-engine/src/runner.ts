@@ -1,6 +1,13 @@
 import type { BoatConfig } from "@sailboat/boat-config";
 import { DEFAULT_AIS_ALARM_CONFIG, type AisAlarmConfig } from "./ais-alarm-config.js";
 import { DEFAULT_AWA_CONFIG, type AwaConfig } from "./awa-config.js";
+import { DEFAULT_AUTOPILOT_OVERLOAD_CONFIG, type AutopilotOverloadConfig } from "./autopilot-overload-config.js";
+import {
+  IDLE_AUTOPILOT_OVERLOAD_LATCH,
+  stepAutopilotOverload,
+  type AutopilotOverloadLatch,
+  type AutopilotOverloadStatus,
+} from "./autopilot-overload.js";
 import {
   describeAnchor,
   evaluate,
@@ -47,6 +54,7 @@ const TITLES: Record<AlarmId, string> = {
   "bilge-float": "Bilge float",
   "awa-range": "Apparent wind",
   "ais-cpa": "AIS CPA",
+  "autopilot-overload": "Autopilot overload",
 };
 
 export type AisAlarmStatus = {
@@ -76,6 +84,12 @@ export class AlarmRunner {
   private aisLatch: AisCpaLatch = IDLE_AIS_CPA_LATCH;
   private aisStatus: AisAlarmStatus = {
     enabled: false, subscribed: false, ownShip: "missing", ownMissing: [], targetsTracked: 0, threats: [],
+  };
+  private autopilotOverload: AutopilotOverloadConfig = DEFAULT_AUTOPILOT_OVERLOAD_CONFIG;
+  private autopilotLatch: AutopilotOverloadLatch = IDLE_AUTOPILOT_OVERLOAD_LATCH;
+  private autopilotStatus: AutopilotOverloadStatus = {
+    enabled: false, configured: false, path: null, state: "disabled", meanA: null, latestA: null, ageS: null,
+    coverage: null, severity: null, held: false,
   };
   private world: Omit<World, "anchor"> | null = null;
   private firstStreamAt: number | null = null;
@@ -127,6 +141,30 @@ export class AlarmRunner {
 
   aisAlarmStatus(): AisAlarmStatus {
     return this.aisStatus;
+  }
+
+  setAutopilotOverload(config: AutopilotOverloadConfig): void {
+    this.autopilotOverload = config;
+    this.autopilotLatch = IDLE_AUTOPILOT_OVERLOAD_LATCH;
+    this.recompute();
+  }
+
+  get autopilotOverloadConfig(): AutopilotOverloadConfig {
+    return this.autopilotOverload;
+  }
+
+  autopilotOverloadStatus(): AutopilotOverloadStatus {
+    if (this.world == null) {
+      // Nothing ingested yet: report the configuration state without evaluating any reading.
+      return stepAutopilotOverload({
+        config: this.autopilotOverload,
+        path: this.config.signalk.paths.autopilotCurrent,
+        reading: undefined,
+        now: 0,
+        latch: IDLE_AUTOPILOT_OVERLOAD_LATCH,
+      }).status;
+    }
+    return this.autopilotStatus;
   }
 
   /** Latest Signal K values. The logbook reads this and does not feed alarms. */
@@ -190,6 +228,8 @@ export class AlarmRunner {
     if (awa) next.push(awa);
     const ais = this.aisCpaAlarm(world);
     if (ais) next.push(ais);
+    const autopilot = this.autopilotOverloadAlarm(world);
+    if (autopilot) next.push(autopilot);
     const nextIds = new Set(next.map((alarm) => alarm.id));
     const at = new Date(world.now).toISOString();
 
@@ -258,6 +298,21 @@ export class AlarmRunner {
       targetsTracked: targets.length,
       threats: stepped.threats.slice(0, 5),
     };
+    return stepped.alarm;
+  }
+
+  /** Deterministic: reads one Signal K path and its own config, nothing else. */
+  private autopilotOverloadAlarm(world: World): ActiveAlarm | null {
+    const path = this.config.signalk.paths.autopilotCurrent;
+    const stepped = stepAutopilotOverload({
+      config: this.autopilotOverload,
+      path,
+      reading: path ? world.readings[path] : undefined,
+      now: world.now,
+      latch: this.autopilotLatch,
+    });
+    this.autopilotLatch = stepped.latch;
+    this.autopilotStatus = stepped.status;
     return stepped.alarm;
   }
 
