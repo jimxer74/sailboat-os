@@ -193,6 +193,8 @@ npm run generate:log
 | [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) | Proposed offshore watch assistance, evidence and acceptance criteria. No steering authority. |
 | [Weather data sources](docs/weather-data-sources.md) | Research on marine weather models, point APIs and open GRIB/NetCDF feeds, with licences and a layered sourcing strategy. Not implemented. |
 | [Anchorage and marina data sources](docs/anchorage-data-sources.md) | Research on anchorage and marina data sources (Navily terms, OpenStreetMap/OpenSeaMap, mivport, ActiveCaptain and others), with licences, offline suitability and a sourcing recommendation. Not implemented. |
+| [Release and rollback](docs/release-and-rollback.md) | Reproducible install from a clean clone, playback on other ports, the 14 December 2026 test baseline, release tagging convention and rollback with the data files to keep. |
+| [HR38 inputs inventory](docs/hr38-inputs-inventory.md) | Every boat input SailboatOS uses or plans to use, with Signal K path, expected source, status and how to confirm it at the spring 2027 survey. |
 | [AGENTS.md](AGENTS.md) | Which coding agent owns which feature area (Codex: Voyage Optimization; Grok Build: Intelligent Watchkeeper), coordination rules, and the safety constraints every change must respect. |
 
 ## Development without the full stack
