@@ -1,3 +1,5 @@
+import { assessStage } from "./voyage-uncertainty";
+import { ensembleFields } from "./voyage-ensemble";
 import type { Comfort } from "./voyage-comfort";
 import { hasDirections, hour, type Forecast } from "./ionian-forecast";
 import type { Corridor } from "./voyage-corridor";
@@ -145,6 +147,12 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
       request.extraMinutes ?? 0, weather, drive.kind, request.allowTurns, flow, request.comfort, grid, model);
     const route = plan.preferred;
     if (route) return { weatherUsed: true as const, ...timing(t, midnight + route.arrival * hour, deadline),
+      assess: (signal?: AbortSignal) => {
+        signal?.throwIfAborted();
+        const members = batch[0].members ? ensembleFields(batch, midnight, now, grid.position) : undefined;
+        const hardDeadline = deadline !== undefined && midnight + Math.round(arriveBy * hour) === deadline;
+        return assessStage(plan, midnight, members, signal, hardDeadline);
+      },
       miles: route.miles, route, plan, midnightUtc: iso(midnight), horizonUtc: iso(horizon),
       polarSource: drive.kind === "fixed" ? undefined : drive.polar ? "provided" : "example" };
     gap ||= !!plan.failure?.reasons.includes("gap");

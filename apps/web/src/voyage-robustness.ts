@@ -3,10 +3,11 @@ import { evaluateLeg, type PassageField, type planTrip, type Route } from "./voy
 
 type Context = ReturnType<typeof planTrip>["replay"];
 type Scenario = { label: string; wind?: number; waves?: number; shift?: number; earlier?: number };
+export const stressMargins = { wind: 5, waves: .5 } as const;
 const cases: Scenario[] = [
-  { label: "Wind +5 kn", wind: 5 },
+  { label: "Wind +5 kn", wind: stressMargins.wind },
   { label: "Wind −5 kn", wind: -5 },
-  { label: "Waves +0.5 m", waves: .5 },
+  { label: "Waves +0.5 m", waves: stressMargins.waves },
   { label: "Weather 2 h earlier", earlier: 2 },
   { label: "Wind direction +20°", shift: 20 },
   { label: "Wind direction −20°", shift: -20 },

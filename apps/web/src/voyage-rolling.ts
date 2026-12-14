@@ -86,13 +86,15 @@ export async function routeStage(stage: Stage, serialized: string, controls: Con
   const result = await planPassage(grid, { ...controls, weather: "forecast", batch, now, departure });
   if (!result.weatherUsed) throw new Error("Weather evaluation required.");
   const midnight = Date.parse(result.midnightUtc);
+  const options = result.assess(controls.signal);
   const review = Math.min(retrieved + cacheAge, Date.parse(result.horizonUtc),
-    ...result.plan.options.map(o => midnight + Math.round(o.route.arrival * hour)));
+    ...options.map(o => midnight + Math.round(o.route.arrival * hour)));
   return { status: remainder ? "partial" as const : "complete" as const,
     reviewByUtc: new Date(review).toISOString(), retrievedUtc: new Date(retrieved).toISOString(),
     stageArrivalUtc: result.arrivalUtc, horizonUtc: result.horizonUtc, departureUtc: result.departureUtc,
     midnightUtc: result.midnightUtc, coverageGap: result.plan.coverageGap,
-    options: result.plan.options.map(({ label, route }) => ({
+    options: options.map(({ label, route, robustAlternative, uncertainty }) => ({
+      robustAlternative, uncertainty,
       label, route, preferred: route === result.route, positions: track(grid, route.legs),
       stageArrivalUtc: new Date(midnight + Math.round(route.arrival * hour)).toISOString(),
     })), remainder, progress, polarSource: result.polarSource };

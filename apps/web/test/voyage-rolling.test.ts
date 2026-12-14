@@ -87,3 +87,52 @@ test("a stage ending at a required waypoint leaves it pending until confirmed", 
   assert.equal(stage.progress.passed, 0);
   assert.deepEqual(stage.remainder?.preview[0], via[0]);
 });
+
+test("rolling stages separate missing wind members, breaches and completed arrival ranges", async () => {
+  const stage = await prepareStage({ ...voyage, stageHours: 6 }, fix);
+  const raw = JSON.parse(forecast(stage.points, now, -1, 24));
+  raw.ensembleSource = forecastSources(stage.points, true, 5).ensemble;
+  raw.ensemble = raw.wind.map((cell: typeof raw.wind[number]) => {
+    const member = structuredClone(cell);
+    for (let id = 1; id < 40; id++) {
+      const suffix = "_member" + String(id).padStart(2, "0");
+      for (const field of ["wind_speed_10m", "wind_direction_10m"]) {
+        member.hourly_units[field + suffix] = member.hourly_units[field];
+        member.hourly[field + suffix] = member.hourly.time.map(() =>
+          field === "wind_direction_10m" ? 240 : id === 39 ? null : id === 38 ? 27 : 12);
+      }
+    }
+    return member;
+  });
+  const result = await routeStage(stage, JSON.stringify(raw), controls, now);
+  const preferred = result.options.find(o => o.preferred)!;
+  const { stress, ensemble } = preferred.uncertainty;
+  assert.equal(stress.met, 6);
+  assert.ok(ensemble);
+  assert.deepEqual([ensemble.met, ensemble.failed, ensemble.unknown], [38, 1, 1]);
+  assert.equal(ensemble.failures["Wind limit"], 1);
+  assert.equal(ensemble.arrivalUtc?.median, preferred.stageArrivalUtc);
+  assert.equal(ensemble.issues[0].segment, 1);
+  assert.equal(ensemble.issues[0].segmentStartUtc, result.departureUtc);
+  assert.equal(ensemble.issues[1].reason, "gap");
+  assert.equal(ensemble.completed.length, 38);
+  assert.ok(!result.options.some(o => o.robustAlternative));
+});
+
+test("a stronger wind scenario can reveal a more robust offshore alternative", async () => {
+  const stage = await prepareStage(voyage, fix);
+  const raw = JSON.parse(forecast(stage.points, now));
+  const index = stage.grid.sections[2].first / 2 * 3 + 1;
+  raw.wind[index].hourly.wind_speed_10m.fill(23);
+  const result = await routeStage(stage, JSON.stringify(raw), { ...controls, extraMinutes: 120 }, now);
+  const primary = result.options.find(o => o.preferred)!;
+  assert.equal(primary.uncertainty.ensemble, undefined);
+  assert.equal(primary.uncertainty.stress.failed, 1);
+  const alternative = result.options.find(o => o.robustAlternative)!;
+  assert.ok(alternative);
+  assert.equal(alternative.uncertainty.stress.met, 6);
+  assert.ok(alternative.route.arrival <= result.options[0].route.arrival + 2);
+  assert.ok(!alternative.preferred);
+  const strict = await routeStage(stage, JSON.stringify(raw), controls, now);
+  assert.ok(!strict.options.some(o => o.robustAlternative));
+});

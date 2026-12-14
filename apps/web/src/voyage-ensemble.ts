@@ -20,6 +20,10 @@ function range(values: number[]) {
 
 export function compareMembers(route: Route, replay: ReturnType<typeof planTrip>["replay"], members: WeatherField[], cutoff = replay.trip.arriveBy) {
   const runs = members.map((field, id) => replayRoute(route, { ...replay, field }, { label: String(id) }));
+  return summariseReplays(runs, cutoff, !!replay.comfort);
+}
+
+export function summariseReplays(runs: ReturnType<typeof replayRoute>[], cutoff: number, comfort: boolean) {
   const complete = runs.filter(r => r.status === "met");
   const unknown = runs.filter(r => r.status === "unknown").length;
   const failures = new Map<string, number>();
@@ -34,8 +38,8 @@ export function compareMembers(route: Route, replay: ReturnType<typeof planTrip>
     withinAllowance: complete.filter(r => r.arrival <= cutoff + 1e-8).length,
     wind: range(complete.map(r => r.peakWind)),
     motor: range(complete.map(r => r.motorHours)),
-    longest: replay.comfort ? range(complete.map(r => r.stretch.longest)) : undefined,
-    withinPreferences: replay.comfort ? complete.filter(r => !r.stretch.total).length : undefined,
+    longest: comfort ? range(complete.map(r => r.stretch.longest)) : undefined,
+    withinPreferences: comfort ? complete.filter(r => !r.stretch.total).length : undefined,
   };
 }
 

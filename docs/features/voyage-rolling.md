@@ -37,6 +37,29 @@ const next = await prepareStage(result.progress, { position: newPosition, fixMs:
 
 Repeat the forecast and evaluation steps for `next`. A matching, unexpired serialized cache entry can be reused. Save only the serializable progress and settings for resuming. Discard superseded asynchronous results and pass an AbortSignal in controls when cancelling an evaluation.
 
+## Forecast uncertainty and route robustness
+
+[Stage assessment](../../apps/web/src/voyage-uncertainty.ts) runs automatically on each successful `routeStage` calculation. It preserves the original preferred route. Results cover the evaluated stage only. Repeat the assessment after every change of fix or forecast.
+
+### Presenting the comparison
+
+Each option includes `uncertainty.stress` and an optional `uncertainty.ensemble`. Show the two sets separately.
+
+- **Stress tests** replay the same track and departure with wind speed ±5 kn, wind direction ±20°, waves 0.5 m higher and weather arriving two hours earlier, one change at a time. Currents retain their original forecast. These are sensitivity tests with no assigned likelihood.
+- **Wind ensemble** uses 40 paired speed and direction members when the downloaded batch includes them. Wave and current forecasts remain shared. For explicit ensemble downloads change the sixth argument of the example's `downloadBatch` call to true. The current provider uses ICON-EU. Do not assume it covers offshore Atlantic points. Display an absent ensemble as unavailable and offer a separate baseline request if the ensemble download fails.
+- Show `met`, `failed` and `unknown` together with `total`. Example wording is “38 of 40 wind runs met limits, one exceeded the wind limit and one lacked data.” These counts cannot establish a probability of safe passage.
+- `arrivalUtc` gives low, median and high times among completed runs only. It is absent when none finished. `wind` and `motor` give analogous peak wind and motor-hour ranges. `withinAllowance` counts arrivals by the original earliest arrival plus crew flexibility. With comfort enabled, `withinPreferences` counts completed runs with zero time outside crew preferences and `longest` summarizes the longest continuous discomfort.
+- `completed` gives each successful run's details. `issues` records the first affected leg per unsuccessful run. Highlight the line from `positions[segment - 1]` to `positions[segment]`. The time is the leg start in that replay. A gap or a slower run reaching the end of forecast coverage is unknown. A known violation is failed. Labels identify stress scenarios or zero-based member IDs.
+- `robustAlternative` marks a separate option for review. Keep `preferred` visible. When no alternative is marked, show the results without implying that the baseline is robust.
+
+### How an alternative qualifies
+
+The search replays candidates inside the original arrival allowance, including candidates previously excluded from the displayed shortlist. When the primary stress runs hit wind or wave limits, one additional search reserves 5 kn or 0.5 m of headroom respectively where limits permit. Its candidates must still meet the original arrival cutoff. Replays use the original crew limits, propulsion, route geometry and forecast timing, recalculating sailing progress on each leg.
+
+An alternative needs at least one completed run per available set. Its confirmed counts for completion, arrival within allowance and, when selected, comfort must match or exceed the incumbent's counts even if all the incumbent's unknowns succeeded. At least one count must improve strictly. A gain in one set cannot offset a loss in the other. Ties retain the incumbent. This conservative comparison is bounded by the candidates explored. It makes no automatic route change.
+
+Run `node --import tsx --test apps/web/test/voyage-uncertainty.test.ts apps/web/test/voyage-rolling.test.ts` for the offline acceptance checks.
+
 ## Contracts and limitations
 
 - The fix timestamp uses UTC milliseconds. A new fix must be strictly newer. The first implementation rejects future fixes and fixes at least an hour old at evaluation. This is a bench input limit. Display the actual fix age and quality. Pass only valid fixes.

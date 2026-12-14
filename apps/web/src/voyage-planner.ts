@@ -328,7 +328,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  const replay = { grid, model, trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
+  const replay = { grid, model, trip, field, forecast, propulsion, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
   const failure = options.length ? undefined : { step: furthest + 1, rowCount, reasons: [...reasons],
     waypoint: grid?.stops.findIndex(stop => stop > furthest) ?? -1 };
   return { options, preferred, baseline, failure, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,

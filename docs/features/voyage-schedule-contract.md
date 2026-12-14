@@ -4,6 +4,12 @@ Requests 5–9 are implemented in [voyage-schedule.ts](../../apps/web/src/voyage
 
 For underway updates see [rolling ocean weather routing](voyage-rolling.md). Forecast requests can also include optional `comfort` preferences and nonnegative `extraMinutes` for the preferred option within each departure search. The default allowance is zero.
 
+## Step 3 uncertainty comparison
+
+After a successful `planPassage` call with `result.weatherUsed === true`, call `const options = result.assess(signal)` once if the skipper wants a robustness comparison. Use this list for rendering the comparison. It retains the scheduled options and may append one additional choice. Find the primary by `option.route === result.route` and the optional alternative by `option.robustAlternative`. The comparison is synchronous and uses the original batch and departure. Discard it when inputs change or the forecast expires. Timing-only results have no assessment.
+
+See [rolling uncertainty fields](voyage-rolling.md#forecast-uncertainty-and-route-robustness) for counts, segment indices, scenario labels and missing data. For scheduled routes use `grid.position(0, 4)` followed by each leg endpoint mapped through `grid.position(row, lane)`. Convert option arrival hours relative to `result.midnightUtc`. A missed explicit arrival deadline counts as a failure. A run beyond forecast coverage without a binding deadline stays unknown. The comparison does not search for a different departure or change the original schedule.
+
 ## Time selection
 
 Use the original UTC instant derived from the wizard’s zone. Send whole minutes in ISO format ending in Z. Do not apply the old whole-hour adjustments. The engine rejects nonzero seconds and past departures. A window is inclusive and spans at most five days.
