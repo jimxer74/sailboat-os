@@ -2,6 +2,8 @@
 
 ## Plan a passage
 
+This walkthrough covers the bench at `#voyage/demo`. The [new wizard](features/voyage-wizard.md) uses `#voyage/new`. See the [engine contract](features/voyage-corridor-contract.md) for the waypoint and geometry APIs.
+
 The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** switches back to simulated weather for the active passage. Only the original demo uses artificial exclusion zones. Never use these routes for navigation.
 
 ### Continuous multi-day passages
@@ -15,8 +17,8 @@ Try a simulated crossing from 37.30, 15.40 to 37.30, 20.40 at 5 kn. This is roug
 
 ### Start with your own endpoints
 
-1. Choose **New passage** to clear the demo. Tap the map to set A and then B, enter decimal degrees or paste a latitude, longitude pair into either field. Negative values mean south or west. **Add waypoint** inserts up to two mandatory points before B. Choose a target button to move an existing point. Drag to pan, zoom with +/− or the wheel, and use **Show passage** to frame the entered points.
-2. Select **Plan these points**. The map recentres on the passage, checks each point against mapped land and the selected shore margin and runs the search with simulated weather. For an offshore bench example, try A at 38.93, 20.68 and B at 39.20, 20.20 toward Paxos. **Swap** reverses the endpoints and waypoint order. **Preveza → Corfu demo** removes waypoints and restores the original grid.
+1. Choose **New custom passage** to clear the demo. Tap the map to set A and then B, enter decimal degrees or paste a latitude, longitude pair into either field. Negative values mean south or west. **Add waypoint** inserts up to two mandatory points before B. Choose a target button to move an existing point. Drag to pan, zoom with +/− or the wheel, and use **Fit passage** to frame the entered points.
+2. Select **Plan these points**. The map recentres on the passage, checks each point against mapped land and the selected shore margin and runs the search with simulated weather. For an offshore bench example, try A at 38.93, 20.68 and B at 39.20, 20.20 toward Paxos. **Swap A and B** reverses the endpoints and waypoint order. **Preveza → Corfu demo** restores the original grid. Choose **Back to my passage** in this view to restore your custom points and shore margin, then select **Plan these points** again.
 3. Set your passage constraints below and run **Find route options**. Check the arrival deadline for longer trips. At 5 kn a 100 NM trip takes at least 20 hours in still water.
 4. Choose **Refresh and use forecast** to download weather for this passage. The most recent custom forecast is cached separately from the demo. After reopening, reapply the same points and choose **Use saved forecast**. Changing endpoints clears the old results and requires a matching forecast grid. The separate comparison examples below the planner always use Preveza and Corfu.
 
@@ -32,7 +34,7 @@ The planner normally uses 12–28 steps and 21–45 forecast points. Corridors l
 
 For a bench test, paste 39.20, 20.10 and 39.20, 20.22. The direct line intersects an island. Check the wider detour in both directions. The selected route appears on the editable map. **Compare route options** jumps to the detailed results.
 
-1. Choose a speed model and set the departure window, arrival deadline and wind/wave limits.
+1. Open **Advanced** to choose a speed model, tacks and gybes or crew comfort. Set the departure window, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
 3. Compare the shortlist and use **Show on map** to highlight an option. The north-up map shows coarse land polygons and hatched synthetic exclusions. Depth data is unavailable.
 4. Change the trip request and search again. Previous results clear as soon as the inputs change.
@@ -47,7 +49,7 @@ Open **Weather through the passage** for each segment's estimated times and high
 
 ### Compare wind ensemble forecasts
 
-1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same passage points and five UTC dates as the baseline.
+1. Open **Forecast options** and enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same passage points and five UTC dates as the baseline.
 2. Try **Sail with motor fallback** and enable **Prioritise crew comfort**. Expand **Wind ensemble** on any route card. Fixed speed can give identical arrival times because wind alone does not change the entered speed.
 3. Change a deadline or weather limit and search again. This reuses the saved data. After reloading, enable the ensemble switch and choose **Use saved forecast**. A refresh with the switch off replaces the saved download with one without ensemble members. Simulation never displays ensemble results.
 
@@ -144,7 +146,7 @@ These are illustrative search settings. The planner omits turn radius, leeway, d
 
 ### Compare ocean currents
 
-1. Enable **Include ocean currents** before **Refresh and use forecast**. This adds a third request for surface current velocity in knots and direction at the same 21–93 locations. The default remains off. The offline simulation uses a reversing current of up to 0.8 kn toward 320° or 140°.
+1. Open **Forecast options** and enable **Include ocean currents** before **Refresh and use forecast**. This adds a third request for surface current velocity in knots and direction at the same 21–93 locations. The default remains off. The offline simulation uses a reversing current of up to 0.8 kn toward 320° or 140°.
 2. Compare the route cards and expand **Weather through the passage**. Each segment shows the mid-leg current, corrected heading and average speeds through water and over ground. Route averages include the time spent turning. The current bearing points **toward** the direction of flow. Wind and wave bearings describe where they come from.
 3. Toggle currents off and on to repeat the search without downloading again. The best departure and path may change. **Use saved forecast** restores currents when the last successful refresh included them. Refreshing with the switch off replaces that download with wind and waves only.
 

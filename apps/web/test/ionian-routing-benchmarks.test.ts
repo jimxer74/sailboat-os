@@ -180,7 +180,7 @@ test("control: invalid coordinates, too many intermediate points and bad shore m
     await assert.rejects(corridor(good, bad), /decimal coordinates/, JSON.stringify(bad));
     await assert.rejects(corridor(good, p(38.93, 20.68), [bad]), /decimal coordinates/, JSON.stringify(bad));
   }
-  await assert.rejects(corridor(p(38.93, 20.68), p(39.62, 19.96), [p(39, 20.5), p(39.2, 20.3), p(39.4, 20.1)]), /up to two intermediate/);
+  await assert.rejects(corridor(p(38.93, 20.68), p(39.62, 19.96), Array.from({ length: 9 }, (_, i) => p(39 + i * .05, 20.5))), /up to 8 intermediate/);
   for (const margin of [-1, 2.5, Number.NaN]) await assert.rejects(corridor(p(38.93, 20.68), p(39.2, 20.2), [], margin), /shore margin/, String(margin));
 });
 

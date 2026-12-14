@@ -111,9 +111,33 @@ function blockers(land: XY[][], clearance: number, scale: number) {
   };
 }
 
-export class PointConflict extends Error {
-  constructor(message: string, readonly index: number, readonly scale: number) {
+export const maxWaypoints = 8;
+export const maxPassageNm = 300;
+export type CorridorCode = "too-many-waypoints" | "too-long" | "too-close" | "no-passage" |
+  "invalid-coordinate" | "invalid-margin" | "date-line" | "point-conflict";
+
+export class CorridorError extends Error {
+  constructor(readonly code: CorridorCode, message: string, readonly limitNm?: number, readonly actualNm?: number) {
     super(message);
+  }
+}
+
+export type RouteVertex = { position: Point; kind: "departure" | "waypoint" | "turn" | "arrival"; nm: number };
+export type CoastCoverage = { covered: boolean; reason?: string };
+
+// A map's source label describes the viewport. This checks only the actual
+// route envelope and the evidence loaded for this calculation.
+export function routeCoverage(box: typeof region, hasLand: boolean): CoastCoverage {
+  if (!(box.west <= box.east && box.south <= box.north && box.west > region.west &&
+      box.east < region.east && box.south > region.south && box.north < region.north))
+    return { covered: false, reason: "Detailed coastline does not cover the entire route. Land clearance is unknown." };
+  if (!hasLand) return { covered: false, reason: "No coastline polygons returned for this search. Land clearance is unknown." };
+  return { covered: true };
+}
+
+export class PointConflict extends CorridorError {
+  constructor(message: string, readonly index: number, readonly scale: number) {
+    super("point-conflict", message);
   }
 }
 
@@ -147,12 +171,12 @@ export async function nearbyPoints(points: Point[], conflict: PointConflict, cle
 export type Corridor = Awaited<ReturnType<typeof corridor>>;
 export async function corridor(start: Point, end: Point, via: Point[] = [], clearance = 0) {
   if (!Number.isFinite(clearance) || clearance < 0 || clearance > 2)
-    throw Error("Enter a shore margin of 0–2 NM.");
-  if (via.length > 2) throw Error("Choose up to two intermediate waypoints.");
+    throw new CorridorError("invalid-margin", "Enter a shore margin of 0–2 NM.");
+  if (via.length > maxWaypoints) throw new CorridorError("too-many-waypoints", `Choose up to ${maxWaypoints} intermediate waypoints.`);
   const points = [start, ...via, end];
   for (const p of points) {
     if (!(Math.abs(p.latitude) <= 80 && Math.abs(p.longitude) <= 180))
-      throw Error("Use decimal coordinates within 80° north or south and 180° east or west.");
+      throw new CorridorError("invalid-coordinate", "Use decimal coordinates within 80° north or south and 180° east or west.");
   }
   const center = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
   const mid = { latitude: center(points.map(p => p.latitude)), longitude: center(points.map(p => p.longitude)) };
@@ -196,13 +220,15 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   }
   let grid = build(points);
   const miles = 60 * grid.sections.reduce((total, section) => total + section.length, 0);
-  if (grid.sections.some(s => s.length * 60 < .1) || miles > 300)
-    throw Error("Keep successive points at least 0.1 NM apart and the total within 300 NM. Date line crossings are unsupported.");
+  const close = grid.sections.find(s => s.length * 60 < .1);
+  if (close) throw new CorridorError("too-close", "Keep successive points at least 0.1 NM apart.", .1, close.length * 60);
+  if (miles > maxPassageNm) throw new CorridorError("too-long",
+    `Keep successive points at least 0.1 NM apart and the total within ${maxPassageNm} NM. Requested ${miles.toFixed(2)} NM. Date line crossings are unsupported.`, maxPassageNm, miles);
   const extent = () => Math.max(...grid.sections.flatMap(s => [s.a, s.b].map(p =>
     Math.max(Math.abs(p.longitude - mid.longitude) * scale + Math.abs(s.north) / 4,
       Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25 + clearance / 60;
   let radius = extent();
-  if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The search area crosses the date line.");
+  if (Math.abs(mid.longitude) + radius / scale >= 180) throw new CorridorError("date-line", "The search area crosses the date line.");
   let land = await coastline({ mid, radius, scale });
   let blocked = blockers(land, clearance, scale);
   points.forEach((p, i) => {
@@ -212,20 +238,35 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     if (touchesLand(xy, xy, land)) throw new PointConflict(`${label} touches mapped land. Choose an offshore point.`, i, scale);
     throw new PointConflict(`${label} is within the ${clearance} NM shore margin. Choose a point farther offshore.`, i, scale);
   });
-  // Keep the original search space if a continuous chain of grid edges exists.
-  function connected(first: number, rows: number) {
-    let reachable = new Set([4]);
+  // A connected grid can skirt land even when its centre line crosses it.
+  // Retain a checked chain for the preview without constraining weather search.
+  function previewBends({ a, b, first, rows }: typeof grid.sections[number]) {
+    if (!blocked(a, b)) return [];
+    let paths = new Map([[4, { cost: 0, points: [a] }]]);
     for (let row = first; row < first + rows; row++) {
-      const next = new Set<number>();
-      for (const lane of reachable) for (const to of [lane - 1, lane, lane + 1]) {
-        if (to < 0 || to > 8 || next.has(to) || (row + 1 === first + rows && to !== 4)) continue;
-        if (!blocked(grid.position(row, lane), grid.position(row + 1, to))) next.add(to);
+      const next = new Map<number, { cost: number; points: Point[] }>();
+      for (const [lane, path] of paths) for (const to of [lane, lane - 1, lane + 1]) {
+        if (to < 0 || to > 8 || (row + 1 === first + rows && to !== 4)) continue;
+        const p = path.points.at(-1)!, q = grid.position(row + 1, to);
+        const cost = path.cost + Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * scale);
+        if (cost >= (next.get(to)?.cost ?? Infinity) || blocked(p, q)) continue;
+        next.set(to, { cost, points: [...path.points, q] });
       }
-      reachable = next;
+      paths = next;
     }
-    return reachable.has(4);
+    const chain = paths.get(4)?.points;
+    if (!chain) return undefined;
+    const bends: Point[] = [];
+    for (let i = 0; i < chain.length - 1;) {
+      let j = chain.length - 1;
+      while (j > i + 1 && blocked(chain[i], chain[j])) j--;
+      if (j < chain.length - 1) bends.push(chain[j]);
+      i = j;
+    }
+    return bends;
   }
-  if (grid.sections.some(s => blocked(s.a, s.b) && !connected(s.first, s.rows))) {
+  let previews = grid.sections.map(previewBends);
+  if (previews.includes(undefined)) {
     const path = [start];
     for (const [i, { a, b, length }] of grid.sections.entries()) {
       if (blocked(a, b)) {
@@ -239,20 +280,36 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
           bends = coastalDetour(a, b, view, check);
           if (bends) break;
         }
-        if (!bends) throw Error(`No continuous passage found around mapped land on section ${i + 1} with a ${clearance} NM shore margin. The search may miss narrow openings. Check the points or split this section with an offshore waypoint.`);
+        if (!bends) throw new CorridorError("no-passage", `No continuous passage found around mapped land on section ${i + 1} with a ${clearance} NM shore margin. The search may miss narrow openings. Check the points or split this section with an offshore waypoint.`);
         path.push(...bends);
       }
       path.push(b);
     }
     grid = build(path);
-    if (grid.sections.length > maxSections) throw Error("Too many coastal turns for one search. Split this passage into shorter trips.");
+    if (grid.sections.length > maxSections) throw new CorridorError("no-passage", "Too many coastal turns for one search. Split this passage into shorter trips.");
     radius = extent();
-    if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The detour crosses the date line.");
+    if (Math.abs(mid.longitude) + radius / scale >= 180) throw new CorridorError("date-line", "The detour crosses the date line.");
     land = await coastline({ mid, radius, scale });
     blocked = blockers(land, clearance, scale);
-    if (grid.sections.some(s => blocked(s.a, s.b))) throw Error("Could not verify the detour against mapped land.");
+    if (grid.sections.some(s => blocked(s.a, s.b))) throw new CorridorError("no-passage", "Could not verify the detour against mapped land.");
+    previews = grid.sections.map(() => []);
   }
-  return { ...grid, land, scale, mid, radius, miles, blocked, clearance };
+  const route: RouteVertex[] = [{ position: start, kind: "departure", nm: 0 }];
+  function append(position: Point, kind: RouteVertex["kind"]) {
+    const prev = route.at(-1)!.position;
+    const nm = 60 * Math.hypot(position.latitude - prev.latitude,
+      (position.longitude - prev.longitude) * Math.cos((position.latitude + prev.latitude) * Math.PI / 360));
+    route.push({ position, kind, nm });
+  }
+  grid.sections.forEach((s, i) => {
+    for (const turn of previews[i]!) append(turn, "turn");
+    append(s.b, i === grid.sections.length - 1 ? "arrival" : grid.stops.includes(s.first + s.rows) ? "waypoint" : "turn");
+  });
+  const lat = route.map(v => v.position.latitude), lon = route.map(v => v.position.longitude);
+  const bbox = { west: Math.min(...lon), east: Math.max(...lon), north: Math.max(...lat), south: Math.min(...lat) };
+  const legs = route.slice(1).map(({ position, nm }, i) => ({ from: route[i].position, to: position, nm }));
+  return { ...grid, land, scale, mid, radius, miles, blocked, clearance, route, legs, bbox,
+    routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage: routeCoverage(bbox, land.length > 0) };
 }
 
 // A* always starts in water. Testing every crossing is sufficient for its
