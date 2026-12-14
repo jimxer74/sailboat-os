@@ -4,6 +4,7 @@ import path from "node:path";
 
 export const OUTPUT_FILES = [
   "packages/boat-config/dist/index.js",
+  "packages/data-quality/dist/index.js",
   "packages/layout/dist/index.js",
   "services/alarm-engine/dist/index.js",
   "services/recorder/dist/index.js",
@@ -15,6 +16,8 @@ export const INPUT_FILES = [
   "package-lock.json",
   "packages/boat-config/package.json",
   "packages/boat-config/tsconfig.json",
+  "packages/data-quality/package.json",
+  "packages/data-quality/tsconfig.json",
   "packages/layout/package.json",
   "packages/layout/tsconfig.json",
   "services/alarm-engine/package.json",
@@ -29,6 +32,7 @@ export const INPUT_FILES = [
 
 export const INPUT_DIRS = [
   "packages/boat-config/src",
+  "packages/data-quality/src",
   "packages/layout/src",
   "services/alarm-engine/src",
   "services/recorder/src",
