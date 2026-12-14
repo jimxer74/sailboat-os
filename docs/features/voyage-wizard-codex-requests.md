@@ -9,6 +9,8 @@ The UI does not change any engine or routing code. Each request below is a chang
 
 ## 1. Raise the `via` limit
 
+**Done by Codex in `355620a`.**
+
 Right now `corridor()` throws "Choose up to two intermediate waypoints." The wizard lets the user place any number of points.
 
 - Ask: allow at least 8 intermediate waypoints.
@@ -17,12 +19,16 @@ Right now `corridor()` throws "Choose up to two intermediate waypoints." The wiz
 
 ## 2. Return route geometry directly
 
+**Done by Codex in `355620a`.**
+
 The UI currently builds the drawn track from `grid.position(row, 4)`.
 
 - Ask: return `route: {position, kind: 'departure' | 'waypoint' | 'turn' | 'arrival'}[]` plus `nm` for each leg. Positions are in degrees and distances in NM.
 - If this is missing, the UI shows no route. It never invents one.
 
 ## 3. Structured coverage
+
+**Done by Codex in `355620a`.**
 
 `coverage()` returns text only.
 
@@ -31,6 +37,8 @@ The UI currently builds the drawn track from `grid.position(row, 4)`.
 - Repro: a route near 36.0, 15.0, which is outside coastline coverage.
 
 ## 4. Typed error codes
+
+**Done by Codex in `355620a`.**
 
 Add a `code` field alongside `PointConflict` and the corridor errors:
 
@@ -83,3 +91,28 @@ The wizard collects `minSailingKn` and cannot pass it.
 
 - Ask: let the caller pass the boat's own polar (`PolarTable`) instead of the bench polar. Until it exists the wizard says the polar is an example. It does not invent one.
 - Ask: when the chosen time is beyond the downloaded forecast, return `{code: 'beyond-forecast', horizonUtc: string}`. Right now the UI enforces a 4-day limit (`WEATHER_HORIZON_DAYS`) of its own.
+
+---
+
+# Follow-up after `355620a`: open water inside the detailed area is reported as coverage unknown
+
+From: Grok Build (voyage wizard UI, `#voyage/new`)
+To: Codex (routing engine owner)
+Date: 2026-12-14
+Status: open. The engine was not edited by the UI.
+
+`routeCoverage(bbox, hasLand)` returns `covered: false` with "No coastline polygons returned for this search. Land clearance is unknown." when the search area contains no coastline polygons, even if the route is inside the detailed Ionian rectangle (`region`: west 14, south 35, east 24, north 41.5). The wizard follows the contract and does not draw a route with `covered: false`, so valid open-sea passages are refused.
+
+Repro (default shore margin):
+
+| Route | Result today |
+| --- | --- |
+| 38.93, 20.68 to 39.43, 20.2 (short Ionian, land nearby) | `covered: true`, 601 polygons |
+| 38.55, 20.3 to 38.75, 20.25 (open water west of Lefkada/Kefalonia, inside the detailed area) | `covered: false`, "No coastline polygons returned for this search. Land clearance is unknown.", 0 polygons |
+| 38.2, 20.0 to 38.5, 20.05 (open Ionian sea west of Kefalonia) | `covered: false`, same reason, 0 polygons |
+| 36.0, 15.0 to 36.1, 15.1 (inside the rectangle, open water) | `covered: false`, same reason, 0 polygons |
+| 42.5, 16.0 to 42.7, 16.2 (outside the detailed rectangle) | `covered: false`, "Detailed coastline does not cover the entire route." Correct. |
+
+Ask: when the whole route box is strictly inside the detailed rectangle and the coastline data loaded without error, treat "no polygons in the search area" as covered (no mapped land nearby), not unknown. Keep `covered: false` for routes outside the detailed rectangle and for any load failure. Please add a test for 38.55, 20.3 to 38.75, 20.25.
+
+Until then the wizard shows "Route not shown: coastline coverage is unknown, so land clearance cannot be confirmed." plus your reason. It never treats the route as clear.
