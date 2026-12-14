@@ -21,6 +21,7 @@ export function renderConfig(model: ConfigModel, ais: WindAisSettings = loadWind
   root.append(displaySection(model.night));
   root.append(aisSection(ais));
   root.append(renderAisAlarmSection());
+  root.append(systemHealthLink());
   root.append(renderRecorderHealth());
   root.append(statusSection(model));
   const done = document.createElement("button");
@@ -37,6 +38,22 @@ export function paintConfigStatus(linkText: string, linkClass: string): void {
   if (!node) return;
   node.textContent = linkText;
   node.className = linkClass;
+}
+
+function systemHealthLink(): HTMLElement {
+  const section = document.createElement("section");
+  section.className = "panel";
+  section.append(heading("System health"));
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "Which instruments and processes are reporting, and how fresh their data is. Read only.";
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "mini";
+  open.dataset.openPage = "system-health";
+  open.textContent = "Open System health";
+  section.append(note, open);
+  return section;
 }
 
 function headerSection(selected: readonly HeaderPointId[]): HTMLElement {

@@ -4,6 +4,8 @@ import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 import { parseByteRange } from "./byte-range.mjs";
 import { isRecorderApi } from "./recorder-route.mjs";
+import { recorderEnabled } from "./supervisor.mjs";
+import { collectSystemHealth } from "./system-health.mjs";
 import { discoverPacks } from "./charts-index.mjs";
 import { lanAddresses } from "./lan-urls.mjs";
 import { staticFile } from "./static-path.mjs";
@@ -16,6 +18,7 @@ const host = process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const recorderPort = Number(process.env.RECORDER_PORT ?? 8790);
 const signalkPort = Number(process.env.SIGNALK_PORT ?? 3000);
+const supervisorStatus = process.env.SUPERVISOR_STATUS || "";
 const tlsCert = process.env.TLS_CERT || "";
 const tlsKey = process.env.TLS_KEY || "";
 const tlsCa = process.env.TLS_CA || "";
@@ -55,6 +58,24 @@ const server = createServer((request, response) => {
       "content-disposition": "attachment; filename=sailboat-ca.crt",
     });
     response.end(readFileSync(tlsCa));
+    return;
+  }
+  if (pathname === "/api/system-health" && request.method === "GET") {
+    void collectSystemHealth({
+      apiPort,
+      recorderPort,
+      recorderEnabled: recorderEnabled(process.env.SAILBOAT_RECORDER),
+      statusFile: supervisorStatus,
+    }).then(
+      (body) => {
+        response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+        response.end(JSON.stringify(body));
+      },
+      (error) => {
+        response.writeHead(500, { "content-type": "application/json; charset=utf-8" });
+        response.end(JSON.stringify({ error: error instanceof Error ? error.message : "System health failed" }));
+      },
+    );
     return;
   }
   if (isRecorderApi(pathname)) {

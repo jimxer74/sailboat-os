@@ -383,6 +383,7 @@ test("the alarm engine does not depend on the watchkeeper, and the watchkeeper d
   for (const file of readdirSync(srcDir).filter((name) => name.startsWith("watchkeeper-"))) {
     const text = readFileSync(new URL(file, srcDir), "utf8");
     const imports = [...text.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-    for (const spec of imports) assert.match(spec, /^\.\/(ais|watchkeeper-[a-z-]+)$/, `${file} imports ${spec}`);
+    // The shared data-quality package is pure (no UI, network or alarm-engine code), so it is allowed.
+    for (const spec of imports) assert.match(spec, /^(\.\/(ais|watchkeeper-[a-z-]+)|@sailboat\/data-quality)$/, `${file} imports ${spec}`);
   }
 });

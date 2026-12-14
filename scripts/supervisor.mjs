@@ -216,6 +216,7 @@ export function stackSpecs(root) {
         WEB_PORT: String(ports.web),
         API_PORT: String(ports.alarm),
         RECORDER_PORT: String(ports.recorder),
+        SUPERVISOR_STATUS: path.join(dataDir, "supervisor-status.json"),
         SIGNALK_PORT: String(ports.signalk),
         CHARTS_DIR: chartsDir,
         WEB_HOST: process.env.WEB_HOST || "::",

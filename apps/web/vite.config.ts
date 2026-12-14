@@ -94,6 +94,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      // System health is assembled by the web server (scripts/serve.mjs), so it needs the supervised stack.
+      "/api/system-health": "http://127.0.0.1:8080",
       "/api/history": "http://127.0.0.1:8790",
       "/api/recorder": "http://127.0.0.1:8790",
       "/api": "http://127.0.0.1:8787",

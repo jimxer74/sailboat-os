@@ -11,7 +11,9 @@
 import type { Approach } from "./ais";
 import { replay, type ContactObservation, type EvidenceInstant, type Gap, type Origin } from "./watchkeeper-evidence";
 
-export type Quality = "valid" | "stale" | "missing" | "invalid" | "estimated";
+/** The shared data-quality states (packages/data-quality). */
+export type { Quality } from "@sailboat/data-quality";
+import type { Quality } from "@sailboat/data-quality";
 
 export const SOURCE_IDS = ["own-fix", "own-motion", "heading", "wind", "ais"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];

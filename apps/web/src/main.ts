@@ -24,7 +24,8 @@ import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint,
 import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, launcherItems, pageFromHash } from "./home";
 import { renderVoyage } from "./voyage-view";
 import "./voyage.css";
-import { WATCHKEEPER_PAGE } from "./home";
+import { SYSTEM_HEALTH_PAGE, WATCHKEEPER_PAGE } from "./home";
+import { renderSystemHealthPage } from "./system-health-view";
 import { createWatchkeeperBridge, instantFromLive, mountWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
 import "./watchkeeper.css";
 import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
@@ -127,6 +128,7 @@ let logStamp = 0;
 let appNight = false;
 let builtKey = "";
 let voyageView: HTMLElement | undefined;
+let systemHealthView: HTMLElement | undefined;
 const watchkeeper = createWatchkeeperBridge();
 let layoutBand = layoutWidthBand(window.innerWidth);
 let deferredPaint = false;
@@ -465,6 +467,12 @@ function paint(): void {
   }
   if (activePageId === WATCHKEEPER_PAGE) {
     paintWatchkeeper();
+    return;
+  }
+  if (activePageId === SYSTEM_HEALTH_PAGE) {
+    systemHealthView ??= renderSystemHealthPage();
+    if (pageRoot.firstElementChild !== systemHealthView) pageRoot.replaceChildren(systemHealthView);
+    builtKey = SYSTEM_HEALTH_PAGE;
     return;
   }
   const key = JSON.stringify({
@@ -1030,7 +1038,7 @@ function syncConfigureButton(): void {
 }
 
 function isSpecialPage(id: string): boolean {
-  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === WATCHKEEPER_PAGE;
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === WATCHKEEPER_PAGE || id === SYSTEM_HEALTH_PAGE;
 }
 
 function openPage(id: string): void {

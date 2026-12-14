@@ -56,6 +56,8 @@ function iconPath(icon: string): string {
       return "M12 3v12H4L12 3zM15 7l5 8h-5zM2 18h20l-4 3H6z";
     case "watch":
       return "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z";
+    case "health":
+      return "M3 12h4l2-6 4 12 2-6h6";
     case "log":
       return "M7 4h10v16H7zM10 8h4M10 12h4M10 16h3";
     default:

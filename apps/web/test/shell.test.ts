@@ -19,7 +19,7 @@ test("Home lists layout pages and built-in tools, and unknown hashes return Home
   ]);
   assert.deepEqual(
     items.map((item) => item.id),
-    ["now", "wind", "alarms", "log", "voyage/demo", "watchkeeper"],
+    ["now", "wind", "alarms", "log", "voyage/demo", "watchkeeper", "system-health"],
   );
   assert.equal(pageFromHash("", ["now"]), "home");
   assert.equal(pageFromHash("#now", ["now"]), "now");
