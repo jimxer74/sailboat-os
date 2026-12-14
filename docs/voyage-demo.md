@@ -28,7 +28,7 @@ Try the default A and B with waypoint 1 at 39.15, 20.33 and waypoint 2 at 39.40,
 
 The local projection requires at least 0.1 NM between successive points and a combined direct distance of at most 300 NM, between 80° S and 80° N, excluding corridors that cross the date line. Forecast availability varies geographically.
 
-The planner uses 12–28 steps and 21–45 forecast points through 180 NM. Longer corridors use up to 60 steps and 93 points with lateral spacing capped at 5 NM per lane. Each turn gets a forecast station. The planner allocates extra stations to long sections, targeting about 10 NM between stations within that budget. A returned weather cell must still be within 12 NM of the evaluation point.
+The planner normally uses 12–28 steps and 21–45 forecast points. Corridors longer than 180 NM or with more than 14 sections can use up to 60 steps and 93 points. The longer corridors cap lateral spacing at 5 NM per lane. Each turn gets a forecast station. The planner allocates extra stations to long sections, targeting about 10 NM between stations within that budget. A returned weather cell must still be within 12 NM of the evaluation point.
 
 For a bench test, paste 39.20, 20.10 and 39.20, 20.22. The direct line intersects an island. Check the wider detour in both directions. The selected route appears on the editable map. **Compare route options** jumps to the detailed results.
 
@@ -184,7 +184,9 @@ The [Ionian extract](../apps/web/src/voyage-ionian-land.ts) is a modified databa
 
 Land checks include segment crossings, boundary contact and enclosure. The optional margin uses minimum segment distance in the passage's local projection. The same margin applies during wider detour search, shortcut checks and sailing manoeuvres. No automatic reduction occurs if the search fails. The planner does not check depth, reefs, drying areas, traffic rules, piers or local hazards. Neither base layer is a navigation chart.
 
-When the initial grid cannot connect the points, A* searches up to two areas. The grid tightens near departure and arrival to as little as 1/64 of the offshore spacing. A failed or unusually long detour triggers a finer search for narrow openings. Each attempt is bounded at 32,000 expanded nodes. Shortcuts and the final chain must pass land and margin checks. The search can still miss a passage.
+When the initial grid cannot connect the points, A* searches up to two areas. The grid tightens near departure and arrival to as little as 1/64 of the offshore spacing. A missing path or one longer than 135% of the direct distance triggers a finer search. If both attempts still miss a short path, a third search adds half and quarter steps beside blocked edges, retaining larger steps across open water. Each attempt is bounded at 32,000 expanded nodes. Up to 30 sections fit the forecast request, including automatic turns and mandatory waypoints. Shortcuts and the final chain must pass land and margin checks. The search can still miss a passage.
+
+**Lefkada channel bench check** — Use 38.86, 20.74 and 38.67, 20.82 with 5 kn fixed speed. The zero-margin test now finds a mapped passage of about 14.7 NM in either direction. A 0.05 NM margin rules out the short path in this test and leads to a detour of about 41.5 NM. Both margins are test inputs. Neither the coastline nor these checks establish that the channel is accessible. The engine has no data on channel depth, bridge opening times or local passage rules.
 
 **Benchmark impact** — On 14 December 2026 the 24 baseline runs returned 16 shortlists and eight endpoint rejections. The totals stayed the same but two fixtures changed in both directions. The former `land-rejection` point at 39.649° N, 19.853° E now falls in mapped water. The zero-margin test from 38.93° N, 20.68° E returned 58.88 NM outbound and 58.81 NM in reverse. The `gouvia-othonoi` point at 39.65° N, 19.88° E now falls on mapped land. These results describe the dataset only. Reproduce with `node --import tsx docs/features/grok-routing-benchmarks/baseline.mjs`.
 
@@ -205,7 +207,7 @@ To try point correction offline, enter 38.93, 20.68 and 39.65, 19.88. For a weat
 
 ### What the prototype calculates
 
-The search advances through 12–28 geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain the original demo. Each edge has three weather samples at fixed speed and five using the polar.
+The search advances through 12–60 geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain the original demo. Each edge has three weather samples at fixed speed and five using the polar.
 
 For each hourly departure, four base search priorities retain up to eight labels at each node. Directional weather, motor fallback and manoeuvre exploration add searches for lower headwind exposure, engine time and manoeuvre count respectively. This bounded search produces candidates without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and the additional objectives in use. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
 

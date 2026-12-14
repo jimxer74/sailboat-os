@@ -1,4 +1,4 @@
-import { coastalDetour } from "./voyage-detour";
+import { coastalDetour, maxSections } from "./voyage-detour";
 import type { Point } from "./ionian-forecast";
 import { touchesLand } from "./voyage-coast";
 
@@ -167,7 +167,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     // longer legs about every 10 NM within the request budget.
     const desired = sections.reduce((sum, s) => sum + 2 * Math.ceil(60 * s.length / 10), 0);
     const long = sections.reduce((sum, s) => sum + s.length, 0) * 60 > 180;
-    const levels = Math.max(12, sections.length * 2, Math.min(long ? 60 : 28, desired));
+    const budget = long || sections.length > 14 ? maxSections * 2 : 28;
+    const levels = Math.max(12, sections.length * 2, Math.min(budget, desired));
     // Keep the side forecast stations near the centre on offshore crossings.
     const spacing = (length: number) => long ? Math.max(16, 60 * length / 5) : 16;
     // Every waypoint occupies an even row so that it receives a forecast request.
@@ -244,7 +245,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       path.push(b);
     }
     grid = build(path);
-    if (grid.sections.length > 14) throw Error("Too many coastal turns for one search. Split this passage into shorter trips.");
+    if (grid.sections.length > maxSections) throw Error("Too many coastal turns for one search. Split this passage into shorter trips.");
     radius = extent();
     if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The detour crosses the date line.");
     land = await coastline({ mid, radius, scale });

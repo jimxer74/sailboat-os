@@ -38,7 +38,13 @@ The original 558e2cc snapshot remains frozen. The reviewed classifications refle
 | gouvia-offshore | A 39.65, 19.90 | 32.31 / 32.33 |
 | corfu-offshore | B 39.65, 19.92 | 58.09 / 58.09 |
 
-Each control retains the opposite endpoint. Review the Meganisi detour separately given its 12 NM direct distance. Length and bend counts remain observations.
+Each control retains the opposite endpoint. The table records the pre-refinement observations at the time of review. Length and bend counts remain observations.
+
+### Channel refinement follow-up
+
+The Lefkada–Meganisi control exposed a missed opening on the original search grid. Adding local steps near blocked edges reduced the zero-margin shortest option from 40.92 to 14.74 NM going south and from 40.83 to 14.75 NM going north. The reviewed classifications remain unchanged.
+
+[Channel tests](../../apps/web/test/voyage-channels.test.ts) exercise both directions with 0, 0.005 and 0.05 NM margins. They check each returned segment against the full mapped polygons without the search index, continuity of endpoint order, fixed-speed timing, forecast station budget and nearby longitude offsets. The larger test margin produces a longer detour. The tests use broad distance ranges to catch a return of the original detour or an inappropriate shortcut. They establish no real-world clearance or channel access.
 
 ## Historical baselines compared
 
