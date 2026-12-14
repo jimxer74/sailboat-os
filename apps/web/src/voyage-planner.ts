@@ -30,7 +30,7 @@ export type Route = {
   legs: { start: number; end: number; wave: number; wind: number; course: number; midpoint?: Conditions;
     comfort?: { steepness: number; frequency: number; reasons: string[]; outside: number };
     current?: Current; opposition?: Opposition; heading: number; finalHeading: number; waterSpeed: number;
-    speed: number; motorHours: number; endPoint: Point; endsUnderSail: boolean; manoeuvre?: Manoeuvre }[];
+    speed: number; motorHours: number; endPoint: Point; endsUnderSail: boolean; manoeuvre?: Manoeuvre; propulsion: Propulsion }[];
   manoeuvres: number;
   motorHours: number;
   headwind: number;
@@ -84,8 +84,9 @@ export const simulatedSailing: WeatherField = (row, lane, time) => {
 function directional(s: ReturnType<typeof weather>): s is Conditions { return "windFrom" in s; }
 
 const still = { speed: 0, toward: 0 };
-function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
-    field: WeatherField | typeof weather, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
+export type PassageField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | Conditions | null;
+export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
+    field: PassageField, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
     currents?: CurrentField, previous?: Route["legs"][number]) {
   const comfort = limits ? { steepness: 0, frequency: 0, reasons: [] as string[], outside: 0 } : undefined;
   function record(s: Conditions, heading: number, speed: number, flow: Current, time: number, hours: number) {
@@ -130,14 +131,15 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
   let previousDose = 0, previousWind = 0, elapsed = 0;
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
-    if (start + duration > trip.arriveBy) return null;
+    if (start + duration > trip.arriveBy) return "deadline";
     const r = row + f * (endRow - row), l = lane + f * (to - lane);
     const time = start + (variable ? duration : f * duration);
     const s = field(r, l, time);
     if (!s) return "gap";
     wind = Math.max(wind, s.wind);
     wave = Math.max(wave, s.wave);
-    if (wind > trip.windLimit || wave > trip.waveLimit) return null;
+    if (wind > trip.windLimit) return "wind";
+    if (wave > trip.waveLimit) return "waves";
     if (i === steps / 2 && directional(s)) midpoint = s;
     const effect = directional(s) ? exposure(s, course) : { dose: s.wave ** 2, headwind: 0 };
     if (!sailing) {
@@ -177,7 +179,7 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
     duration += elapsed;
   }
   if (!sailing) { dose *= duration; headwind *= duration; }
-  return { miles, dose, headwind, stretch, leg: { comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
+  return { miles, dose, headwind, stretch, leg: { propulsion, comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
     current, opposition, heading, finalHeading, waterSpeed: variable ? waterMiles / duration : trip.speed,
     midpoint, speed: miles / duration, motorHours } };
 }
@@ -226,7 +228,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
               if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
               if (result === "polar") { polarBlocked = true; return; }
-              if (!result) return;
+              if (typeof result === "string") return;
               const { leg, miles, dose, headwind } = result;
               return { ...base, stretch: result.stretch, arrival: leg.end, miles: base.miles + miles, legs: [...base.legs, leg],
                 manoeuvres: base.manoeuvres + Number(!!leg.manoeuvre),
@@ -293,5 +295,6 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked };
+  const replay = { trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
+  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay };
 }

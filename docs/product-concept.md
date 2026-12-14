@@ -149,6 +149,8 @@ Optional [surface currents](voyage-demo.md#compare-ocean-currents) adjust headin
 
 The planner highlights [wind against current](voyage-demo.md#wind-against-current) on the selected track and shows the coincident wind, current and wave conditions for review. The optional [crew comfort comparison](voyage-demo.md#compare-crew-comfort) ranks feasible alternatives by sustained and total time outside editable preferences for steepness, encounter period and opposing flow. It retains the wave-only choice and leaves forecast wave heights unchanged.
 
+[Weather sensitivity tests](voyage-demo.md#test-each-route-against-weather-changes) replay shortlisted departures and paths under changes in wind, waves and timing. They report the first failed constraint, missing coverage or the revised arrival and conditions. The scenarios carry no probability estimates and leave the original ranking unchanged.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.

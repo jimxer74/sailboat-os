@@ -13,6 +13,27 @@ The simulated 06:00–12:00 window at 5 kn produces three options. Forecast resu
 
 Open **Weather through the passage** for each segment's estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
+### Test each route against weather changes
+
+Open **Weather tests** on a route card. The planner repeats that departure and path using the same downloaded or simulated data. It evaluates each hypothetical change independently and makes no additional network requests.
+
+| Test | Change to the original inputs |
+|---|---|
+| Stronger or lighter wind | Add 5 kn or subtract 5 kn, with a floor of zero |
+| Higher waves | Add 0.5 m to significant wave height |
+| Weather 2 h earlier | At each passage time sample wind and waves two hours further into the forecast. Currents stay on their original clock. |
+| Wind shifts | Rotate the wind bearing by +20° or −20° when directional weather is available |
+
+These six scenarios are examples for sensitivity testing. Fixed-speed simulation without directional weather uses the first four. The results are neither independent model forecasts nor estimates of probability. They leave the original ranking and selected route intact.
+
+The replay preserves all waypoints, including intermediate sailing turns. Each segment starts when the previous one finishes in that test. The planner recalculates speeds, turn allowances, motor use, current effects and crew exposure. The original motor fallback policy still applies and both parts of a sailing detour must remain sailable.
+
+- **Met limits** means the path completed within the arrival deadline and sampled wind and wave limits using the selected speed model. Check the revised arrival, peak wind and waves, motor time where applicable and longest stretch outside the crew preferences.
+- **Failed** identifies the first affected segment and its starting time. The reason can be a hard limit, a missed deadline or a path the speed model cannot maintain.
+- **Unknown** means coverage ended or a required reading was missing before the replay could determine the outcome.
+
+The crew arrival allowance and comfort preferences guide the original comparison. They are separate from the hard limits. When crew comparison is enabled, each card calls out the longest continuous stretch outside preferences among completed tests, when nonzero. A longer stretch can warrant review even when the wind, waves and arrival remain within limits.
+
 ### Compare crew comfort
 
 Select **Prioritise crew comfort** to compare the crew choice with the lowest wave exposure available within the same arrival allowance. For an offline example choose **Sail only** and **Morning lull**. To compare real weather, enable **Include ocean currents** before refreshing. Change the example preferences and choose **Find route options** to rerun the search locally.
@@ -118,7 +139,7 @@ At fixed speed the planner averages three samples per leg and multiplies by leg 
 - **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately.
 - **Wave exposure** in m²h starts with squared significant wave height. In forecast mode the multiplier is `1 + 0.5 × forward wave component + 0.5 × max(0, 1 − period / 6)`. For equal heights, 3 s waves directly ahead get a weight of 1.75, while following waves of 6 s or longer get 1. The crew arrival allowance selects the lowest weighted exposure within that time window. Hard limits still use unweighted wind speed and wave height.
 
-The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Grid changes and manoeuvre counts are uncalibrated workload indicators. Vessel calibration, stopovers and forecast uncertainty remain to be implemented.
+The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Grid changes and manoeuvre counts are uncalibrated workload indicators. Vessel calibration, stopovers and probabilistic forecast uncertainty remain to be implemented.
 
 Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 

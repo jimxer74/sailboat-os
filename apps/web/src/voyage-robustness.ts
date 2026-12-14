@@ -1,0 +1,63 @@
+import { emptyStretch } from "./voyage-comfort";
+import { evaluateLeg, type PassageField, type planTrip, type Route } from "./voyage-planner";
+
+type Context = ReturnType<typeof planTrip>["replay"];
+type Scenario = { label: string; wind?: number; waves?: number; shift?: number; earlier?: number };
+const cases: Scenario[] = [
+  { label: "Wind +5 kn", wind: 5 },
+  { label: "Wind −5 kn", wind: -5 },
+  { label: "Waves +0.5 m", waves: .5 },
+  { label: "Weather 2 h earlier", earlier: 2 },
+  { label: "Wind direction +20°", shift: 20 },
+  { label: "Wind direction −20°", shift: -20 },
+];
+
+export const reasons = {
+  gap: "Missing coverage", deadline: "Arrival deadline", wind: "Wind limit", waves: "Wave limit",
+  track: "Track or speed model infeasible", polar: "Outside sailing model",
+};
+
+function adjusted(field: PassageField, scenario: Scenario): PassageField {
+  return (row, lane, time) => {
+    const s = field(row, lane, time + (scenario.earlier ?? 0));
+    if (!s) return null;
+    if (scenario.shift) {
+      if (!("windFrom" in s)) return null;
+      return { ...s, windFrom: (s.windFrom + scenario.shift + 360) % 360 };
+    }
+    return { ...s, wind: Math.max(0, s.wind + (scenario.wind ?? 0)), wave: s.wave + (scenario.waves ?? 0) };
+  };
+}
+
+// Keep the exact departure and every waypoint, including intermediate sailing turns.
+// Each new segment starts at the time reached under this scenario.
+export function replayRoute(route: Route, context: Context, scenario: Scenario) {
+  const field = adjusted(context.field, scenario);
+  let time = route.departure, motorHours = 0, dose = 0, peakWind = 0, peakWave = 0;
+  let stretch = emptyStretch;
+  let previous: Route["legs"][number] | undefined;
+  for (const [index, original] of route.legs.entries()) {
+    const result = evaluateLeg(previous?.endPoint ?? { row: 0, lane: 4 }, original.endPoint, time,
+      context.trip, field, original.propulsion, stretch, context.comfort, context.currents,
+      context.manoeuvres ? previous : undefined);
+    if (typeof result === "string") {
+      return { label: scenario.label, status: result === "gap" ? "unknown" as const : "failed" as const,
+        reason: result, segment: index + 1, start: time } as const;
+    }
+    previous = result.leg;
+    time = previous.end;
+    peakWind = Math.max(peakWind, previous.wind);
+    peakWave = Math.max(peakWave, previous.wave);
+    motorHours += previous.motorHours;
+    stretch = result.stretch;
+    dose += result.dose;
+  }
+  return { label: scenario.label, status: "met" as const, arrival: time, motorHours, peakWind, peakWave, stretch, dose };
+}
+
+export function stressTest(route: Route, context: Context) {
+  const results = cases.filter(s => !s.shift || context.directional).map(s => replayRoute(route, context, s));
+  const met = results.filter(r => r.status === "met");
+  const unknown = results.filter(r => r.status === "unknown").length;
+  return { results, met: met.length, unknown, failed: results.length - met.length - unknown };
+}

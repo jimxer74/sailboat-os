@@ -1,6 +1,7 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { land } from "./voyage-land";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
+import { reasons, stressTest } from "./voyage-robustness";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
@@ -17,6 +18,24 @@ const hours = (value: number) => {
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 };
 const bearing = (angle: number) => Math.round(angle) % 360 + "°";
+function scenarioDetails(check: ReturnType<typeof stressTest>, crew: boolean, motor: boolean) {
+  const completed = check.results.filter(r => r.status === "met");
+  const worst = completed.sort((a, b) => b.stretch.longest - a.stretch.longest)[0];
+  const note = crew && worst && worst.stretch.longest > 0
+    ? `<p>Longest stretch outside preferences among tests that met limits · ${hours(worst.stretch.longest)} (${worst.label})</p>`
+    : "";
+  const rows = check.results.map(r => {
+    const outcome = r.status === "met"
+      ? `Arrive ${clock(r.arrival)} UTC · Peaks ${r.peakWind.toFixed(1)} kn / ${r.peakWave.toFixed(2)} m` +
+        (motor ? ` · Motor ${hours(r.motorHours)}` : "") +
+        (crew ? ` · Longest stretch outside preferences ${hours(r.stretch.longest)}` : "")
+      : `${reasons[r.reason]} · Leg ${r.segment} starting ${clock(r.start)} UTC`;
+    return `<li><b>${r.label}</b><br>${outcome}</li>`;
+  });
+  return `${note}<details class="voyage-stress"><summary>Weather tests · ${check.met} met limits · ${check.failed} failed${check.unknown ? " · " + check.unknown + " unknown" : ""}</summary>
+    <p>Same departure and path. Each test changes one assumption. The timing test shifts wind and waves only. A failure shows the first affected leg. Crew preferences are separate from hard limits.</p>
+    <ul>${rows.join("")}</ul></details>`;
+}
 function sea(angle: number) {
   return angle < 45 ? "Head seas" : angle < 135 ? "Beam seas" : "Following seas";
 }
@@ -312,7 +331,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           toward: Math.cos((t - 6) * Math.PI / 12) >= 0 ? 320 : 140 });
       }
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
-      const { options, preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      const { options, preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      const checks = options.map(o => stressTest(o.route, replay));
       if (comfort) {
         if (!sample && !sailing) prefix += "Simulated directions and 5 s waves · ";
         if (!flow) prefix += "Current opposition unchecked · ";
@@ -326,6 +346,10 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         (trackBlocked && !options.length ? " Some tracks could not be maintained with this current and speed model." : "") +
         (coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
       let selected = options.findIndex(o => o.route === preferred);
+      if (checks.length) {
+        const all = checks.filter(c => !c.failed && !c.unknown).length;
+        status.textContent += ` ${all} of ${checks.length} options meet the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. The original ranking stays in place.`;
+      }
       function paint() {
         results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
@@ -355,7 +379,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             ${explore ? `<p>Tacks ${tacks} · Gybes ${gybes} · ${delayMinutes} min included in ETA</p>` : ""}
             ${sample || sailing ? `<p>Headwind exposure ${route.headwind.toFixed(1)} kn·h · ${route.legs.filter(l => l.midpoint && relativeAngle(l.midpoint.waveFrom, l.course) < 45).length} of ${route.legs.length} leg midpoints in head seas</p>` : ""}
             ${oppositionSummary(route)}
-            <p>${route.turns} changes of grid direction · ${sample || sailing ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>`;
+            <p>${route.turns} changes of grid direction · ${sample || sailing ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>
+            ${scenarioDetails(checks[index], !!comfort, propulsion === "fallback")}`;
           const button = doc.createElement("button");
           button.type = "button";
           button.textContent = index === selected ? "Selected on map" : "Show on map";
