@@ -1,5 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
-import { land } from "./voyage-land";
+import { endpointView, projection } from "./voyage-endpoints";
+import type { Corridor } from "./voyage-corridor";
 import { staysView } from "./voyage-stays-view";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
@@ -7,7 +8,7 @@ import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble"
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
-import { currentField, forecastField, plannerKey, plannerPoints } from "./voyage-weather";
+import { currentField, forecastField, plannerKey, samplingPoints } from "./voyage-weather";
 import type { CurrentField } from "./voyage-current";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
 
@@ -102,25 +103,25 @@ function comfortSummary(route: Route) {
 function comfortInput(key: keyof Comfort, label: string) {
   return `<label>${label}<input type="number" min="0.01" step="any" name="crew-${key}" value="${exampleComfort[key]}" required></label>`;
 }
-const x = (lon: number) => (lon - 19.65) * 410 / 1.3;
-const y = (lat: number) => 14 + (39.74 - lat) * 408;
-function projected(row: number, lane: number) {
-  const p = position(row, lane);
-  return `${x(p.longitude)},${y(p.latitude)}`;
-}
 const field = (name: keyof Trip, label: string, value: number, min: number, max: number, step = 1) =>
   `<label>${label}<input name="planner-${name}" type="number" value="${value}" min="${min}" max="${max}" step="${step}" required></label>`;
 
-function map(options: { label: string; route: Route }[], selected: number, forecast?: WeatherField) {
+function map(options: { label: string; route: Route }[], selected: number, forecast?: WeatherField, corridor?: Corridor) {
+  const { x, y, coast } = projection(corridor);
+  const locate = corridor?.position ?? position;
+  function projected(row: number, lane: number) {
+    const p = locate(row, lane);
+    return `${x(p.longitude)},${y(p.latitude)}`;
+  }
   const at = forecast ? options[selected]?.route.departure : 14;
   let grid = "";
   for (let row = 0; row <= levels; row++) for (let lane = 0; lane < lanes; lane++) {
     if (at === undefined) continue;
     const wave = (forecast ?? weather)(row, lane, at)?.wave;
     const corners = [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]].map(([r,l]) => projected(row+r, lane+l));
-    grid += `<polygon points="${corners.join(" ")}" fill="${excluded(row, lane) ? "url(#voyage-hatch)" : wave == null ? "var(--muted)" : "var(--warn)"}" opacity="${excluded(row, lane) ? 1 : wave == null ? .3 : Math.min(1, wave / 4)}"/>`;
+    grid += `<polygon points="${corners.join(" ")}" fill="${!corridor && excluded(row, lane) ? "url(#voyage-hatch)" : wave == null ? "var(--muted)" : "var(--warn)"}" opacity="${!corridor && excluded(row, lane) ? 1 : wave == null ? .3 : Math.min(1, wave / 4)}"/>`;
   }
-  const coast = land.map(ring => `<polygon points="${ring.map(([lon,lat]) => x(lon)+","+y(lat)).join(" ")}" fill="var(--line)" stroke="var(--muted)" stroke-width=".7"/>`).join("");
+
   const routes = options.map((o, i) => `<polyline points="${projected(0, 4)} ${o.route.legs.map(l => projected(l.endPoint.row, l.endPoint.lane)).join(" ")}"
     fill="none" stroke="${i === selected ? "var(--sail)" : "var(--muted)"}" stroke-width="${i === selected ? 4 : 1.5}" ${i === selected ? "" : 'stroke-dasharray="4 5"'}/>`);
   const opposition = options[selected]?.route.legs.map((l, i, legs) => {
@@ -136,16 +137,16 @@ function map(options: { label: string; route: Route }[], selected: number, forec
       <circle r="6" fill="var(--bg)" stroke="var(--sail)"/><text text-anchor="middle" y="3.5" fill="var(--text)">${l.manoeuvre[0]}</text></g>`;
   }).join("");
   const ends = [0, levels].map(row => {
-    const p = position(row, 4);
+    const p = locate(row, 4);
     return `<circle cx="${x(p.longitude)}" cy="${y(p.latitude)}" r="5" fill="var(--text)"/>
-      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${row ? "Corfu" : "Preveza"}</text>`;
+      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row ? "B" : "A") : row ? "Corfu" : "Preveza"}</text>`;
   });
-  return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up Ionian bench map with example paths, coarse coastline and synthetic exclusions">
+  return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up passage map with coarse coastline">
     <defs><pattern id="voyage-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)"/></pattern></defs>
     ${grid}${coast}${routes.filter((_, i) => i !== selected).join("")}${opposition ?? ""}${routes[selected] ?? ""}${markers ?? ""}${ends.join("")}</svg>
     ${opposition ? '<p class="opposing-flow">Amber outlines mark legs with wind against current. Waves may steepen. Check the passage table for sample times and conditions.</p>' : ""}
     ${markers ? "<p>T · Tack &nbsp; G · Gybe · Turn times are in the passage table.</p>" : ""}
-    <p>North up · Natural Earth coastline · Never use for navigation.<br>${at === undefined ? "" : `Hatching marks simulated exclusions. Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
+    <p>North up · Natural Earth coastline · Never use for navigation.<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
 }
 
 export function plannerView(doc: Document = document, request = fetch, now = Date.now) {
@@ -153,7 +154,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
     <h1>Plan Preveza → Corfu</h1>
-    <p>Explore paths and departure times. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable.</p>
+    <p>Explore paths and departure times. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable. Never use for navigation.</p>
     <div class="planner-weather">
       <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
       <label class="current-switch"><input type="checkbox" name="planner-ensemble"> Compare 40 wind ensemble members</label>
@@ -165,7 +166,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
-      <p>Refresh sends 21 fixed Ionian points to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
+      <p>Refresh sends 21 points, including both endpoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
       Estimates use DWD ICON Global wind and GWAM waves · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Non-commercial bench use.</p>
       <button type="button" class="refresh">Refresh and use forecast</button>
       <button type="button" class="cached" disabled>Use saved forecast</button>
@@ -280,19 +281,53 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   let mode: "simulation" | "forecast" | "failed" = "simulation";
   let busy = false;
   let expiry: number | undefined;
-  try {
-    const raw = doc.defaultView?.localStorage.getItem(plannerKey);
-    if (raw) {
-      const batch = parseBatch(JSON.parse(raw), plannerPoints, true);
-      forecastField(batch, 0, now());
-      saved = batch;
-      cached.disabled = false;
-    }
-  } catch { /* Storage is optional and untrusted. */ }
+  let grid: Corridor | undefined;
+  let plannerPoints = samplingPoints();
+  let cacheKey = plannerKey;
+  let pending = false;
+  function loadSaved() {
+    saved = undefined;
+    cached.disabled = true;
+    try {
+      const raw = doc.defaultView?.localStorage.getItem(cacheKey);
+      if (raw) {
+        const batch = parseBatch(JSON.parse(raw), plannerPoints, true);
+        forecastField(batch, 0, now(), grid?.position);
+        saved = batch;
+        cached.disabled = false;
+      }
+    } catch { /* Storage is optional and untrusted. */ }
+  }
+  loadSaved();
+  const endpoints = endpointView(doc, () => {
+    pending = true;
+    doc.defaultView?.clearTimeout(expiry);
+    refresh.disabled = cached.disabled = simulate.disabled = true;
+    stay.setETA();
+    results.replaceChildren();
+    status.textContent = state.textContent = "";
+    root.querySelector("h1")!.textContent = "Plan a passage";
+    flag.textContent = "Planning prototype · Choose endpoints";
+  }, selected => {
+    grid = selected;
+    const destination = grid?.position(12, 4);
+    stay.panel.hidden = !!destination && (Math.abs(destination.latitude - 39.62) > .25 ||
+      Math.abs(destination.longitude - 19.9) > .25);
+    pending = false;
+    plannerPoints = samplingPoints(grid?.position);
+    cacheKey = grid ? plannerKey + "-custom" : plannerKey;
+    loadSaved();
+    refresh.disabled = simulate.disabled = false;
+    root.querySelector("h1")!.textContent = grid ? "Plan a passage · A → B" : "Plan Preveza → Corfu";
+    useForecast(false);
+  });
+  root.insertBefore(endpoints, stay.panel);
   function useForecast(enabled: boolean) {
     mode = enabled ? "forecast" : "simulation";
     flag.textContent = enabled ? "Planning prototype · DWD forecast · Simulated exclusions" :
       "Planning workflow prototype · Simulated weather and exclusions";
+    if (grid) flag.textContent = enabled ? "Planning prototype · DWD forecast · Coarse land check" :
+      "Planning prototype · Simulated weather · Coarse land check";
     state.textContent = "";
     if (enabled && saved) {
       const stamp = (t: number) => new Date(t).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown";
@@ -308,7 +343,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   cached.addEventListener("click", () => useForecast(true));
   date.addEventListener("change", () => { if (mode === "forecast") calculate(); });
   refresh.addEventListener("click", async () => {
-    busy = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
+    busy = endpoints.disabled = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
     stay.setETA();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
@@ -320,7 +355,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       saved = forecasts;
       busy = false;
       useForecast(true);
-      try { doc.defaultView!.localStorage.setItem(plannerKey, serialized); }
+      try { doc.defaultView!.localStorage.setItem(cacheKey, serialized); }
       catch { state.textContent += " Available only in this tab."; }
     } catch {
       mode = "failed";
@@ -329,7 +364,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       // Require an explicit choice before reusing a previous download.
       status.textContent = "";
     } finally {
-      busy = ensemble.disabled = currents.disabled = refresh.disabled = simulate.disabled = false;
+      busy = endpoints.disabled = ensemble.disabled = currents.disabled = refresh.disabled = simulate.disabled = false;
       cached.disabled = !saved;
     }
   });
@@ -338,7 +373,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     root.querySelector<HTMLElement>(".turn-settings")!.hidden = propulsion === "fixed";
     root.querySelector<HTMLElement>(".wind-examples")!.hidden = mode !== "simulation";
     doc.defaultView?.clearTimeout(expiry);
-    if (busy || mode === "failed") return;
+    if (pending || busy || mode === "failed") return;
     const inputs = Object.fromEntries(Array.from(form.querySelectorAll<HTMLInputElement>('input[name^="planner-"]'), input => [input.name.replace("planner-", ""), Number(input.value)])) as Trip & { flex: number };
     const comfort = crew.checked ? Object.fromEntries(Array.from(settings.querySelectorAll("input"),
       input => [input.name.slice(5), Number(input.value)])) as Comfort : undefined;
@@ -352,9 +387,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         if (!saved) throw new Error("Refresh the planner forecast.");
         const time = now();
         const midnight = Date.parse(date.value + "T00:00:00Z");
-        sample = forecastField(saved, midnight, time);
-        if (ensemble.checked) members = ensembleFields(saved, midnight, time);
-        if (currents.checked) flow = currentField(saved, midnight, time);
+        sample = forecastField(saved, midnight, time, grid?.position);
+        if (ensemble.checked) members = ensembleFields(saved, midnight, time, grid?.position);
+        if (currents.checked) flow = currentField(saved, midnight, time, grid?.position);
         trip.earliest = Math.max(trip.earliest, Math.ceil((time - midnight) / hour));
         if (trip.earliest > trip.latest) throw new Error("Departure window has passed. Choose a future UTC date or hour.");
         prefix = `${date.value} UTC · Searching departures from ${clock(trip.earliest)}. `;
@@ -376,7 +411,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           toward: Math.cos((t - 6) * Math.PI / 12) >= 0 ? 320 : 140 });
       }
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
-      const plan = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      const plan = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort, grid);
       const { preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = plan;
       const ranking = members && rankEnsemble(plan, members, robust.checked);
       const options = ranking?.options ?? plan.options;
@@ -390,7 +425,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           `Longest stretch outside preferences changes from ${hours(baseline.stretch.longest)} to ${hours(preferred.stretch.longest)} versus the wave-only choice. `;
       }
       if (sailing) prefix += sample ? "Example polar · " : "Example polar and simulated directions · ";
-      status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
+      status.textContent = prefix + (options.length ? `${options.length} distinct ${options.length === 1 ? "option" : "options"} from ${evaluated} ${evaluated === 1 ? "candidate" : "candidates"}. ${frontier} ${frontier === 1 ? "has" : "have"} trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
         "No option found within these limits and this search area.") +
         (polarBlocked && !options.length ? " Some legs were outside the sailing model. Check wind angles, wind speed and motor preference." : "") +
         (trackBlocked && !options.length ? " Some tracks could not be maintained with this current and speed model." : "") +
@@ -408,12 +443,12 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       }
       if (checks.length) {
         const all = checks.filter(c => !c.failed && !c.unknown).length;
-        status.textContent += ` ${all} of ${checks.length} options meet the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. Hypothetical tests do not affect ranking.`;
+        status.textContent += ` ${all} of ${checks.length} ${checks.length === 1 ? "option meets" : "options meet"} the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. Hypothetical tests do not affect ranking.`;
       }
       function paint() {
         if (sample && options[selected]) stay.setETA(Date.parse(date.value + "T00:00:00Z") +
           Math.round(options[selected].route.arrival * 60) * 60000);
-        results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
+        results.innerHTML = `<div class="planner-map">${map(options, selected, sample, grid)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
           const item = doc.createElement("article");

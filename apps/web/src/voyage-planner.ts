@@ -1,10 +1,11 @@
+import type { Corridor } from "./voyage-corridor";
 import { touchesLand } from "./voyage-coast";
 import { crossing, minutes, position, turnPoints, type Point, type Manoeuvre } from "./voyage-manoeuvres";
 export { position };
 import type { Propulsion } from "./voyage-polar";
 import { opposingFlow, progress, type Current, type CurrentField } from "./voyage-current";
 import { accumulate, checkComfort, emptyStretch, seaState, type Comfort, type Stretch } from "./voyage-comfort";
-/** Fixed bench grid with synthetic exclusions and an optional forecast field. */
+/** Synthetic exclusions apply only to the original demo. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 type Directions = { windFrom: number; waveFrom: number; period: number };
 type Conditions = ReturnType<typeof weather> & Directions;
@@ -20,8 +21,8 @@ export function exposure(v: Conditions, course: number) {
   return { dose: v.wave ** 2 * (1 + 0.5 * forward(v.waveFrom) + 0.5 * short),
     headwind: v.wind * forward(v.windFrom) };
 }
-function courseAt(row: number, lane: number, to: number, endRow: number) {
-  const a = position(row, lane), b = position(endRow, to);
+function courseAt(row: number, lane: number, to: number, endRow: number, locate = position) {
+  const a = locate(row, lane), b = locate(endRow, to);
   const east = (b.longitude - a.longitude) * Math.cos((a.latitude + b.latitude) / 2 * radians);
   return (Math.atan2(east, b.latitude - a.latitude) / radians + 360) % 360;
 }
@@ -47,13 +48,18 @@ export function crossesLand(row: number, from: number, to: number) {
   const a = position(row, from), b = position(row + 1, to);
   return touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude]);
 }
-const blocked = Array.from({ length: levels }, (_, row) =>
-  Array.from({ length: lanes }, (_, from) =>
-    [-1, 0, 1].map(delta => crossesLand(row, from, from + delta))));
+function barriers(grid?: Corridor) {
+  return Array.from({ length: levels }, (_, row) =>
+    Array.from({ length: lanes }, (_, from) =>
+      [-1, 0, 1].map(delta => grid ? grid.blocked(grid.position(row, from), grid.position(row + 1, from + delta)) :
+        crossesLand(row, from, from + delta))));
+}
+const demoBarriers = barriers();
 
-function distance(row: number, a: number, b: number, endRow: number) {
-  const p = position(row, a), q = position(endRow, b);
-  return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos(39.3 * Math.PI / 180));
+function distance(row: number, a: number, b: number, endRow: number, grid?: Corridor) {
+  const locate = grid?.position ?? position;
+  const p = locate(row, a), q = locate(endRow, b);
+  return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos((grid ? (p.latitude + q.latitude) / 2 : 39.3) * radians));
 }
 export function passageTimeline(route: Route) {
   return route.legs;
@@ -87,7 +93,7 @@ const still = { speed: 0, toward: 0 };
 export type PassageField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | Conditions | null;
 export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
     field: PassageField, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
-    currents?: CurrentField, previous?: Route["legs"][number]) {
+    currents?: CurrentField, previous?: Route["legs"][number], grid?: Corridor) {
   const comfort = limits ? { steepness: 0, frequency: 0, reasons: [] as string[], outside: 0 } : undefined;
   function record(s: Conditions, heading: number, speed: number, flow: Current, time: number, hours: number) {
     if (!comfort || !limits) return;
@@ -100,8 +106,8 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
   }
   const sailing = propulsion !== "fixed";
   const { row: endRow, lane: to } = endPoint;
-  const miles = distance(row, lane, to, endRow);
-  const course = courseAt(row, lane, to, endRow);
+  const miles = distance(row, lane, to, endRow, grid);
+  const course = courseAt(row, lane, to, endRow, grid?.position);
   const steps = sailing ? 4 : 2;
   const variable = sailing || !!currents;
   let duration = variable ? 0 : miles / trip.speed, motorHours = 0, wind = 0, wave = 0, dose = 0, headwind = 0;
@@ -184,7 +190,8 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     midpoint, speed: miles / duration, motorHours } };
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort) {
+export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor) {
+  const blocked = grid ? barriers(grid) : demoBarriers;
   let trackBlocked = false;
   let coverageGap = false;
   let polarBlocked = false;
@@ -215,16 +222,16 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
           for (const to of [lane - 1, lane, lane + 1]) {
-            if (to < 0 || to >= lanes || excluded(row + 1, to) || (row + 1 === levels && to !== 4)) continue;
+            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || (row + 1 === levels && to !== 4)) continue;
             // Both sides of a diagonal must also be clear, avoiding corner cutting.
-            if (excluded(row, to) || excluded(row + 1, lane)) continue;
+            if (!grid && (excluded(row, to) || excluded(row + 1, lane))) continue;
             if (blocked[row][lane][to - lane + 1]) continue;
             const a = { row, lane }, b = { row: row + 1, lane: to };
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             function advance(base: Route, from: Point, end: Point, detour: boolean) {
               const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, base.stretch, comfort, currents,
-                manoeuvres ? base.legs.at(-1) : undefined);
+                manoeuvres ? base.legs.at(-1) : undefined, grid);
               if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
               if (result === "polar") { polarBlocked = true; return; }
@@ -248,7 +255,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             if (!at || !directional(at) || at.wind < 4 || at.wind > 25) continue;
             const from = Math.round(at.windFrom / 5) * 5 % 360;
             const key = [row, lane, to, from].join("/");
-            if (!bends.has(key)) bends.set(key, turnPoints(a, b, from));
+            if (!bends.has(key)) bends.set(key, turnPoints(a, b, from, grid));
             for (const via of bends.get(key)!) {
               const first = advance(route, a, via, true);
               if (!first) continue;
@@ -297,7 +304,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  const replay = { trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
+  const replay = { grid, trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
   return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
     arrivalCutoff, ensembleCandidates: unique.filter(withinAllowance).sort(comfort ? byComfort : lowestExposure) };
 }

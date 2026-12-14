@@ -139,6 +139,8 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 ## 6. Voyage Intelligence and multi-objective routing
 
+The crew can [start with two offshore locations](voyage-demo.md#start-with-your-own-endpoints) entered as coordinates or chosen on the map. A custom search builds a corridor around those points and uses its geometry for coastline checks, weather requests, sailing manoeuvres and forecast replays. The current bench search covers local passages of 1–180 NM. The original Preveza–Corfu demonstration remains available separately.
+
 The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.
 
 The [directional comparison](voyage-demo.md#reading-the-directional-comparison) evaluates incoming wind and wave bearings against each leg's course. It compares headwind exposure separately and gives short-period and oncoming waves extra weight in the crew preference calculation. The [speed models](voyage-demo.md#compare-speed-models) offer fixed speed, sailing only and sailing with motor fallback. An invented bench polar relates true wind speed and angle to boat speed. HR38 calibration remains outstanding.

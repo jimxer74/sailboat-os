@@ -3,10 +3,12 @@ import { position, type WeatherField } from "./voyage-planner";
 import { blend, type CurrentField } from "./voyage-current";
 
 export const plannerKey = "sailboat-planner-dwd-v2";
-export const plannerPoints = [0, 2, 4, 6, 8, 10, 12].flatMap(row => [1, 4, 7].map(lane => {
-  const p = position(row, lane);
+export const samplingPoints = (locate = position) => [0, 2, 4, 6, 8, 10, 12].flatMap(row => [1, 4, 7].map(lane => {
+  const p = locate(row, lane);
   return { latitude: +p.latitude.toFixed(4), longitude: +p.longitude.toFixed(4) };
 }));
+
+export const plannerPoints = samplingPoints();
 
 function interpolate(values: Map<number, number | null> | undefined, timestamp: number, kind: "scalar" | "direction" | "period" = "scalar") {
   if (!values) return null;
@@ -29,8 +31,8 @@ function validate(batch: Forecast[], midnight: number, now: number) {
   if (!Number.isFinite(midnight) || midnight % (24 * hour)) throw new Error("Choose a UTC departure date.");
 }
 
-function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "waves" | "current") {
-  const p = position(row, lane);
+function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "waves" | "current", locate: typeof position) {
+  const p = locate(row, lane);
   let best: Forecast["wind"] | undefined;
   let limit = 12;
   for (const forecast of batch) {
@@ -43,13 +45,13 @@ function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "
   return best;
 }
 
-export function currentField(batch: Forecast[], midnight: number, now: number): CurrentField {
+export function currentField(batch: Forecast[], midnight: number, now: number, locate = position): CurrentField {
   validate(batch, midnight, now);
   if (!batch.every(f => f.current)) throw new Error("Refresh with ocean currents enabled to include them in this search.");
   const cells = new Map<string, Forecast["current"]>();
   return (row, lane, time) => {
     const key = row + "/" + lane;
-    if (!cells.has(key)) cells.set(key, nearest(batch, row, lane, "current"));
+    if (!cells.has(key)) cells.set(key, nearest(batch, row, lane, "current", locate));
     const cell = cells.get(key);
     function at(t: number) {
       const speed = cell?.values.get(t);
@@ -66,7 +68,7 @@ export function currentField(batch: Forecast[], midnight: number, now: number): 
   };
 }
 
-export function forecastField(batch: Forecast[], midnight: number, now: number): WeatherField {
+export function forecastField(batch: Forecast[], midnight: number, now: number, locate = position): WeatherField {
   validate(batch, midnight, now);
   // Resolve the closest returned cell per model once for each grid point and edge midpoint.
   const cells = new Map<string, { wind?: Forecast["wind"]; waves?: Forecast["waves"] }>();
@@ -74,7 +76,7 @@ export function forecastField(batch: Forecast[], midnight: number, now: number):
     const key = row + "/" + lane;
     let pair = cells.get(key);
     if (!pair) {
-      pair = { wind: nearest(batch, row, lane, "wind"), waves: nearest(batch, row, lane, "waves") };
+      pair = { wind: nearest(batch, row, lane, "wind", locate), waves: nearest(batch, row, lane, "waves", locate) };
       cells.set(key, pair);
     }
     if (!pair.wind || !pair.waves) return null;

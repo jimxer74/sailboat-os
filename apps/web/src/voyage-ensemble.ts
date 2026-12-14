@@ -3,11 +3,11 @@ import type { Route, WeatherField, planTrip } from "./voyage-planner";
 import { replayRoute, reasons } from "./voyage-robustness";
 import { forecastField } from "./voyage-weather";
 
-export function ensembleFields(batch: Forecast[], midnight: number, now: number): WeatherField[] {
+export function ensembleFields(batch: Forecast[], midnight: number, now: number, locate?: Parameters<typeof forecastField>[3]): WeatherField[] {
   if (!batch.length || !batch.every(f => f.members?.length === memberCount))
     throw new Error("Refresh with the wind ensemble enabled to compare members.");
   return Array.from({ length: memberCount }, (_, id) =>
-    forecastField(batch.map(f => ({ ...f, wind: f.members![id] })), midnight, now));
+    forecastField(batch.map(f => ({ ...f, wind: f.members![id] })), midnight, now, locate));
 }
 
 function range(values: number[]) {

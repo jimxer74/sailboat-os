@@ -2,7 +2,16 @@
 
 ## Plan a passage
 
-The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** returns to the repeatable example. Both modes use artificial exclusion zones and approximate offshore endpoints. Never use these routes for navigation.
+The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** switches back to simulated weather for the active passage. Only the original demo uses artificial exclusion zones. Never use these routes for navigation.
+
+### Start with your own endpoints
+
+1. Enter departure A and arrival B in decimal degrees, using negative values south or west. Alternatively open **Pick points on the current map**, select A or B and tap the map. After each tap the picker switches to the other point.
+2. Select **Plan these points**. The map recentres on the pair, checks both against coarse land and runs the search with simulated weather. For an offshore bench example, try A at 38.93, 20.68 and B at 39.20, 20.20 toward Paxos. **Swap** runs the reverse search. **Preveza → Corfu demo** restores the original grid.
+3. Set your passage constraints below and run **Find route options**. Check the arrival deadline for longer trips. At 5 kn a 100 NM trip takes at least 20 hours in still water.
+4. Choose **Refresh and use forecast** to download weather for this passage. The most recent custom forecast is cached separately from the demo. After reopening, reapply the same points and choose **Use saved forecast**. Changing endpoints clears the old results and requires a matching forecast grid. The separate comparison examples below the planner always use Preveza and Corfu.
+
+The local projection supports offshore pairs 1–180 NM apart between 80° S and 80° N, excluding corridors that cross the date line. The grid runs along A–B with up to a quarter of the direct distance on each side. Every search step advances toward B. Islands may require wider detours or backtracking that this search cannot find. Forecast coverage, including regional wind ensemble coverage, depends on location. Do not interpret an empty search as evidence that no passage exists.
 
 1. Choose a speed model and set the departure window, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
@@ -152,7 +161,7 @@ The flag prompts review and leaves forecast wave heights unchanged. Only the opt
 
 ### Forecast coverage and offline use
 
-Each manual refresh requests 21 fixed points in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). The browser sends no trip settings or live vessel position. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped. Refresh once after upgrading to directional forecasts because older saved downloads lack these fields.
+Each manual refresh requests 21 points across the active grid in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). This includes both endpoints rounded to four decimal places. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
 
 Each sample uses the nearest returned cell independently for wind and waves. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -161,6 +170,8 @@ Each sample uses the nearest returned cell independently for wind and waves. The
 ### Offline land screening
 
 The planner uses [Natural Earth land at 1:10 million](https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-land/) under its [public domain terms](https://www.naturalearthdata.com/about/terms-of-use/). The [source file](https://github.com/nvkelso/natural-earth-vector/blob/master/geojson/ne_10m_land.geojson) had SHA-256 `1ac90796408bc6ad6911d69448485d3c4dbf2190370080368a09976e1c9f7416`. The bundled extract retains exterior rings clipped to 19.65–20.95° E and 38.82–39.74° N, rounded to five decimal places. It is specific to this search area.
+
+Custom trips load a separate offline world extract of the same source. Rebuild it with `node scripts/voyage-coast.mjs data/ne_10m_land.geojson`. The generator checks the source hash, retains exterior rings, rounds to four decimal places and encodes coordinate differences. The planner clips these rings to the passage area. Inland lakes are unsupported.
 
 Each possible grid leg is checked for contact with polygon edges and enclosure within land. This includes legs with both endpoints offshore that cross a mapped island. The display uses the same polygons. The demo endpoints are offshore approximations. The land data is generalised, may omit islands and hazards, and supplies no clearance margin, depth or harbour approaches. The local Ionian chart pack ends south of the demo endpoint and is not used by this check.
 
