@@ -1,5 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { land } from "./voyage-land";
+import { staysView } from "./voyage-stays-view";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
@@ -272,6 +273,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const cached = root.querySelector<HTMLButtonElement>(".cached")!;
   const simulate = root.querySelector<HTMLButtonElement>(".simulate")!;
   const day = 24 * hour;
+  const stay = staysView(doc, request, now);
+  root.insertBefore(stay.panel, root.querySelector(".planner-weather"));
   date.value = new Date(now() + day).toISOString().slice(0, 10);
   let saved: Forecast[] | undefined;
   let mode: "simulation" | "forecast" | "failed" = "simulation";
@@ -306,6 +309,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   date.addEventListener("change", () => { if (mode === "forecast") calculate(); });
   refresh.addEventListener("click", async () => {
     busy = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
+    stay.setETA();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
     status.textContent = "";
@@ -330,6 +334,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     }
   });
   function calculate() {
+    stay.setETA();
     root.querySelector<HTMLElement>(".turn-settings")!.hidden = propulsion === "fixed";
     root.querySelector<HTMLElement>(".wind-examples")!.hidden = mode !== "simulation";
     doc.defaultView?.clearTimeout(expiry);
@@ -355,6 +360,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         prefix = `${date.value} UTC · Searching departures from ${clock(trip.earliest)}. `;
         const until = Math.min(saved[0].retrieved + cacheAge, midnight + trip.earliest * hour + 1);
         expiry = doc.defaultView?.setTimeout(() => {
+          stay.setETA();
           results.replaceChildren();
           status.textContent = "Time has advanced. Recalculate or refresh the forecast.";
         }, until - time);
@@ -405,6 +411,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         status.textContent += ` ${all} of ${checks.length} options meet the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. Hypothetical tests do not affect ranking.`;
       }
       function paint() {
+        if (sample && options[selected]) stay.setETA(Date.parse(date.value + "T00:00:00Z") +
+          Math.round(options[selected].route.arrival * 60) * 60000);
         results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
@@ -455,6 +463,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   }
   form.addEventListener("submit", event => { event.preventDefault(); calculate(); });
   form.addEventListener("input", () => {
+    stay.setETA();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
     status.textContent = "Inputs changed. Find route options to recalculate.";

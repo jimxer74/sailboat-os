@@ -155,6 +155,8 @@ The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-for
 
 Crews can also rank every generated candidate within the primary forecast arrival allowance by how many members meet all hard limits. Ties favour completions within crew preferences when enabled, then completions within the arrival allowance. The primary forecast choice remains visible for comparison.
 
+Destination planning should let the crew compare anchorages and marinas for the entire intended stay, choose a preferred stop and a fallback, and eventually route to a reviewed approach for each. The [Corfu prototype](voyage-demo.md#where-to-stay-in-corfu) combines a small offline catalogue, an editable arrival copied from the passage, regional overnight forecasts, directional exposure flags and links to local information. The passage endpoint remains fixed.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.

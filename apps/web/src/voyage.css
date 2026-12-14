@@ -41,6 +41,21 @@
 .voyage summary { cursor: pointer; color: var(--sail); padding: .85rem 0; }
 .voyage caption { text-align: left; margin-top: .75rem; }
 .voyage details table { margin-bottom: 1rem; }
+.voyage-stays > summary { font-weight: 600; }
+.voyage-stays .stay-choice { color: var(--text); }
+.voyage-stays .stay-inputs { display: flex; flex-wrap: wrap; gap: .75rem; }
+.stay-inputs label { min-width: 0; max-width: 100%; }
+.stay-inputs input { display: block; min-height: 44px; max-width: 100%; padding: .5rem; border: 1px solid var(--line); background: var(--bg-raise); border-radius: .5rem; color: var(--text); }
+.voyage-stays button { margin: .4rem .4rem .4rem 0; }
+.voyage-stays button[aria-pressed=true] { color: var(--bg); background: var(--sail); font-weight: 600; }
+.stay-list article { padding: .85rem; border: 1px solid var(--line); border-radius: .75rem; margin-bottom: .75rem; }
+.stay-list nav { display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.stay-list a, .voyage-stays small a { color: var(--sail); }
+.stay-list a { padding-block: .6rem; }
+.stay-list .stay-notice { color: var(--warn); }
+.stay-list table, .stay-comparison table { font-size: .85rem; }
+.stay-comparison caption { text-align: left; padding-top: .75rem; }
+.stay-comparison td { padding-left: .35rem; }
 .voyage-windy { margin: 1rem 0; }
 .ionian-forecast a { color: var(--sail); }
 .ionian-forecast small { display: block; padding: .8rem 0; }

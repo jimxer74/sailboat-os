@@ -13,6 +13,24 @@ The simulated 06:00–12:00 window at 5 kn produces three options. Forecast resu
 
 Open **Weather through the passage** for each segment's estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
+### Where to stay in Corfu
+
+Open **Where to stay in Corfu** above the route forecast controls. This first catalogue covers two anchorages and a marina. Save a **First choice** and a **Backup** in this browser. Press a selected button again to clear it. Giving a place the opposite role swaps the two choices. The selection does not change the route endpoint.
+
+Enter an arrival in UTC and a stay of 1–24 hours. Alternatively, select a forecast route and press **Copy route ETA**. This copies the offshore ETA once. Allow time for the actual approach and copy again after changing routes. The simulated route supplies no ETA to this panel.
+
+**Refresh stay forecasts** sends three fixed locations to Open-Meteo and downloads three UTC days of regional wind and wave data. This separate cache expires after six hours. Changing the stay or opening saved data makes no request. If the stay extends past coverage, missing samples are marked. The comparison includes the whole hours bracketing the stay, so a peak can fall just before arrival or just after departure.
+
+The comparison counts hourly samples where nonzero wind or waves come from a sector marked for review. Each sample counts once. Expand a card's hourly conditions to see what triggered a flag. The broad sectors below are bench assumptions based on published bay descriptions. They are incomplete and do not estimate wave attenuation, surge, local gusts or holding.
+
+| Place | Directions to review | References |
+|---|---|---|
+| Garitsa Bay near the Old Citadel | E, SE, S | [Navily](https://www.navily.com/fr/mouillage/corfu-old-citadel/14858), [Corfu sailing guide](https://sailgreeceguide.com/ionian/corfu/), [Garitsa Bay](https://sailspo.com/places/greece-west/garitsa-bay-anchorage) |
+| D-Marin Gouvia | Berth exposure unknown | [Marina operator](https://www.d-marin.com/en/marinas/gouvia/), [Navily](https://www.navily.com/port/186a157b2992e7daed3677ce8e9fe40f/1404) |
+| Ormos Kalami | E, SE | [Navily](https://www.navily.com/mouillage/ormos-kalami/16856), [Bay orientation](https://calmbeach.gr/beaches/corfu/3103-kalami/) |
+
+Navily and Google Maps open externally. The planner imports no reviews, photos, ratings or berth inventory. Locations are approximate reference points. Verify current restrictions, depths, holding, approaches, local weather and availability independently. Zero flags cannot establish suitability.
+
 ### Compare wind ensemble forecasts
 
 1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same 21 fixed points and two UTC days as the baseline.

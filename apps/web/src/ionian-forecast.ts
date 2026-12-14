@@ -1,7 +1,7 @@
 export type Point = { latitude: number; longitude: number };
 export const centre = { latitude: 39.27, longitude: 20.33 };
-export function forecastSources(points: Point[], directional = false) {
-  const query = `latitude=${points.map(p => p.latitude).join(",")}&longitude=${points.map(p => p.longitude).join(",")}&forecast_days=2&timeformat=unixtime&cell_selection=sea`;
+export function forecastSources(points: Point[], directional = false, days: 2 | 3 = 2) {
+  const query = `latitude=${points.map(p => p.latitude).join(",")}&longitude=${points.map(p => p.longitude).join(",")}&forecast_days=${days}&timeformat=unixtime&cell_selection=sea`;
   return {
     ensemble: `https://ensemble-api.open-meteo.com/v1/ensemble?${query}&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&models=icon_eu`,
     currents: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=ocean_current_velocity,ocean_current_direction&wind_speed_unit=kn`,
@@ -24,7 +24,7 @@ function object(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function series(raw: unknown, field: string, unit: string, point: Point): Series {
+function readSeries(raw: unknown, field: string, unit: string, point: Point, days: number): Series {
   const { latitude, longitude, hourly, hourly_units, utc_offset_seconds } = object(raw);
   const units = object(hourly_units);
   const data = object(hourly);
@@ -34,7 +34,7 @@ function series(raw: unknown, field: string, unit: string, point: Point): Series
       typeof longitude !== "number" || !(Math.abs(longitude - point.longitude) < 0.5) ||
       utc_offset_seconds !== 0 || units.time !== "unixtime" || units[field] !== unit ||
       !Array.isArray(times) || !Array.isArray(readings) || times.length !== readings.length ||
-      times.length === 0 || times.length > 48) throw new Error("Unexpected forecast format");
+      times.length === 0 || times.length > 24 * days) throw new Error("Unexpected forecast format");
   const values = new Map<number, number | null>();
   for (const [i, seconds] of times.entries()) {
     const value = readings[i];
@@ -55,9 +55,10 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-export function parseBatch(raw: unknown, points: Point[], directional = false): Forecast[] {
+export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 = 2): Forecast[] {
   const data = object(raw);
-  const expected = forecastSources(points, directional);
+  const expected = forecastSources(points, directional, days);
+  const series = (raw: unknown, field: string, unit: string, point: Point) => readSeries(raw, field, unit, point, days);
   const retrieved = data.retrieved;
   if (data.windSource !== expected.wind || data.waveSource !== expected.waves ||
       typeof retrieved !== "number" || !Number.isSafeInteger(retrieved) || retrieved <= 0 ||
@@ -124,8 +125,8 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false) {
-  const urls = forecastSources(points, directional);
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 = 2) {
+  const urls = forecastSources(points, directional, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
     const response = await request(url, { signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
@@ -137,7 +138,7 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
   const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves,
     ensembleSource: includeEnsemble ? urls.ensemble : undefined, ensemble,
     currentSource: includeCurrents ? urls.currents : undefined, currents };
-  const forecasts = parseBatch(raw, points, directional);
+  const forecasts = parseBatch(raw, points, directional, days);
   if (includeCurrents && !forecasts.some(f => f.current && Array.from(f.current.values).some(([t, v]) =>
     v !== null && (v === 0 || f.current?.direction?.get(t) != null) && f.wind.values.get(t) != null && f.waves.values.get(t) != null)))
     throw new Error("No matching ocean current data");
