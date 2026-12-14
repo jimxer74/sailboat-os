@@ -1,11 +1,13 @@
 import { touchesLand } from "./voyage-coast";
 import { crossing, minutes, position, turnPoints, type Point, type Manoeuvre } from "./voyage-manoeuvres";
 export { position };
-import { polarSpeed, type Propulsion } from "./voyage-polar";
+import type { Propulsion } from "./voyage-polar";
+import { opposingFlow, progress, type Current, type CurrentField } from "./voyage-current";
 /** Fixed bench grid with synthetic exclusions and an optional forecast field. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 type Directions = { windFrom: number; waveFrom: number; period: number };
 type Conditions = ReturnType<typeof weather> & Directions;
+type Opposition = { time: number; weather: Conditions; flow: Current; component: number };
 const radians = Math.PI / 180;
 export function relativeAngle(from: number, course: number) {
   return Math.abs((from - course + 540) % 360 - 180);
@@ -24,6 +26,7 @@ function courseAt(row: number, lane: number, to: number, endRow: number) {
 }
 export type Route = {
   legs: { start: number; end: number; wave: number; wind: number; course: number; midpoint?: Conditions;
+    current?: Current; opposition?: Opposition; heading: number; finalHeading: number; waterSpeed: number;
     speed: number; motorHours: number; endPoint: Point; endsUnderSail: boolean; manoeuvre?: Manoeuvre }[];
   manoeuvres: number;
   motorHours: number;
@@ -77,22 +80,29 @@ export const simulatedSailing: WeatherField = (row, lane, time) => {
 
 function directional(s: ReturnType<typeof weather>): s is Conditions { return "windFrom" in s; }
 
+const still = { speed: 0, toward: 0 };
 function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
-    field: WeatherField | typeof weather, propulsion: Propulsion, previous?: Route["legs"][number]) {
+    field: WeatherField | typeof weather, propulsion: Propulsion, currents?: CurrentField, previous?: Route["legs"][number]) {
   const sailing = propulsion !== "fixed";
   const { row: endRow, lane: to } = endPoint;
   const miles = distance(row, lane, to, endRow);
   const course = courseAt(row, lane, to, endRow);
   const steps = sailing ? 4 : 2;
-  let duration = sailing ? 0 : miles / trip.speed, motorHours = 0, wind = 0, wave = 0, dose = 0, headwind = 0;
+  const variable = sailing || !!currents;
+  let duration = variable ? 0 : miles / trip.speed, motorHours = 0, wind = 0, wave = 0, dose = 0, headwind = 0;
+  let heading = course, finalHeading = course, waterMiles = 0, current: Current | undefined;
   let midpoint: Conditions | undefined;
+  let opposition: Opposition | undefined;
   let manoeuvre: Manoeuvre | undefined;
   let endsUnderSail = false;
   if (previous?.endsUnderSail) {
     const at = field(row, lane, start);
     if (!at || !directional(at)) return "gap";
-    if (polarSpeed(at.wind, relativeAngle(at.windFrom, course))) {
-      manoeuvre = crossing(previous.course, course, at.windFrom);
+    const flow = currents ? currents(row, lane, start) : still;
+    if (!flow) return "gap";
+    const next = progress(course, flow, propulsion, trip.speed, at.wind, at.windFrom);
+    if (next && !next.motor) {
+      manoeuvre = crossing(previous.finalHeading, next.heading, at.windFrom);
       if (manoeuvre) {
         const delay = minutes[manoeuvre] / 60;
         const effect = exposure(at, course);
@@ -106,7 +116,9 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
   for (let i = 0; i <= steps; i++) {
     const f = i / steps;
     if (start + duration > trip.arriveBy) return null;
-    const s = field(row + f * (endRow - row), lane + f * (to - lane), start + (sailing ? duration : f * duration));
+    const r = row + f * (endRow - row), l = lane + f * (to - lane);
+    const time = start + (variable ? duration : f * duration);
+    const s = field(r, l, time);
     if (!s) return "gap";
     wind = Math.max(wind, s.wind);
     wave = Math.max(wave, s.wave);
@@ -116,29 +128,43 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
     if (!sailing) {
       dose += effect.dose / (steps + 1);
       headwind += effect.headwind / (steps + 1);
-      continue;
+      if (!currents) continue;
     }
-    if (!directional(s)) return "gap";
-    const speed = polarSpeed(s.wind, relativeAngle(s.windFrom, course));
-    if (speed === null || (speed === 0 && (propulsion === "sail" || (i === 0 && manoeuvre)))) {
-      return "polar";
+    const flow = currents ? currents(r, l, time) : still;
+    if (!flow) return "gap";
+    if (currents && directional(s)) {
+      const component = opposingFlow(s.wind, s.windFrom, flow);
+      if (component > (opposition?.component ?? 0)) opposition = { time, weather: s, flow, component };
     }
-    dose += elapsed * (previousDose + effect.dose) / 2;
-    headwind += elapsed * (previousWind + effect.headwind) / 2;
+    const track = progress(course, flow, propulsion, trip.speed, s.wind, directional(s) ? s.windFrom : undefined);
+    if (!track) return currents ? "track" : "polar";
+    if (i === 0 && manoeuvre && track.motor) return "polar";
+    if (i === steps / 2) {
+      heading = track.heading;
+      if (currents) current = flow;
+    }
+    finalHeading = track.heading;
+    if (sailing) {
+      dose += elapsed * (previousDose + effect.dose) / 2;
+      headwind += elapsed * (previousWind + effect.headwind) / 2;
+    }
     previousDose = effect.dose;
     previousWind = effect.headwind;
     if (i === steps) break;
-    elapsed = miles / steps / (speed || trip.speed);
-    endsUnderSail = speed > 0;
-    if (speed === 0) motorHours += elapsed;
+    elapsed = miles / steps / track.ground;
+    waterMiles += elapsed * track.through;
+    endsUnderSail = sailing && !track.motor;
+    if (track.motor) motorHours += elapsed;
     duration += elapsed;
   }
   if (!sailing) { dose *= duration; headwind *= duration; }
   return { miles, dose, headwind, leg: { start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
+    current, opposition, heading, finalHeading, waterSpeed: variable ? waterMiles / duration : trip.speed,
     midpoint, speed: miles / duration, motorHours } };
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false) {
+export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField) {
+  let trackBlocked = false;
   let coverageGap = false;
   let polarBlocked = false;
   const sailing = propulsion !== "fixed";
@@ -173,8 +199,9 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             function advance(base: Route, from: Point, end: Point, detour: boolean) {
-              const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion,
+              const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, currents,
                 manoeuvres ? base.legs.at(-1) : undefined);
+              if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
               if (result === "polar") { polarBlocked = true; return; }
               if (!result) return;
@@ -237,5 +264,5 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  return { options, preferred, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked };
+  return { options, preferred, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked };
 }

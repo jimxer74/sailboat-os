@@ -72,8 +72,8 @@
 .planner-weather { padding: .8rem 0; border-block: 1px solid var(--line); }
 .planner-propulsion { margin-top: 1rem; }
 .planner-propulsion button { margin-bottom: .35rem; }
-.turn-settings label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
-.turn-settings input { min-height: 0; width: 1.2rem; height: 1.2rem; accent-color: var(--sail); }
+.turn-settings label, .planner-weather .current-switch { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
+.turn-settings input, .planner-weather .current-switch input { min-height: 0; width: 1.2rem; height: 1.2rem; accent-color: var(--sail); }
 .planner-propulsion [aria-pressed="true"] { border-color: var(--sail); color: var(--sail); }
 .planner-inputs input:disabled { opacity: .5; }
 .planner-weather button { margin: .25rem .25rem .25rem 0; }
@@ -84,6 +84,7 @@
 .planner-results { display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1fr); gap: 1.5rem; }
 .planner-map svg { width: 100%; max-height: 38rem; }
 .planner-map .leg-weather { text-align: left; font-size: .86rem; color: var(--muted); padding-bottom: .8rem; }
+.voyage-planner .opposing-flow { color: var(--warn); border-left: 3px solid currentColor; padding-left: .6rem; }
 .planner-map { align-self: start; }
 .planner-map text { font-size: 13px; }
 .planner-map g text { font-size: 10px; font-weight: 600; }

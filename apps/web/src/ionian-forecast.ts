@@ -3,6 +3,7 @@ export const centre = { latitude: 39.27, longitude: 20.33 };
 export function forecastSources(points: Point[], directional = false) {
   const query = `latitude=${points.map(p => p.latitude).join(",")}&longitude=${points.map(p => p.longitude).join(",")}&forecast_days=2&timeformat=unixtime&cell_selection=sea`;
   return {
+    currents: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=ocean_current_velocity,ocean_current_direction&wind_speed_unit=kn`,
     wind: `https://api.open-meteo.com/v1/forecast?${query}&hourly=wind_speed_10m${directional ? ",wind_direction_10m" : ""}&wind_speed_unit=kn&models=icon_global`,
     waves: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=wave_height${directional ? ",wave_direction,wave_period" : ""}&models=gwam`,
   };
@@ -14,7 +15,7 @@ export const forecastKey = "sailboat-ionian-dwd-v1";
 
 type Readings = Map<number, number | null>;
 type Series = { latitude: number; longitude: number; values: Readings; direction?: Readings; period?: Readings };
-export type Forecast = { retrieved: number; wind: Series; waves: Series };
+export type Forecast = { retrieved: number; wind: Series; waves: Series; current?: Series };
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Missing forecast data");
@@ -71,6 +72,9 @@ export function parseBatch(raw: unknown, points: Point[], directional = false): 
   }
   const winds = locations(data.wind);
   const waveLocations = locations(data.waves);
+  if (data.currentSource !== undefined && data.currentSource !== expected.currents)
+    throw new Error("Unknown current source");
+  const currents = data.currentSource === expected.currents ? locations(data.currents) : undefined;
   const forecasts = points.map((point, i) => {
     const wind = series(winds[i], "wind_speed_10m", "kn", point);
     const waves = series(waveLocations[i], "wave_height", "m", point);
@@ -79,7 +83,10 @@ export function parseBatch(raw: unknown, points: Point[], directional = false): 
       waves.direction = series(waveLocations[i], "wave_direction", "°", point).values;
       waves.period = series(waveLocations[i], "wave_period", "s", point).values;
     }
-    return { retrieved, wind, waves };
+    if (!currents) return { retrieved, wind, waves };
+    const current = series(currents[i], "ocean_current_velocity", "kn", point);
+    current.direction = series(currents[i], "ocean_current_direction", "°", point).values;
+    return { retrieved, wind, waves, current };
   });
   if (!forecasts.some(f => rowsAt(f, retrieved).some(row => row.wind !== null && row.waves !== null &&
       (!directional || hasDirections(f, row.time)))))
@@ -97,7 +104,7 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false) {
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false) {
   const urls = forecastSources(points, directional);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
@@ -105,9 +112,14 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
     if (!response.ok) throw new Error("Forecast request failed");
     return response.json();
   }
-  const [wind, waves] = await Promise.all([get(urls.wind), get(urls.waves)]);
-  const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves };
-  return { forecasts: parseBatch(raw, points, directional), serialized: JSON.stringify(raw) };
+  const [wind, waves, currents] = await Promise.all([get(urls.wind), get(urls.waves), includeCurrents ? get(urls.currents) : undefined]);
+  const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves,
+    currentSource: includeCurrents ? urls.currents : undefined, currents };
+  const forecasts = parseBatch(raw, points, directional);
+  if (includeCurrents && !forecasts.some(f => f.current && Array.from(f.current.values).some(([t, v]) =>
+    v !== null && (v === 0 || f.current?.direction?.get(t) != null) && f.wind.values.get(t) != null && f.waves.values.get(t) != null)))
+    throw new Error("No matching ocean current data");
+  return { forecasts, serialized: JSON.stringify(raw) };
 }
 
 export async function downloadForecast(request = fetch, clock = Date.now) {

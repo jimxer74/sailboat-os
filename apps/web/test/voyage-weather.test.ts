@@ -4,17 +4,25 @@ import { parseHTML } from "linkedom";
 import { cacheAge, downloadBatch, hour, parseBatch } from "../src/ionian-forecast.ts";
 import { exposure, planTrip, relativeAngle } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
-import { forecastField, plannerPoints } from "../src/voyage-weather.ts";
+import { currentField, forecastField, plannerPoints } from "../src/voyage-weather.ts";
 
 const start = Date.UTC(2026, 11, 13);
 const tomorrow = start + 24 * hour;
 const trip = { earliest: 6, latest: 12, speed: 5, arriveBy: 23, windLimit: 25, waveLimit: 2 };
 const request: typeof fetch = async url => {
+  const time = Array.from({ length: 48 }, (_, i) => (start + i * hour) / 1000);
+  if (String(url).includes("ocean_current_velocity")) {
+    assert.match(String(url), /ocean_current_direction&wind_speed_unit=kn/);
+    return Response.json(plannerPoints.map((point, location_id) => ({
+      ...point, location_id, utc_offset_seconds: 0,
+      hourly_units: { time: "unixtime", ocean_current_velocity: "kn", ocean_current_direction: "°" },
+      hourly: { time, ocean_current_velocity: time.map(() => .6), ocean_current_direction: time.map(() => 320) },
+    })).reverse());
+  }
   const wind = String(url).includes("wind_speed_10m");
   const field = wind ? "wind_speed_10m" : "wave_height";
   const direction = wind ? "wind_direction_10m" : "wave_direction";
   assert.ok(String(url).includes(direction));
-  const time = Array.from({ length: 48 }, (_, i) => (start + i * hour) / 1000);
   return Response.json(plannerPoints.map((point, location_id) => ({
     ...point, location_id, utc_offset_seconds: 0,
     hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
@@ -22,6 +30,61 @@ const request: typeof fetch = async url => {
       [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
   })).reverse());
 };
+
+test("cached currents validate units, expire and preserve missing readings", async () => {
+  const { serialized } = await downloadBatch(plannerPoints, request, () => start, true, true);
+  const data = JSON.parse(serialized);
+  const batch = parseBatch(data, plannerPoints, true);
+  const flow = currentField(batch, tomorrow, start);
+  assert.deepEqual(flow(0, 4, 6), { speed: .6, toward: 320 });
+  batch[1].current!.direction!.set(tomorrow + 6 * hour, null);
+  assert.equal(flow(0, 4, 6.5), null);
+  batch[1].current!.values.set(tomorrow + 6 * hour, 0);
+  assert.equal(flow(0, 4, 6)?.speed, 0);
+  assert.equal(flow(0, 4, 23.1), null);
+  assert.throws(() => currentField(batch, tomorrow, start + cacheAge), /expired/);
+  data.currents[0].hourly_units.ocean_current_velocity = "km/h";
+  assert.throws(() => parseBatch(data, plannerPoints, true), /Unexpected forecast/);
+});
+
+test("adding currents needs an explicit refresh and comparison reuses the same download", async () => {
+  const { document, Event } = parseHTML("<html></html>");
+  let calls = 0;
+  const view = plannerView(document, url => { calls++; return request(url); }, () => start);
+  const toggle = view.querySelector<HTMLInputElement>('[name="planner-currents"]')!;
+  const refresh = view.querySelector<HTMLButtonElement>(".refresh")!;
+  refresh.click();
+  await new Promise(resolve => setImmediate(resolve));
+  toggle.checked = true;
+  toggle.dispatchEvent(new Event("change"));
+  assert.match(view.textContent!, /Refresh with ocean currents/);
+  assert.equal(calls, 2);
+  refresh.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(view.textContent!, /Mid-leg current 0.60 kn toward 320°/);
+  assert.match(view.textContent!, /No wind against current detected/);
+  toggle.checked = false;
+  toggle.dispatchEvent(new Event("change"));
+  assert.doesNotMatch(view.textContent!, /Mid-leg current/);
+  assert.equal(calls, 5);
+});
+
+test("opposing forecast flows appear on the card, selected map and passage table", async () => {
+  const { document } = parseHTML("<html></html>");
+  const view = plannerView(document, async url => {
+    const response = await request(url);
+    if (!String(url).includes("ocean_current_velocity")) return response;
+    const cells = await response.json();
+    for (const cell of cells) cell.hourly.ocean_current_direction.fill(150);
+    return Response.json(cells);
+  }, () => start);
+  view.querySelector<HTMLInputElement>('[name="planner-currents"]')!.checked = true;
+  view.querySelector<HTMLButtonElement>(".refresh")!.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(view.querySelector(".planner-options")!.textContent!, /Wind against current · 12 of 12 legs/);
+  assert.match(view.querySelector(".planner-map svg title")!.textContent!, /Wind against current/);
+  assert.match(view.querySelector("td.opposing-flow")!.textContent!, /Wind 10.0 kn from 150° · Current 0.60 kn toward 150°/);
+});
 
 test("forecast search rejects early departures and records actual leg samples", async () => {
   const { forecasts } = await downloadBatch(plannerPoints, request, () => start, true);

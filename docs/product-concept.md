@@ -145,6 +145,10 @@ The [directional comparison](voyage-demo.md#reading-the-directional-comparison) 
 
 Optional [tacking and gybing](voyage-demo.md#compare-tacking-and-gybing) adds sailing alternatives between grid points, compares manoeuvre counts and includes estimated turn time in arrival and weather calculations. The map and passage table show the turns. Manoeuvre timing and geometry remain bench assumptions.
 
+Optional [surface currents](voyage-demo.md#compare-ocean-currents) adjust heading, ground speed and forecast sampling times in all three speed models. The crew can repeat the search with the same cached weather to compare routes with and without currents.
+
+The planner highlights [wind against current](voyage-demo.md#wind-against-current) on the selected track and shows the coincident wind, current and wave conditions for review. The directional flag leaves the forecast wave values and route scores unchanged.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.

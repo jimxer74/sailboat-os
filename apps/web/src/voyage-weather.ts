@@ -1,5 +1,6 @@
 import { cacheAge, hour, type Forecast } from "./ionian-forecast";
 import { position, type WeatherField } from "./voyage-planner";
+import { blend, type CurrentField } from "./voyage-current";
 
 export const plannerKey = "sailboat-planner-dwd-v2";
 export const plannerPoints = [0, 2, 4, 6, 8, 10, 12].flatMap(row => [1, 4, 7].map(lane => {
@@ -21,30 +22,59 @@ function interpolate(values: Map<number, number | null> | undefined, timestamp: 
   return delta === -180 ? null : (a + delta * fraction + 360) % 360;
 }
 
-export function forecastField(batch: Forecast[], midnight: number, now: number): WeatherField {
+function validate(batch: Forecast[], midnight: number, now: number) {
   const retrieved = batch[0]?.retrieved;
   if (!retrieved || batch.length !== plannerPoints.length || batch.some(f => f.retrieved !== retrieved) ||
       now < retrieved || now - retrieved >= cacheAge) throw new Error("Forecast unavailable or expired. Refresh the planner forecast.");
   if (!Number.isFinite(midnight) || midnight % (24 * hour)) throw new Error("Choose a UTC departure date.");
+}
+
+function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "waves" | "current") {
+  const p = position(row, lane);
+  let best: Forecast["wind"] | undefined;
+  let limit = 12;
+  for (const forecast of batch) {
+    const cell = forecast[field];
+    if (!cell) continue;
+    const nm = 60 * Math.hypot(cell.latitude - p.latitude,
+      (cell.longitude - p.longitude) * Math.cos(p.latitude * Math.PI / 180));
+    if (nm <= limit) { best = cell; limit = nm; }
+  }
+  return best;
+}
+
+export function currentField(batch: Forecast[], midnight: number, now: number): CurrentField {
+  validate(batch, midnight, now);
+  if (!batch.every(f => f.current)) throw new Error("Refresh with ocean currents enabled to include them in this search.");
+  const cells = new Map<string, Forecast["current"]>();
+  return (row, lane, time) => {
+    const key = row + "/" + lane;
+    if (!cells.has(key)) cells.set(key, nearest(batch, row, lane, "current"));
+    const cell = cells.get(key);
+    function at(t: number) {
+      const speed = cell?.values.get(t);
+      const toward = cell?.direction?.get(t);
+      if (speed === 0) return { speed, toward: 0 };
+      return speed == null || toward == null ? null : { speed, toward: toward % 360 };
+    }
+    const t = midnight + Math.round(time * hour);
+    const lower = Math.floor(t / hour) * hour;
+    const a = at(lower);
+    if (!a || lower === t) return a;
+    const b = at(lower + hour);
+    return b && blend(a, b, (t - lower) / hour);
+  };
+}
+
+export function forecastField(batch: Forecast[], midnight: number, now: number): WeatherField {
+  validate(batch, midnight, now);
   // Resolve the closest returned cell per model once for each grid point and edge midpoint.
   const cells = new Map<string, { wind?: Forecast["wind"]; waves?: Forecast["waves"] }>();
   return (row, lane, time) => {
     const key = row + "/" + lane;
     let pair = cells.get(key);
     if (!pair) {
-      const p = position(row, lane);
-      function nearest(field: "wind" | "waves") {
-        let best: Forecast["wind"] | undefined;
-        let limit = 12;
-        for (const forecast of batch) {
-          const cell = forecast[field];
-          const nm = 60 * Math.hypot(cell.latitude - p.latitude,
-            (cell.longitude - p.longitude) * Math.cos(p.latitude * Math.PI / 180));
-          if (nm <= limit) { best = cell; limit = nm; }
-        }
-        return best;
-      }
-      pair = { wind: nearest("wind"), waves: nearest("waves") };
+      pair = { wind: nearest(batch, row, lane, "wind"), waves: nearest(batch, row, lane, "waves") };
       cells.set(key, pair);
     }
     if (!pair.wind || !pair.waves) return null;

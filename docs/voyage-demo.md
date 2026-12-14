@@ -17,7 +17,7 @@ Open **Weather through the passage** for each segment's estimated times and high
 
 Start with **Fixed speed** at 5 kn. Switch to **Sail only** and **Sail with motor fallback** to repeat the search on the same weather. Switching speed models does not download anything. The offline sailing example supplies synthetic wind and wave directions and period. The offline fixed-speed example uses only wind speed and wave height. Use one saved directional forecast to hold all weather inputs constant across models.
 
-Open **Example sailing polar** to see the invented bench table. No designer or measured HR38 polar is available. The planner interpolates boat speed between adjacent true wind speeds and angles, treating both sides symmetrically. It approximates heading with the leg course and assumes no current or leeway.
+Open **Example sailing polar** to see the invented bench table. No designer or measured HR38 polar is available. The planner interpolates boat speed through water between adjacent true wind speeds and angles, treating both sides symmetrically. Heading follows the leg course unless ocean currents are enabled. Leeway is omitted.
 
 Try a 06:00 departure in the offline sailing example. A simulated 3 kn lull near the start lasts until 07:00. **Sail only** must wait for a later departure. **Sail with motor fallback** can start on the motor and switch to sailing as the wind returns.
 
@@ -44,7 +44,29 @@ The bench model assumes 3 minutes per tack and 2 per gybe with no forward progre
 
 For candidate geometry, the planner rounds the starting wind direction to the nearest 5°. For a direct angle up to 45° it tries courses 50° either side of the wind. From 155° it tries courses 32° either side of downwind. Both orders are considered. The search retains the original grid exclusions and land checks, and screens both new segments against the coastline and hatched cells. The example polar and weather limits apply to each segment using unrounded forecasts. Both parts of a detour must be sailable.
 
-These are illustrative search settings. The planner omits turn radius, leeway, currents, sail handling and sea room. It can miss alternatives outside the grid or requiring more than one intermediate turn per leg. Never use this bench geometry for navigation.
+These are illustrative search settings. The planner omits turn radius, leeway, drift during turns, sail handling and sea room. It can miss alternatives outside the grid or requiring more than one intermediate turn per leg. Never use this bench geometry for navigation.
+
+### Compare ocean currents
+
+1. Enable **Include ocean currents** before **Refresh and use forecast**. This adds a third request for surface current velocity in knots and direction at the same 21 locations. The default remains off. The offline simulation uses a reversing current of up to 0.8 kn toward 320° or 140°.
+2. Compare the route cards and expand **Weather through the passage**. Each segment shows the mid-leg current, corrected heading and average speeds through water and over ground. Route averages include the time spent turning. The current bearing points **toward** the direction of flow. Wind and wave bearings describe where they come from.
+3. Toggle currents off and on to repeat the search without downloading again. The best departure and path may change. **Use saved forecast** restores currents when the last successful refresh included them. Refreshing with the switch off replaces that download with wind and waves only.
+
+Currents use the [Open-Meteo Marine API](https://open-meteo.com/en/docs/marine-weather-api) default model selection. The provider credits Météo-France SMOC currents and tides generated using E.U. Copernicus Marine Service Information. The planner selects the nearest returned cell independently for currents, interpolates the east and north components between hourly samples and rejects missing coverage. A reported speed of zero needs no bearing.
+
+For each interval, the planner offsets cross-track flow with part of the boat's speed through water. The remaining forward speed plus the along-track current determines ground speed and the next forecast sample time. Fixed-speed legs use two intervals and polar legs use four. In sailing modes the planner repeats the polar lookup with the corrected heading until the change is below 0.01° or ten iterations have run. It excludes intervals with no converged solution, insufficient cross-track speed or no forward progress. The entered speed applies through water in fixed and motor modes.
+
+This bench approximation retains the atmospheric wind forecast for the polar, uses the ground track for the wave and headwind comparison and ignores current drift during manoeuvre allowances. It cannot resolve local harbour flow, narrow channels or coastal hazards.
+
+### Wind against current
+
+With **Include ocean currents** enabled, the planner checks every sampled point with directional wind. This includes all forecast speed modes and both simulated sailing modes. The fixed-speed simulation lacks a wind direction and labels this check unavailable. Try **Sail only** and **Downwind · 140°** in simulation to see the effect of the reversing current.
+
+Wind blowing against a tide or strong current can increase wave height and sea disturbance, as described in the [National Weather Service sea state guide](https://www.weather.gov/media/marine/SeaState.pdf). Wind **from** north and current **toward** north illustrate direct opposition. The planner flags nonzero flows at least 135° apart, equivalent to a difference of at most 45° between the reported bearings. This is an experimental direction filter. Even weak flows can qualify.
+
+Amber outlines identify segments with at least one match. Each card reports the number of affected segments and the strongest opposing current component, calculated by projecting the current against the wind flow. **Weather through the passage** shows that sample's UTC time, wind, current, wave height and period for each affected segment. Adjacent segments can share an endpoint. Counts do not measure exposure duration or severity.
+
+The flag prompts review. It does not inflate forecast waves, change ranking or certify conditions as safe. Coarse model cells and discrete sampling can miss local effects.
 
 ### Forecast coverage and offline use
 
@@ -75,7 +97,7 @@ At fixed speed the planner averages three samples per leg and multiplies by leg 
 - **Headwind exposure** in kn·h uses wind speed times its forward component. Two hours with 5 kn directly ahead count as 10 kn·h. Tailwinds add zero. The search compares this value separately.
 - **Wave exposure** in m²h starts with squared significant wave height. In forecast mode the multiplier is `1 + 0.5 × forward wave component + 0.5 × max(0, 1 − period / 6)`. For equal heights, 3 s waves directly ahead get a weight of 1.75, while following waves of 6 s or longer get 1. The crew arrival allowance selects the lowest weighted exposure within that time window. Hard limits still use unweighted wind speed and wave height.
 
-The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Grid changes and manoeuvre counts are uncalibrated workload indicators. Vessel calibration, currents, stopovers and forecast uncertainty remain to be implemented.
+The six-second reference and both coefficients are experimental preferences. They do not predict comfort, roll, seasickness or vessel motion. A lower score cannot establish safety in beam or following seas. Grid changes and manoeuvre counts are uncalibrated workload indicators. Vessel calibration, stopovers and forecast uncertainty remain to be implemented.
 
 Simulation uses an undated example day. The separate saved-scenario comparison below always uses its own synthetic weather.
 
