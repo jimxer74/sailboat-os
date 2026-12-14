@@ -40,17 +40,60 @@ test("recorded gear is present and unknown gear stays unknown", () => {
   assert.deepEqual(houseBatteryCurrents(withoutHouse), []);
   assert.equal(boat.equipment.mppts.length, 2);
   assert.equal(boat.equipment.depthSpeedTemperature.model, "DST810");
-  assert.equal(boat.equipment.display.model, "Axiom");
+  assert.equal(boat.equipment.display.model, "Axiom 7");
   assert.equal(boat.equipment.bilge.manualPump.model, "4000");
   assert.equal(boat.equipment.bilge.floatSwitch.status, "present");
   assert.equal(boat.equipment.fuel.preFilter?.model, "500");
   assert.equal(boat.equipment.uplink.model, "Mini");
   assert.equal(boat.equipment.cameras[0]?.status, "planned");
   assert.equal(boat.equipment.gps.status, "unknown");
-  assert.equal(boat.equipment.wind.status, "unknown");
-  assert.equal(boat.equipment.ais.status, "absent");
-  assert.equal(boat.equipment.radar.status, "absent");
-  assert.equal(boat.equipment.autopilot.status, "absent");
+  assert.equal(boat.equipment.wind.status, "present");
+  assert.equal(boat.equipment.ais.status, "present");
+  assert.equal(boat.equipment.vhf?.status, "present");
+  assert.equal(boat.equipment.radar.status, "present");
+  assert.equal(boat.equipment.radar.model, "Quantum");
+  assert.equal(boat.equipment.radar.connection, "wifi");
+});
+
+test("the autopilot is recorded as fitted, with the drive marked owner-reported and unconfirmed", () => {
+  const { autopilot } = parseBoatConfig(hr38).equipment;
+  assert.equal(autopilot.status, "present");
+  assert.equal(autopilot.model, "EV-200");
+  assert.equal(autopilot.courseComputer?.model, "ACU-200");
+  assert.equal(autopilot.sensorCore?.model, "EV-1");
+  assert.equal(autopilot.rudderReference?.status, "present");
+  assert.equal(autopilot.drive?.kind, "linear");
+  assert.equal(autopilot.drive?.type, "Type 1");
+  assert.equal(autopilot.drive?.confirmation, "owner-reported-unconfirmed");
+  assert.equal(autopilot.controlHead, "axiom-mfd");
+  assert.equal(autopilot.circuitA, 20);
+  assert.equal(autopilot.currentSensor?.status, "planned");
+  assert.equal(autopilot.secondary?.make, "Geonav/Cetrek");
+  assert.equal(autopilot.secondary?.circuitA, 30);
+});
+
+test("rig, charging and safety gear are recorded without invented specs", () => {
+  const { equipment, signalk } = parseBoatConfig(hr38);
+  assert.equal(equipment.rig?.mainsheetTraveller?.status, "present");
+  assert.equal(equipment.rig?.mainsail?.reefs, 3);
+  for (const sail of ["genoa", "staysail", "drifter"] as const) assert.equal(equipment.rig?.[sail]?.status, "present");
+  assert.equal(equipment.rig?.headsailPoleOut?.status, "present");
+  assert.equal(equipment.dcDcCharger?.ratedA, 60);
+  assert.equal(equipment.dcDcCharger?.setA, 30);
+  assert.deepEqual(equipment.solarPanels?.map((panel) => panel.watts), [350, 350]);
+  assert.equal(equipment.windGenerator?.model, "1200");
+  assert.equal(equipment.engine?.model, "D2-75");
+  assert.equal(equipment.lifejackets?.count, 2);
+  assert.equal(equipment.lifejackets?.aisMob, true);
+  assert.equal(equipment.batteryIsolator?.status, "present");
+  assert.equal(equipment.thrusterBattery.chemistry, "AGM");
+  assert.equal(signalk.paths.autopilotCurrent, "electrical.dcload.autopilot.current");
+});
+
+test("a boat file without an autopilot current path still parses", () => {
+  const copy = structuredClone(hr38) as { signalk: { paths: { autopilotCurrent?: string } } };
+  delete copy.signalk.paths.autopilotCurrent;
+  assert.equal(parseBoatConfig(copy).signalk.paths.autopilotCurrent, undefined);
 });
 
 test("a boat file cannot opt in to commanding the boat", () => {

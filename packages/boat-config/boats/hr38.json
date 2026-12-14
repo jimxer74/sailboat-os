@@ -26,7 +26,7 @@
         { "id": "renogy3", "label": "Renogy 3", "current": "electrical.batteries.renogy3.current" },
         { "id": "renogy4", "label": "Renogy 4", "current": "electrical.batteries.renogy4.current" }
       ],
-      "notes": "Four Renogy 12 V 100 Ah batteries with Bluetooth. The SmartShunt measures the bank current. The per-battery current paths have no live source yet."
+      "notes": "Four Renogy 12 V 100 Ah batteries with Bluetooth. The SmartShunt measures the bank current. The per-battery current paths have no live source yet. A second SmartShunt is planned on the EV-200 feed, see equipment.autopilot.currentSensor."
     },
     "starterBattery": {
       "status": "present",
@@ -34,13 +34,13 @@
       "make": "Optima",
       "model": "BlueTop",
       "chemistry": "AGM",
-      "notes": "Recorded as BluTop. Optima's spelling of this AGM line is BlueTop. Capacity was not recorded."
+      "notes": "Recorded as BluTop. Optima's spelling of this AGM line is BlueTop. Capacity was not recorded. Kept apart from the bow-thruster battery by a battery isolator."
     },
     "thrusterBattery": {
       "status": "present",
       "id": "bow-thruster",
-      "chemistry": "unknown",
-      "notes": "A separate bow-thruster battery is fitted. Chemistry, capacity, and any monitor were not recorded, so v0 does not alarm on it."
+      "chemistry": "AGM",
+      "notes": "A separate Optima BluTop AGM bow-thruster battery is fitted, isolated from the starter battery by a battery isolator. Capacity and any monitor were not recorded, so v0 does not alarm on it."
     },
     "mppts": [
       { "status": "present", "make": "Victron", "model": "MPPT 100/20" },
@@ -52,7 +52,32 @@
       "model": "3000W",
       "continuousW": 3000
     },
-    "alternator": { "status": "present", "ratingA": 115 },
+    "alternator": { "status": "present", "ratingA": 115, "notes": "On the Volvo Penta D2-75." },
+    "engine": { "status": "present", "make": "Volvo Penta", "model": "D2-75" },
+    "batteryIsolator": {
+      "status": "present",
+      "notes": "Isolates the starter and bow-thruster batteries from each other. Make and model were not recorded."
+    },
+    "dcDcCharger": {
+      "status": "present",
+      "make": "Renogy",
+      "model": "12 V 60 A DC-DC On-Board Battery Charger",
+      "ratedA": 60,
+      "setA": 30,
+      "notes": "Starter battery to house bank. Set to 30 A, not the full 60 A, because the owner is unsure the 115 A alternator can supply 60 A."
+    },
+    "solarPanels": [
+      { "status": "present", "watts": 350, "notes": "Each panel is on its own Victron MPPT 100/20." },
+      { "status": "present", "watts": 350 }
+    ],
+    "windGenerator": {
+      "status": "present",
+      "make": "Rutland",
+      "model": "1200",
+      "notes": "Has its own MPPT or regulator. Which one was not recorded."
+    },
+    "watermaker": { "status": "present", "notes": "Make and model were not recorded." },
+    "bowThruster": { "status": "present", "notes": "Make and model were not recorded. Has its own battery." },
     "fuel": {
       "status": "present",
       "kind": "diesel",
@@ -64,22 +89,84 @@
     "depthSpeedTemperature": {
       "status": "present",
       "make": "Airmar",
-      "model": "DST810"
+      "model": "DST810",
+      "notes": "The owner also lists SeaTalk log and depth instruments. Whether the DST810 supplies both was not confirmed."
     },
-    "display": { "status": "present", "make": "Raymarine", "model": "Axiom" },
+    "display": {
+      "status": "present",
+      "make": "Raymarine",
+      "model": "Axiom 7",
+      "notes": "Multifunction display. It is also the control head for the EV-200 autopilot. Sailboat OS stays independent of it."
+    },
     "gps": {
       "status": "unknown",
       "notes": "No separate GPS was recorded. A fix may still arrive from the Axiom or another device. Alarms watch navigation.position either way."
     },
-    "ais": { "status": "absent" },
-    "radar": { "status": "absent" },
+    "ais": { "status": "present", "notes": "Make, model and class were not recorded." },
+    "radar": {
+      "status": "present",
+      "make": "Raymarine",
+      "model": "Quantum",
+      "connection": "wifi",
+      "notes": "Connected to the Axiom over Wi-Fi only. Sailboat OS does not use the radar."
+    },
+    "vhf": { "status": "present", "notes": "Make and model were not recorded." },
     "wind": {
-      "status": "unknown",
-      "notes": "No wind instrument was recorded."
+      "status": "present",
+      "notes": "SeaTalk wind instrument. Make and model were not recorded."
     },
     "autopilot": {
-      "status": "absent",
-      "notes": "Not recorded as fitted. Sailboat OS does not command an autopilot even if one is added later."
+      "status": "present",
+      "make": "Raymarine",
+      "model": "EV-200",
+      "courseComputer": { "status": "present", "make": "Raymarine", "model": "ACU-200" },
+      "sensorCore": {
+        "status": "present",
+        "make": "Raymarine",
+        "model": "EV-1",
+        "notes": "Whether it publishes attitude (heel) on the bus was not verified."
+      },
+      "rudderReference": {
+        "status": "present",
+        "notes": "Rudder angle shows on the Axiom, so it should be on SeaTalk NG."
+      },
+      "drive": {
+        "status": "present",
+        "make": "Raymarine",
+        "kind": "linear",
+        "type": "Type 1",
+        "confirmation": "owner-reported-unconfirmed",
+        "notes": "Owner believes it is a Raymarine Type 1 linear drive. Not confirmed on the boat."
+      },
+      "controlHead": "axiom-mfd",
+      "circuitA": 20,
+      "currentSensor": {
+        "status": "planned",
+        "make": "Victron",
+        "model": "SmartShunt IP65 300 A",
+        "notes": "Not fitted. A second SmartShunt as a DC energy meter on the EV-200 feed. See docs/features/autopilot-load-monitor.md."
+      },
+      "secondary": {
+        "status": "present",
+        "make": "Geonav/Cetrek",
+        "circuitA": 30,
+        "notes": "A second autopilot on its own 30 A circuit."
+      },
+      "notes": "Operated from the Axiom, with no p70s control head. Sailboat OS reads it and never commands it."
+    },
+    "rig": {
+      "mainsail": { "status": "present", "reefs": 3, "notes": "Reefs R1, R2 and R3." },
+      "genoa": { "status": "present" },
+      "staysail": { "status": "present" },
+      "drifter": { "status": "present" },
+      "mainsheetTraveller": { "status": "present" },
+      "headsailPoleOut": { "status": "present", "notes": "Headsails can be poled out." }
+    },
+    "lifejackets": {
+      "status": "present",
+      "count": 2,
+      "aisMob": true,
+      "notes": "Both carry AIS personal locator beacons."
     },
     "bilge": {
       "manualPump": {
@@ -138,7 +225,8 @@
       "aws": "environment.wind.speedApparent",
       "twaWater": "environment.wind.angleTrueWater",
       "twaGround": "environment.wind.angleTrueGround",
-      "tws": "environment.wind.speedTrue"
+      "tws": "environment.wind.speedTrue",
+      "autopilotCurrent": "electrical.dcload.autopilot.current"
     }
   },
   "alarms": {

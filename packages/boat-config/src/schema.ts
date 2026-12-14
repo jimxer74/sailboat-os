@@ -23,6 +23,47 @@ const trackedGearSchema = z.object({
   notes,
 });
 
+/** Whether a fact was checked on the boat or only reported by the owner. */
+const confirmationSchema = z.enum(["confirmed", "owner-reported-unconfirmed"]);
+
+const autopilotSchema = trackedGearSchema.extend({
+  /** Course computer, for example the ACU-200 of an EV-200 system. */
+  courseComputer: trackedGearSchema.optional(),
+  /** Heading and attitude sensor core, for example the EV-1. */
+  sensorCore: trackedGearSchema.optional(),
+  /** Rudder reference transducer. Rudder angle is expected on the bus when present. */
+  rudderReference: trackedGearSchema.optional(),
+  drive: z
+    .object({
+      status: presenceSchema,
+      make: z.string().min(1).optional(),
+      kind: z.enum(["linear", "hydraulic", "rotary", "unknown"]),
+      /** The maker's drive type name, for example "Type 1". */
+      type: z.string().min(1).optional(),
+      confirmation: confirmationSchema,
+      notes,
+    })
+    .optional(),
+  /** What the pilot is operated from. This system never commands it. */
+  controlHead: z.enum(["axiom-mfd", "p70s", "other", "unknown"]).optional(),
+  /** Rating of the supply circuit in amperes. */
+  circuitA: z.number().positive().optional(),
+  /** A current sensor on the pilot's supply feed. Planned until fitted. */
+  currentSensor: trackedGearSchema.optional(),
+  /** A second, separate autopilot. */
+  secondary: trackedGearSchema.extend({ circuitA: z.number().positive().optional() }).optional(),
+});
+
+const rigSchema = z.object({
+  mainsail: z.object({ status: presenceSchema, reefs: z.number().int().nonnegative().optional(), notes }),
+  genoa: z.object({ status: presenceSchema, notes }),
+  staysail: z.object({ status: presenceSchema, notes }),
+  drifter: z.object({ status: presenceSchema, notes }),
+  mainsheetTraveller: z.object({ status: presenceSchema, notes }),
+  /** Whether headsails can be poled out. */
+  headsailPoleOut: z.object({ status: presenceSchema, notes }),
+});
+
 export const boatConfigSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -108,9 +149,34 @@ export const boatConfigSchema = z
       display: trackedGearSchema,
       gps: trackedGearSchema,
       ais: trackedGearSchema,
-      radar: trackedGearSchema,
+      radar: trackedGearSchema.extend({
+        connection: z.enum(["wifi", "seatalk-ng", "ethernet", "unknown"]).optional(),
+      }),
       wind: trackedGearSchema,
-      autopilot: trackedGearSchema,
+      autopilot: autopilotSchema,
+      vhf: trackedGearSchema.optional(),
+      /** Sails and rig fittings. Used to ground sail advice in what the boat has. */
+      rig: rigSchema.optional(),
+      solarPanels: z
+        .array(z.object({ status: presenceSchema, watts: z.number().positive(), notes }))
+        .optional(),
+      windGenerator: trackedGearSchema.optional(),
+      dcDcCharger: trackedGearSchema
+        .extend({ ratedA: z.number().positive().optional(), setA: z.number().positive().optional() })
+        .optional(),
+      engine: trackedGearSchema.optional(),
+      batteryIsolator: trackedGearSchema.optional(),
+      watermaker: trackedGearSchema.optional(),
+      bowThruster: trackedGearSchema.optional(),
+      lifejackets: z
+        .object({
+          status: presenceSchema,
+          count: z.number().int().positive().optional(),
+          /** Fitted with AIS personal locator beacons. */
+          aisMob: z.boolean().optional(),
+          notes,
+        })
+        .optional(),
       bilge: z.object({
         manualPump: trackedGearSchema.extend({
           operation: z.enum(["manual", "electric", "unknown"]).optional(),
@@ -174,6 +240,11 @@ export const boatConfigSchema = z
         twaWater: z.string().min(1).default("environment.wind.angleTrueWater"),
         twaGround: z.string().min(1).default("environment.wind.angleTrueGround"),
         tws: z.string().min(1).default("environment.wind.speedTrue"),
+        /**
+         * Autopilot supply current in amperes. No default: the autopilot-overload alarm is
+         * disabled unless this path is set.
+         */
+        autopilotCurrent: z.string().min(1).optional(),
       }),
     }),
     alarms: z.object({
