@@ -26,7 +26,7 @@ test("the alarm engine never imports, calls or reads the recorder", () => {
 
 test("the recorder imports nothing from the alarm engine or the web app", () => {
   let seen = 0;
-  const allowed = /^(node:|ws$|zod$|@sailboat\/boat-config$|\.\.?\/)/;
+  const allowed = /^(node:|ws$|zod$|@sailboat\/boat-config$|@sailboat\/data-quality$|\.\.?\/)/;
   for (const file of sources(path.join(root, "services", "recorder", "src"))) {
     const text = readFileSync(file, "utf8");
     for (const line of text.split("\n").filter((l) => /^(import|export) .* from "/.test(l))) {

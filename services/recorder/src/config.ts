@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { houseCurrentPath, houseVoltagePath, type BoatConfig } from "@sailboat/boat-config";
+import { DEFAULT_CLOCK_TOLERANCE_MS, DEFAULT_ESTIMATED_SOURCES, defaultRules, ruleFor } from "@sailboat/data-quality";
 
 /**
  * A Signal K path, optionally with "*" for one whole segment, for example
@@ -71,19 +72,22 @@ const DEG = Math.PI / 180;
  */
 export function defaultRecorderConfig(boat: BoatConfig): RecorderConfig {
   const p = boat.signalk.paths;
-  const navStale = boat.alarms.stale.streamMaxAgeS;
-  const gpsStale = boat.alarms.stale.gpsMaxAgeS;
+  // Stale limits come from the shared data-quality rules, with this boat's alarms.stale limits.
+  const shared = defaultRules(boat.alarms.stale);
+  const fallbackStaleS = boat.alarms.stale.streamMaxAgeS;
   const rules: PathRule[] = [];
-  const add = (rule: Omit<PathRule, "kind" | "group" | "deadband"> & Partial<Pick<PathRule, "kind" | "group" | "deadband">>) => {
+  const add = (rule: Omit<PathRule, "kind" | "group" | "deadband" | "staleAfterS"> & Partial<Pick<PathRule, "kind" | "group" | "deadband">>) => {
     if (rules.some((existing) => existing.path === rule.path)) return;
-    rules.push({ kind: "number", group: "other", deadband: 0, ...rule });
+    const sharedRule = ruleFor(rule.path, shared);
+    const staleAfterS = sharedRule ? sharedRule.staleAfterMs / 1000 : fallbackStaleS;
+    rules.push({ kind: "number", group: "other", deadband: 0, ...rule, staleAfterS });
   };
   const nav = (path: string, deadband: number) =>
-    add({ path, group: "navigation", intervalS: 5, deadband, heartbeatS: 60, staleAfterS: navStale });
+    add({ path, group: "navigation", intervalS: 5, deadband, heartbeatS: 60 });
   const wind = (path: string, deadband: number) =>
-    add({ path, group: "wind", intervalS: 5, deadband, heartbeatS: 60, staleAfterS: navStale });
+    add({ path, group: "wind", intervalS: 5, deadband, heartbeatS: 60 });
 
-  add({ path: p.position, kind: "position", group: "navigation", intervalS: 5, deadband: 2, heartbeatS: 60, staleAfterS: gpsStale });
+  add({ path: p.position, kind: "position", group: "navigation", intervalS: 5, deadband: 2, heartbeatS: 60 });
   nav(p.cog, 1 * DEG);
   nav(p.sog, 0.05);
   nav(p.heading, 1 * DEG);
@@ -96,32 +100,32 @@ export function defaultRecorderConfig(boat: BoatConfig): RecorderConfig {
   wind(p.twaWater, 2 * DEG);
   wind(p.tws, 0.25);
   wind(p.twaGround, 2 * DEG);
-  add({ path: "environment.wind.directionTrue", group: "wind", intervalS: 5, deadband: 2 * DEG, heartbeatS: 60, staleAfterS: navStale,
+  add({ path: "environment.wind.directionTrue", group: "wind", intervalS: 5, deadband: 2 * DEG, heartbeatS: 60,
     note: "Signal K specification path for true wind direction. Nothing on the bench publishes it yet." });
 
-  add({ path: "environment.outside.pressure", group: "environment", intervalS: 60, deadband: 10, heartbeatS: 600, staleAfterS: 600 });
+  add({ path: "environment.outside.pressure", group: "environment", intervalS: 60, deadband: 10, heartbeatS: 600 });
 
-  add({ path: "steering.rudderAngle", group: "steering", intervalS: 2, deadband: 0.5 * DEG, heartbeatS: 60, staleAfterS: navStale,
+  add({ path: "steering.rudderAngle", group: "steering", intervalS: 2, deadband: 0.5 * DEG, heartbeatS: 60,
     note: "EV-200 rudder reference. Not yet seen on a live bus." });
-  add({ path: "steering.autopilot.state", kind: "text", group: "steering", intervalS: 1, heartbeatS: 600, staleAfterS: 120,
+  add({ path: "steering.autopilot.state", kind: "text", group: "steering", intervalS: 1, heartbeatS: 600,
     note: "No source publishes this yet. See docs/hr38-inputs-inventory.md." });
 
   const houseVoltage = houseVoltagePath(boat);
   const houseCurrent = houseCurrentPath(boat);
-  add({ path: p.houseSoc, group: "electrical", intervalS: 30, deadband: 0.005, heartbeatS: 300, staleAfterS: 120 });
-  if (houseVoltage) add({ path: houseVoltage, group: "electrical", intervalS: 10, deadband: 0.02, heartbeatS: 300, staleAfterS: 120 });
-  if (houseCurrent) add({ path: houseCurrent, group: "electrical", intervalS: 10, deadband: 0.2, heartbeatS: 300, staleAfterS: 120 });
-  add({ path: p.starterVoltage, group: "electrical", intervalS: 30, deadband: 0.02, heartbeatS: 300, staleAfterS: 120 });
+  add({ path: p.houseSoc, group: "electrical", intervalS: 30, deadband: 0.005, heartbeatS: 300 });
+  if (houseVoltage) add({ path: houseVoltage, group: "electrical", intervalS: 10, deadband: 0.02, heartbeatS: 300 });
+  if (houseCurrent) add({ path: houseCurrent, group: "electrical", intervalS: 10, deadband: 0.2, heartbeatS: 300 });
+  add({ path: p.starterVoltage, group: "electrical", intervalS: 30, deadband: 0.02, heartbeatS: 300 });
   if (p.autopilotCurrent) {
-    add({ path: p.autopilotCurrent, group: "electrical", intervalS: 5, deadband: 0.1, heartbeatS: 60, staleAfterS: 30,
+    add({ path: p.autopilotCurrent, group: "electrical", intervalS: 5, deadband: 0.1, heartbeatS: 60,
       note: "Planned second SmartShunt on the EV-200 feed. Not fitted." });
   }
   if (boat.equipment.mppts.some((mppt) => mppt.status === "present")) {
-    add({ path: "electrical.solar.*.panelPower", group: "electrical", intervalS: 30, deadband: 5, heartbeatS: 300, staleAfterS: 120,
+    add({ path: "electrical.solar.*.panelPower", group: "electrical", intervalS: 30, deadband: 5, heartbeatS: 300,
       note: "Signal K specification path. The MPPT ids are set when signalk-victron-ble is configured." });
   }
 
-  add({ path: "navigation.attitude", kind: "object", group: "attitude", intervalS: 5, deadband: 0.5 * DEG, heartbeatS: 60, staleAfterS: navStale,
+  add({ path: "navigation.attitude", kind: "object", group: "attitude", intervalS: 5, deadband: 0.5 * DEG, heartbeatS: 60,
     note: "Heel is the roll field. Whether the EV-1 publishes attitude is unverified." });
 
   return {
@@ -129,8 +133,8 @@ export function defaultRecorderConfig(boat: BoatConfig): RecorderConfig {
     flushS: 5,
     durability: "normal",
     retention: { maxAgeDays: 60, maxSizeMB: 1024 },
-    estimatedSources: ["derived-data"],
-    clockToleranceS: 5,
+    estimatedSources: [...DEFAULT_ESTIMATED_SOURCES],
+    clockToleranceS: DEFAULT_CLOCK_TOLERANCE_MS / 1000,
     paths: rules,
   };
 }

@@ -1,8 +1,17 @@
+import {
+  classify as classifyReading,
+  defaultRules,
+  isEstimatedSource,
+  matchesPattern,
+  QUALITIES,
+  ruleFor,
+  valueProblem,
+  type Quality,
+} from "@sailboat/data-quality";
 import type { PathKind, PathRule, RecorderConfig } from "./config.js";
 
-/** Explicit quality for every stored row. Missing is never stored as 0. */
-export const QUALITIES = ["valid", "estimated", "stale", "missing", "invalid"] as const;
-export type Quality = (typeof QUALITIES)[number];
+// Explicit quality for every stored row, from the shared data-quality model. Missing is never stored as 0.
+export { isEstimatedSource, matchesPattern, QUALITIES, type Quality };
 export const qualityCode = (quality: Quality): number => QUALITIES.indexOf(quality);
 export const qualityName = (code: number): Quality => QUALITIES[code] ?? "invalid";
 
@@ -54,52 +63,27 @@ export function optionsFrom(config: RecorderConfig): SamplerOptions {
   return { estimatedSources: config.estimatedSources, clockToleranceMs: config.clockToleranceS * 1000 };
 }
 
-/** True when the path matches the pattern, where "*" matches exactly one segment. */
-export function matchesPattern(pattern: string, path: string): boolean {
-  if (!pattern.includes("*")) return pattern === path;
-  const a = pattern.split(".");
-  const b = path.split(".");
-  if (a.length !== b.length) return false;
-  return a.every((part, i) => part === "*" || part === b[i]);
-}
-
 export function patternRegex(patterns: readonly string[]): (path: string) => boolean {
   return (path) => patterns.length === 0 || patterns.some((pattern) => matchesPattern(pattern, path));
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === "object" && !Array.isArray(value);
-}
-
+/** True when the value suits the kind. Plausible ranges are checked by classify, from the shared rules. */
 export function validValue(kind: PathKind, value: unknown): boolean {
-  switch (kind) {
-    case "number":
-      return typeof value === "number" && Number.isFinite(value);
-    case "position": {
-      if (!isPlainObject(value)) return false;
-      const { latitude, longitude } = value as { latitude?: unknown; longitude?: unknown };
-      return typeof latitude === "number" && typeof longitude === "number" && Number.isFinite(latitude) && Number.isFinite(longitude)
-        && latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
-    }
-    case "text":
-      return typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
-    case "object":
-      return isPlainObject(value) && Object.values(value).some((field) => typeof field === "number" && Number.isFinite(field));
-  }
+  return valueProblem(kind, value) === null;
 }
 
-export function isEstimatedSource(source: string | undefined, estimated: readonly string[]): boolean {
-  if (!source) return false;
-  return estimated.some((prefix) => source === prefix || source.startsWith(prefix + "."));
-}
+/** Plausible ranges come from the shared rule table. Stale limits come from the recorder rule. */
+const SHARED_RULES = defaultRules();
 
-/** Quality of the latest reading at time now. */
+/** Quality of the latest reading at time now, by the shared classify: missing, stale, invalid, estimated, valid. */
 export function classify(reading: LiveReading | undefined, rule: PathRule, now: number, options: SamplerOptions): Quality {
-  if (!reading || reading.value == null) return "missing";
-  if (now - reading.receivedAt > rule.staleAfterS * 1000) return "stale";
-  if (!validValue(rule.kind, reading.value)) return "invalid";
-  if (reading.observedAt != null && reading.observedAt - now > options.clockToleranceMs) return "invalid";
-  return isEstimatedSource(reading.source, options.estimatedSources) ? "estimated" : "valid";
+  const shared = ruleFor(rule.path, SHARED_RULES);
+  return classifyReading(rule.path, reading, now, {
+    rule: { kind: rule.kind, min: shared?.min, max: shared?.max, staleAfterMs: rule.staleAfterS * 1000 },
+    estimatedSources: options.estimatedSources,
+    clockToleranceMs: options.clockToleranceMs,
+    ageFrom: "received",
+  }).quality;
 }
 
 const EARTH_M = 6_371_008.8;
