@@ -99,6 +99,8 @@
 .voyage-endpoints .trip-preview { color: var(--text); font-weight: 600; }
 .voyage-endpoints .pick-target { display: flex; flex-wrap: wrap; margin-bottom: .5rem; }
 .voyage-endpoints .new-trip { margin-bottom: .65rem; }
+.voyage-endpoints .shore-margin input { width: 5rem; min-height: 44px; margin-left: .3rem; padding: .5rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--bg-raise); color: var(--text); }
+.voyage-endpoints small a, .planner-map a { color: var(--sail); }
 .voyage-endpoints .see-options[hidden] { display: none; }
 .voyage-endpoints .zoom-in, .voyage-endpoints .zoom-out { min-width: 44px; }
 .endpoint-pair button { grid-column: span 2; justify-self: start; }

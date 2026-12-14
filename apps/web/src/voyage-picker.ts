@@ -1,5 +1,5 @@
 import type { Point } from "./ionian-forecast";
-import { coastline, type View } from "./voyage-corridor";
+import { coastline, coverage, region, type View } from "./voyage-corridor";
 import { land } from "./voyage-land";
 import { stays } from "./voyage-stays";
 import { position } from "./voyage-manoeuvres";
@@ -17,9 +17,14 @@ export function projection(grid?: View & { land: typeof land }) {
   const inverse = (px: number, py: number) => grid ?
     [grid.mid.latitude + (202 - py) / scale, grid.mid.longitude + (px - 205) / scale / grid.scale] :
     [39.74 - (py - 14) / scale, 19.65 + px * 1.3 / 410];
-  const coast = (grid?.land ?? land).map(ring => `<polygon points="${ring.map(([lon,lat]) =>
-    x(lon).toFixed(2)+","+y(lat).toFixed(2)).join(" ")}" fill="var(--line)" stroke="var(--muted)" stroke-width=".7"/>`).join("");
-  return { x, y, inverse, coast };
+  const source = coverage(grid);
+  const shapes = (grid?.land ?? land).map(ring => "M" + ring.map(([lon,lat]) =>
+    x(lon).toFixed(2)+","+y(lat).toFixed(2)).join(" ") + "Z").join("");
+  const border = source.includes("+") ? `<rect x="${x(region.west)}" y="${y(region.north)}"
+    width="${x(region.east) - x(region.west)}" height="${y(region.south) - y(region.north)}"
+    fill="none" stroke="var(--muted)" stroke-dasharray="3 5"><title>Ionian detail boundary</title></rect>` : "";
+  const coast = `<path d="${shapes}" fill="var(--line)"/>${border}`;
+  return { x, y, inverse, coast, source };
 }
 
 export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: (point: Point) => void) {
@@ -38,13 +43,16 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
     });
     const path = route.map(p => map.x(p.longitude) + "," + map.y(p.latitude)).join(" ");
     const track = path ? `<polyline points="${path}" fill="none" stroke="var(--sail)" stroke-width="2.5"/>` : "";
-    svg.innerHTML = "<g>" + map.coast + track + markers.join("") + "</g>";
-    info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · Coarse coastline`;
+    if (!svg.firstElementChild) svg.innerHTML = "<g>" + map.coast + "<g></g></g>";
+    svg.firstElementChild!.removeAttribute("transform");
+    svg.firstElementChild!.lastElementChild!.innerHTML = track + markers.join("");
+    info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · ${map.source}${map.source.includes("+") ? " · Dashed line marks coverage boundary" : ""}`;
 
   }
   function fit(grid?: View & { land: typeof land }) {
     revision++;
     map = projection(grid);
+    svg.replaceChildren();
     radius = grid?.radius ?? .49;
     draw();
   }
@@ -113,5 +121,5 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
       Math.abs(p.longitude - lon) * Math.cos(lat * Math.PI / 180))));
     void move(lat, lon, size ? size * 1.3 : .08);
   }
-  return { draw, fit, showPoints, preview(path: Point[]) { route = path; draw(); }, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
+  return { draw, fit, showPoints, refreshArea() { const [lat, lon] = map.inverse(205, 202); void move(lat, lon, radius); }, preview(path: Point[]) { route = path; draw(); }, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
 }

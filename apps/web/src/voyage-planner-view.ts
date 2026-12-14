@@ -1,6 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { endpointView, projection } from "./voyage-endpoints";
-import type { Corridor } from "./voyage-corridor";
+import { coverage, type Corridor } from "./voyage-corridor";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
@@ -142,7 +142,7 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     return `<circle cx="${x(p.longitude)}" cy="${y(p.latitude)}" r="5" fill="var(--text)"/>
       <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row === rowCount ? "B" : row ? i : "A") : row ? "Corfu" : "Preveza"}</text>`;
   });
-  return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up passage map with coarse coastline">
+  return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up passage map with land outlines">
     <defs><pattern id="voyage-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)"/></pattern></defs>
     ${grid}${coast}${routes.filter((_, i) => i !== selected).join("")}${opposition ?? ""}${routes[selected] ?? ""}${markers ?? ""}${ends.join("")}</svg>
     ${corridor?.stops.length && options[selected] ? "<p>" + corridor.stops.map((row, i) => {
@@ -151,7 +151,8 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     }).join(" · ") + "</p>" : ""}
     ${opposition ? '<p class="opposing-flow">Amber outlines mark legs with wind against current. Waves may steepen. Check the passage table for sample times and conditions.</p>' : ""}
     ${markers ? "<p>T · Tack &nbsp; G · Gybe · Turn times are in the passage table.</p>" : ""}
-    <p>North up · Natural Earth coastline · Never use for navigation.<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
+    <p>North up · ${coverage(corridor)}${coverage(corridor).includes("+") ? " · Dashed coverage boundary" : ""} · Never use for navigation.
+    ${coverage(corridor) !== "Natural Earth" ? '<br>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> via Protomaps · ODbL 1.0' : ""}<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
 }
 
 export function plannerView(doc: Document = document, request = fetch, now = Date.now) {
@@ -159,7 +160,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
     <h1>Plan Preveza → Corfu</h1>
-    <p>Explore paths and departure times. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable. Never use for navigation.</p>
+    <p>Explore paths and departure times. The land check can miss islands and hazards. Depths and navigation restrictions are unavailable. Never use for navigation.</p>
     <div class="planner-weather">
       <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
       <label class="current-switch"><input type="checkbox" name="planner-ensemble"> Compare 40 wind ensemble members</label>
@@ -327,8 +328,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     mode = enabled ? "forecast" : "simulation";
     flag.textContent = enabled ? "Planning prototype · DWD forecast · Simulated exclusions" :
       "Planning workflow prototype · Simulated weather and exclusions";
-    if (grid) flag.textContent = enabled ? "Planning prototype · DWD forecast · Coarse land check" :
-      "Planning prototype · Simulated weather · Coarse land check";
+    if (grid) flag.textContent = `Planning prototype · ${enabled ? "DWD forecast" : "Simulated weather"} · ${coverage(grid)} · ${grid.clearance} NM shore margin`;
     state.textContent = "";
     if (enabled && saved) {
       const stamp = (t: number) => new Date(t).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown";

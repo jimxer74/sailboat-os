@@ -19,6 +19,8 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     <div class="endpoint-pair"></div>
     <button class="add-via" type="button">+ Add waypoint</button>
     <p>Paste a latitude, longitude pair into either field. Negative south and west. Allow 0.1 NM between points and 180 NM total, within 80° latitude.</p>
+    <label class="shore-margin">Shore margin (NM) <input name="shore-margin" type="number" value="0" min="0" max="2" step="any"></label>
+    <p>For custom passages only. Zero checks for land crossings without extra clearance. Applies to every leg and point.</p>
     <details open><summary>Choose points on the map</summary>
       <p>Choose the point to set. Drag to pan, zoom with the buttons or mouse wheel, and tap to place a point.</p>
       <div class="pick-target"></div>
@@ -28,7 +30,8 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
       <button type="button" class="zoom-out" aria-label="Zoom out">−</button>
       <button type="button" class="map-reset">Show passage</button>
       <p class="map-info"></p>
-      <svg viewBox="0 0 410 405" role="img" aria-label="North-up endpoint picker with coarse land outlines"></svg>
+      <svg viewBox="0 0 410 405" role="img" aria-label="North-up endpoint picker with land outlines"></svg>
+      <small>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> via Protomaps · ODbL 1.0 · Other areas use Natural Earth</small>
     </details>
     <button type="button" class="apply-trip">Plan these points</button>
     <button type="button" class="swap-trip">Swap</button>
@@ -111,11 +114,14 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     status.textContent = "Points changed. Choose Plan these points to search.";
     map.draw();
   }
+  const margin = panel.querySelector<HTMLInputElement>("[name=shore-margin]")!;
+  margin.addEventListener("input", change);
   inputs.addEventListener("input", change);
   panel.querySelector(".new-trip")!.addEventListener("click", () => {
     const empty = { latitude: NaN, longitude: NaN };
     populate([empty, empty], 0);
     panel.querySelector("details")!.open = true;
+    map.refreshArea();
     search.value = "";
     matches();
     change();
@@ -164,9 +170,9 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
         select(missing);
         throw Error("Enter both coordinates for " + (missing === 0 ? "departure" : missing === points.length - 1 ? "arrival" : "waypoint " + missing) + ".");
       }
-      const grid = await corridor(points[0], points.at(-1)!, points.slice(1, -1));
+      const grid = await corridor(points[0], points.at(-1)!, points.slice(1, -1), margin.value.trim() ? Number(margin.value) : NaN);
       map.fit(grid);
-      status.textContent = `${grid.miles.toFixed(1)} NM ${grid.stops.length ? "via waypoints" : "direct"} · ${grid.gates.length > grid.stops.length ? "Wider detour around mapped land." : "Coarse land check only."}`;
+      status.textContent = `${grid.miles.toFixed(1)} NM ${grid.stops.length ? "via waypoints" : "direct"} · ${grid.gates.length > grid.stops.length ? "Wider detour around mapped land." : "Mapped land check."} · ${grid.clearance} NM shore margin`;
       apply(grid);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Could not load coastline.";
@@ -181,6 +187,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
   });
   panel.querySelector(".demo-trip")!.addEventListener("click", () => {
     populate(defaults, 1);
+    margin.value = "0";
     map.fit();
     status.textContent = "";
     apply();

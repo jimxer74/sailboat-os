@@ -5,7 +5,7 @@ import { touchesLand } from "./voyage-coast";
 type XY = [number, number];
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-function decode(line: string) {
+function decode(line: string, precision: number) {
   let i = 0, x = 0, y = 0;
   function delta() {
     let n = 0, bits = 0, chunk;
@@ -17,7 +17,7 @@ function decode(line: string) {
     return n & 1 ? -(n + 1) / 2 : n / 2;
   }
   const points: XY[] = [];
-  while (i < line.length) points.push([(x += delta()) / 10000, (y += delta()) / 10000]);
+  while (i < line.length) points.push([(x += delta()) / precision, (y += delta()) / precision]);
   return points;
 }
 
@@ -39,22 +39,82 @@ function clip(points: XY[], axis: 0 | 1, bound: number, sign: number) {
 
 
 export type View = { mid: Point; radius: number; scale: number };
-export async function coastline({ mid, radius, scale }: View) {
-  const left = mid.longitude - radius / scale, right = mid.longitude + radius / scale;
-  const bottom = mid.latitude - radius, top = mid.latitude + radius;
-  const land: XY[][] = [];
-  const world = await import("./voyage-world");
-  for (const line of world.default.split("\n")) {
+export const region = { west: 19.4, south: 38, east: 21.3, north: 39.6 };
+function bounds({ mid, radius, scale }: View) {
+  return { west: mid.longitude - radius / scale, east: mid.longitude + radius / scale,
+    south: mid.latitude - radius, north: mid.latitude + radius };
+}
+
+export function coverage(view?: View) {
+  if (!view) return "Natural Earth";
+  const { west, east, south, north } = bounds(view);
+  if (east < region.west || west > region.east || north < region.south || south > region.north) return "Natural Earth";
+  return west > region.west && east < region.east && south > region.south && north < region.north
+    ? "Ionian detail" : "Ionian detail + Natural Earth";
+}
+
+function extract(database: string, precision: number, box: typeof region) {
+  const { west, east, south, north } = box;
+  const rings: XY[][] = [];
+  for (const line of database.split("\n")) {
     const [w, s, e, n, data] = line.split(",");
-    if (+w > right || +s > top || +e < left || +n < bottom) continue;
-    const ring = clip(clip(clip(clip(decode(data), 0, left, 1), 0, right, -1), 1, bottom, 1), 1, top, -1);
-    if (ring.length) land.push(ring);
+    if (+w > east || +s > north || +e < west || +n < south) continue;
+    const ring = clip(clip(clip(clip(decode(data, precision), 0, west, 1), 0, east, -1), 1, south, 1), 1, north, -1);
+    if (ring.length) rings.push(ring);
+  }
+  return rings;
+}
+
+export async function coastline(view: View) {
+  const box = bounds(view);
+  const source = coverage(view);
+  const land: XY[][] = [];
+  if (source !== "Natural Earth") {
+    const local = await import("./voyage-ionian-land");
+    land.push(...extract(local.default, 100000, {
+      west: Math.max(box.west, region.west), east: Math.min(box.east, region.east),
+      south: Math.max(box.south, region.south), north: Math.min(box.north, region.north),
+    }));
+  }
+  if (source === "Ionian detail") return land;
+  const world = await import("./voyage-world");
+  const coarse = extract(world.default, 10000, box);
+  if (source === "Natural Earth") return coarse;
+  // Retain Natural Earth only outside the detailed rectangle. Both sources
+  // include the boundary itself so crossing a seam cannot open a thin gap.
+  for (const ring of coarse) {
+    const middle = clip(clip(ring, 0, region.west, 1), 0, region.east, -1);
+    for (const piece of [clip(ring, 0, region.west, -1), clip(ring, 0, region.east, 1),
+      clip(middle, 1, region.south, -1), clip(middle, 1, region.north, 1)]) {
+      if (piece.length) land.push(piece);
+    }
   }
   return land;
 }
 
+// Index once per search area. Most detailed tiles are far from any given leg.
+function blockers(land: XY[][], clearance: number, scale: number) {
+  const pad = clearance / 60;
+  const boxes = land.map(ring => {
+    let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+    for (const [x, y] of ring) {
+      west = Math.min(west, x); east = Math.max(east, x);
+      south = Math.min(south, y); north = Math.max(north, y);
+    }
+    return { west: west - pad / scale, east: east + pad / scale, south: south - pad, north: north + pad, ring };
+  });
+  return (a: Point, b: Point) => {
+    const lo = Math.min(a.longitude, b.longitude), hi = Math.max(a.longitude, b.longitude);
+    const bottom = Math.min(a.latitude, b.latitude), top = Math.max(a.latitude, b.latitude);
+    return boxes.some(box => box.west <= hi && box.east >= lo && box.south <= top && box.north >= bottom &&
+      touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], [box.ring], clearance, scale));
+  };
+}
+
 export type Corridor = Awaited<ReturnType<typeof corridor>>;
-export async function corridor(start: Point, end: Point, via: Point[] = []) {
+export async function corridor(start: Point, end: Point, via: Point[] = [], clearance = 0) {
+  if (!Number.isFinite(clearance) || clearance < 0 || clearance > 2)
+    throw Error("Enter a shore margin of 0–2 NM.");
   if (via.length > 2) throw Error("Choose up to two intermediate waypoints.");
   const points = [start, ...via, end];
   for (const p of points) {
@@ -100,17 +160,17 @@ export async function corridor(start: Point, end: Point, via: Point[] = []) {
     throw Error("Keep successive points at least 0.1 NM apart and the total within 180 NM. Date line crossings are unsupported.");
   const extent = () => Math.max(...grid.sections.flatMap(s => [s.a, s.b].map(p =>
     Math.max(Math.abs(p.longitude - mid.longitude) * scale + Math.abs(s.north) / 4,
-      Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25;
+      Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25 + clearance / 60;
   let radius = extent();
   if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The search area crosses the date line.");
   let land = await coastline({ mid, radius, scale });
-  function blocked(a: Point, b: Point) {
-    return touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], land);
-  }
-  if (blocked(start, start)) throw Error("Departure touches mapped land. Choose an offshore starting point.");
-  if (blocked(end, end)) throw Error("Arrival touches mapped land. Choose an offshore arrival point.");
-  via.forEach((p, i) => {
-    if (blocked(p, p)) throw Error(`Waypoint ${i + 1} touches mapped land. Choose an offshore point.`);
+  let blocked = blockers(land, clearance, scale);
+  points.forEach((p, i) => {
+    if (!blocked(p, p)) return;
+    const label = i === 0 ? "Departure" : i === points.length - 1 ? "Arrival" : `Waypoint ${i}`;
+    const xy: XY = [p.longitude, p.latitude];
+    if (touchesLand(xy, xy, land)) throw Error(`${label} touches mapped land. Choose an offshore point.`);
+    throw Error(`${label} is within the ${clearance} NM shore margin. Choose a point farther offshore.`);
   });
   // Keep the original search space if a continuous chain of grid edges exists.
   function connected(first: number, rows: number) {
@@ -134,8 +194,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = []) {
         for (const size of [Math.max(length * .85, .05), Math.max(length * 1.6, .25)]) {
           if (Math.abs(center.longitude) + size / scale >= 180) continue;
           const view = { mid: center, radius: size, scale };
-          const coast = await coastline(view);
-          bends = detour(a, b, view, edgeCheck(coast, view));
+          const coast = await coastline({ ...view, radius: size + clearance / 60 });
+          bends = detour(a, b, view, edgeCheck(coast, view, clearance));
           if (bends) break;
         }
         if (!bends) throw Error("No continuous passage found around mapped land. Check the points or add an offshore waypoint.");
@@ -148,26 +208,28 @@ export async function corridor(start: Point, end: Point, via: Point[] = []) {
     radius = extent();
     if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The detour crosses the date line.");
     land = await coastline({ mid, radius, scale });
+    blocked = blockers(land, clearance, scale);
     if (grid.sections.some(s => blocked(s.a, s.b))) throw Error("Could not verify the detour against mapped land.");
   }
-  return { ...grid, land, scale, mid, radius, miles, blocked };
+  return { ...grid, land, scale, mid, radius, miles, blocked, clearance };
 }
 
 // A* always starts in water. Testing every crossing is sufficient for its
 // connected edges. The planner independently checks complete polygons again.
-function edgeCheck(land: XY[][], view: View) {
+function edgeCheck(land: XY[][], view: View, clearance: number) {
+  const pad = clearance / 60;
   const bands: XY[][][] = Array.from({ length: 128 }, () => []);
   const band = (lat: number) => Math.max(0, Math.min(127, Math.floor(64 + (lat - view.mid.latitude) * 64 / view.radius)));
   for (const ring of land) {
     let p = ring.at(-1)!;
     for (const q of ring) {
-      for (let i = band(Math.min(p[1], q[1])); i <= band(Math.max(p[1], q[1])); i++) bands[i].push([p, q]);
+      for (let i = band(Math.min(p[1], q[1]) - pad); i <= band(Math.max(p[1], q[1]) + pad); i++) bands[i].push([p, q]);
       p = q;
     }
   }
   return (a: Point, b: Point) => {
     for (let i = band(Math.min(a.latitude, b.latitude)); i <= band(Math.max(a.latitude, b.latitude)); i++) {
-      if (touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], bands[i])) return true;
+      if (touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], bands[i], clearance, view.scale)) return true;
     }
     return false;
   };
