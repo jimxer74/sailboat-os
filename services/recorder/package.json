@@ -1,0 +1,20 @@
+{
+  "name": "@sailboat/recorder",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Bounded local time-series recorder for Signal K. Separate from the alarm engine, which never reads it.",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx watch src/index.ts",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@sailboat/boat-config": "*",
+    "ws": "^8.18.3",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}
