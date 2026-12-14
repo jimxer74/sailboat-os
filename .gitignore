@@ -10,3 +10,9 @@ coverage/
 logs/
 tools/ntfy/
 npm-debug.log*
+local-run*.log
+logs-backup-*/
+.vite/
+.vscode/
+.idea/
+Thumbs.db

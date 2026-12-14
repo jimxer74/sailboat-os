@@ -61,6 +61,8 @@ Acknowledgement silences the current episode. If the condition clears and return
 
 `GET /api/sensors` returns the latest metadata for each configured Signal K path alongside the boat ID, simulation flag, connection state and report generation time. It omits measurement values. The [bench command](bench-baseline.md#sensor-diagnostics) prints the same information. The service keeps one current reading per path in memory. A new update replaces the previous source and timing information, including when either is unknown.
 
+`GET /api/data-quality` on the alarm engine classifies every reading as valid, estimated, stale, missing or invalid and rolls the readings up into subsystems. The web server's `GET /api/system-health` adds the process rows (the alarm engine, recorder, notifier and supervisor). Both only read; see [data quality and system health](features/data-quality-and-health.md).
+
 - Source selection checks `$source`, a string `source`, then `source.label`. The label may identify a gateway shared by several instruments.
 - `observedAt` is the timestamp supplied by Signal K. `receivedAt` is local arrival time. Both use Unix milliseconds. The simulator can rewrite observation times during playback.
 - The alarm service requires a dated ISO timestamp with a time zone for snapshot data. On the stream it records missing, invalid and future timestamps separately. Stream freshness still uses receipt time. A large positive `clockDifferenceMs` may reflect replay, transmission delay or different clocks.
