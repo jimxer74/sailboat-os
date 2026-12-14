@@ -1,0 +1,6 @@
+# Keep LF in the working tree on every OS. A Windows clone with core.autocrlf=true otherwise turns
+# deploy/signalk/hr38.log and test fixtures into CRLF, which breaks the fake-boat and web tests.
+* text=auto eol=lf
+*.log text eol=lf
+*.png binary
+*.pmtiles binary
