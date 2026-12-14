@@ -221,6 +221,21 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     const pr = project();
     setView({ mid: pr.inverse(view.w / 2 - dx, view.h / 2 - dy), span: view.span });
   }
+  /** Drop every contact and any gesture in progress, and undo an unfinished visual pan or pinch. */
+  function resetGesture() {
+    cancelHold();
+    pointers.clear();
+    pinch = undefined;
+    gesture = undefined;
+    transform("");
+  }
+  /** After a pinch ends with one finger still down, that finger carries on as a pan from where it is. */
+  function continueWithRemaining() {
+    gesture = undefined;
+    if (pointers.size !== 1) return;
+    const [[id, p]] = Array.from(pointers.entries());
+    gesture = { kind: "pan", id, start: { ...p } };
+  }
   function startPinch() {
     const [[a, pa], [b, pb]] = Array.from(pointers.entries()).slice(0, 2);
     const mid = { x: (pa.x + pb.x) / 2, y: (pa.y + pb.y) / 2 };
@@ -247,14 +262,21 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   svg.addEventListener("pointerdown", event => {
     const e = event as PointerEvent;
     if (e.pointerType === "mouse" && e.button) return;
+    // A primary pointer is the first contact of a new gesture. If earlier contacts are still recorded, their end was
+    // never delivered (the browser dropped it, for example when a captured element was redrawn), so forget them.
+    // Otherwise this one finger would count as the second finger of a pinch: drags would zoom and holds would not start.
+    if (e.isPrimary && pointers.size > 0) resetGesture();
+    if (pointers.has(e.pointerId)) pointers.delete(e.pointerId);
     closePopover();
     keyboard = false;
     ui.querySelector(".wz-cross")?.remove();
     const p = local(event);
     pointers.set(e.pointerId, p);
+    // Capture on the svg, which is never redrawn. Touch pointers are otherwise captured implicitly by the shape under
+    // the finger, and redrawing the land (innerHTML) removes that shape and silently ends the capture.
+    try { svg.setPointerCapture?.(e.pointerId); } catch { /* not every pointer can be captured */ }
     if (pointers.size === 2) { cancelHold(); startPinch(); return; }
     if (pointers.size > 2) return;
-    try { svg.setPointerCapture?.(e.pointerId); } catch { /* not every pointer can be captured */ }
     const marker = (event.target as Element | null)?.closest?.(".wz-marker");
     gesture = marker ? { kind: "marker", id: e.pointerId, start: p, index: Number(marker.getAttribute("data-index")) } : startHold(e.pointerId, p);
   });
@@ -277,7 +299,11 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     const p = local(event);
     const had = pointers.delete(e.pointerId);
     if (!had) return;
-    if (pinch) { if (!cancelled) commitPinch(); else { pinch = undefined; transform(""); } return; }
+    if (pinch) {
+      if (!cancelled) commitPinch(); else { pinch = undefined; transform(""); }
+      continueWithRemaining();
+      return;
+    }
     if (!gesture || gesture.id !== e.pointerId) return;
     const g = gesture;
     if (g.kind === "hold") cancelHold();
@@ -285,9 +311,19 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     if (g.kind === "pan") { if (cancelled) transform(""); else commitPan(p.x - g.start.x, p.y - g.start.y); }
     else if (g.kind === "marker" && !cancelled && Math.hypot(p.x - g.start.x, p.y - g.start.y) <= MOVE_TOLERANCE) openPopover(g.index);
   }
+  // Ends are watched on the window as well, so a finger lifted outside the map, or an end delivered to another
+  // element, still clears the contact. The second delivery of the same end finds nothing and does nothing.
+  const endTarget: EventTarget = doc.defaultView ?? svg;
   svg.addEventListener("pointerup", event => release(event, false));
   svg.addEventListener("pointercancel", event => release(event, true));
-  svg.addEventListener("lostpointercapture", event => release(event, true));
+  if (endTarget !== svg) {
+    endTarget.addEventListener("pointerup", event => release(event, false));
+    endTarget.addEventListener("pointercancel", event => release(event, true));
+  }
+  // Losing capture is not the end of a gesture: the finger may still be down and its pointerup still to come.
+  // If the end never comes, the next primary pointerdown clears the stale contact.
+  // When the window or tab loses focus mid-gesture, no end will arrive, so reset.
+  endTarget.addEventListener("blur", () => { if (pointers.size) resetGesture(); });
   svg.addEventListener("wheel", event => {
     const e = event as WheelEvent;
     if (!e.deltaY) return;
@@ -385,3 +421,4 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     closePopover, get view() { return view; }, get crosshair() { return crosshair; }, ready: () => loading === 0 };
 }
 export type WizardMap = ReturnType<typeof wizardMap>;
+
