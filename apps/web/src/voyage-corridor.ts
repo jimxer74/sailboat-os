@@ -1,4 +1,4 @@
-import { detour } from "./voyage-detour";
+import { coastalDetour } from "./voyage-detour";
 import type { Point } from "./ionian-forecast";
 import { touchesLand } from "./voyage-coast";
 
@@ -39,7 +39,7 @@ function clip(points: XY[], axis: 0 | 1, bound: number, sign: number) {
 
 
 export type View = { mid: Point; radius: number; scale: number };
-export const region = { west: 19.4, south: 38, east: 21.3, north: 39.6 };
+export const region = { west: 14, south: 35, east: 24, north: 41.5 };
 function bounds({ mid, radius, scale }: View) {
   return { west: mid.longitude - radius / scale, east: mid.longitude + radius / scale,
     south: mid.latitude - radius, north: mid.latitude + radius };
@@ -130,7 +130,10 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       const east = (b.longitude - a.longitude) * scale, north = b.latitude - a.latitude;
       return { a, b, east, north, length: Math.hypot(east, north), rows: 2, first: 0 };
     });
-    const levels = Math.max(12, sections.length * 2);
+    // Short approach legs each need a forecast station. Keep sampling the
+    // longer legs about every 10 NM within the 45-point request budget.
+    const desired = sections.reduce((sum, s) => sum + 2 * Math.ceil(60 * s.length / 10), 0);
+    const levels = Math.max(12, sections.length * 2, Math.min(28, desired));
     // Every waypoint occupies an even row so that it receives a forecast request.
     for (let rows = sections.length * 2; rows < levels; rows += 2)
       sections.reduce((a, b) => a.length / a.rows >= b.length / b.rows ? a : b).rows += 2;
@@ -195,7 +198,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
           if (Math.abs(center.longitude) + size / scale >= 180) continue;
           const view = { mid: center, radius: size, scale };
           const coast = await coastline({ ...view, radius: size + clearance / 60 });
-          bends = detour(a, b, view, edgeCheck(coast, view, clearance));
+          const check = edgeCheck(coast, view, clearance);
+          bends = coastalDetour(a, b, view, check);
           if (bends) break;
         }
         if (!bends) throw Error("No continuous passage found around mapped land. Check the points or add an offshore waypoint.");
@@ -218,19 +222,31 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
 // connected edges. The planner independently checks complete polygons again.
 function edgeCheck(land: XY[][], view: View, clearance: number) {
   const pad = clearance / 60;
-  const bands: XY[][][] = Array.from({ length: 128 }, () => []);
-  const band = (lat: number) => Math.max(0, Math.min(127, Math.floor(64 + (lat - view.mid.latitude) * 64 / view.radius)));
+  // A 2D index keeps fine harbour searches local even on long passages.
+  const side = 192;
+  const bins: XY[][][] = Array.from({ length: side * side }, () => []);
+  const bin = (v: number) => Math.max(0, Math.min(side - 1, Math.floor(side / 2 * (1 + v / view.radius))));
+  const col = (lon: number) => bin((lon - view.mid.longitude) * view.scale);
+  const row = (lat: number) => bin(lat - view.mid.latitude);
+  const dx = pad / view.scale;
   for (const ring of land) {
     let p = ring.at(-1)!;
     for (const q of ring) {
-      for (let i = band(Math.min(p[1], q[1]) - pad); i <= band(Math.max(p[1], q[1]) + pad); i++) bands[i].push([p, q]);
+      const edge = [p, q];
+      const east = col(Math.max(p[0], q[0]) + dx), north = row(Math.max(p[1], q[1]) + pad);
+      for (let x = col(Math.min(p[0], q[0]) - dx); x <= east; x++)
+        for (let y = row(Math.min(p[1], q[1]) - pad); y <= north; y++) bins[y * side + x].push(edge);
       p = q;
     }
   }
   return (a: Point, b: Point) => {
-    for (let i = band(Math.min(a.latitude, b.latitude)); i <= band(Math.max(a.latitude, b.latitude)); i++) {
-      if (touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], bands[i], clearance, view.scale)) return true;
-    }
+    const start: XY = [a.longitude, a.latitude], end: XY = [b.longitude, b.latitude];
+    const east = col(Math.max(a.longitude, b.longitude)), north = row(Math.max(a.latitude, b.latitude));
+    for (let x = col(Math.min(a.longitude, b.longitude)); x <= east; x++)
+      for (let y = row(Math.min(a.latitude, b.latitude)); y <= north; y++) {
+        const edges = bins[y * side + x];
+        if (edges.length && touchesLand(start, end, edges, clearance, view.scale)) return true;
+      }
     return false;
   };
 }

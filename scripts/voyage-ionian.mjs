@@ -1,70 +1,87 @@
-// Regenerate the offline land database from the local Protomaps pack.
+// node scripts/voyage-ionian.mjs data/land-polygons-split-4326-20261214.zip
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { PMTiles } from "pmtiles";
-import { VectorTile } from "@mapbox/vector-tile";
-import { PbfReader } from "pbf";
+import { createReadStream, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 
-const input = readFileSync("data/charts/ionian/base.pmtiles");
-const hash = createHash("sha256").update(input).digest("hex");
-if (hash !== "8e3c8c3b500fcc4c26a159f22f47657458e7509440ad6d6994882e68478f8639")
-  throw Error("Unexpected Ionian archive. Review coverage and provenance before changing the pinned source.");
-const source = new PMTiles({
-  getKey: () => hash,
-  getBytes: async (offset, length) => ({ data: input.buffer.slice(input.byteOffset + offset, input.byteOffset + offset + length) }),
-});
-const z = 14, n = 2 ** z;
-const col = lon => Math.floor((lon + 180) * n / 360);
-const row = lat => Math.floor((1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI) * n / 2);
+const archive = process.argv[2];
+const hash = createHash("sha256");
+for await (const chunk of createReadStream(archive)) hash.update(chunk);
+const digest = hash.digest("hex");
+console.log(digest);
+if (digest !== "59d3c0484ce5d5efae805d4b79a50076634e7858f77e351d2cec0c6ee1a63d52") throw Error("Unexpected OSM archive. Check the source date and compare the routing fixtures before updating.");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 const lines = [];
-let tiles = 0;
-for (let x = col(19.4); x <= col(21.3); x++) {
-  for (let y = row(39.6); y <= row(38); y++) {
-    const tile = await source.getZxy(z, x, y);
-    if (!tile) throw Error(`Missing tile ${x}/${y}`);
-    const { layers } = new VectorTile(new PbfReader(new Uint8Array(tile.data)));
-    let covered = false;
-    for (const name of ["earth", "water"]) {
-      const layer = layers[name];
-      if (!layer) continue;
-      for (let i = 0; i < layer.length; i++) {
-        const f = layer.feature(i);
-        if (f.type !== 3 || f.properties.kind !== (name === "earth" ? "earth" : "ocean")) continue;
-        covered = true;
-        if (name !== "earth") continue;
-        for (const ring of f.loadGeometry()) {
-          let area = 0;
-          for (let j = 1; j < ring.length; j++)
-            area += ring[j-1].x * ring[j].y - ring[j].x * ring[j-1].y;
-          if (area <= 0) throw Error("Unexpected interior ring or degenerate polygon");
-          // Retain the tile buffers so neighbouring pieces overlap at seams.
-          const coords = ring.map(p => [
-            (x + p.x / layer.extent) / n * 360 - 180,
-            Math.atan(Math.sinh(Math.PI * (1 - 2 * (y + p.y / layer.extent) / n))) * 180 / Math.PI,
-          ]);
-          const prev = [0, 0], min = [180, 90], max = [-180, -90];
-          let encoded = "";
-          for (const point of coords) for (const axis of [0, 1]) {
-            const value = Math.round(point[axis] * 100000);
-            min[axis] = Math.min(min[axis], value / 100000);
-            max[axis] = Math.max(max[axis], value / 100000);
-            const delta = value - prev[axis];
-            prev[axis] = value;
-            let bits = delta < 0 ? -2 * delta - 1 : 2 * delta;
-            while (bits >= 32) { encoded += alphabet[32 + (bits & 31)]; bits >>= 5; }
-            encoded += alphabet[bits];
-          }
-          lines.push([...min, ...max, encoded].join(","));
-        }
-      }
+let vertices = 0;
+
+function encode(points) {
+  const prev = [0, 0], min = [180, 90], max = [-180, -90];
+  let encoded = "";
+  for (const point of points) {
+    const rounded = point.map(coord => Math.round(coord * 100000));
+    if (rounded[0] === prev[0] && rounded[1] === prev[1]) continue;
+    vertices++;
+    for (const axis of [0, 1]) {
+      const value = rounded[axis];
+      min[axis] = Math.min(min[axis], value / 100000);
+      max[axis] = Math.max(max[axis], value / 100000);
+      const delta = value - prev[axis];
+      prev[axis] = value;
+      let bits = delta < 0 ? -2 * delta - 1 : 2 * delta;
+      while (bits >= 32) { encoded += alphabet[32 + (bits & 31)]; bits >>= 5; }
+      encoded += alphabet[bits];
     }
-    if (!covered) throw Error(`Unclassified tile ${x}/${y}`);
-    tiles++;
+  }
+  lines.push([...min, ...max, encoded].join(","));
+}
+
+function record(buf) {
+  if (buf.readInt32LE(0) !== 5) throw Error("Expected a polygon record");
+  const [w,s,e,n] = [4,12,20,28].map(offset => buf.readDoubleLE(offset));
+  if (e < 14 || w > 24 || n < 35 || s > 41.5) return;
+  const count = buf.readInt32LE(36), total = buf.readInt32LE(40);
+  if (count < 1 || 44 + count * 4 + total * 16 !== buf.length) throw Error("Invalid polygon layout");
+  for (let part = 0; part < count; part++) {
+    const start = buf.readInt32LE(44 + 4 * part);
+    const end = part + 1 === count ? total : buf.readInt32LE(48 + 4 * part);
+    const points = [];
+    for (let i = start; i < end; i++) {
+      const offset = 44 + count * 4 + 16 * i;
+      points.push([buf.readDoubleLE(offset), buf.readDoubleLE(offset + 8)]);
+    }
+    // Retain original rings. Clipping a concave coastline into cells can create
+    // artificial connecting edges across water at the internal seams.
+    encode(points);
   }
 }
-if (tiles !== 8272 || lines.length !== 3721) throw Error("Unexpected land coverage");
-const notice = "// © OpenStreetMap contributors via Protomaps · ODbL 1.0 · https://www.openstreetmap.org/copyright\n" +
+
+// Stream the shapefile records without extracting a global database to disk.
+const members = execFileSync("tar", ["-tf", archive], { encoding: "utf8" }).split(/\r?\n/).filter(f => f.endsWith(".shp"));
+if (!members.length) throw Error("No shapefiles");
+for (const member of members) {
+  const tar = spawn("tar", ["-xOf", archive, member], { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] });
+  const finished = once(tar, "close");
+  let pending = Buffer.alloc(0), expected = 0, bytes = 0;
+  for await (const chunk of tar.stdout) {
+    bytes += chunk.length;
+    pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+    if (!expected) {
+      if (pending.length < 100) continue;
+      if (pending.readInt32BE() !== 9994 || pending.readInt32LE(32) !== 5) throw Error("Invalid SHP header");
+      expected = pending.readUInt32BE(24) * 2;
+      pending = pending.subarray(100);
+    }
+    while (pending.length >= 8) {
+      const size = 8 + pending.readUInt32BE(4) * 2;
+      if (size > pending.length) break;
+      record(pending.subarray(8, size));
+      pending = pending.subarray(size);
+    }
+  }
+  if ((await finished)[0] !== 0 || !expected || bytes !== expected || pending.length) throw Error("Incomplete shapefile");
+}
+if (!lines.length) throw Error("Empty extract");
+const notice = "// © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright\n" +
   "// Modified land extract. See scripts/voyage-ionian.mjs and docs/voyage-demo.md.\n";
 writeFileSync("apps/web/src/voyage-ionian-land.ts", notice + "export default \`" + lines.join("\n") + "\`;\n");
-console.log(`${tiles} tiles checked, ${lines.length} land rings`);
+console.log(`${members.length} files, ${lines.length} land rings, ${vertices} points`);

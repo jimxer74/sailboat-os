@@ -31,7 +31,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
       <button type="button" class="map-reset">Show passage</button>
       <p class="map-info"></p>
       <svg viewBox="0 0 410 405" role="img" aria-label="North-up endpoint picker with land outlines"></svg>
-      <small>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> via Protomaps · ODbL 1.0 · Other areas use Natural Earth</small>
+      <small>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ODbL 1.0 · Other areas use Natural Earth</small>
     </details>
     <button type="button" class="apply-trip">Plan these points</button>
     <button type="button" class="swap-trip">Swap</button>

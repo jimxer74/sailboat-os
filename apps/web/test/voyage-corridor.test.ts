@@ -94,7 +94,16 @@ test("mandatory waypoints anchor route alternatives, forecast samples and contin
   assert.deepEqual(difficult.stops.map(r => difficult.position(r, 4)), required);
   verifyDetour(difficult, start, end);
   await assert.rejects(corridor(start, end, [start]), /apart/);
-  await assert.rejects(corridor(start, end, [p(39.649, 19.853)]), /Waypoint 1 touches/);
+  // The detailed coastline places the old rejection point in the harbour.
+  await assert.rejects(corridor(start, end, [p(39.65, 19.88)]), /Waypoint 1 touches/);
+  const approach = p(39.649, 19.853);
+  for (const [a, b] of [[start, approach], [approach, start]]) {
+    const harbour = await corridor(a, b);
+    assert.ok(harbour.gates.length > 0);
+    assert.ok(harbour.sections.every(s => 60 * s.length / (s.rows / 2) <= 10));
+    assert.ok(samplingPoints(harbour.position).length <= 45);
+    verifyDetour(harbour, a, b);
+  }
 });
 
 function verifyDetour(grid: Corridor, start: ReturnType<typeof p>, end: ReturnType<typeof p>) {

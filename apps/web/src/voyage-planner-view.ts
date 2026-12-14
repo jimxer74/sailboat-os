@@ -152,7 +152,7 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     ${opposition ? '<p class="opposing-flow">Amber outlines mark legs with wind against current. Waves may steepen. Check the passage table for sample times and conditions.</p>' : ""}
     ${markers ? "<p>T · Tack &nbsp; G · Gybe · Turn times are in the passage table.</p>" : ""}
     <p>North up · ${coverage(corridor)}${coverage(corridor).includes("+") ? " · Dashed coverage boundary" : ""} · Never use for navigation.
-    ${coverage(corridor) !== "Natural Earth" ? '<br>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> via Protomaps · ODbL 1.0' : ""}<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
+    ${coverage(corridor) !== "Natural Earth" ? '<br>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ODbL 1.0' : ""}<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
 }
 
 export function plannerView(doc: Document = document, request = fetch, now = Date.now) {
