@@ -9,6 +9,7 @@ type Scenario = {
   region: Region;
   points: readonly (readonly [number, number])[];
   expected: readonly [Expected, Expected];
+  arriveBy?: number;
   control?: "deadline" | "gap" | "waves";
 };
 
@@ -24,9 +25,23 @@ const ionian = ROUTING_CASES.map((item): Scenario => {
 const crossing = [[39.2, 20.1], [39.2, 20.22]] as const;
 export const scenarios: Scenario[] = [
   ...ionian,
-  { id: "turku-nauvo", region: "Baltic", points: [[60.4, 22.17], [60.2, 21.9]], expected: ["unknown", "unknown"] },
-  { id: "helsinki-tallinn", region: "Baltic", points: [[59.97, 24.9], [59.55, 24.76]], expected: ["unknown", "unknown"] },
-  { id: "algarve-offshore", region: "Atlantic", points: [[36.9, -9], [36.8, -9.5]], expected: ["unknown", "unknown"] },
+  { id: "turku-nauvo", region: "Baltic", points: [[60.4, 22.17], [60.2, 21.9]], expected: ["Arrival", "Departure"] },
+  { id: "turku-nauvo-offshore", region: "Baltic", points: [[60.4, 22.17], [60.18, 21.92]], expected: ["route", "route"] },
+  { id: "turku-aland", region: "Baltic", points: [[60.4, 22.17], [59.92, 19.93]], expected: ["route", "route"] },
+  { id: "helsinki-tallinn", region: "Baltic", points: [[59.97, 24.9], [59.55, 24.76]], expected: ["route", "route"] },
+  { id: "hanko-west", region: "Baltic", points: [[59.78, 22.92], [59.86, 22.25]], expected: ["route", "route"] },
+  { id: "bornholm-crossing", region: "Baltic", points: [[55.1, 14.4], [55.1, 15.4]], expected: ["route", "route"] },
+  { id: "stockholm-outer", region: "Baltic", points: [[59.9, 19.4], [59.45, 19.4]], expected: ["route", "route"] },
+  { id: "gulf-of-finland", region: "Baltic", points: [[59.75, 23.5], [59.85, 24.5]], expected: ["route", "route"] },
+  { id: "algarve-offshore", region: "Atlantic", points: [[36.9, -9], [36.8, -9.5]], expected: ["route", "route"] },
+  { id: "lisbon-algarve", region: "Atlantic", points: [[38.65, -9.4], [37.05, -9.26]], expected: ["route", "route"] },
+  { id: "madeira-porto-santo", region: "Atlantic", points: [[32.6, -16.88], [33.02, -16.34]], expected: ["route", "route"] },
+  { id: "madeira-crossing", region: "Atlantic", points: [[32.75, -17.32], [32.75, -16.6]], expected: ["route", "route"] },
+  { id: "madeira-land", region: "Atlantic", points: [[32.75, -17], [32.6, -16.8]], expected: ["Departure", "Arrival"] },
+  { id: "madeira-canaries", region: "Atlantic", points: [[32.6, -16.88], [28.6, -16.15]], arriveBy: 72, expected: ["route", "route"] },
+  { id: "tenerife-crossing", region: "Atlantic", points: [[28.3, -16.95], [28.3, -16.2]], expected: ["route", "route"] },
+  { id: "tenerife-gran-canaria", region: "Atlantic", points: [[28.05, -16.4], [28.2, -15.58]], expected: ["route", "route"] },
+  { id: "cape-verde-islands", region: "Atlantic", points: [[16.88, -25.1], [16.75, -24.86]], expected: ["route", "route"] },
   { id: "portugal-madeira", region: "Atlantic", points: [[37, -9], [32.7, -16.5]], expected: ["too-long", "too-long"] },
   { id: "canaries-cape-verde", region: "Atlantic", points: [[27.7, -16.7], [17, -25]], expected: ["too-long", "too-long"] },
   { id: "coincident", region: "Synthetic", points: [crossing[0], crossing[0]], expected: ["too-close", "too-close"] },
@@ -52,7 +67,7 @@ export async function evaluateScenario(item: Scenario, reverse: boolean) {
   try {
     const grid = await corridor(start, end, via);
     if (!grid.coverage.covered) return finish("unknown", grid.coverage.reason ? [] : ["missing coverage reason"]);
-    const trip = { ...TRIP, arriveBy: item.control === "deadline" ? 7 : TRIP.arriveBy };
+    const trip = { ...TRIP, arriveBy: item.control === "deadline" ? 7 : item.arriveBy ?? TRIP.arriveBy };
     const plan = planTrip(trip, EXTRA_MINUTES, () => item.control === "gap" ? null :
       { ...UNIFORM_FIELD, wave: item.control === "waves" ? 5 : UNIFORM_FIELD.wave }, "fixed", false, undefined, undefined, grid);
     if (!plan.options.length) {

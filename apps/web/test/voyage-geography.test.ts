@@ -8,7 +8,7 @@ test("geographical report separates unsupported regions from verified benchmark 
   assert.equal(rows.length, 2 * scenarios.length);
   assert.deepEqual(rows.filter(r => r.status === "failed"), []);
   assert.deepEqual(summary.map(s => [s.region, s.routed, s.rejected, s.unsupported]), [
-    ["Mediterranean", 24, 8, 0], ["Baltic", 0, 0, 4], ["Atlantic", 0, 0, 6], ["Synthetic", 0, 8, 0],
+    ["Mediterranean", 24, 8, 0], ["Baltic", 14, 2, 0], ["Atlantic", 16, 2, 4], ["Synthetic", 0, 8, 0],
   ]);
   assert.ok(rows.every(r => r.status === "routed" ? Number.isFinite(r.ratio) : r.shortestNm === undefined));
 });

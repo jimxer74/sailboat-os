@@ -2,11 +2,11 @@
 
 **Planning decision · 14 December 2026**
 
-Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and Atlantic data and ocean-scale routing remain planned.
+Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. Ocean-scale routing remains planned.
 
 ## Starting point
 
-The [current planner](../voyage-demo.md) uses detailed Ionian coastline, coarser worldwide land, a local projection, up to 300 NM of combined direct distance and up to five UTC dates. Forecast coverage can end earlier. The [reviewed Ionian suite](ionian-routing-benchmark-results.md) covers 16 cases in both directions. Its history includes the Lefkada channel detour and the effect of changing shore margins.
+The [current planner](../voyage-demo.md) uses three detailed coastline regions, coarser worldwide land, a local projection, up to 300 NM of combined direct distance and up to five UTC dates. Forecast coverage can end earlier. The [reviewed Ionian suite](ionian-routing-benchmark-results.md) covers 16 cases in both directions. Its history includes the Lefkada channel detour and the effect of changing shore margins.
 
 All work before boat access in June 2027 uses bench simulation, recorded data and explicit forecast downloads. Supervised onboard evaluation is a later milestone. Mapped geometry alone cannot establish navigability. Record independent evidence separately for shoreline, depth, clearance, restrictions and time-dependent access. Leave unsupported checks visibly unknown.
 
@@ -22,9 +22,21 @@ Run `node --import tsx scripts/voyage-geography.ts` at the repository root. Add 
 | Synthetic | 4 | 8 | 0 | 8 | 0 |
 | Total | 25 | 50 | 24 | 16 | 10 |
 
+### Regional snapshot · 14 December 2026
+
+| Region | Cases | Directions | Routed | Expected rejection | Unsupported |
+|---|---:|---:|---:|---:|---:|
+| Mediterranean | 16 | 32 | 24 | 8 | 0 |
+| Baltic | 8 | 16 | 14 | 2 | 0 |
+| Atlantic | 11 | 22 | 16 | 2 | 4 |
+| Synthetic | 4 | 8 | 0 | 8 | 0 |
+| Total | 39 | 78 | 54 | 20 | 4 |
+
+The original Turku–Nauvo probe at 60.2° N, 21.9° E intersects mapped land. Retain both refusals and exercise a separate offshore endpoint at 60.18° N, 21.92° E. Madeira also has a deliberate inland control. Madeira–Canaries uses a longer arrival window. See [coverage and rebuild instructions](../voyage-demo.md#offline-land-screening).
+
 Each case records an ID, region, ordered decimal latitude and longitude pairs, expected results in both directions and any control override. The shared inputs are a 5 kn fixed-speed vessel departing at 06:00 UTC, the Ionian uniform weather field, zero extra margin and the bundled land data from the tested checkout. Coordinates are unverified bench probes. Record the Git revision alongside any exported report.
 
-The Baltic probes cover Turku–Nauvo and Helsinki–Tallinn. The Algarve probe also lacks detailed coverage. Portugal–Madeira and Canary Islands–Cape Verde exceed 300 NM. These probes test capability reporting. They do not measure routing success in those regions. Synthetic controls isolate coincident points, deadline, excessive waves and a missing forecast. When capability changes, review the affected expectations and summary together.
+The first baseline predates the new extracts. Portugal–Madeira and Canary Islands–Cape Verde still exceed 300 NM in both directions. Synthetic controls isolate coincident points, deadline, excessive waves and a missing forecast. When capability changes, review the affected expectations and summary together.
 
 For a supported passage, every option goes through waypoint, timing, distance, sampled weather and segment checks. The report lists the shortest option’s distance and ratio to the great-circle lower bound, the number of automatic turns in the geometry preview and elapsed time per direction. Timing is observational. Repeated device benchmarks, peak memory, recorded weather replays, geographic diversity and independent nautical evidence remain future work.
 
