@@ -25,10 +25,10 @@ function setup(overrides: Partial<WizardDeps> = {}) {
   return { document, Event, view, $, create, status, wait, letters };
 }
 
-test("the first screen is step 1 of a wizard: later steps are inert placeholders, the warning is shown, coordinates are hidden", () => {
+test("the first screen is step 1 of a wizard: step 2 is an inert placeholder until a route exists, the warning is shown, coordinates are hidden", () => {
   const { view, $, create } = setup();
   const steps = Array.from(view.querySelectorAll(".wz-steps li"));
-  assert.ok(steps.length >= 3);
+  assert.equal(steps.length, 2, "only the two defined steps");
   assert.equal(steps[0].getAttribute("aria-current"), "step");
   assert.match(steps[0].textContent!, /Passage/);
   for (const later of steps.slice(1)) {
@@ -188,3 +188,4 @@ test("more than two waypoints are explained in the interface and the engine's ow
   assert.equal(view.querySelector(".wz-route"), null);
   assert.equal(view.list.points.length, 5, "nothing was dropped to make it fit");
 });
+
