@@ -188,10 +188,20 @@ When the initial grid cannot connect the points, A* searches up to two areas. Th
 
 **Benchmark impact** — On 14 December 2026 the 24 baseline runs returned 16 shortlists and eight endpoint rejections. The totals stayed the same but two fixtures changed in both directions. The former `land-rejection` point at 39.649° N, 19.853° E now falls in mapped water. The zero-margin test from 38.93° N, 20.68° E returned 58.88 NM outbound and 58.81 NM in reverse. The `gouvia-othonoi` point at 39.65° N, 19.88° E now falls on mapped land. These results describe the dataset only. Reproduce with `node --import tsx docs/features/grok-routing-benchmarks/baseline.mjs`.
 
+The [reviewed regression suite](features/ionian-routing-benchmark-results.md) keeps the historical 12 cases and adds four offshore controls. Run `node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts` to check all 32 directions. All classifications are mandatory.
+
+### When the planner cannot find a route
+
+- **Point on land or inside the shore margin.** The map zooms to the rejected departure, waypoint or arrival. Its marker has a warning ring and both coordinate fields are highlighted. Up to three nearby points appear as X, Y and Z. Check the coordinates before tapping a marker or **Use** button. Only that point changes. Choose **Plan these points** again to check the whole route.
+- **No nearby alternative.** The picker samples 15° bearings at distances from 0.1 to 4 NM. A point can pass this check and still be unreachable or unsuitable. Depths, local hazards and access remain unverified. Pick a different position manually if necessary.
+- **No connected corridor.** Check the indicated section in the order you entered the points. An offshore waypoint can guide the search around a headland. A bounded search can miss narrow openings.
+- **No option after the route search.** The message reports the furthest search step reached across departures and the next required waypoint or arrival. The step is a grid interval, not a time or distance estimate. The planner reports constraints that stopped attempts there, including weather limits, unavailable forecast data, deadline, sailing performance and currents. If geometry alone stops progress it reports mapped land, margin or demo exclusions. Other paths may have failed earlier for different reasons. The planner leaves your limits unchanged.
+
+To try point correction offline, enter 38.93, 20.68 and 39.65, 19.88. For a weather rejection, use the fixed demo with a 0.1 m wave limit.
+
 ### Deferred planning work
 
 - **Planned stops** need explicit arrival and departure windows, layover weather and a model for crew rest.
-- **Explain unsuccessful searches** in the planner. Identify the affected point or leg and separate mapped land, shore margin, exhausted search, missing forecast coverage, vessel performance and timing or weather limits. Offer a specific next step while preserving the crew’s settings. A bounded search failure cannot establish that no passage exists.
 
 ### What the prototype calculates
 

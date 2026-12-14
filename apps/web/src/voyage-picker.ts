@@ -34,18 +34,22 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
   let radius = .49;
   let revision = 0;
   let route: Point[] = [];
+  let problem = -1;
+  let suggestions: Point[] = [];
   let drag: { id: number; x: number; y: number } | undefined;
   function draw() {
     const markers = points().map((p, i, all) => {
       if (!Number.isFinite(p.latitude + p.longitude)) return "";
-      return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})"><circle r="10" fill="var(--sail)"/>
+      return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})">${problem === i ? '<circle r="15" class="point-conflict" fill="none" stroke="var(--warn)" stroke-width="3"/>' : ""}<circle r="10" fill="var(--sail)"/>
         <text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${!i ? "A" : i === all.length - 1 ? "B" : i}</text></g>`;
     });
     const path = route.map(p => map.x(p.longitude) + "," + map.y(p.latitude)).join(" ");
     const track = path ? `<polyline points="${path}" fill="none" stroke="var(--sail)" stroke-width="2.5"/>` : "";
     if (!svg.firstElementChild) svg.innerHTML = "<g>" + map.coast + "<g></g></g>";
     svg.firstElementChild!.removeAttribute("transform");
-    svg.firstElementChild!.lastElementChild!.innerHTML = track + markers.join("");
+    svg.firstElementChild!.lastElementChild!.innerHTML = track + markers.join("") + suggestions.map((p, i) =>
+      `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})">
+        <circle r="10" fill="var(--warn)"/><text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${String.fromCharCode(88 + i)}</text></g>`).join("");
     info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · ${map.source}${map.source.includes("+") ? " · Dashed line marks coverage boundary" : ""}`;
 
   }
@@ -59,7 +63,7 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
   async function move(latitude: number, longitude: number, size: number) {
     const token = ++revision;
     const mid = { latitude: Math.max(-80, Math.min(80, latitude)), longitude: Math.max(-180, Math.min(180, longitude)) };
-    const view = { mid, scale: Math.cos(mid.latitude * Math.PI / 180), radius: Math.max(.02, Math.min(4, size)) };
+    const view = { mid, scale: Math.cos(mid.latitude * Math.PI / 180), radius: Math.max(.003, Math.min(4, size)) };
     try {
       const polygons = await coastline(view);
       if (token === revision) fit({ ...view, land: polygons });
@@ -105,6 +109,8 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
       const [lat, lon] = map.inverse(205 - dx, 202 - dy);
       void move(lat, lon, radius);
     } else {
+      const choice = suggestions.find(q => Math.hypot(map.x(q.longitude) - p.x, map.y(q.latitude) - p.y) <= 10);
+      if (choice) { pick(choice); return; }
       const [latitude, longitude] = map.inverse(p.x, p.y);
       pick({ latitude, longitude });
     }
@@ -121,5 +127,15 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
       Math.abs(p.longitude - lon) * Math.cos(lat * Math.PI / 180))));
     void move(lat, lon, size ? size * 1.3 : .08);
   }
-  return { draw, fit, showPoints, refreshArea() { const [lat, lon] = map.inverse(205, 202); void move(lat, lon, radius); }, preview(path: Point[]) { route = path; draw(); }, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
+  return { draw, fit, showPoints,
+    highlight(index = -1, choices: Point[] = [], extent = 1) {
+      problem = index;
+      suggestions = choices;
+      draw();
+      if (index >= 0) {
+        const p = points()[index];
+        void move(p.latitude, p.longitude, extent * 1.35 / 60);
+      }
+    },
+    refreshArea() { const [lat, lon] = map.inverse(205, 202); void move(lat, lon, radius); }, preview(path: Point[]) { route = path; draw(); }, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
 }

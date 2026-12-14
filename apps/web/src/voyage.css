@@ -103,6 +103,9 @@
 .voyage-endpoints small a, .planner-map a { color: var(--sail); }
 .voyage-endpoints .see-options[hidden] { display: none; }
 .voyage-endpoints .zoom-in, .voyage-endpoints .zoom-out { min-width: 44px; }
+.endpoint-pair input[aria-invalid=true] { border: 2px solid var(--warn); }
+.point-choices button { display: block; min-height: 44px; max-width: 100%; text-align: left; }
+.point-choices p { color: var(--warn); }
 .endpoint-pair button { grid-column: span 2; justify-self: start; }
 .endpoint-pair > div { align-content: start; }
 @media (max-width: 680px) { .endpoint-pair { grid-template-columns: 1fr; } }

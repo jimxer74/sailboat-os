@@ -80,5 +80,6 @@ test("trip form replaces stale results, renders constraints and switches the map
   assert.equal(view.querySelector(".planner-results")!.childElementCount, 0);
   view.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   assert.match(view.textContent!, /No option found/);
+  assert.match(view.textContent!, /Waves exceeded your 0.1 m limit.*departure window/);
   assert.equal(view.querySelectorAll("polyline").length, 0);
 });

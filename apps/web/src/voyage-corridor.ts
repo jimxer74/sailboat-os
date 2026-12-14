@@ -111,6 +111,39 @@ function blockers(land: XY[][], clearance: number, scale: number) {
   };
 }
 
+export class PointConflict extends Error {
+  constructor(message: string, readonly index: number, readonly scale: number) {
+    super(message);
+  }
+}
+
+// Sample nearby points only. A route to each point still needs a full search.
+export async function nearbyPoints(points: Point[], conflict: PointConflict, clearance: number) {
+  const { index, scale } = conflict;
+  const mid = points[index];
+  const land = await coastline({ mid, radius: (4.1 + clearance) / 60, scale });
+  const blocked = blockers(land, clearance, scale);
+  const choices: { point: Point; nm: number; bearing: number }[] = [];
+  for (const nm of [.1, .2, .4, .75, 1, 1.5, 2, 3, 4]) {
+    if (choices.length && nm > 2 * choices[0].nm) break;
+    for (let bearing = 0; bearing < 360; bearing += 15) {
+      if (choices.some(c => Math.abs((bearing - c.bearing + 540) % 360 - 180) < 60)) continue;
+      const angle = bearing * Math.PI / 180;
+      const point = {
+        latitude: +(mid.latitude + nm * Math.cos(angle) / 60).toFixed(5),
+        longitude: +(mid.longitude + nm * Math.sin(angle) / (60 * scale)).toFixed(5),
+      };
+      if (Math.abs(point.latitude) > 80 || Math.abs(point.longitude) > 180) continue;
+      if (points.some((p, i) => i !== index && Math.hypot(p.latitude - point.latitude,
+        (p.longitude - point.longitude) * scale) * 60 < .1)) continue;
+      if (blocked(point, point)) continue;
+      choices.push({ point, nm, bearing });
+      if (choices.length === 3) return choices;
+    }
+  }
+  return choices;
+}
+
 export type Corridor = Awaited<ReturnType<typeof corridor>>;
 export async function corridor(start: Point, end: Point, via: Point[] = [], clearance = 0) {
   if (!Number.isFinite(clearance) || clearance < 0 || clearance > 2)
@@ -175,8 +208,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     if (!blocked(p, p)) return;
     const label = i === 0 ? "Departure" : i === points.length - 1 ? "Arrival" : `Waypoint ${i}`;
     const xy: XY = [p.longitude, p.latitude];
-    if (touchesLand(xy, xy, land)) throw Error(`${label} touches mapped land. Choose an offshore point.`);
-    throw Error(`${label} is within the ${clearance} NM shore margin. Choose a point farther offshore.`);
+    if (touchesLand(xy, xy, land)) throw new PointConflict(`${label} touches mapped land. Choose an offshore point.`, i, scale);
+    throw new PointConflict(`${label} is within the ${clearance} NM shore margin. Choose a point farther offshore.`, i, scale);
   });
   // Keep the original search space if a continuous chain of grid edges exists.
   function connected(first: number, rows: number) {
@@ -193,7 +226,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   }
   if (grid.sections.some(s => blocked(s.a, s.b) && !connected(s.first, s.rows))) {
     const path = [start];
-    for (const { a, b, length } of grid.sections) {
+    for (const [i, { a, b, length }] of grid.sections.entries()) {
       if (blocked(a, b)) {
         const center = { latitude: (a.latitude + b.latitude) / 2, longitude: (a.longitude + b.longitude) / 2 };
         let bends: Point[] | undefined;
@@ -205,7 +238,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
           bends = coastalDetour(a, b, view, check);
           if (bends) break;
         }
-        if (!bends) throw Error("No continuous passage found around mapped land. Check the points or add an offshore waypoint.");
+        if (!bends) throw Error(`No continuous passage found around mapped land on section ${i + 1} with a ${clearance} NM shore margin. The search may miss narrow openings. Check the points or split this section with an offshore waypoint.`);
         path.push(...bends);
       }
       path.push(b);

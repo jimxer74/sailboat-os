@@ -21,6 +21,27 @@ const hours = (value: number) => {
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 };
 const bearing = (angle: number) => Math.round(angle) % 360 + "°";
+function explainFailure(plan: ReturnType<typeof planTrip>) {
+  const { step, rowCount, reasons, waypoint } = plan.failure!;
+  const { trip, currents } = plan.replay;
+  const target = waypoint < 0 ? "arrival" : "waypoint " + (waypoint + 1);
+  const messages = {
+    wind: `Wind exceeded your ${trip.windLimit} kn limit.`,
+    waves: `Waves exceeded your ${trip.waveLimit} m limit.`,
+    deadline: "Some paths ran past the arrival deadline. Try an earlier departure or a later deadline.",
+    gap: `Legs without complete forecast coverage were excluded. Check the last available ${currents ? "wind, wave and current" : "wind and wave"} hours or refresh the forecast.`,
+    polar: "The sailing model could not maintain the course. Check wind angles and the speed model, or try another departure.",
+    track: "The model could not hold the track with these currents and boat speed. Try another heading or departure time.",
+    exclusion: "Simulated exclusion zones blocked paths. Try a custom passage without demo zones.",
+    land: "Mapped land or the shore margin blocked paths. Try a waypoint farther offshore.",
+  };
+  const constraints = reasons.filter(r => r !== "land" && r !== "exclusion");
+  const notes = (constraints.length ? constraints : reasons).map(r => messages[r]);
+  if (reasons.includes("wind") || reasons.includes("waves")) notes.push("Try a different departure window or route.");
+  if (!notes.length) notes.push("The search ran out of connected paths. Try a different waypoint.");
+  return `No option found. The search stopped ${step ? "at step " + step + " of " + rowCount : ""} before ${target}. ${notes.join(" ")}`;
+}
+
 function ensembleDetails(check: ReturnType<typeof compareMembers>, motor: boolean) {
   const { met, total, failed, unknown, arrival, wind, longest } = check;
   const rows = Array.from(check.failures, ([reason, count]) => `<li>${reason} · ${count}</li>`).join("");
@@ -435,7 +456,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       }
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
       const plan = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort, grid);
-      const { preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = plan;
+      const { preferred, baseline, evaluated, frontier, coverageGap, replay } = plan;
       const ranking = members && rankEnsemble(plan, members, robust.checked);
       const options = ranking?.options ?? plan.options;
       const comparisons = ranking?.comparisons;
@@ -452,10 +473,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       if (grid && !options.length && !sailing && !flow && trip.earliest + grid.miles / trip.speed > trip.arriveBy)
         prefix += "Even the direct distance exceeds your arrival deadline at this speed. ";
       status.textContent = prefix + (options.length ? `${options.length} distinct ${options.length === 1 ? "option" : "options"} from ${evaluated} ${evaluated === 1 ? "candidate" : "candidates"}. ${frontier} ${frontier === 1 ? "has" : "have"} trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
-        "No option found within these limits and this search area.") +
-        (polarBlocked && !options.length ? " Some legs were outside the sailing model. Check wind angles, wind speed and motor preference." : "") +
-        (trackBlocked && !options.length ? " Some tracks could not be maintained with this current and speed model." : "") +
-        (coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
+        explainFailure(plan)) +
+        (options.length && coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
       let selected = options.findIndex(o => o.route === (choice ?? preferred));
       if (comparisons && robust.checked && preferred) {
         const describe = (index: number) => {

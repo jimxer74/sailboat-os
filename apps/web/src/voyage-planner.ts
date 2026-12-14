@@ -193,6 +193,17 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
 export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor) {
   const blocked = grid ? barriers(grid) : demoBarriers;
   const rowCount = grid?.levels ?? levels;
+  // Explain the furthest grid step reached by any departure. Earlier rejected
+  // branches may have viable alternatives and should not dominate the message.
+  type Reason = Extract<ReturnType<typeof evaluateLeg>, string> | "land" | "exclusion";
+  const reasons = new Set<Reason>();
+  let furthest = -1;
+  function rejected(row: number, reason: Reason) {
+    if (row < furthest) return;
+    if (row > furthest) reasons.clear();
+    furthest = row;
+    reasons.add(reason);
+  }
   let trackBlocked = false;
   let coverageGap = false;
   let polarBlocked = false;
@@ -224,16 +235,20 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
           for (const to of [lane - 1, lane, lane + 1]) {
-            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || ((row + 1 === rowCount || grid?.gates.includes(row + 1)) && to !== 4)) continue;
+            if (to < 0 || to >= lanes || ((row + 1 === rowCount || grid?.gates.includes(row + 1)) && to !== 4)) continue;
             // Both sides of a diagonal must also be clear, avoiding corner cutting.
-            if (!grid && (excluded(row, to) || excluded(row + 1, lane))) continue;
-            if (blocked[row][lane][to - lane + 1]) continue;
+            if (!grid && (excluded(row + 1, to) || excluded(row, to) || excluded(row + 1, lane))) {
+              rejected(row, "exclusion");
+              continue;
+            }
+            if (blocked[row][lane][to - lane + 1]) { rejected(row, "land"); continue; }
             const a = { row, lane }, b = { row: row + 1, lane: to };
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             function advance(base: Route, from: Point, end: Point, detour: boolean) {
               const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, base.stretch, comfort, currents,
                 manoeuvres ? base.legs.at(-1) : undefined, grid);
+              if (typeof result === "string") rejected(row, result);
               if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
               if (result === "polar") { polarBlocked = true; return; }
@@ -308,6 +323,8 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
   const replay = { grid, trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
-  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
+  const failure = options.length ? undefined : { step: furthest + 1, rowCount, reasons: [...reasons],
+    waypoint: grid?.stops.findIndex(stop => stop > furthest) ?? -1 };
+  return { options, preferred, baseline, failure, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
     arrivalCutoff, ensembleCandidates: unique.filter(withinAllowance).sort(comfort ? byComfort : lowestExposure) };
 }

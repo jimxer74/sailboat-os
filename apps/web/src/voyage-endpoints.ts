@@ -1,4 +1,4 @@
-import { corridor, type Corridor } from "./voyage-corridor";
+import { corridor, nearbyPoints, PointConflict, type Corridor } from "./voyage-corridor";
 import type { Point } from "./ionian-forecast";
 import { position } from "./voyage-manoeuvres";
 import { picker, places } from "./voyage-picker";
@@ -38,6 +38,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     <button type="button" class="demo-trip">Preveza → Corfu demo</button>
     <a class="navily" href="https://www.navily.com/" target="_blank" rel="noopener noreferrer">Check destinations on Navily ↗</a>
     <p role="status"></p>
+    <div class="point-choices"></div>
     <p class="trip-preview" aria-live="polite"></p>
     <button type="button" class="see-options" hidden>Compare route options ↓</button>`;
   const inputs = panel.querySelector(".endpoint-pair")!;
@@ -95,7 +96,10 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
       const button = doc.createElement("button");
       button.type = "button";
       button.textContent = name;
-      button.addEventListener("click", () => select(i));
+      button.addEventListener("click", () => {
+        if (i !== active && inputs.querySelector("[aria-invalid]")) clearIssue();
+        select(i);
+      });
       targets.append(button);
     });
     add.disabled = points.length >= 4;
@@ -109,7 +113,45 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     if (!active && !inputs.children[1].querySelector("input")!.value) select(1);
     change();
   });
+  const choices = panel.querySelector(".point-choices")!;
+  function clearIssue() {
+    choices.replaceChildren();
+    inputs.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
+    map.highlight();
+  }
+  async function showIssue(error: PointConflict) {
+    const index = error.index;
+    select(index);
+    panel.querySelector("details")!.open = true;
+    const fields = inputs.children[index].querySelectorAll("input");
+    fields.forEach(input => input.setAttribute("aria-invalid", "true"));
+    map.highlight(index);
+    const alternatives = await nearbyPoints(read(), error, Number(margin.value));
+    if (!alternatives.length) {
+      status.textContent += " No sampled alternative within 4 NM meets the point checks. Choose another location on the map.";
+      return;
+    }
+    map.highlight(index, alternatives.map(c => c.point), alternatives.at(-1)!.nm);
+    const hint = doc.createElement("p");
+    hint.textContent = "Nearby points pass the map and margin checks. Depth and access are unchecked. Tap a letter on the map or use a button to replace the highlighted point, then plan again.";
+    choices.append(hint);
+    alternatives.forEach(({ point, nm, bearing }, i) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.textContent = `Use ${String.fromCharCode(88 + i)} · ${nm} NM at ${bearing}° · ${point.latitude}, ${point.longitude}`;
+      button.addEventListener("click", () => {
+        if (!choices.contains(button)) return;
+        fields[0].value = String(point.latitude);
+        fields[1].value = String(point.longitude);
+        change();
+        map.showPoints();
+        panel.querySelector<HTMLButtonElement>(".apply-trip")!.focus();
+      });
+      choices.append(button);
+    });
+  }
   function change() {
+    clearIssue();
     invalidate();
     status.textContent = "Points changed. Choose Plan these points to search.";
     map.draw();
@@ -160,6 +202,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
   matches();
   panel.querySelector(".map-reset")!.addEventListener("click", map.showPoints);
   async function plan() {
+    clearIssue();
     invalidate();
     panel.disabled = true;
     status.textContent = "Checking coastline…";
@@ -176,6 +219,10 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
       apply(grid);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Could not load coastline.";
+      if (error instanceof PointConflict) {
+        try { await showIssue(error); }
+        catch { status.textContent += " Nearby point search unavailable. Pick another point on the map."; }
+      }
     } finally { panel.disabled = false; }
   }
   panel.querySelector(".apply-trip")!.addEventListener("click", plan);
@@ -186,6 +233,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     void plan();
   });
   panel.querySelector(".demo-trip")!.addEventListener("click", () => {
+    clearIssue();
     populate(defaults, 1);
     margin.value = "0";
     map.fit();
