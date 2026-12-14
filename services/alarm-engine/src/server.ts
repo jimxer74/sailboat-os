@@ -20,6 +20,7 @@ import type { AlarmId } from "./engine.js";
 import { captureSnapshot, parseEntryInput, type LogbookStore } from "./logbook.js";
 import { LocalNotifier } from "./notifiers.js";
 import type { AlarmRunner } from "./runner.js";
+import { dataQualityReport } from "./data-quality.js";
 import { sensorDiagnostics } from "./sensors.js";
 
 const ALARM_IDS: readonly AlarmId[] = [
@@ -113,6 +114,20 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
       generatedAt: now,
       sensors: sensorDiagnostics(deps.config, deps.runner.readings(), now),
     });
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/data-quality") {
+    const now = Date.now();
+    const ais = deps.runner.aisView();
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, dataQualityReport(deps.config, {
+      readings: deps.runner.readings(),
+      now,
+      simulated: deps.simulated,
+      signalkConnected: deps.signalkConnected(),
+      aisSubscribed: ais.subscribed,
+      aisTargets: ais.targets,
+    }));
     return;
   }
   if (method === "GET" && url.pathname === "/api/health") {

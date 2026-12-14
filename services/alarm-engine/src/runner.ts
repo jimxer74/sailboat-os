@@ -168,6 +168,11 @@ export class AlarmRunner {
   }
 
   /** Latest Signal K values. The logbook reads this and does not feed alarms. */
+  /** AIS targets and whether they were requested, for read-only health reports. */
+  aisView(): { targets: NonNullable<World["aisTargets"]>; subscribed: boolean } {
+    return { targets: this.world?.aisTargets ?? [], subscribed: this.world?.aisSubscribed ?? false };
+  }
+
   readings(): Partial<Record<string, Reading>> {
     return this.world?.readings ?? {};
   }
