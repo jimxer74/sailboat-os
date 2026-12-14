@@ -156,5 +156,14 @@ Tracked in Git, so they come back with the checkout: `packages/boat-config/boats
 
 - Cloning from GitHub, Node 22, `npm run local` itself, Docker, and the history recorder were not run in this baseline.
 - The rollback rehearsal with a real tag is still open.
-- `npm ci` reports 28 audit findings. Not reviewed.
+- `npm audit` was reviewed on 14 December: see Dependency audit below. One high finding (zod) remains.
 - Nothing from this baseline has been pushed yet.
+
+## Dependency audit, 14 December 2026
+
+`npm audit` went from 28 findings (1 critical, 3 high, 24 moderate) to 17 (0 critical, 1 high, 16 moderate).
+
+- `npm audit fix` (no breaking changes) moved `linkedom` (a test-only dependency) to 0.18.15 and its `css-select` and `css-what` chain. That cleared 3 moderate findings.
+- Four `overrides` in the root `package.json` lift copies inside Signal K's own dependency tree that Signal K pins to old releases: `lodash` 3.10.1 under `@signalk/signalk-schema` (critical, prototype pollution and command injection) to 4.18.x, `nanoid` 3.1.x under `primus` (high) to 3.3.x, and `validator` 7.x and 10.x under `tv4-formats` and `z-schema` (high) to 13.15.x. The code that uses them calls `clone`, `get`, `set`, `merge`, `assign`, `omit`, `forIn`, `isUndefined`, `isEmail`, `isURL`, `isIP` and `isCreditCard`, which exist with the same meaning in the newer releases. The full test suite, including the test that runs the real Signal K server, passes with them. Remove an override when Signal K stops pinning the old release (`signalk-server` 2.38.0 is the latest today).
+- Left: **zod** (high, memory use when validating oversized constrained collections). The fix is zod 4, a major change that touches every schema in the boat file, layout, recorder and alarm engine. The inputs are the boat file in the repository and the layout JSON saved from the app on the local network, so the risk is a crash of one local process, not data exposure. Needs a decision before it is worth the migration.
+- Left: 16 **moderate** findings. 14 are inside `signalk-server` (`uuid`, `glob` and `minimatch` through `archiver`, `mqtt` and `help-me`), where the only fix `npm audit` offers is a downgrade to `signalk-server` 0.1.32. Two come from `vite-plugin-pwa` and `workbox-build` (`glob`), which run only when the web app is built, not on the boat.
