@@ -2,7 +2,7 @@
 
 **Planning decision · 14 December 2026**
 
-Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. The first ocean engine covers eastern Atlantic crossings. Rolling replanning remains planned.
+Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. The first ocean engine covers eastern Atlantic crossings. [Rolling replanning](voyage-rolling.md) is available in the engine with synthetic weather regression tests.
 
 ## Starting point
 
@@ -44,7 +44,7 @@ For a supported passage, every option goes through waypoint, timing, distance, s
 
 On one Windows run the Turku–Åland preview fell from 6.61 to 5.36 seconds. Twenty passes over its returned legs fell from 556 to 118 ms. The two paths have different turn counts, so the latter measures the whole workload. Treat these numbers as observations only. Recheck on the Raspberry Pi. The search reuses dense local windows, indexes full rings by latitude and expands edge queries for clearance. Synthetic tests include an offset opening 0.00012° high with both zero and blocking margins.
 
-The [ocean tests](../../apps/web/test/voyage-ocean.test.ts) exercise a mandatory waypoint, UTC rollover, geographic limits and a forecast ending at hour 120. At 5 kn the longer crossing takes about 158 hours. A missing forecast sample must prevent a complete weather-backed option. Uniform simulated weather is available throughout the benchmark only.
+The [ocean tests](../../apps/web/test/voyage-ocean.test.ts) exercise a mandatory waypoint, UTC rollover, geographic limits and a forecast ending at hour 120. At 5 kn the longer crossing takes about 158 hours. A missing forecast sample must prevent a complete weather-backed option. Uniform simulated weather is available throughout the benchmark only. Separate [rolling tests](../../apps/web/test/voyage-rolling.test.ts) exercise a partial stage and a new forecast from an updated fix.
 
 ## Regional test catalogue
 

@@ -9,7 +9,7 @@ The engine exports these fields from [voyage-corridor.ts](../../apps/web/src/voy
 
 ### Ocean integration for Grok
 
-For trips beyond 300 local NM with every input strictly inside the eastern Atlantic rectangle, the engine sums great-circle distances up to `atlanticLimitNm` (1,000). Read `grid.ocean` after calculation. Automatic arc points are turns. Only user waypoints appear in `grid.stops`. The current search joins sections at gates, limiting lateral weather alternatives. Each segment still undergoes land checks. Ocean margin checks conservatively use longitude spacing at 44° N.
+For trips beyond 300 local NM with every input strictly inside the eastern Atlantic rectangle, the engine sums great-circle distances up to `atlanticLimitNm` (1,000). Read `grid.ocean` after calculation. Automatic arc points are turns. Only user waypoints appear in `grid.stops`. The weather search can stay off centre across automatic arc points. User waypoints and coastal detour gates remain mandatory. See [rolling weather routing](voyage-rolling.md). Each segment still undergoes land checks. Ocean margin checks conservatively use longitude spacing at 44° N.
 
 Use `deadlineHour(date, arrival, hour, grid.ocean)`. Ocean deadlines can reach hour 239 from departure-date midnight. The three-argument default and local routes retain hour 119. Update date controls and distance hints together. Keep the forecast horizon separate. A five-date download cannot support the full 5 kn Canaries–Cape Verde example. Present incomplete forecasts as gaps and never silently fill them with simulation.
 

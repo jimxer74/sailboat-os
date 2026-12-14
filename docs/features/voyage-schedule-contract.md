@@ -2,6 +2,8 @@
 
 Requests 5–9 are implemented in [voyage-schedule.ts](../../apps/web/src/voyage-schedule.ts). The wizard can call `await planPassage(grid, request)` after the skipper supplies the remaining inputs. Keep the original `Corridor` from Step 1, including its validated route coverage. The legacy `planTrip` entry point retains its bench simulation default. The new entry point has no simulation mode, fetch or storage access.
 
+For underway updates see [rolling ocean weather routing](voyage-rolling.md). Forecast requests can also include optional `comfort` preferences and nonnegative `extraMinutes` for the preferred option within each departure search. The default allowance is zero.
+
 ## Time selection
 
 Use the original UTC instant derived from the wizard’s zone. Send whole minutes in ISO format ending in Z. Do not apply the old whole-hour adjustments. The engine rejects nonzero seconds and past departures. A window is inclusive and spans at most five days.

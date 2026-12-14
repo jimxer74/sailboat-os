@@ -1,3 +1,4 @@
+import type { Comfort } from "./voyage-comfort";
 import { hasDirections, hour, type Forecast } from "./ionian-forecast";
 import type { Corridor } from "./voyage-corridor";
 import { planTrip } from "./voyage-planner";
@@ -17,7 +18,7 @@ type Drive = { kind: "fixed"; motorKn: number } | { kind: "sail"; polar?: PolarT
 export type ScheduleRequest = Timing & (
   { weather: "off"; speed: number } |
   { weather: "forecast"; batch?: Forecast[]; propulsion: Drive; windLimit: number; waveLimit: number;
-    currents?: boolean; allowTurns?: boolean }
+    currents?: boolean; allowTurns?: boolean; comfort?: Comfort; extraMinutes?: number }
 );
 
 export class ScheduleError extends Error {
@@ -86,6 +87,8 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
 
   const { batch, propulsion: drive, currents, windLimit, waveLimit } = request;
   if (!batch?.length || (currents && batch.some(f => !f.current))) throw new ScheduleError("missing-forecast", "Download a matching forecast before planning.");
+  if (request.extraMinutes !== undefined && (!Number.isFinite(request.extraMinutes) || request.extraMinutes < 0))
+    throw new ScheduleError("invalid-model", "Check the crew's arrival flexibility.");
   const horizon = forecastHorizon(batch, currents);
   const beyond = () => new ScheduleError("beyond-forecast", "Requested time exceeds the downloaded forecast.", iso(horizon));
   if (last > horizon || (deadline !== undefined && deadline > horizon)) throw beyond();
@@ -139,7 +142,7 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
     const earliest = (t - midnight) / hour;
     const arriveBy = Math.min((end - midnight) / hour, 120 - 1 / 3600);
     const plan = planTrip({ earliest, latest: earliest, speed, arriveBy, windLimit, waveLimit },
-      0, weather, drive.kind, request.allowTurns, flow, undefined, grid, model);
+      request.extraMinutes ?? 0, weather, drive.kind, request.allowTurns, flow, request.comfort, grid, model);
     const route = plan.preferred;
     if (route) return { weatherUsed: true as const, ...timing(t, midnight + route.arrival * hour, deadline),
       miles: route.miles, route, plan, midnightUtc: iso(midnight), horizonUtc: iso(horizon),

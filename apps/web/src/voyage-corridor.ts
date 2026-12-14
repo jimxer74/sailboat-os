@@ -218,6 +218,9 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const center = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
   const mid = { latitude: center(points.map(p => p.latitude)), longitude: center(points.map(p => p.longitude)) };
   const scale = Math.cos(mid.latitude * Math.PI / 180);
+  // Arc samples shape the reference line. Only requested stops and coastal
+  // detours require a return to the centre lane.
+  const flexible = new Set<Point>();
   function build(path: Point[]) {
     const sections = path.slice(1).map((b, i) => {
       const a = path[i];
@@ -236,7 +239,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     for (let rows = sections.length * 2; rows < levels; rows += 2)
       sections.reduce((a, b) => a.length / a.rows >= b.length / b.rows ? a : b).rows += 2;
     sections.forEach((s, i) => { if (i) s.first = sections[i - 1].first + sections[i - 1].rows; });
-    const gates = sections.slice(1).map(s => s.first);
+    const gates = sections.slice(1).filter(s => !flexible.has(s.a)).map(s => s.first);
     const section = (row: number) => sections.find(s => row < s.first + s.rows) ?? sections.at(-1)!;
     function position(row: number, lane: number, sectionRow = row) {
       const { a, b, north, first, rows, east, length } = section(sectionRow);
@@ -263,6 +266,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const ocean = localMiles > maxPassageNm && points.every(p => p.longitude > atlantic.west &&
     p.longitude < atlantic.east && p.latitude > atlantic.south && p.latitude < atlantic.north);
   const arcs = ocean ? grid.sections.map(s => oceanArc(s.a, s.b)) : [];
+  for (const arc of arcs) for (const turn of arc.turns) flexible.add(turn);
   const miles = ocean ? arcs.reduce((sum, arc) => sum + arc.nm, 0) : localMiles;
   const limit = ocean ? atlanticLimitNm : maxPassageNm;
   if (miles > limit) throw new CorridorError("too-long",
