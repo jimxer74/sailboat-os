@@ -111,7 +111,7 @@ test("Create route needs two or more points and draws the corridor geometry with
   assert.match(status(), /^Route created · \d+(\.\d)? NM · \d+ legs?/);
   assert.match($(".wz-live").textContent!, /Route created, \d+(\.\d)? NM/);
   assert.equal(create().getAttribute("aria-busy"), null);
-  assert.deepEqual(view.route && Number(view.route.miles.toFixed(1)), Number(grid.miles.toFixed(1)));
+  assert.deepEqual(view.route && Number(view.route.miles.toFixed(1)), Number(grid.routeNm.toFixed(1)));
 });
 
 test("an engine error is shown as the engine worded it, the pin is not moved, and nearby points are offered not applied", async () => {
@@ -173,19 +173,19 @@ test("a result that arrives after the points changed is discarded", async () => 
   assert.doesNotMatch(status(), /Route created/);
 });
 
-test("more than two waypoints are explained in the interface and the engine's own error is shown", async () => {
+test("more than eight waypoints are explained in the interface and the engine's own error is shown", async () => {
   const { view, $, create, status, wait } = setup();
-  assert.equal(ENGINE_WAYPOINTS, 2);
+  assert.equal(ENGINE_WAYPOINTS, 8);
   assert.equal($(".wz-limit").hasAttribute("hidden"), true);
-  for (const p of [start, { latitude: 39.0, longitude: 20.4 }, { latitude: 39.1, longitude: 20.3 }, { latitude: 39.2, longitude: 20.25 }, sea]) view.addPoint(p);
-  assert.equal(view.list.points.length, 5);
+  for (const p of [start, ...Array.from({ length: 9 }, (_, i) => ({ latitude: 39 + i * .04, longitude: 20.3 })), sea]) view.addPoint(p);
+  assert.equal(view.list.points.length, 11);
   assert.equal($(".wz-limit").hasAttribute("hidden"), false);
-  assert.match($(".wz-limit").textContent!, /3 waypoints.*up to 2/);
+  assert.match($(".wz-limit").textContent!, /9 waypoints.*up to 8/);
   assert.equal(create().disabled, false, "the engine decides, the interface does not pre-reject");
   create().click();
   await wait(() => status().length > 0 && !/Checking/.test(status()), "engine answer");
   assert.match(status(), /waypoint/i);
   assert.equal(view.querySelector(".wz-route"), null);
-  assert.equal(view.list.points.length, 5, "nothing was dropped to make it fit");
+  assert.equal(view.list.points.length, 11, "nothing was dropped to make it fit");
 });
 

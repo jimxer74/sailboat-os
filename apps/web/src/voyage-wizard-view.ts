@@ -1,8 +1,8 @@
-import { corridor, nearbyPoints, PointConflict } from "./voyage-corridor";
+import { corridor, CorridorError, maxWaypoints, nearbyPoints, PointConflict } from "./voyage-corridor";
 import type { Point } from "./ionian-forecast";
 import { defaultMapDeps, wizardMap, type MapDeps, type MapHooks, type WizardMap } from "./voyage-wizard-map";
 import { defaultSettingsDeps, renderSettingsStep, type SettingsDeps } from "./voyage-wizard-settings-view";
-import { formatPoint, PointList, roleOf, routeShape, routeSummary } from "./voyage-wizard-model";
+import { formatPoint, PointList, roleOf, routeErrorText, routeShape, routeSummary } from "./voyage-wizard-model";
 
 export type WizardDeps = MapDeps & SettingsDeps & { route: typeof corridor; nearby: typeof nearbyPoints };
 
@@ -12,7 +12,7 @@ export const wizardSteps = [
 ] as const;
 
 /** Intermediate waypoints the routing engine accepts today. More points are allowed on the map, and the engine's answer is shown. */
-export const ENGINE_WAYPOINTS = 2;
+export const ENGINE_WAYPOINTS = maxWaypoints;
 /** Mirrors the engine's default shore margin (corridor's `clearance = 0`); route calls omit it so the engine's own default applies. */
 export const ENGINE_DEFAULT_CLEARANCE = 0;
 
@@ -136,7 +136,7 @@ export function renderVoyageWizard(doc: Document = document, overrides: Partial<
     } catch (error) {
       if (mine !== token) return;
       shape = undefined;
-      status.textContent = error instanceof Error ? error.message : "Could not create the route.";
+      status.textContent = routeErrorText(error);
       say(status.textContent);
       if (error instanceof PointConflict) {
         conflict = { index: error.index, choices: [] };
@@ -162,7 +162,7 @@ export function renderVoyageWizard(doc: Document = document, overrides: Partial<
             });
           } else status.textContent += " No nearby point within 4 NM passes the land check. Move the marker on the map.";
         } catch { status.textContent += " Nearby point search is unavailable."; }
-      } else if (pts.length - 2 > ENGINE_WAYPOINTS) status.textContent += " The map accepts more points than the engine does today.";
+      } else if (error instanceof CorridorError && error.code === "too-many-waypoints") status.textContent += " The map accepts more points than the engine does today.";
     } finally {
       if (mine === token) {
         create.removeAttribute("aria-busy");
@@ -225,4 +225,5 @@ export function renderVoyageWizard(doc: Document = document, overrides: Partial<
     settings: { get: () => settings.settings },
   }) as HTMLElement & { list: PointList; map: WizardMap; settingsStep: typeof settings; createRoute: () => Promise<void>; addPoint(p: Point): void; goNext(): void; goBack(): void; readonly step: 1 | 2; readonly settings: typeof settings.settings; readonly route: ReturnType<typeof routeShape> | undefined; readonly conflict: PointConflict | undefined };
 }
+
 
