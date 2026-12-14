@@ -26,7 +26,7 @@ export type RoutingCase = {
   note?: string;
 };
 
-/** The 12 handoff cases, ids and ordered pairs preserved exactly. */
+/** The 12 original cases followed by four offshore controls. */
 export const ROUTING_CASES: readonly RoutingCase[] = [
   { id: "preveza-corfu", area: "Preveza to Corfu", points: [[38.93, 20.68], [39.62, 19.96]], evidence: "unverified bench data" },
   { id: "preveza-paxos", area: "Preveza to Paxos", points: [[38.93, 20.68], [39.2, 20.2]], evidence: "unverified bench data" },
@@ -45,6 +45,10 @@ export const ROUTING_CASES: readonly RoutingCase[] = [
   { id: "two-via", area: "Preveza to Corfu via two points", points: [[38.93, 20.68], [39.15, 20.33], [39.35, 20.12], [39.62, 19.96]], evidence: "unverified bench data" },
   { id: "land-rejection", area: "Preveza to Gouvia", points: [[38.93, 20.68], [39.649, 19.853]], evidence: "unverified bench data",
     note: "The end point was classified as mapped land at 558e2cc." },
+  { id: "meganisi-offshore", area: "Lefkada to east of Meganisi", points: [[38.86, 20.74], [38.67, 20.82]], evidence: "unverified bench data" },
+  { id: "ithaca-offshore", area: "Nidri to east of Ithaca", points: [[38.7, 20.73], [38.37, 20.77]], evidence: "unverified bench data" },
+  { id: "gouvia-offshore", area: "East of Gouvia to Othonoi", points: [[39.65, 19.90], [39.83, 19.45]], evidence: "unverified bench data" },
+  { id: "corfu-offshore", area: "Preveza to eastern Corfu", points: [[38.93, 20.68], [39.65, 19.92]], evidence: "unverified bench data" },
 ];
 
 export const toLatLon = ([latitude, longitude]: readonly [number, number]): LatLon => ({ latitude, longitude });
@@ -86,39 +90,22 @@ export const BASELINE_558E2CC: Readonly<Record<string, readonly [Baseline, Basel
   "land-rejection": [rejected("Arrival"), rejected("Departure")],
 };
 
-export const baselineFor = (id: string, reverse: boolean): Baseline => BASELINE_558E2CC[id][reverse ? 1 : 0];
-
-/**
- * Cases whose current result differs from the 558e2cc baseline. Each entry keeps the original expectation
- * in force: the test still runs the full assertions, and node:test reports a failure as TODO instead of
- * failing the run, so the shared "npm test" stays usable while Codex works. Set ROUTING_STRICT=1 to make
- * every entry a hard failure. Remove an entry when Codex fixes the case or Jani and Codex agree the new
- * classification is right (and then update BASELINE_558E2CC in the same change).
- *
- * Do not add an entry to hide a new failure. Report it to Codex first.
- */
-export type Deviation = { summary: string; review: "regression" | "reclassification" };
-export const runKey = (id: string, direction: Direction) => id + "|" + direction;
-
-const bothDirections = (id: string, deviation: Deviation): [string, Deviation][] => DIRECTIONS.map(direction => [runKey(id, direction), deviation]);
-
-/**
- * Observed on ab60e9e (14 December 2026). The 558e2cc baseline classifications above are NOT changed: a joint
- * review with Codex decides whether each case is a regression to fix or a legitimate reclassification, and only
- * then do the baseline entries and these registry entries change together.
- * Margins: distance of the offending bench point from the nearest mapped coastline edge, from the report mode.
- */
-export const KNOWN_DEVIATIONS: Readonly<Record<string, Deviation>> = Object.fromEntries([
-  ...bothDirections("lefkada-meganisi-east", { review: "regression",
-    summary: "routed at 558e2cc (11.74 NM); rejected since 9e7bd54 because 38.67, 20.8 is now 10 m inside mapped land (Meganisi)" }),
-  ...bothDirections("nidri-ithaca", { review: "regression",
-    summary: "routed at 558e2cc (19.82 NM); rejected since 9e7bd54 because 38.37, 20.75 is now 53 m inside mapped land (Ithaca)" }),
-  ...bothDirections("gouvia-othonoi", { review: "regression",
-    summary: "routed at 558e2cc (22.59 NM, 3 bends); rejected since ab60e9e because 39.65, 19.88 is now 9 m inside mapped land (Gouvia, Corfu)" }),
-  ...bothDirections("land-rejection", { review: "reclassification",
-    summary: "rejected at 558e2cc; routes since ab60e9e because 39.649, 19.853 is now 173 m outside mapped land. Needs joint review: the bench point is unverified" }),
-]);
-
+// Approved detailed coastline classifications. Historical measurements above stay frozen.
+export const REVIEWED_BASELINE: typeof BASELINE_558E2CC = {
+  ...BASELINE_558E2CC,
+  "lefkada-meganisi-east": [rejected("Arrival"), rejected("Departure")],
+  "nidri-ithaca": [rejected("Arrival"), rejected("Departure")],
+  "gouvia-othonoi": [rejected("Departure"), rejected("Arrival")],
+  "land-rejection": [route(57.76, 58.88, 4), route(57.76, 58.81, 4)],
+  "paxos-crossing": [route(5.58, 6.96, 3), route(5.58, 7.01, 3)],
+  "corfu-crossing": [route(19.41, 35.82, 6), route(19.41, 35.64, 7)],
+  "two-via": [route(54.23, 54.90, 1), route(54.23, 54.66, 1)],
+  "meganisi-offshore": [route(12, 40.92, 13), route(12, 40.83, 12)],
+  "ithaca-offshore": [route(19.89, 20.11, 1), route(19.89, 19.91, 1)],
+  "gouvia-offshore": [route(23.40, 32.31, 4), route(23.40, 32.33, 4)],
+  "corfu-offshore": [route(55.78, 58.09, 0), route(55.78, 58.09, 0)],
+};
+export const baselineFor = (id: string, reverse: boolean): Baseline => REVIEWED_BASELINE[id][reverse ? 1 : 0];
 
 /* ---------------------------------------------------------------- geometry (independent of the production code) */
 

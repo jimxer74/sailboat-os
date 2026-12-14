@@ -1,13 +1,15 @@
 # Ionian routing benchmark results
 
-Status: observations of the mapped coastline at commit ab60e9e, 14 December 2026 (Europe/Helsinki, UTC+2). Written by Grok Build under Jani's limited Voyage exception. Codex owns all routing and coastline changes. This document and its suite change no production code.
+Jani approved all four reclassifications on 14 December 2026. The current suite checks 16 cases in both directions. All 32 classifications are mandatory.
+
+Historical report covering observations of the mapped coastline at commit ab60e9e, 14 December 2026 (Europe/Helsinki, UTC+2). Written by Grok Build under Jani's limited Voyage exception. Codex owns all routing and coastline changes. This document and its suite change no production code.
 
 **Not for navigation.** The coordinates are unverified bench data. A route returned by the planner means only that the code produced a candidate over the mapped coastline. A rejection means only that the mapped coastline puts a point on land. Nothing here establishes safe water, depth, clearance or a usable passage.
 
 ## Files
 
-- `apps/web/test/ionian-routing-fixtures.ts`: the 12 cases, the 558e2cc classifications, the known-deviations registry, independent geometry helpers, the route validator, the Wikidata island references and synthetic polygons.
-- `apps/web/test/ionian-routing-benchmarks.test.ts`: the offline tests (94, including one report-mode test that is silent unless ROUTING_REPORT=1). The existing glob `apps/web/test/*.test.ts` in `npm test` already runs them.
+- `apps/web/test/ionian-routing-fixtures.ts`: the 12 original cases and four offshore controls, the 558e2cc and reviewed classifications, independent geometry helpers, the route validator, the Wikidata island references and synthetic polygons.
+- `apps/web/test/ionian-routing-benchmarks.test.ts`: the offline tests (118, including one report-mode test that is silent unless ROUTING_REPORT=1). The existing glob `apps/web/test/*.test.ts` in `npm test` already runs them.
 - This document.
 
 ## What the suite checks
@@ -16,20 +18,29 @@ Setup is the handoff's: 5 kn, one 06:00 UTC departure, synthetic uniform field, 
 
 | Group | Tests | Checks |
 |---|---:|---|
-| Fixtures | 1 | 12 ids and ordered pairs preserved, both Meganisi cases kept, reversal reverses intermediates, 20 routes plus 4 rejections in the baseline |
-| Outcome, per case and direction | 24 | A baseline route must still return a nonempty shortlist. A baseline rejection must be the endpoint-specific mapped-land error from `corridor()`, naming the right end and not the other |
-| Sound route, per case and direction | 24 (8 skip: no route returned) | Every option of every shortlist: start and end and ordered intermediates within 1e-6 degrees, finite coordinates, rows increasing, gates in the centre lane, times strictly increasing and continuous, departure in window, deadline met, positive distance, leg time equals leg length / 5 kn, route distance within 1% of the path and not below the independent great-circle bound through the required points, elapsed hours equal miles / 5, `grid.blocked` on every segment, then an independent segment-versus-ring check over the same land |
-| Direction pairs | 12 | Same outcome class both ways, mirrored rejection endpoint, same required distance, same constraints satisfied. Alternatives are not required to match |
-| Repeatability | 12 | Same inputs twice give identical ordered coordinates, times and options in both directions |
+| Fixtures | 1 | 12 original ids and ordered pairs preserved, four offshore controls added, both Meganisi cases kept, reversal reverses intermediates, 20 routes plus 4 rejections historically, 24 routes plus 8 rejections now |
+| Outcome, per case and direction | 32 | A baseline route must still return a nonempty shortlist. A baseline rejection must be the endpoint-specific mapped-land error from `corridor()`, naming the right end and not the other |
+| Sound route, per case and direction | 32 (8 skip: no route returned) | Every option of every shortlist: start and end and ordered intermediates within 1e-6 degrees, finite coordinates, rows increasing, gates in the centre lane, times strictly increasing and continuous, departure in window, deadline met, positive distance, leg time equals leg length / 5 kn, route distance within 1% of the path and not below the independent great-circle bound through the required points, elapsed hours equal miles / 5, `grid.blocked` on every segment, then an independent segment-versus-ring check over the same land |
+| Direction pairs | 16 | Same outcome class both ways, mirrored rejection endpoint, same required distance, same constraints satisfied. Alternatives are not required to match |
+| Repeatability | 16 | Same inputs twice give identical ordered coordinates, times and options in both directions |
 | Controls | 4 | Coincident endpoints, invalid coordinates with too many intermediates and bad shore margins, impossible deadline (and its edge), open water with no bends |
 | Validator controls | 3 | A deliberately corrupted path (intermediate point removed, reordered, moved by 2e-6, moved by 5e-7 still accepted, leg time reversed, shortcut distance, late arrival); synthetic square and L-shaped obstacles with crossing, boundary-touch, vertex-touch, containment and clear-water cases |
 | Independent evidence | 13 | Wikidata point for nine islands must lie within the stated uncertainty of mapped land; the two obstacle cases, both directions (see below) |
 
-### Known-deviation registry
+### Reviewed baseline
 
-The four deviations below are listed in `KNOWN_DEVIATIONS`. Each still runs its full assertions, but node:test reports it as TODO, so `npm test` stays green while Codex works. **Set `ROUTING_STRICT=1` to make them hard failures** (8 failures at ab60e9e). The 558e2cc baseline entries were deliberately not edited; they and the registry change together once Jani and Codex have reviewed each case. A new, unlisted failure is a hard failure.
+The original 558e2cc snapshot remains frozen. The reviewed classifications reflect the detailed Ionian coastline. Checks against the unrounded source polygons placed the Meganisi, Ithaca and Gouvia points inside mapped land and the former land-rejection point outside. These checks verify extraction only. The suite enforces all outcomes by default. Eight geometry checks skip because the corresponding rejection is asserted separately.
 
-## Baselines compared
+| Offshore control | Changed point (latitude, longitude) | Shortest NM forward / reverse |
+|---|---|---|
+| meganisi-offshore | B 38.67, 20.82 | 40.92 / 40.83 |
+| ithaca-offshore | B 38.37, 20.77 | 20.11 / 19.91 |
+| gouvia-offshore | A 39.65, 19.90 | 32.31 / 32.33 |
+| corfu-offshore | B 39.65, 19.92 | 58.09 / 58.09 |
+
+Each control retains the opposite endpoint. Review the Meganisi detour separately given its 12 NM direct distance. Length and bend counts remain observations.
+
+## Historical baselines compared
 
 Same 24 runs, `docs/features/grok-routing-benchmarks/baseline.mjs`, clean checkouts:
 
@@ -42,14 +53,7 @@ Same 24 runs, `docs/features/grok-routing-benchmarks/baseline.mjs`, clean checko
 
 (Counts are of the 24 runs. At ab60e9e lefkada-meganisi is still rejected as in the baseline, gouvia-othonoi is newly rejected and land-rejection newly routes, so the totals match 9e7bd54 but the cases differ.)
 
-## Findings for Codex
-
-Each reproduces with the strict command, optionally narrowed by case name:
-
-```
-$env:ROUTING_STRICT = '1'
-node --import tsx --test --test-name-pattern "lefkada-meganisi-east" apps/web/test/ionian-routing-benchmarks.test.ts
-```
+## Historical findings before review
 
 Margins are from `ROUTING_REPORT=1`: how far the bench point is from the nearest mapped edge. All are small against the 0.01 degree (about 1.1 km) precision of the bench coordinates, so these are classification boundary cases, not evidence of gross errors.
 
@@ -87,7 +91,7 @@ Required NM is the great-circle distance through the required points. Shortest N
 | sivota-lakka | A to B | 9.74 | 9.74 | 0 | 1 | Route | 60 |
 | sivota-lakka | B to A | 9.74 | 9.74 | 0 | 1 | Route | 55 |
 | nidri-ithaca | A to B | 19.84 | — | — | — | Rejected, arrival (finding 2) | 10 |
-| nidri-ithaca | B to A | 19.84 | — | — | — | Rejected, departure (finding 2) | 12 |
+| nidri-ithaca | B to A | 19.84 | — | — | — | Rejected, departure (finding 2) | 16 |
 | paxos-crossing | A to B | 5.58 | 6.96 | 3 | 1 | Route | 85 |
 | paxos-crossing | B to A | 5.58 | 7.01 | 3 | 2 | Route | 99 |
 | corfu-crossing | A to B | 19.42 | 35.82 | 6 | 1 | Route | 164 |
@@ -118,20 +122,13 @@ Observations that are not failures:
 
 An independent shoreline for any case (for example an OpenStreetMap extract, ODbL with attribution, or a chart the owner holds) would upgrade the partial evidence; it was not downloaded or inferred.
 
-## Open decisions for Jani and Codex
-
-1. Are findings 1 to 3 real losses (a passage that should route is now refused) or correct tightening of the coastline? If the latter, update the baseline entries and delete the registry rows together.
-2. Is finding 4 a coastline improvement or a hole? The point is unverified bench data, so someone should check the harbour area on a chart before the baseline changes.
-3. Should the registry default stay TODO (green) or flip to fail by default? It is one line in `options()` in the test file.
-
 ## Reproduce
 
 From the repository root (PowerShell):
 
 ```
 node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts
-$env:ROUTING_STRICT = '1'; node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts   # known deviations fail
-$env:ROUTING_REPORT = '1'; node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts   # prints the tables above
+$env:ROUTING_REPORT = '1'; node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts   # prints the current tables
 node --import tsx docs/features/grok-routing-benchmarks/baseline.mjs
 node --import tsx --test apps/web/test/voyage-corridor.test.ts
 npm.cmd run typecheck

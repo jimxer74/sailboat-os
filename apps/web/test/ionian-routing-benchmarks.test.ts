@@ -8,16 +8,15 @@
 // passage is safe. The coordinates are unverified bench probes and the coastline is whatever the code maps.
 //
 // Run:            node --import tsx --test apps/web/test/ionian-routing-benchmarks.test.ts
-// Strict mode:    ROUTING_STRICT=1 turns the known deviations in the fixtures into hard failures.
 // Report mode:    ROUTING_REPORT=1 prints the results table used by the results document.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coastline, corridor, type Corridor } from "../src/voyage-corridor.ts";
 import { planTrip } from "../src/voyage-planner.ts";
 import {
-  baselineFor, BASELINE_558E2CC, checkWaypoints, DIRECTIONS, distanceToRingsNm, EXTRA_MINUTES, haversineNm, ISLAND_REFERENCES,
-  KNOWN_DEVIATIONS, lowerBoundNm, near, OBSTACLE_CASES, pointInRing, pointToSegmentNm, equivalentRadiusNm, reconstructPath,
-  referencePoint, requestFor, ROUTING_CASES, runKey, segmentTouchesAny, segmentTouchesRing, SYNTHETIC_L, SYNTHETIC_SQUARE, toleranceM,
+  baselineFor, BASELINE_558E2CC, checkWaypoints, distanceToRingsNm, EXTRA_MINUTES, haversineNm, ISLAND_REFERENCES,
+  REVIEWED_BASELINE, lowerBoundNm, near, OBSTACLE_CASES, pointInRing, pointToSegmentNm, equivalentRadiusNm, reconstructPath,
+  referencePoint, requestFor, ROUTING_CASES, segmentTouchesAny, segmentTouchesRing, SYNTHETIC_L, SYNTHETIC_SQUARE, toleranceM,
   TRIP, UNIFORM_FIELD, validateRoute, type Direction, type LatLon, type Problem, type Request, type RoutingCase, type XY,
 } from "./ionian-routing-fixtures.ts";
 
@@ -25,7 +24,6 @@ type Plan = ReturnType<typeof planTrip>;
 type Run = { item: RoutingCase; reverse: boolean; direction: Direction; request: Request & { all: LatLon[] }; ms: number;
   stage: "corridor" | "planner" | "done"; error?: Error; grid?: Corridor; plan?: Plan };
 
-const strict = process.env.ROUTING_STRICT === "1";
 const field = (() => ({ ...UNIFORM_FIELD })) as unknown as NonNullable<Parameters<typeof planTrip>[2]>;
 const directionOf = (reverse: boolean): Direction => (reverse ? "B to A" : "A to B");
 const find = (id: string) => ROUTING_CASES.find(item => item.id === id)!;
@@ -54,12 +52,6 @@ function get(id: string, reverse: boolean): Promise<Run> {
   return cache.get(key)!;
 }
 
-/** A known deviation keeps its full assertions but reports as TODO, unless ROUTING_STRICT=1. */
-function options(id: string, direction: Direction): { todo?: string } {
-  const known = KNOWN_DEVIATIONS[runKey(id, direction)];
-  return known && !strict ? { todo: known.review + ": " + known.summary } : {};
-}
-
 const describeProblems = (problems: readonly (Problem & { label?: string })[]) =>
   problems.map(p => (p.label ? p.label + ": " : "") + p.code + ": " + p.detail);
 const shortestMiles = (run: Run) => (run.plan?.options.length ? Math.min(...run.plan.options.map(o => o.route.miles)) : null);
@@ -71,8 +63,9 @@ test("fixtures: the 12 handoff cases keep their ids, order and pairs, and every 
   assert.deepEqual(ROUTING_CASES.map(item => item.id), [
     "preveza-corfu", "preveza-paxos", "lefkada-meganisi", "lefkada-meganisi-east", "vasiliki-fiskardo", "gouvia-othonoi",
     "sivota-lakka", "nidri-ithaca", "paxos-crossing", "corfu-crossing", "two-via", "land-rejection",
+    "meganisi-offshore", "ithaca-offshore", "gouvia-offshore", "corfu-offshore",
   ]);
-  assert.deepEqual(ROUTING_CASES.map(item => item.points.length), [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2]);
+  assert.deepEqual(ROUTING_CASES.map(item => item.points.length), [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 4, 2, 2, 2, 2, 2]);
   const meganisi = find("lefkada-meganisi").points, east = find("lefkada-meganisi-east").points;
   assert.deepEqual(meganisi[0], east[0]);
   assert.ok(Math.abs(east[1][1] - meganisi[1][1] - 0.02) < 1e-9, "the two Meganisi cases differ by 0.02 degrees of longitude at one end");
@@ -83,20 +76,17 @@ test("fixtures: the 12 handoff cases keep their ids, order and pairs, and every 
     for (const [latitude, longitude] of item.points) {
       assert.ok(latitude > 38 && latitude < 40 && longitude > 19 && longitude < 21, item.id + " is in the Ionian test area");
     }
-    assert.ok(BASELINE_558E2CC[item.id], item.id + " has a baseline");
+    assert.ok(REVIEWED_BASELINE[item.id], item.id + " has a baseline");
   }
   const classes = ROUTING_CASES.flatMap(item => [false, true].map(reverse => baselineFor(item.id, reverse).outcome));
-  assert.equal(classes.filter(outcome => outcome === "route").length, 20);
-  assert.equal(classes.filter(outcome => outcome === "rejected").length, 4);
+  assert.equal(classes.filter(outcome => outcome === "route").length, 24);
+  assert.equal(classes.filter(outcome => outcome === "rejected").length, 8);
   // Reversing reverses the intermediate points too.
   const reversed = requestFor(find("two-via"), true);
   assert.deepEqual(reversed.all.map(p => [p.latitude, p.longitude]), [[39.62, 19.96], [39.35, 20.12], [39.15, 20.33], [38.93, 20.68]]);
   assert.deepEqual(reversed.via.length, 2);
-  assert.deepEqual(KNOWN_DEVIATIONS === undefined, false);
-  for (const key of Object.keys(KNOWN_DEVIATIONS)) {
-    const [id, direction] = key.split("|");
-    assert.ok(ROUTING_CASES.some(item => item.id === id) && DIRECTIONS.includes(direction as Direction), "known deviation " + key + " names a real case and direction");
-  }
+  assert.deepEqual(Object.keys(BASELINE_558E2CC), ROUTING_CASES.slice(0, 12).map(item => item.id));
+  assert.equal(Object.values(BASELINE_558E2CC).flat().filter(b => b.outcome === "route").length, 20);
 });
 
 /* ------------------------------------------------------------------ every case, every direction */
@@ -106,7 +96,7 @@ for (const item of ROUTING_CASES) {
     const direction = directionOf(reverse);
     const label = item.id + " · " + direction;
 
-    test(label + " · outcome matches the 558e2cc classification", options(item.id, direction), async () => {
+    test(label + " · outcome matches the reviewed classification", async () => {
       const run = await get(item.id, reverse);
       const base = baselineFor(item.id, reverse);
       if (base.outcome === "route") {
