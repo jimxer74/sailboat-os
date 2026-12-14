@@ -1,0 +1,126 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseHTML } from "linkedom";
+import { plannerView } from "../src/voyage-planner-view.ts";
+import { cacheAge, hour } from "../src/ionian-forecast.ts";
+import { plannerPoints } from "../src/voyage-weather.ts";
+
+const start = Date.UTC(2026, 11, 13);
+// Same shape as the Open-Meteo responses in voyage-weather.test.ts: 48 hourly values from today UTC.
+const request: typeof fetch = async url => {
+  const time = Array.from({ length: 48 }, (_, i) => (start + i * hour) / 1000);
+  const wind = String(url).includes("wind_speed_10m");
+  const field = wind ? "wind_speed_10m" : "wave_height";
+  const direction = wind ? "wind_direction_10m" : "wave_direction";
+  return Response.json(plannerPoints.map((point, location_id) => ({
+    ...point, location_id, utc_offset_seconds: 0,
+    hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
+    hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
+  })).reverse());
+};
+const tick = () => new Promise(resolve => setImmediate(resolve));
+
+function setup(fetcher: typeof fetch, now: () => number, storage?: Map<string, string>) {
+  const { document, Event } = parseHTML("<html></html>");
+  if (storage) Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value) } });
+  const view = plannerView(document, fetcher, now);
+  const $ = (selector: string) => view.querySelector<HTMLElement>(selector)!;
+  return { view, $, Event,
+    weather: () => $(".passage-summary").querySelectorAll("dd")[1].textContent!,
+    selected: () => $(".passage-summary").querySelectorAll("dd")[2].textContent!,
+    cards: () => view.querySelectorAll(".planner-options article").length,
+    tracks: () => view.querySelectorAll("polyline").length,
+    submit: () => $("form").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+    recovery: () => Array.from(view.querySelectorAll(".planner-recovery:not([hidden]) button"), b => b.textContent) };
+}
+
+test("saved, failed and expired forecasts are explicit states and never fall back to simulation", async () => {
+  let time = start, fail = false, calls = 0;
+  const storage = new Map<string, string>();
+  const ui = setup(async url => { calls++; return fail ? Response.error() : request(url); }, () => time, storage);
+  assert.equal(calls, 0, "no implicit download");
+  assert.match(ui.weather(), /Offline simulation · Not a forecast/);
+  assert.equal(ui.$(".simulate").getAttribute("aria-pressed"), "true");
+  assert.match(ui.$(".weather-mode").textContent!, /Now using · Offline simulation/);
+  assert.match(ui.view.textContent!, /Refresh sends \d+ points/);
+  ui.$(".refresh").click();
+  assert.match(ui.weather(), /Downloading forecast/);
+  await tick();
+  assert.equal(calls, 2);
+  assert.match(ui.weather(), /Downloaded forecast/);
+  assert.equal(ui.$(".cached").getAttribute("aria-pressed"), "true");
+  assert.match(ui.$(".weather-state").textContent!, /Downloaded .* UTC · Refresh by .* UTC · Last wind and wave pair/);
+  assert.match(ui.selected(), /Option 1 · .* · Forecast$/);
+  assert.ok(ui.cards() > 0 && ui.tracks() > 0);
+  assert.equal(storage.size, 1, "the download is cached locally");
+
+  // A reloaded page offers the saved forecast but keeps simulation until it is chosen.
+  const reloaded = setup(async () => assert.fail("unexpected download"), () => time, storage);
+  assert.equal(reloaded.$<HTMLButtonElement>(".cached" as never) && (reloaded.$(".cached") as HTMLButtonElement).disabled, false);
+  assert.match(reloaded.weather(), /Offline simulation/);
+  reloaded.$(".cached").click();
+  assert.match(reloaded.weather(), /Downloaded forecast/);
+  assert.match(reloaded.selected(), /Forecast$/);
+
+  fail = true;
+  ui.$(".refresh").click();
+  await tick();
+  const attempts = calls;
+  assert.match(ui.weather(), /Forecast unavailable/);
+  assert.match(ui.$(".voyage-flag").textContent!, /Forecast unavailable/);
+  assert.equal(ui.cards(), 0);
+  assert.equal(ui.tracks(), 0);
+  ui.submit();
+  assert.equal(ui.cards(), 0, "a failed download never substitutes simulation");
+  assert.equal(calls, attempts, "no automatic retry");
+  assert.match(ui.selected(), /forecast download failed/);
+  ui.$(".cached").click();
+  assert.ok(ui.cards() > 0);
+  assert.match(ui.weather(), /Downloaded forecast/);
+
+  time += cacheAge;
+  ui.submit();
+  assert.equal(ui.cards(), 0);
+  assert.equal(ui.tracks(), 0);
+  assert.match(ui.selected(), /No option · .*expired/i);
+  assert.deepEqual(ui.recovery(), ["Go to Refresh forecast", "Change the departure date"]);
+  ui.$(".simulate").click();
+  assert.match(ui.weather(), /Offline simulation/);
+  assert.ok(ui.cards() > 0);
+  assert.deepEqual(ui.recovery(), []);
+});
+
+test("missing forecast hours stay unknown and lead to the date and refresh controls", async () => {
+  const ui = setup(request, () => start);
+  ui.$(".refresh").click();
+  await tick();
+  assert.ok(ui.cards() > 0);
+  const date = ui.view.querySelector<HTMLInputElement>('[name="forecast-date"]')!;
+  date.value = "2026-12-15";
+  date.dispatchEvent(new ui.Event("change"));
+  assert.equal(ui.cards(), 0);
+  assert.equal(ui.tracks(), 0);
+  assert.match(ui.$(".planner-status").textContent!, /without complete forecast coverage/);
+  assert.match(ui.selected(), /No option found/);
+  assert.deepEqual(ui.recovery(), ["Change the departure date", "Go to Refresh forecast", "Edit points on the map"]);
+  assert.match(ui.weather(), /Downloaded forecast/);
+});
+
+test("forecast options and advanced controls stay discoverable and report what is switched on", () => {
+  const ui = setup(async () => assert.fail("unexpected download"), () => start);
+  const options = ui.$(".forecast-options > summary");
+  const advanced = ui.$(".planner-advanced > summary");
+  assert.match(advanced.textContent!, /Now: Fixed speed/);
+  for (const name of ["planner-ensemble", "planner-currents", "planner-turns", "crew-enabled"])
+    assert.ok(ui.view.querySelector(`details [name="${name}"]`), name);
+  for (const selector of ["[data-model='sail']", "[data-model='fallback']", ".voyage-stress", "a[href*='open-meteo.com']", "a.navily"])
+    assert.ok(ui.view.querySelector(selector), selector);
+  const currents = ui.view.querySelector<HTMLInputElement>('[name="planner-currents"]')!;
+  currents.checked = true;
+  currents.dispatchEvent(new ui.Event("change"));
+  assert.match(options.textContent!, /On: ocean currents/);
+  ui.$("[data-model='sail']").click();
+  assert.match(advanced.textContent!, /Now: Sail only/);
+  assert.match(ui.view.querySelector(".voyage-flag")!.textContent!, /prototype/i);
+});
