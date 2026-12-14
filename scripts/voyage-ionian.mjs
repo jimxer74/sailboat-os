@@ -1,6 +1,6 @@
 // node scripts/voyage-ionian.mjs data/land-polygons-split-4326-20261214.zip
 import { createHash } from "node:crypto";
-import { createReadStream, writeFileSync } from "node:fs";
+import { createReadStream, mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 
@@ -11,7 +11,11 @@ const digest = hash.digest("hex");
 console.log(digest);
 if (digest !== "59d3c0484ce5d5efae805d4b79a50076634e7858f77e351d2cec0c6ee1a63d52") throw Error("Unexpected OSM archive. Check the source date and compare the routing fixtures before updating.");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-const lines = [];
+const areas = [
+  { id: "ionian", name: "Ionian", west: 14, south: 35, east: 24, north: 41.5 },
+  { id: "baltic", name: "Baltic", west: 9, south: 53, east: 31, north: 66.5 },
+  { id: "atlantic", name: "Eastern Atlantic", west: -27.5, south: 14, east: -5, north: 44 },
+].map(area => ({ ...area, lines: [] }));
 let vertices = 0;
 
 function encode(points) {
@@ -32,13 +36,14 @@ function encode(points) {
       encoded += alphabet[bits];
     }
   }
-  lines.push([...min, ...max, encoded].join(","));
+  return { west: min[0], south: min[1], east: max[0], north: max[1], line: [...min, ...max, encoded].join(",") };
 }
 
 function record(buf) {
   if (buf.readInt32LE(0) !== 5) throw Error("Expected a polygon record");
   const [w,s,e,n] = [4,12,20,28].map(offset => buf.readDoubleLE(offset));
-  if (e < 14 || w > 24 || n < 35 || s > 41.5) return;
+  const targets = areas.filter(area => e >= area.west && w <= area.east && n >= area.south && s <= area.north);
+  if (!targets.length) return;
   const count = buf.readInt32LE(36), total = buf.readInt32LE(40);
   if (count < 1 || 44 + count * 4 + total * 16 !== buf.length) throw Error("Invalid polygon layout");
   for (let part = 0; part < count; part++) {
@@ -51,7 +56,8 @@ function record(buf) {
     }
     // Retain original rings. Clipping a concave coastline into cells can create
     // artificial connecting edges across water at the internal seams.
-    encode(points);
+    const ring = encode(points);
+    for (const area of targets) area.lines.push(ring);
   }
 }
 
@@ -80,8 +86,35 @@ for (const member of members) {
   }
   if ((await finished)[0] !== 0 || !expected || bytes !== expected || pending.length) throw Error("Incomplete shapefile");
 }
-if (!lines.length) throw Error("Empty extract");
+
 const notice = "// © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright\n" +
   "// Modified land extract. See scripts/voyage-ionian.mjs and docs/voyage-demo.md.\n";
-writeFileSync("apps/web/src/voyage-ionian-land.ts", notice + "export default \`" + lines.join("\n") + "\`;\n");
-console.log(`${members.length} files, ${lines.length} land rings, ${vertices} points`);
+const root = "apps/web/src";
+mkdirSync(root + "/voyage-coasts", { recursive: true });
+const manifest = [];
+for (const { lines, id, ...area } of areas) {
+  if (!lines.length) throw Error("Empty " + id);
+  if (id !== "ionian") lines.sort((a, b) => Math.floor(a.west) - Math.floor(b.west) || a.south - b.south);
+  const chunks = [];
+  let size = 0, group = [];
+  function flush() {
+    const path = id === "ionian" ? "voyage-ionian-land" : "voyage-coasts/" + id + "-" + chunks.length;
+    const body = group.map(r => r.line).join("\n");
+    writeFileSync(root + "/" + path + ".ts", notice + "export default `" + body + "`;\n");
+    const box = group.reduce((b, r) => ({ west: Math.min(b.west,r.west), south: Math.min(b.south,r.south),
+      east: Math.max(b.east,r.east), north: Math.max(b.north,r.north) }), { west: 180, south: 90, east: -180, north: -90 });
+    chunks.push("    { ..."+JSON.stringify(box)+", load: () => import(\"./"+path+"\") }");
+    group = [];
+    size = 0;
+  }
+  for (const ring of lines) {
+    if (size && size + ring.line.length > 1800000 && id !== "ionian") flush();
+    size += ring.line.length + 1;
+    group.push(ring);
+  }
+  if (size) flush();
+  manifest.push("  { ..."+JSON.stringify(area)+", chunks: [\n"+chunks.join(",\n")+"\n  ] }");
+  console.log(id, lines.length, "rings", chunks.length, "chunks");
+}
+writeFileSync(root + "/voyage-coast-index.ts", notice + "export const regions = [\n" + manifest.join(",\n") + "\n];\n");
+console.log(vertices, "vertices");

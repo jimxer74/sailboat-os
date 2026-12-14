@@ -23,33 +23,34 @@ function setup() {
   return { view, $, status, wait };
 }
 
-test("engine coverage: short Ionian route is covered, open water inside the detailed area is reported unknown (engine issue), outside coverage is unknown", async () => {
+test("engine coverage: short Ionian route is covered, open water inside the detailed area is covered, outside coverage is unknown", async () => {
   const short = await corridor(start, sea);
   assert.equal(short.coverage.covered, true);
   const open = await corridor(P(38.55, 20.3), P(38.75, 20.25));
   assert.equal(open.land.length, 0);
-  // Documents the current engine behaviour. When Codex fixes routeCoverage, this flips to true and the wizard shows the route.
-  assert.equal(open.coverage.covered, false);
-  assert.match(open.coverage.reason!, /No coastline polygons/);
+  assert.equal(open.coverage.covered, true);
   const outside = await corridor(P(42.5, 16.0), P(42.7, 16.2));
   assert.equal(outside.coverage.covered, false);
   assert.match(outside.coverage.reason!, /does not cover/);
 });
 
-test("a coverage-unknown result reaches the user as a clear status message and leaves Next disabled", async () => {
+test("covered open water enables Next and an outside route stays unknown", async () => {
   const ui = setup();
   ui.view.addPoint(P(38.55, 20.3)); ui.view.addPoint(P(38.75, 20.25));
   await ui.view.createRoute();
   await ui.wait(() => !/Checking/.test(ui.status()), "answer");
-  assert.match(ui.status(), /^Route not shown: coastline coverage is unknown, so land clearance cannot be confirmed\. No coastline polygons returned/);
-  assert.equal(ui.view.route, undefined);
-  assert.equal(ui.view.querySelector(".wz-route"), null);
-  assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, true);
-  assert.equal(ui.view.list.points.length, 2, "pins are not moved");
+  assert.match(ui.status(), /^Route created/);
+  assert.ok(ui.view.route);
+  assert.ok(ui.view.querySelector(".wz-route"));
+  assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, false);
   const adriatic = setup();
   adriatic.view.addPoint(P(42.5, 16.0)); adriatic.view.addPoint(P(42.7, 16.2));
   await adriatic.view.createRoute();
   await adriatic.wait(() => !/Checking/.test(adriatic.status()), "answer");
+  assert.equal(adriatic.view.route, undefined);
+  assert.equal(adriatic.view.querySelector(".wz-route"), null);
+  assert.equal(adriatic.$<HTMLButtonElement>(".wz-next").disabled, true);
+  assert.equal(adriatic.view.list.points.length, 2, "pins are not moved");
   assert.match(adriatic.status(), /^Route not shown: .*Detailed coastline does not cover the entire route/);
 });
 

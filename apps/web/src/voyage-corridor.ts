@@ -1,3 +1,4 @@
+import { regions } from "./voyage-coast-index";
 import { coastalDetour, maxSections } from "./voyage-detour";
 import type { Point } from "./ionian-forecast";
 import { touchesLand } from "./voyage-coast";
@@ -39,7 +40,15 @@ function clip(points: XY[], axis: 0 | 1, bound: number, sign: number) {
 
 
 export type View = { mid: Point; radius: number; scale: number };
-export const region = { west: 14, south: 35, east: 24, north: 41.5 };
+type Box = { west: number; south: number; east: number; north: number };
+export const region: Box = regions[0];
+function intersects(a: Box, b: Box) {
+  return a.east >= b.west && a.west <= b.east && a.north >= b.south && a.south <= b.north;
+}
+function contains(area: Box, box: Box) {
+  return box.west <= box.east && box.south <= box.north && box.west > area.west &&
+    box.east < area.east && box.south > area.south && box.north < area.north;
+}
 function bounds({ mid, radius, scale }: View) {
   return { west: mid.longitude - radius / scale, east: mid.longitude + radius / scale,
     south: mid.latitude - radius, north: mid.latitude + radius };
@@ -47,10 +56,11 @@ function bounds({ mid, radius, scale }: View) {
 
 export function coverage(view?: View) {
   if (!view) return "Natural Earth";
-  const { west, east, south, north } = bounds(view);
-  if (east < region.west || west > region.east || north < region.south || south > region.north) return "Natural Earth";
-  return west > region.west && east < region.east && south > region.south && north < region.north
-    ? "Ionian detail" : "Ionian detail + Natural Earth";
+  const box = bounds(view);
+  const local = regions.filter(area => intersects(area, box));
+  if (!local.length) return "Natural Earth";
+  return local.map(area => area.name + " detail").join(" + ") +
+    (local.some(area => contains(area, box)) ? "" : " + Natural Earth");
 }
 
 function extract(database: string, precision: number, box: typeof region) {
@@ -67,29 +77,38 @@ function extract(database: string, precision: number, box: typeof region) {
 
 export async function coastline(view: View) {
   const box = bounds(view);
-  const source = coverage(view);
+  const local = regions.filter(area => intersects(area, box));
   const land: XY[][] = [];
-  if (source !== "Natural Earth") {
-    const local = await import("./voyage-ionian-land");
-    land.push(...extract(local.default, 100000, {
-      west: Math.max(box.west, region.west), east: Math.min(box.east, region.east),
-      south: Math.max(box.south, region.south), north: Math.min(box.north, region.north),
-    }));
-  }
-  if (source === "Ionian detail") return land;
-  const world = await import("./voyage-world");
-  const coarse = extract(world.default, 10000, box);
-  if (source === "Natural Earth") return coarse;
-  // Retain Natural Earth only outside the detailed rectangle. Both sources
-  // include the boundary itself so crossing a seam cannot open a thin gap.
-  for (const ring of coarse) {
-    const middle = clip(clip(ring, 0, region.west, 1), 0, region.east, -1);
-    for (const piece of [clip(ring, 0, region.west, -1), clip(ring, 0, region.east, 1),
-      clip(middle, 1, region.south, -1), clip(middle, 1, region.north, 1)]) {
-      if (piece.length) land.push(piece);
+  for (const area of local) {
+    const overlap = {
+      west: Math.max(box.west, area.west), east: Math.min(box.east, area.east),
+      south: Math.max(box.south, area.south), north: Math.min(box.north, area.north),
+    };
+    // Empty ocean is represented by the manifest. Missing chunks must reject
+    // the whole request instead of being mistaken for an empty coastline.
+    for (const chunk of area.chunks) {
+      if (!intersects(chunk, overlap)) continue;
+      const data = (await chunk.load()).default;
+      if (!data) throw Error("Missing detailed coastline for " + area.name);
+      for (const ring of extract(data, 100000, overlap)) land.push(ring);
     }
+    if (contains(area, box)) return land;
   }
-  return land;
+  const world = await import("./voyage-world");
+  let coarse = extract(world.default, 10000, box);
+  // Remove each detailed rectangle from the fallback. Retain both boundaries.
+  for (const area of local) {
+    const outside: XY[][] = [];
+    for (const ring of coarse) {
+      const middle = clip(clip(ring, 0, area.west, 1), 0, area.east, -1);
+      for (const piece of [clip(ring, 0, area.west, -1), clip(ring, 0, area.east, 1),
+        clip(middle, 1, area.south, -1), clip(middle, 1, area.north, 1)]) {
+        if (piece.length) outside.push(piece);
+      }
+    }
+    coarse = outside;
+  }
+  return land.concat(coarse);
 }
 
 // Index once per search area. Most detailed tiles are far from any given leg.
@@ -127,11 +146,10 @@ export type CoastCoverage = { covered: boolean; reason?: string };
 
 // A map's source label describes the viewport. This checks only the actual
 // route envelope and the evidence loaded for this calculation.
-export function routeCoverage(box: typeof region, hasLand: boolean): CoastCoverage {
-  if (!(box.west <= box.east && box.south <= box.north && box.west > region.west &&
-      box.east < region.east && box.south > region.south && box.north < region.north))
+export function routeCoverage(box: Box, loaded: boolean): CoastCoverage {
+  if (!regions.some(area => contains(area, box)))
     return { covered: false, reason: "Detailed coastline does not cover the entire route. Land clearance is unknown." };
-  if (!hasLand) return { covered: false, reason: "No coastline polygons returned for this search. Land clearance is unknown." };
+  if (!loaded) return { covered: false, reason: "Coastline data unavailable. Land clearance is unknown." };
   return { covered: true };
 }
 
@@ -309,7 +327,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const bbox = { west: Math.min(...lon), east: Math.max(...lon), north: Math.max(...lat), south: Math.min(...lat) };
   const legs = route.slice(1).map(({ position, nm }, i) => ({ from: route[i].position, to: position, nm }));
   return { ...grid, land, scale, mid, radius, miles, blocked, clearance, route, legs, bbox,
-    routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage: routeCoverage(bbox, land.length > 0) };
+    routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage: routeCoverage(bbox, true) };
 }
 
 // A* always starts in water. Testing every crossing is sufficient for its

@@ -42,10 +42,12 @@ test("preview geometry avoids land on connected grids and wider detours", async 
 });
 
 test("missing and partial detailed coastline evidence stay unknown", async () => {
-  for (const grid of [await corridor(p(36, 15), p(36, 15.1)), await corridor(p(50, -2), p(50, -1.9))]) {
-    assert.equal(grid.coverage.covered, false);
-    assert.match(grid.coverage.reason!, /unknown/);
-  }
+  const open = await corridor(p(36, 15), p(36, 15.1));
+  assert.equal(open.coverage.covered, true);
+  assert.equal(routeCoverage(open.bbox, false).covered, false);
+  const grid = await corridor(p(50, -2), p(50, -1.9));
+  assert.equal(grid.coverage.covered, false);
+  assert.match(grid.coverage.reason!, /unknown/);
   assert.equal(routeCoverage({ west: 13, east: 16, south: 36, north: 38 }, true).covered, false);
 });
 
