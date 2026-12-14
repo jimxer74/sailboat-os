@@ -1,5 +1,7 @@
 # Recording and offline replay
 
+**Superseded.** New history is recorded by the [time-series recorder](features/time-series-recorder.md), a supervised process with per-path sampling, quality states, gaps, retention, export and replay. This page describes the earlier one-off bench recorder. It is kept so old sessions in `data/history/bench.sqlite` can still be listed, exported and replayed. It gets no new features.
+
 The Windows bench recorder is an optional process for the simulated HR38. Use Node 24 with the project dependencies installed. Node may print an experimental SQLite warning. The alarm service has no dependency on the recorder or its database.
 
 ## Capture a session

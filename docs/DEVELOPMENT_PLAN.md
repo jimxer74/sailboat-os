@@ -57,6 +57,8 @@ The alarm service retains source identity when available and separates observati
 
 The [Windows recorder](history.md) captures selected simulated readings in a separate process. A 45-sample trial produced matching database and export replays. Tests cover retention, reopening, disconnected samples and oversized input. Pi storage endurance and full backup restoration remain open.
 
+The [time-series recorder](features/time-series-recorder.md) supersedes that bench recorder and delivers the cycle 3 prototype early, on 14 December. It runs as its own supervised process with per-path interval, deadband and heartbeat, valid, estimated, stale, missing and invalid states, explicit gaps, retention by age and size, JSONL and CSV export, a read API and replay through the playback feed. A kill test covers power loss. Pi storage endurance and backup restoration are still open.
+
 The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for early owner review. It compares two Preveza to Corfu itineraries at the owner's assumed 5 kn, shows synthetic weather inputs and gaps, and saves scenarios locally. Vessel inputs, real forecast provenance and the wider scenario matrix remain open. The earlier recovery and Pi checks still apply.
 
 An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ionian-test-point) now shows real forecasts at one fixed point. Windows checks covered manual download and offline display. This leaves route-wide coverage, issue times and onboard validation open.

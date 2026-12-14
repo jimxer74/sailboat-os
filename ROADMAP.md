@@ -92,7 +92,7 @@ Not planned yet. These are notes, not a commitment to build them.
 
 ### Time-series log
 
-The January 2027 plan introduces a bounded recorder for selected Signal K paths, including wind, speed, heading, depth and energy. Sampling and retention are configurable. Recording stays local, with gaps reported explicitly. This replaces the earlier unscheduled proposal to retain every datapoint.
+The bounded recorder from the January 2027 plan is built as a first version: the [time-series recorder](docs/features/time-series-recorder.md). It is a separate process that records selected Signal K paths (navigation, wind, pressure, rudder and autopilot state, house and autopilot electrical, solar, attitude) with a per-path interval, deadband and heartbeat, explicit quality states and gaps, and retention by age and size. It stays local. The alarms never read it. This replaces the earlier proposal to retain every datapoint. The notes below build on it and are not planned yet.
 
 When an uplink is up (Starlink, marina Wi-Fi, or a phone hotspot), the log can sync to long-term storage. The data stays the owner's. The file format and the place it lands should both be open, in line with no accounts and no lock-in. A different disk, a different host, or a copy the owner keeps themselves should all be possible.
 

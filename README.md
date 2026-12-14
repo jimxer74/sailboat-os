@@ -76,7 +76,7 @@ Open [http://localhost:8080](http://localhost:8080). Ctrl+C stops every process.
 
 Run `npm run sensors` in a second terminal to see which configured inputs are arriving, their sources and ages, and any clock differences. See the [bench guide](docs/bench-baseline.md#sensor-diagnostics) for an example.
 
-On Node 24, use `npm run history -- record 60` to capture a minute of simulated readings. See [recording and offline replay](docs/history.md) for retention, export and review.
+The [time-series recorder](docs/features/time-series-recorder.md) runs as its own process and keeps a local history of selected Signal K paths, with gaps marked. Read it at `/api/history`, export it with `npm run recorder -- export`, and see its state in **Configure → Recorder health**. Set `SAILBOAT_RECORDER=off` to leave it out. It needs Node 24 (or 22.13+). The older one-off bench recorder, `npm run history`, is kept for reading old sessions ([history.md](docs/history.md)).
 
 Open **Home → Voyage demo** to [compare Preveza to Corfu at 5 kn](docs/voyage-demo.md) using simulated wind and waves. This exercise is for bench review only.
 
@@ -86,6 +86,7 @@ Open **Home → Voyage demo** to [compare Preveza to Corfu at 5 kn](docs/voyage-
 | 3000 | Signal K's own UI and data browser. |
 | 8787 | The alarm engine. The app reaches it through `http://localhost:8080/api`. |
 | 8789 | Notifier. Without a fetched ntfy binary this is the stub at [http://localhost:8789/inbox](http://localhost:8789/inbox). After `npm run ntfy:fetch` it is a local ntfy server. |
+| 8790 | The time-series recorder. The app reaches it through `/api/history` and `/api/recorder` on 8080. |
 | 8443 | Optional HTTPS, after `npm run tls:create`. HTTP on 8080 stays up. |
 
 `npm ci` may warn that an optional native module failed to build (serial port or Bluetooth). Those modules are for a real MacArthur HAT and Victron radio. The fake boat does not use them, and the install still succeeds.
@@ -195,6 +196,7 @@ npm run generate:log
 | [Anchorage and marina data sources](docs/anchorage-data-sources.md) | Research on anchorage and marina data sources (Navily terms, OpenStreetMap/OpenSeaMap, mivport, ActiveCaptain and others), with licences, offline suitability and a sourcing recommendation. Not implemented. |
 | [Release and rollback](docs/release-and-rollback.md) | Reproducible install from a clean clone, playback on other ports, the 14 December 2026 test baseline, release tagging convention and rollback with the data files to keep. |
 | [HR38 inputs inventory](docs/hr38-inputs-inventory.md) | Every boat input SailboatOS uses or plans to use, with Signal K path, expected source, status and how to confirm it at the spring 2027 survey. |
+| [Time-series recorder](docs/features/time-series-recorder.md) | The local history of selected Signal K paths: design, schema, defaults, retention, power-loss handling, API, export and replay, open decisions. |
 | [AGENTS.md](AGENTS.md) | Which coding agent owns which feature area (Codex: Voyage Optimization; Grok Build: Intelligent Watchkeeper), coordination rules, and the safety constraints every change must respect. |
 
 ## Development without the full stack

@@ -81,6 +81,7 @@ Services and ports (defaults):
 | 3000 | Signal K |
 | 8787 | Alarm engine API |
 | 8789 | Notifier (stub or ntfy) |
+| 8790 | Time-series recorder (`/api/history`, `/api/recorder`) |
 | 10112 | Playback feed into Signal K |
 
 ## Cut a release
@@ -141,7 +142,8 @@ Check compatibility before copying old data forward. A build that does not know 
 | `data/autopilot-overload.json` | Autopilot overload thresholds and the on or off switch (off by default; created on the first PUT) | Yes, once it exists |
 | `data/layouts/` | Saved page layouts, one timestamped JSON each | Yes |
 | `data/logbook/entries.jsonl` | The append-only logbook | Yes, always |
-| `data/history/` | Recorder database (`bench.sqlite`) and exported JSONL sessions | Yes |
+| `data/history/` | Time-series recorder database (`recorder.sqlite` with its `-wal` and `-shm` files; stop the service before copying), the old bench recorder (`bench.sqlite`) and exported JSONL sessions | Yes |
+| `data/recorder.json` | Recorder paths, rates and retention (created on the first PUT) | Yes, once it exists |
 | `data/signalk/` | Signal K server settings and plugin configuration | Yes |
 | `data/charts/` | Offline chart packs. They are large and not in Git. | Yes, or rebuild with `tools/charts/build-pack.sh` |
 | `data/tls/` | HTTPS certificate and key. Keep private. | Yes, private |
