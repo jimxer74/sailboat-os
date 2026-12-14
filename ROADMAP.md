@@ -76,7 +76,7 @@ Freeboard-SK and KIP are Signal K webapps. The full Signal K image already knows
 
 ## AIS and radar targets
 
-The boat file marks AIS and radar absent. The Raymarine Quantum radar is Wi-Fi only to the Axiom and is deliberately not bridged, so radar targets will not appear in Signal K without a different, wired radar. The approximate electrical diagram lists breakers for both, and that diagram is not exact. The app can already list AIS targets, draw them on the wind dial, and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally and does not raise an alarm from that list. When a receiver or a radar is confirmed on the bus, target alarms are another local rule in the alarm engine: closest point of approach, or a target inside a radius. Same notifier path as the anchor alarm. No autopilot reaction.
+The boat file records an AIS unit (make, model and class not recorded) and the Raymarine Quantum radar as present. Whether the AIS unit feeds the bus that Signal K will read is not confirmed. The Quantum radar is Wi-Fi only to the Axiom and is deliberately not bridged, so radar targets will not appear in Signal K without a different, wired radar. The approximate electrical diagram lists breakers for both, and that diagram is not exact. The app can already list AIS targets, draw them on the wind dial, and highlight a close approach from paths that arrive on Signal K. It computes CPA and TCPA locally. The alarm engine has a local closest-approach rule (`ais-cpa`, set at `/api/ais-alarm`) on the same notifier path as the anchor alarm. It only works from AIS targets that arrive on Signal K. A radar target rule would need a radar on the bus, which this boat does not have. No autopilot reaction.
 
 ## Uplink, for real
 

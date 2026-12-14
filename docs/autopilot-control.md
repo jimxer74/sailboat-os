@@ -4,7 +4,7 @@
 
 ## HR38 hardware
 
-- Raymarine EV-200: an EV-1 course computer and an ACU-200 drive unit, on SeaTalk NG.
+- Raymarine EV-200, as recorded in the boat file: an ACU-200 course computer, the actuator control unit that drives the linear drive (a Type 1, owner-reported and not confirmed), and an EV-1 sensor core, the heading reference. Both are on SeaTalk NG.
 - The control head in daily use is Jani's Raymarine Axiom MFD. There is no dedicated p70s.
 - Planned Sailboat OS computer: Raspberry Pi 4 (4 GB), MacArthur HAT, OpenPlotter, Signal K, and a Raymarine A06045 SeaTalk NG spur-to-DeviceNet adapter.
 

@@ -70,7 +70,7 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
 | --- | --- | --- | --- | --- | --- | --- |
 | House state of charge | `electrical.batteries.house.capacity.stateOfCharge` | Victron SmartShunt, through `signalk-victron-ble` (Bluetooth) | confirmed | planned (plugin not set up) | House battery alarm, header | Pair the shunt, check the path and scaling. |
 | House voltage and current | `electrical.batteries.house.voltage`, `electrical.batteries.house.current` | SmartShunt. Signal K sign: positive is charging. | confirmed | planned | House batteries widget, logbook | Check the sign with a known load. |
-| Starter voltage | `electrical.batteries.starter.voltage` | SmartShunt ([electrical.md](electrical.md) says it measures house and starter). [temperature-sensing.md](temperature-sensing.md) says its aux input is used for the starter. | confirmed | planned | Starter battery alarm | Check the wiring and the path. The documents word what the shunt measures differently, see below. |
+| Starter voltage | `electrical.batteries.starter.voltage` | SmartShunt auxiliary input. The SmartShunt measures the house bank and the starter battery separately ([electrical.md](electrical.md)). | confirmed | planned | Starter battery alarm | Check the auxiliary input wiring and the path. |
 | Per-battery current, four Renogy | `electrical.batteries.renogy1.current` to `renogy4.current` | Renogy Bluetooth through a plugin (`bt-sensors-plugin-sk` Renogy class). **Parked (SAI-18).** | confirmed | planned (parked) | Shows "not available" | Not before SAI-18. The Wi-Fi interference caveat on the Pi is in [temperature-sensing.md](temperature-sensing.md). |
 | Renogy cell temperatures | `electrical.batteries.{id}.cellN.temperature` | Same parked plugin | confirmed | planned (parked) | None | Test against the real batteries in spring. |
 | Solar, two MPPT 100/20 | none mapped | Victron, readable by Bluetooth instant readout | confirmed | planned | Energy balance screen (planned) | Pair both, record the paths. |
@@ -111,12 +111,12 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
 | Sail plan | confirmed (sails), skipper-entered | Mainsail with R1, R2 and R3, genoa, staysail, drifter, traveller, pole-out. There is no sensor. The Watchkeeper sail state is typed in by the skipper. |
 | Ground tackle | confirmed | 50 m chain, 40 m rope. Rode out is chosen at each anchor drop. |
 
-## Where the documents disagree
+## Where the documents disagreed
 
-These are worth fixing in a later documentation pass. None was changed here.
+These contradictions were found in this inventory and fixed on 14 December 2026. Only the wording was changed, to match facts already in the repository.
 
-- README says "The boat file still marks the autopilot absent". The boat file has had the EV-200 as present since 13 December.
-- [ROADMAP.md](../ROADMAP.md) says "The boat file marks AIS and radar absent". The boat file records both as present, with the radar not bridged.
-- [autopilot-control.md](autopilot-control.md) calls the EV-1 the course computer and the ACU-200 the drive unit. The boat file records the ACU-200 as the course computer and the EV-1 as the sensor core.
-- The SmartShunt is described three ways: it measures the whole bank current (boat file), "house and starter" (electrical.md), and the aux input is used for the starter (temperature-sensing.md).
-- [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and the README both mention the bench kit. The plan says the Pi is in transit and the README says the kit is ordered.
+- README said the boat file marks the autopilot absent. It now matches the boat file: EV-200 present, with the ACU-200, EV-1, rudder reference and the owner-reported Type 1 drive.
+- [ROADMAP.md](../ROADMAP.md) said the boat file marks AIS and radar absent, and that no alarm is raised from AIS targets. It now says both are recorded as present, keeps that the Quantum radar is Wi-Fi only to the Axiom and is not bridged, and names the existing `ais-cpa` rule.
+- [autopilot-control.md](autopilot-control.md) called the EV-1 the course computer and the ACU-200 the drive unit. It now matches the boat file: the ACU-200 is the course computer that drives the linear drive, and the EV-1 is the sensor core and heading reference.
+- The SmartShunt is now described the same way in the README, [electrical.md](electrical.md), [temperature-sensing.md](temperature-sensing.md) and this file: it measures the house bank and the starter battery separately, with the starter on its auxiliary input. The boat file's house-bank note mentions only the bank current. That is incomplete rather than contradictory, and the boat file was not edited.
+- The README now says the Pi is in transit, as [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) and [bench-baseline.md](bench-baseline.md) do.

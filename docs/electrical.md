@@ -6,7 +6,7 @@ Based on the owner's rough hand-made diagram, dated 2026-12-10. The owner marked
 
 - House: 400 Ah LiFePO4, four Renogy 12 V 100 Ah batteries with Bluetooth. Main switches F-150A and F-200A, plus a separate F-200A switch for the inverter.
 - Starter battery and bow-thruster battery: Optima BlueTop AGM, each separate.
-- Victron SmartShunt (measures house and starter).
+- Victron SmartShunt: measures the house bank and the starter battery separately, the house-bank current through the shunt and the starter battery voltage on its auxiliary input.
 
 ## Charging
 

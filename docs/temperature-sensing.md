@@ -26,7 +26,7 @@ Use a mix of both. Wireless BLE sensors for the cabin, outside air, and fridge. 
 
 ## Batteries
 
-`bt-sensors-plugin-sk`'s Renogy class publishes cell temperatures to `electrical.batteries.{id}.cellN.temperature`. That path is GATT, so the Wi-Fi caveat applies. Test it against the actual batteries in spring. The SmartShunt aux input is used for the starter battery, so it is not available for temperature. An optional RuuviTag can read battery-compartment air as an independent broadcast.
+`bt-sensors-plugin-sk`'s Renogy class publishes cell temperatures to `electrical.batteries.{id}.cellN.temperature`. That path is GATT, so the Wi-Fi caveat applies. Test it against the actual batteries in spring. The SmartShunt's auxiliary input measures the starter battery, so it is not available for temperature. An optional RuuviTag can read battery-compartment air as an independent broadcast.
 
 ## Per location
 
