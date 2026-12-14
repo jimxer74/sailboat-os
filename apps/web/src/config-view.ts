@@ -1,5 +1,6 @@
 import { renderAisAlarmSection } from "./ais-alarm-config";
 import { HEADER_POINT_IDS, headerPointLabel, type HeaderPointId } from "./header-points";
+import { renderRecorderHealth } from "./recorder-health";
 import { loadWindAis, type WindAisSettings } from "./wind-ais";
 
 export type ConfigModel = {
@@ -20,6 +21,7 @@ export function renderConfig(model: ConfigModel, ais: WindAisSettings = loadWind
   root.append(displaySection(model.night));
   root.append(aisSection(ais));
   root.append(renderAisAlarmSection());
+  root.append(renderRecorderHealth());
   root.append(statusSection(model));
   const done = document.createElement("button");
   done.type = "button";
