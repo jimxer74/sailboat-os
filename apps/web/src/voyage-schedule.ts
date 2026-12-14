@@ -25,7 +25,7 @@ export type ScheduleRequest = Timing & (
 
 export class ScheduleError extends Error {
   constructor(readonly code: "missing-forecast" | "beyond-forecast" | "invalid-time" | "invalid-model" |
-    "no-passage" | "unknown-coverage" | "forecast-gap", message: string, readonly horizonUtc?: string) {
+    "no-passage" | "unknown-coverage" | "forecast-gap", message: string, readonly horizonUtc?: string, readonly reasons?: readonly string[]) {
     super(message);
   }
 }
@@ -33,7 +33,7 @@ export class ScheduleError extends Error {
 const minute = hour / 60;
 const day = 24 * hour;
 const iso = (ms: number) => new Date(Math.round(ms)).toISOString();
-function instant({ utc }: Instant) {
+export function instant({ utc }: Instant) {
   const ms = Date.parse(utc);
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::00(?:\.000)?)?Z$/.test(utc) ||
       !Number.isFinite(ms) || iso(ms).slice(0, 16) !== utc.slice(0, 16))
@@ -75,7 +75,8 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
       (deadline !== undefined && deadline <= first))
     throw new ScheduleError("invalid-time", "Choose a future departure or ordered UTC window of up to five days and a later arrival.");
   if (!grid.coverage.covered) throw new ScheduleError("unknown-coverage", grid.coverage.reason ?? "Unknown coastline coverage.");
-  const noPassage = () => new ScheduleError("no-passage", "No evaluated departure met the passage limits and time window.");
+  let reasons: readonly string[] | undefined;
+  const noPassage = () => new ScheduleError("no-passage", "No evaluated departure met the passage limits and time window.", undefined, reasons);
   request.signal?.throwIfAborted();
 
   if (request.weather === "off") {
@@ -155,6 +156,7 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
       },
       miles: route.miles, route, plan, midnightUtc: iso(midnight), horizonUtc: iso(horizon),
       polarSource: drive.kind === "fixed" ? undefined : drive.polar ? "provided" : "example" };
+    if (exact !== undefined) reasons = plan.failure?.reasons;
     gap ||= !!plan.failure?.reasons.includes("gap");
     exhausted ||= end === horizon && !!plan.failure?.reasons.includes("deadline");
   }

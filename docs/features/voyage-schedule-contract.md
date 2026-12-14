@@ -10,6 +10,31 @@ After a successful `planPassage` call with `result.weatherUsed === true`, call `
 
 See [rolling uncertainty fields](voyage-rolling.md#forecast-uncertainty-and-route-robustness) for counts, segment indices, scenario labels and missing data. For scheduled routes use `grid.position(0, 4)` followed by each leg endpoint mapped through `grid.position(row, lane)`. Convert option arrival hours relative to `result.midnightUtc`. A missed explicit arrival deadline counts as a failure. A run beyond forecast coverage without a binding deadline stays unknown. The comparison does not search for a different departure or change the original schedule.
 
+## Comparing departure windows
+
+Use [compareDepartures](../../apps/web/src/voyage-window.ts) when the crew asks whether waiting would help. The existing `planPassage` searches for a single feasible minute. This separate engine API compares multiple departures using one matching forecast batch. It performs no downloads. The wizard still needs to connect the comparison controls.
+
+```ts
+import { compareDepartures } from "./voyage-window";
+
+const result = await compareDepartures(grid, {
+  weather: "forecast", batch, propulsion, windLimit, waveLimit, comfort,
+  window: { earliest: { utc: firstUtc }, latest: { utc: lastUtc } },
+  extraMinutes: 120, stepMinutes: 60, signal,
+});
+```
+
+Use an inclusive future window of up to five days. Keep both UTC endpoints at whole minutes. Do not send an exact departure as well. Optional `arrival` is a hard deadline inside forecast coverage. Currents, turns, polar and crew settings follow the forecast scheduling contract. The default step divides the span into twelve intervals rounded up to whole minutes, giving at most thirteen samples. An explicit positive whole-minute step may produce at most 49 samples including both endpoints. For a 24-hour window an hourly step gives 25 samples. For smaller gaps between samples, run another comparison on a narrower window. The engine can miss short weather openings between samples.
+
+- Show the actual `stepMinutes` and sampled times. Describe the picks as best among those evaluated. The engine yields between departures, supports `onProgress(done, total)` and accepts an abort signal. Changing inputs invalidates the comparison. Show `retrievedUtc` and `horizonUtc` separately. Discard results at `expiresUtc`.
+- Render `slots` even for `status: "unavailable"`. Each sample is available, no-passage, forecast-gap, beyond-forecast or deadline. Optional `reasons` describe the furthest search step. A gap or a missing horizon leaves conditions unknown. No sample establishes that every intermediate time is infeasible.
+- With `status: "compared"`, `baseline` is the scheduler's preferred option at the first successful sample. Show its actual departure. Waiting is measured from the window start. Display `polarSource` for sailing options and `marginMinutes` when a hard deadline applies. Signed `delta` fields compare each option against that baseline. Negative arrival minutes mean earlier arrival. Negative underway minutes mean less time at sea. Show exposure and the longest continuous period outside crew preferences separately.
+- `earliest` minimizes absolute UTC arrival. `fastest` minimizes time underway. `gentlest` minimizes the longest discomfort period, then total discomfort, wave exposure and arrival time. With no comfort settings, exposure and arrival determine that choice. Several labels may point to the same option.
+- `preferred` applies that comfort ordering inside one shared cutoff, the earliest arrival plus `extraMinutes` (default zero), limited by the deadline and forecast horizon. A later departure uses up some of the allowance. Display `withinAllowance` for all alternatives, including the unrestricted fastest and gentlest options.
+- `robustAlternative` is optional and follows the [conservative scenario comparison](voyage-rolling.md#how-an-alternative-qualifies) across eligible routes. Each replay's arrival is checked against the same absolute cutoff across midnight. Keep stress and ensemble evidence separate. `options` includes the actual routes, departure and arrival timestamps, departure-date midnight for leg times and per-route evidence.
+
+Run `node --import tsx --test apps/web/test/voyage-departures.test.ts` for synthetic forecast cases spanning overnight and multi-day windows, speed, comfort, uncertainty, gaps, cancellation and timing limits.
+
 ## Time selection
 
 Use the original UTC instant derived from the wizard’s zone. Send whole minutes in ISO format ending in Z. Do not apply the old whole-hour adjustments. The engine rejects nonzero seconds and past departures. A window is inclusive and spans at most five days.

@@ -36,6 +36,15 @@ function improvement(candidate: Report, base: Report) {
   return Math.min(...differences) < base.unknown ? -1 : Number(Math.max(...differences) > base.unknown);
 }
 
+type Evidence = { stress: Report; ensemble?: Report };
+
+export function moreRobust(candidate: Evidence, base: Evidence) {
+  if (!candidate.stress.met || candidate.ensemble?.met === 0 || !!candidate.ensemble !== !!base.ensemble) return false;
+  const stress = improvement(candidate.stress, base.stress);
+  const ensemble = candidate.ensemble && base.ensemble ? improvement(candidate.ensemble, base.ensemble) : 0;
+  return stress >= 0 && ensemble >= 0 && stress + ensemble > 0;
+}
+
 export function assessStage(plan: Plan, midnight: number, members?: WeatherField[], signal?: AbortSignal, hardDeadline = false) {
   const evaluate = (route: Route) => {
     signal?.throwIfAborted();
@@ -69,11 +78,7 @@ export function assessStage(plan: Plan, midnight: number, members?: WeatherField
   }
   for (const route of candidates) {
     if (route === choice) continue;
-    const candidate = check(route), base = check(choice);
-    if (!candidate.stress.met || candidate.ensemble?.met === 0) continue;
-    const stress = improvement(candidate.stress, base.stress);
-    const ensemble = candidate.ensemble && base.ensemble ? improvement(candidate.ensemble, base.ensemble) : 0;
-    if (stress >= 0 && ensemble >= 0 && stress + ensemble > 0) choice = route;
+    if (moreRobust(check(route), check(choice))) choice = route;
   }
   const alternative = choice !== plan.preferred ? choice : undefined;
   if (alternative && !options.some(o => o.route === alternative))
