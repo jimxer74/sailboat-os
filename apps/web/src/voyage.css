@@ -200,8 +200,32 @@
 .planner-map .option-track { cursor: pointer; pointer-events: stroke; }
 .planner-map .option-label { cursor: pointer; }
 .planner-map .option-label text { font-size: 11px; font-weight: 700; }
-.planner-map .option-track.emphasis { stroke: var(--text); stroke-width: 4; }
-.planner-map .option-label.emphasis rect { stroke: var(--text); stroke-width: 2.5; }
+.voyage .option-track.emphasis { stroke: var(--text); stroke-width: 4.5; }
+.voyage .option-label.emphasis rect, .voyage .track-label.emphasis rect { stroke: var(--text); stroke-width: 3; }
+.voyage-endpoints .option-track { cursor: pointer; }
+.track-label { cursor: pointer; outline: none; }
+.track-label text { pointer-events: none; }
+.track-label:focus-visible .hit, .track-label:focus .hit { stroke: var(--text); stroke-width: 3; stroke-dasharray: 5 3; }
+.voyage-endpoints .track-label[aria-pressed=true] .hit { stroke: var(--sail); stroke-width: 1.5; }
+.planner-compare { grid-column: 1 / -1; min-width: 0; }
+.planner-compare .to-map { margin-bottom: .5rem; }
+.compare-scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: .5rem; }
+.compare-scroll table { min-width: 52rem; margin: 0; }
+.voyage .compare-scroll caption { padding: .6rem .6rem 0; text-align: left; }
+.voyage .compare-scroll th, .voyage .compare-scroll td { padding: .5rem .6rem; text-align: left; vertical-align: top; }
+.voyage .compare-scroll td:nth-child(2), .voyage .compare-scroll td:nth-child(3) { white-space: nowrap; }
+.voyage .compare-scroll thead th { color: var(--muted); font-weight: 600; font-size: .85rem; white-space: normal; }
+.voyage .compare-scroll tbody th { position: sticky; left: 0; z-index: 1; min-width: 11rem; white-space: normal; background: var(--bg); font-weight: 600; color: var(--text); }
+.voyage .compare-scroll tbody th button { min-height: 44px; width: 100%; text-align: left; }
+.voyage .compare-scroll tbody th small { color: var(--sail); }
+.compare-scroll tbody tr { cursor: pointer; }
+.compare-scroll tbody tr.selected, .compare-scroll tbody tr.selected th { background: var(--bg-raise); box-shadow: inset 3px 0 0 var(--sail); }
+.compare-scroll tbody tr.emphasis, .compare-scroll tbody tr.emphasis th { background: var(--bg-raise); outline: 2px solid var(--text); outline-offset: -2px; }
+.compare-scroll .best-cell { font-weight: 600; color: var(--text); }
+.voyage .best { display: inline-block; margin-left: .25rem; padding: 0 .35rem; border: 1px solid var(--sail); border-radius: .25rem; color: var(--sail); font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; }
+.voyage .planner-compare p.compare-note { color: var(--text); }
+.planner-options article.emphasis { outline: 2px solid var(--text); outline-offset: -2px; }
+
 @media (min-width: 48rem) {
   .passage-summary dl { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.4fr); gap: 1.25rem; }
 }

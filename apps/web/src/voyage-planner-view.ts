@@ -81,6 +81,56 @@ function scenarioDetails(check: ReturnType<typeof stressTest>, crew: boolean, mo
     <p>Same departure and path. Each test changes one assumption. The timing test shifts wind and waves only. A failure shows the first affected leg. Crew preferences are separate from hard limits.</p>
     <ul>${rows.join("")}</ul></details>`;
 }
+type Choice = { label: string; route: Route };
+type Column = { head: string; unit?: string; best?: boolean; cell: (route: Route) => { text: string; value?: number; why?: string } };
+function compareTable(options: Choice[], selected: number, ctx: { stamp: (t: number) => string; propulsion: Propulsion; flow: boolean }) {
+  const { stamp, propulsion, flow } = ctx;
+  const unavailable = (why: string) => ({ text: "—", why });
+  const columns: Column[] = [
+    { head: "Leave", cell: r => ({ text: stamp(r.departure) }) },
+    { head: "Arrive", best: true, cell: r => ({ text: stamp(r.arrival), value: Math.round(r.arrival * 60) }) },
+    { head: "Underway", best: true, cell: r => ({ text: hours(r.arrival - r.departure), value: Math.round((r.arrival - r.departure) * 60) }) },
+    { head: "Distance", unit: "NM", best: true, cell: r => ({ text: r.miles.toFixed(1), value: +r.miles.toFixed(1) }) },
+    { head: "Motor", best: true, cell: r => propulsion === "fallback" ? { text: hours(r.motorHours), value: Math.round(r.motorHours * 60) } :
+      unavailable(propulsion === "sail" ? "Motor: sail only excludes motoring, so no motor time is modelled." : "Motor: the fixed speed model does not separate sailing from motoring.") },
+    { head: "Peak wind", unit: "kn", best: true, cell: r => ({ text: r.peakWind.toFixed(1), value: +r.peakWind.toFixed(1) }) },
+    { head: "Peak waves", unit: "m", best: true, cell: r => ({ text: r.peakWave.toFixed(1), value: +r.peakWave.toFixed(1) }) },
+    { head: "Exposure", unit: "m²h", best: true, cell: r => ({ text: r.dose.toFixed(2), value: +r.dose.toFixed(2) }) },
+    { head: "Wind against current", best: true, cell: r => {
+      if (!flow) return unavailable("Wind against current: currents are not included. Switch on ocean currents under Forecast options, refresh the forecast and search again.");
+      if (!r.legs[0]?.midpoint) return unavailable("Wind against current: unchecked because this data has no wind direction.");
+      const flagged = r.legs.filter(l => l.opposition);
+      if (!flagged.length) return { text: "None detected", value: 0 };
+      const peak = Math.max(...flagged.map(l => l.opposition!.component));
+      return { text: `${flagged.length} of ${r.legs.length} legs · up to ${peak.toFixed(2)} kn`, value: peak };
+    } },
+  ];
+  const cells = options.map(o => columns.map(c => c.cell(o.route)));
+  const best = columns.map((c, i) => {
+    const values = cells.map(row => row[i].value).filter((v): v is number => v !== undefined);
+    const low = Math.min(...values);
+    return c.best && values.length > 1 && values.some(v => v !== low) ? low : undefined;
+  });
+  const notes = [...new Set(cells.flat().map(c => c.why).filter(Boolean))];
+  const head = columns.map(c => `<th scope="col">${c.head}${c.unit ? ` <small>(${c.unit})</small>` : ""}</th>`).join("");
+  const body = options.map(({ label }, row) => {
+    const on = row === selected;
+    return `<tr data-option="${row}" class="${on ? "selected" : ""}" ${on ? 'aria-current="true"' : ""}>
+      <th scope="row"><button type="button" aria-pressed="${on}" aria-label="${on ? "Selected" : "Select"} option ${row + 1} · ${label}">${row + 1} · ${label}</button>${on ? " <small>Selected</small>" : ""}</th>
+      ${columns.map((c, i) => {
+        const cell = cells[row][i];
+        const win = best[i] !== undefined && cell.value === best[i];
+        return `<td${win ? ' class="best-cell"' : ""}>${cell.text}${win ? ' <b class="best">best</b>' : ""}</td>`;
+      }).join("")}</tr>`;
+  }).join("");
+  return `<h2>Compare options · UTC</h2>
+    <button type="button" class="to-map">Show all options on the editable map ↑</button>
+    <div class="compare-scroll" role="region" aria-label="Option comparison table. Scrolls sideways on narrow screens." tabindex="0">
+    <table class="planner-compare-table"><caption>Shortlist comparison. Choose a row to select that option on the map and cards.</caption>
+      <thead><tr><th scope="col">Option</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    <p><b class="best">best</b> marks the lowest value in a column when options differ. Leave has no best value. It compares one metric and does not rank or approve a route.</p>
+    ${notes.map(n => `<p class="compare-note">— ${n}</p>`).join("")}`;
+}
 function sea(angle: number) {
   return angle < 45 ? "Head seas" : angle < 135 ? "Beam seas" : "Following seas";
 }
@@ -391,7 +441,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const recovery = root.querySelector<HTMLElement>(".planner-recovery")!;
   let picked: { label: string; route: Route; text: string } | undefined;
   let note = "Not calculated yet · Choose Find route options.";
-  let choose: ((index: number) => void) | undefined;
+  let choose: ((index: number, from?: "card" | "table" | "map") => void) | undefined;
   const coordinate = (p: { latitude: number; longitude: number }) =>
     Number.isFinite(p.latitude + p.longitude) ? `${+p.latitude.toFixed(4)}, ${+p.longitude.toFixed(4)}` : "not set";
   function weatherText() {
@@ -615,11 +665,27 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         picked = chosen && { label: `Option ${selected + 1} · ${options[selected].label}`,
           route: chosen, text: `Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC · ${hours(chosen.arrival - chosen.departure)} underway · ${chosen.miles.toFixed(1)} NM · ${sample ? "Forecast" : "Simulation"}` };
         note = "No option found · See the reason and next steps below the search.";
-        choose = index => { selected = index; paint(); results.querySelectorAll<HTMLButtonElement>(".planner-options article > button")[index]?.focus(); };
+        choose = (index, from = "card") => {
+          selected = index;
+          paint();
+          // The map redraw restores its own focus. Cards and table rows return it to the control that was used.
+          const target = from === "table" ? results.querySelectorAll<HTMLButtonElement>(".planner-compare button[aria-pressed]")[index] :
+            from === "card" ? results.querySelectorAll<HTMLButtonElement>(".planner-options article > button")[index] : undefined;
+          target?.focus();
+        };
         summarize();
         if (!chosen) recover(recoveryFor(plan.failure?.reasons ?? []));
-        results.innerHTML = `<div class="planner-map">${map(options, selected, sample, grid)}${progress}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
+        const list = options.map(({ label, route }, i) => {
+          const points = [locate(0, 4), ...route.legs.map(l => locate(l.endPoint.row, l.endPoint.lane))];
+          const mid = route.legs.length ? Math.min(route.legs.length - 1, Math.floor((i + 1) * route.legs.length / (options.length + 1))) : -1;
+          return { points, at: points[mid + 1] ?? points[0], selected: i === selected,
+            name: `Option ${i + 1}, ETA ${stamp(route.arrival)} UTC, ${label}${i === selected ? ", selected" : ""}` };
+        });
+        if (chosen) endpoints.tracks(list, index => choose!(index, "map"));
+        results.innerHTML = `${options.length ? '<div class="planner-compare"></div>' : ""}<div class="planner-map">${map(options, selected, sample, grid)}${progress}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
+        const compare = results.querySelector(".planner-compare");
+        if (compare) compare.innerHTML = compareTable(options, selected, { stamp, propulsion, flow: !!flow });
         options.forEach(({ label, route }, index) => {
           const item = doc.createElement("article");
           item.className = index === selected ? "selected" : "";
@@ -631,7 +697,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           const gybes = route.manoeuvres - tacks;
           const delayMinutes = tacks * minutes.Tack + gybes * minutes.Gybe;
           item.innerHTML = `<h2><span class="option-key" aria-hidden="true">${index + 1}</span> <span class="visually-hidden">Option ${index + 1} · </span>${label}</h2>
-            <p class="map-key">Map · ${index === selected ? "Solid line, selected" : "Dashed line"} labelled ${index + 1}</p>
+            <p class="map-key">Map · ${index === selected ? "Solid line, selected" : "Dashed line"} numbered ${index + 1} on both maps</p>
             ${route === choice && label !== "Wind ensemble choice" ? "<strong>Wind ensemble choice</strong>" : ""}
             ${route === preferred && comparisons && robust.checked ? "<strong>Primary forecast choice</strong>" : ""}
             ${route === preferred ? `<strong>${comfort ? "Crew choice" : "Lowest exposure"} within your ${flex}-minute allowance</strong>` : ""}
@@ -660,12 +726,6 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           button.setAttribute("aria-label", (index === selected ? "Selected on map · " : "Show on map · ") + "Option " + (index + 1) + " · " + label);
           button.addEventListener("click", () => choose!(index));
           item.append(button);
-          // Hovering or focusing a card emphasises its own track on the map.
-          const emphasise = (on: boolean) => results.querySelectorAll(`.planner-map svg [data-option="${index}"]`).forEach(el => el.classList.toggle("emphasis", on));
-          item.addEventListener("mouseenter", () => emphasise(true));
-          item.addEventListener("mouseleave", () => emphasise(false));
-          item.addEventListener("focusin", () => emphasise(true));
-          item.addEventListener("focusout", () => emphasise(false));
           cards.append(item);
         });
       }
@@ -689,9 +749,25 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     stale("Inputs changed · Find route options to recalculate.");
   });
   results.addEventListener("click", event => {
-    const track = (event.target as Element | null)?.closest?.("svg [data-option]");
-    if (track && choose) choose(Number(track.getAttribute("data-option")));
+    const target = event.target as Element | null;
+    const track = target?.closest?.("svg [data-option]");
+    if (track && choose) return choose(Number(track.getAttribute("data-option")));
+    const row = target?.closest?.(".planner-compare tr[data-option]");
+    if (row && choose) return choose(Number(row.getAttribute("data-option")), "table");
+    if (target?.closest?.(".to-map")) {
+      const area = endpoints.querySelector<HTMLDetailsElement>(".endpoint-map");
+      if (area) area.open = true;
+      const label = endpoints.querySelector<SVGElement>(".track-label[aria-pressed='true']") ?? endpoints.querySelector<SVGElement>(".track-label");
+      (label ?? endpoints).scrollIntoView?.({ block: "center" });
+      label?.focus();
+    }
   });
+  // One highlight for an option on the map, its card and its table row, from hover or keyboard focus.
+  const emphasise = (index: string | null) => root.querySelectorAll("[data-option]").forEach(el =>
+    el.classList.toggle("emphasis", index !== null && el.getAttribute("data-option") === index));
+  const optionOf = (event: Event) => (event.target as Element | null)?.closest?.("[data-option]")?.getAttribute("data-option") ?? null;
+  for (const on of ["mouseover", "focusin"]) root.addEventListener(on, event => emphasise(optionOf(event)));
+  for (const off of ["mouseout", "focusout"]) root.addEventListener(off, () => emphasise(null));
   calculate();
   return root;
 }

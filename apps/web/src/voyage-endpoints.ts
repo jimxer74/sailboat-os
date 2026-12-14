@@ -299,7 +299,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
   syncMode();
   const jump = panel.querySelector<HTMLButtonElement>(".see-options")!;
   jump.addEventListener("click", () => panel.parentElement?.querySelector(".planner-status")?.scrollIntoView({ block: "center" }));
-  return Object.assign(panel, { points: read, isCustom: () => custom, preview(path: Point[] = [], text = "") {
+  return Object.assign(panel, { points: read, tracks: map.tracks, isCustom: () => custom, preview(path: Point[] = [], text = "") {
     map.preview(path);
     panel.querySelector(".trip-preview")!.textContent = text;
     jump.hidden = !path.length;
