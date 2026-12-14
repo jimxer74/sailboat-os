@@ -50,9 +50,13 @@ export function coastalDetour(a: Point, b: Point, view: View, blocked: Blocked) 
   const fine = detour(a, b, view, blocked, 160);
   if (fine && shortEnough(fine)) return fine;
   const coastal = detour(a, b, view, blocked, 128, 2);
+  if (coastal && shortEnough(coastal)) return coastal;
+  // A last, local subdivision can resolve slots between two shoreline nodes.
+  // Keep the node cap and check each new segment with the same margin.
+  const slot = detour(a, b, view, blocked, 128, 4);
   // Prefer paths that fit the planner's section budget. Preserve the existing
   // over-budget error when every discovered path needs too many turns.
-  const paths = [coarse, fine, coastal].filter((path): path is Point[] => !!path);
+  const paths = [coarse, fine, coastal, slot].filter((path): path is Point[] => !!path);
   return paths.sort((x, y) => Number(x.length >= maxSections) - Number(y.length >= maxSections) || length(x) - length(y))[0];
 }
 

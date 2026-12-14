@@ -23,21 +23,23 @@ test("Ionian extract retains the original chart pack's land and ocean probes", a
 
 test("refinement recovers an off-grid channel and honours the margin when the gap is too small", () => {
   const wall = (lo: number, hi: number): [number, number][] => [[-.004,lo],[.004,lo],[.004,hi],[-.004,hi]];
-  const land = [wall(-.065, .0028), wall(.0034, .065)];
-  const view = { mid: p(0, 0), radius: .1, scale: 1 };
-  for (const sign of [-1, 1]) {
-    const a = p(0, -.06 * sign), b = p(0, .06 * sign);
-    for (const margin of [0, .025]) {
-      const blocked = (from: ReturnType<typeof p>, to: ReturnType<typeof p>) =>
-        touchesLand([from.longitude, from.latitude], [to.longitude, to.latitude], land, margin);
-      assert.ok(detour(a, b, view, blocked)?.some(q => Math.abs(q.latitude) >= .065));
-      const bends = coastalDetour(a, b, view, blocked);
-      assert.ok(bends?.length);
-      assert.equal(bends.some(q => Math.abs(q.latitude) >= .065), margin > 0);
-      let prev = a;
-      for (const q of [...bends, b]) {
-        assert.ok(!blocked(prev, q));
-        prev = q;
+  for (const [low, high] of [[.0028, .0034], [.00316, .00328]]) {
+    const land = [wall(-.065, low), wall(high, .065)];
+    const view = { mid: p(0, 0), radius: .1, scale: 1 };
+    for (const sign of [-1, 1]) {
+      const a = p(0, -.06 * sign), b = p(0, .06 * sign);
+      for (const margin of [0, .025]) {
+        const blocked = (from: ReturnType<typeof p>, to: ReturnType<typeof p>) =>
+          touchesLand([from.longitude, from.latitude], [to.longitude, to.latitude], land, margin);
+        assert.ok(detour(a, b, view, blocked)?.some(q => Math.abs(q.latitude) >= .065));
+        const bends = coastalDetour(a, b, view, blocked);
+        assert.ok(bends?.length);
+        assert.equal(bends.some(q => Math.abs(q.latitude) >= .065), margin > 0);
+        let prev = a;
+        for (const q of [...bends, b]) {
+          assert.ok(!blocked(prev, q));
+          prev = q;
+        }
       }
     }
   }

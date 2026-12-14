@@ -69,7 +69,9 @@ function extract(database: string, precision: number, box: typeof region) {
   for (const line of database.split("\n")) {
     const [w, s, e, n, data] = line.split(",");
     if (+w > east || +s > north || +e < west || +n < south) continue;
-    const ring = clip(clip(clip(clip(decode(data, precision), 0, west, 1), 0, east, -1), 1, south, 1), 1, north, -1);
+    const decoded = decode(data, precision);
+    const ring = +w >= west && +s >= south && +e <= east && +n <= north ? decoded :
+      clip(clip(clip(clip(decoded, 0, west, 1), 0, east, -1), 1, south, 1), 1, north, -1);
     if (ring.length) rings.push(ring);
   }
   return rings;
@@ -122,11 +124,27 @@ function blockers(land: XY[][], clearance: number, scale: number) {
     }
     return { west: west - pad / scale, east: east + pad / scale, south: south - pad, north: north + pad, ring };
   });
+  // Latitude strips narrow the candidate set without simplifying any ring.
+  const strips = new Map<number, typeof boxes>();
+  const band = (latitude: number) => Math.floor(latitude * 60);
+  for (const box of boxes) {
+    for (let i = band(box.south); i <= band(box.north); i++) {
+      if (!strips.has(i)) strips.set(i, []);
+      strips.get(i)!.push(box);
+    }
+  }
   return (a: Point, b: Point) => {
     const lo = Math.min(a.longitude, b.longitude), hi = Math.max(a.longitude, b.longitude);
     const bottom = Math.min(a.latitude, b.latitude), top = Math.max(a.latitude, b.latitude);
-    return boxes.some(box => box.west <= hi && box.east >= lo && box.south <= top && box.north >= bottom &&
-      touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude], [box.ring], clearance, scale));
+    const start: XY = [a.longitude, a.latitude], end: XY = [b.longitude, b.latitude];
+    for (let i = band(bottom); i <= band(top); i++) {
+      for (const box of strips.get(i) ?? []) {
+        if (i > band(bottom) && band(box.south) < i) continue;
+        if (box.west <= hi && box.east >= lo && box.south <= top && box.north >= bottom &&
+            touchesLand(start, end, [box.ring], clearance, scale)) return true;
+      }
+    }
+    return false;
   };
 }
 
@@ -245,7 +263,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const extent = () => Math.max(...grid.sections.flatMap(s => [s.a, s.b].map(p =>
     Math.max(Math.abs(p.longitude - mid.longitude) * scale + Math.abs(s.north) / 4,
       Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25 + clearance / 60;
-  let radius = extent();
+  const loadedRadius = extent();
+  let radius = loadedRadius;
   if (Math.abs(mid.longitude) + radius / scale >= 180) throw new CorridorError("date-line", "The search area crosses the date line.");
   let land = await coastline({ mid, radius, scale });
   let blocked = blockers(land, clearance, scale);
@@ -290,10 +309,14 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       if (blocked(a, b)) {
         const center = { latitude: (a.latitude + b.latitude) / 2, longitude: (a.longitude + b.longitude) / 2 };
         let bends: Point[] | undefined;
-        for (const size of [Math.max(length * .85, .05), Math.max(length * 1.6, .25)]) {
+        const sizes = [Math.max(length * .85, .05), Math.max(length * 1.6, .25)];
+        // Reuse the loaded window for dense single-leg archipelago searches.
+        const reuse = points.length === 2 && land.length > 1000;
+        if (reuse) sizes.unshift(radius - clearance / 60);
+        for (const size of sizes) {
           if (Math.abs(center.longitude) + size / scale >= 180) continue;
           const view = { mid: center, radius: size, scale };
-          const coast = await coastline({ ...view, radius: size + clearance / 60 });
+          const coast = reuse && size === sizes[0] ? land : await coastline({ ...view, radius: size + clearance / 60 });
           const check = edgeCheck(coast, view, clearance);
           bends = coastalDetour(a, b, view, check);
           if (bends) break;
@@ -305,10 +328,14 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     }
     grid = build(path);
     if (grid.sections.length > maxSections) throw new CorridorError("no-passage", "Too many coastal turns for one search. Split this passage into shorter trips.");
-    radius = extent();
+    // The full lane envelope already includes the margin. Keep the existing
+    // window when only the optional preview padding would require a reload.
+    radius = (extent() - clearance / 60) / 1.25 * 1.02 + clearance / 60;
     if (Math.abs(mid.longitude) + radius / scale >= 180) throw new CorridorError("date-line", "The detour crosses the date line.");
-    land = await coastline({ mid, radius, scale });
-    blocked = blockers(land, clearance, scale);
+    if (radius > loadedRadius) {
+      land = await coastline({ mid, radius, scale });
+      blocked = blockers(land, clearance, scale);
+    } else radius = loadedRadius;
     if (grid.sections.some(s => blocked(s.a, s.b))) throw new CorridorError("no-passage", "Could not verify the detour against mapped land.");
     previews = grid.sections.map(() => []);
   }
@@ -340,22 +367,23 @@ function edgeCheck(land: XY[][], view: View, clearance: number) {
   const bin = (v: number) => Math.max(0, Math.min(side - 1, Math.floor(side / 2 * (1 + v / view.radius))));
   const col = (lon: number) => bin((lon - view.mid.longitude) * view.scale);
   const row = (lat: number) => bin(lat - view.mid.latitude);
+  // Expand queries instead of duplicating every edge across the margin.
   const dx = pad / view.scale;
   for (const ring of land) {
     let p = ring.at(-1)!;
     for (const q of ring) {
       const edge = [p, q];
-      const east = col(Math.max(p[0], q[0]) + dx), north = row(Math.max(p[1], q[1]) + pad);
-      for (let x = col(Math.min(p[0], q[0]) - dx); x <= east; x++)
-        for (let y = row(Math.min(p[1], q[1]) - pad); y <= north; y++) bins[y * side + x].push(edge);
+      const east = col(Math.max(p[0], q[0])), north = row(Math.max(p[1], q[1]));
+      for (let x = col(Math.min(p[0], q[0])); x <= east; x++)
+        for (let y = row(Math.min(p[1], q[1])); y <= north; y++) bins[y * side + x].push(edge);
       p = q;
     }
   }
   return (a: Point, b: Point) => {
     const start: XY = [a.longitude, a.latitude], end: XY = [b.longitude, b.latitude];
-    const east = col(Math.max(a.longitude, b.longitude)), north = row(Math.max(a.latitude, b.latitude));
-    for (let x = col(Math.min(a.longitude, b.longitude)); x <= east; x++)
-      for (let y = row(Math.min(a.latitude, b.latitude)); y <= north; y++) {
+    const east = col(Math.max(a.longitude, b.longitude) + dx), north = row(Math.max(a.latitude, b.latitude) + pad);
+    for (let x = col(Math.min(a.longitude, b.longitude) - dx); x <= east; x++)
+      for (let y = row(Math.min(a.latitude, b.latitude) - pad); y <= north; y++) {
         const edges = bins[y * side + x];
         if (edges.length && touchesLand(start, end, edges, clearance, view.scale)) return true;
       }
