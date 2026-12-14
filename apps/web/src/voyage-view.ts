@@ -67,8 +67,14 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   const root = doc.createElement("section");
   root.className = "voyage";
   root.innerHTML = `
+    <nav class="voyage-jump" aria-label="Voyage sections">
+      <button type="button" data-jump=".voyage-planner">Active passage</button>
+      <button type="button" data-jump=".voyage-experiments">Comparison experiments</button>
+    </nav>
+    <section class="voyage-experiments" aria-labelledby="voyage-experiments-title">
+    <p class="experiments-label">Comparison experiments · Separate from the active passage above. Nothing here changes your planned passage.</p>
     <strong class="voyage-flag">Simulation only · Never use for navigation</strong>
-    <h1>Preveza → Corfu</h1>
+    <h2 class="experiments-title" id="voyage-experiments-title" tabindex="-1">Preveza → Corfu · Fixed itinerary comparison</h2>
     <p>Arrival at Mandraki. Approximate itinerary distances, no stops. Simulated weather covers 06:00–21:00 UTC. All times are UTC.</p>
     <div class="voyage-controls">
       ${control("Departure UTC", "departure", choices.departure, defaults.departure, "")}
@@ -100,7 +106,8 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
       ${weatherTable(demoRoutes, "Original")}
       ${weatherTable(revisedRoutes, "Revised")}
     </details>
-    <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>`;
+    <p>Time over either limit counts once, even when both are exceeded. This example ignores currents, sailing angles and vessel performance. Limits apply only to this demo.</p>
+    </section>`;
   const results = root.querySelector(".voyage-results")!;
   const save = root.querySelector<HTMLButtonElement>(".voyage-save")!;
   const saved = root.querySelector(".voyage-saved")!;
@@ -215,6 +222,11 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   root.querySelector(".voyage-reset")!.addEventListener("click", () => restore(defaults));
   renderSaved();
   update();
-  root.prepend(plannerView(doc));
+  root.querySelector(".voyage-jump")!.after(plannerView(doc));
+  root.querySelectorAll<HTMLButtonElement>("[data-jump]").forEach(button => button.addEventListener("click", () => {
+    const target = root.querySelector<HTMLElement>(button.dataset.jump!);
+    target?.scrollIntoView?.({ block: "start" });
+    target?.querySelector<HTMLElement>("h1, h2")?.focus?.();
+  }));
   return root;
 }

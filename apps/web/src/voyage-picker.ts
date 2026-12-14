@@ -27,7 +27,7 @@ export function projection(grid?: View & { land: typeof land }) {
   return { x, y, inverse, coast, source };
 }
 
-export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: (point: Point) => void) {
+export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: (point: Point) => void, active: () => number = () => -1) {
   const svg = panel.querySelector("svg")!;
   const info = panel.querySelector(".map-info")!;
   let map = projection();
@@ -38,10 +38,15 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
   let suggestions: Point[] = [];
   let drag: { id: number; x: number; y: number } | undefined;
   function draw() {
+    const current = active();
     const markers = points().map((p, i, all) => {
       if (!Number.isFinite(p.latitude + p.longitude)) return "";
-      return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})">${problem === i ? '<circle r="15" class="point-conflict" fill="none" stroke="var(--warn)" stroke-width="3"/>' : ""}<circle r="10" fill="var(--sail)"/>
-        <text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${!i ? "A" : i === all.length - 1 ? "B" : i}</text></g>`;
+      const name = !i ? "A" : i === all.length - 1 ? "B" : String(i);
+      // The point being set gets a dashed ring and a text tag, so it never relies on colour alone.
+      const ring = current === i ? `<circle r="16" class="active-point" fill="none" stroke="var(--text)" stroke-width="2" stroke-dasharray="4 3"/>
+        <text y="-21" text-anchor="middle" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke" font-size="11">Setting ${name}</text>` : "";
+      return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})">${problem === i ? '<circle r="15" class="point-conflict" fill="none" stroke="var(--warn)" stroke-width="3"/>' : ""}${ring}<circle r="10" fill="var(--sail)"/>
+        <text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${name}</text></g>`;
     });
     const path = route.map(p => map.x(p.longitude) + "," + map.y(p.latitude)).join(" ");
     const track = path ? `<polyline points="${path}" fill="none" stroke="var(--sail)" stroke-width="2.5"/>` : "";
