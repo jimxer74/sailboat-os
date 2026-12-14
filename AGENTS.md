@@ -6,7 +6,8 @@ This file tells coding agents working in SailboatOS which feature area each agen
 
 | Agent | Area | Owns |
 | --- | --- | --- |
-| **Codex** | Voyage Optimization / Voyage Intelligence | Multi-objective route evaluation, weather forecast ingestion and local caching, polar and performance models, voyage optimization logic, the voyage tests and voyage docs. |
+| **Codex** | Voyage Optimization / Voyage Intelligence | Multi-objective route evaluation, weather forecast ingestion and local caching, polar and performance models, coastline and search algorithms, routing data contracts, engine tests and technical docs. |
+| **Grok Build** | Voyage planning UX and UI | Planner workflow, map interaction, controls, result presentation, accessibility and UI tests. |
 | **Grok Build** | Intelligent Watchkeeper | Watchkeeper feature implementation, watchkeeper evidence, replay, state, briefing and monitoring logic, UI integration for watchkeeping, the watchkeeper tests and docs. |
 | **SailboatOS Assistant** | Coordination, research, PC operations | Hardware and research docs, architecture and design reviews, and local Windows PC deploys and live verification. Not feature development. |
 
@@ -14,13 +15,15 @@ Voyage Intelligence remains the first substantial development priority after v0;
 
 ### Codex — Voyage Optimization / Voyage Intelligence
 
-Paths in this area (some voyage code exists only in Jani's local `main`, which may be ahead of `origin/main`):
+- Own the engine in `apps/web/src/voyage.ts`, all `voyage-*.ts` except the UI files below, `ionian-forecast.ts`, `track-sampling.ts`, coastline generators, voyage services and contracts. This includes point validation and alternatives, detours, failure reasons, forecasting, caching rules, ranking and replay.
+- Own engine tests, Ionian benchmarks and fixtures, [voyage demo technical notes](docs/voyage-demo.md), weather data sources and Chapter 6 of the product concept.
+- In existing mixed tests, Codex owns calculations and fixtures. Grok may update DOM interactions and presentation assertions while retaining behaviour checks. Coordinate before editing the same file.
 
-- `apps/web/src/voyage.ts`, `apps/web/src/voyage-view.ts`, `apps/web/src/voyage-scenarios.ts`, `apps/web/src/voyage.css`
-- `apps/web/src/ionian-forecast.ts`, `apps/web/src/forecast-view.ts`, `apps/web/src/track-sampling.ts` (route-track forecast sampling for the voyage view)
-- Voyage tests: `apps/web/test/voyage.test.ts`, `apps/web/test/ionian-forecast.test.ts`, `apps/web/test/track-sampling.test.ts`
-- Docs: `docs/voyage-demo.md` (Preveza to Corfu voyage demo), [docs/weather-data-sources.md](docs/weather-data-sources.md), and Chapter 6 "Voyage Intelligence and multi-objective routing" of [docs/product-concept.md](docs/product-concept.md)
-- New voyage modules, services (for example weather caching or routing sidecars) and their tests. Prefer new files such as `apps/web/src/voyage-*.ts` or a new `services/voyage-*` directory over growing shared files.
+### Grok Build — Voyage planning UX and UI
+
+- Start with the [Voyage planning handover](docs/features/voyage-planning-ui-handover.md). Own `apps/web/src/voyage-planner-view.ts`, `voyage-endpoints.ts`, `voyage-picker.ts`, `voyage-view.ts`, `voyage.css` and new voyage UI components, UI tests and UX notes. Keep changes to any calculations or cache logic embedded in view files coordinated with Codex.
+- The initial scope is the passage planner. Leave the separate forecast experiments and destination features intact. Ask Codex for additive engine fields when needed. Preserve the existing contracts, safety notices, user limits, attribution and offline behaviour.
+- Use dedicated UI test files where possible. Record interface requests and verification in the handover. Neither agent changes the other’s implementation to unblock a parallel task.
 
 ### Grok Build — Intelligent Watchkeeper
 
