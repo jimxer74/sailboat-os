@@ -15,7 +15,7 @@ COPY packages/boat-config packages/boat-config
 COPY packages/layout packages/layout
 COPY packages/data-quality packages/data-quality
 COPY services/alarm-engine services/alarm-engine
-RUN npm run build -w @sailboat/boat-config && npm run build -w @sailboat/layout && npm run build -w @sailboat/data-quality && npm run build -w @sailboat/alarm-engine
+RUN npm run build -w @sailboat/boat-config && npm run build -w @sailboat/data-quality && npm run build -w @sailboat/layout && npm run build -w @sailboat/alarm-engine
 ENV NODE_ENV=production
 EXPOSE 8787
 CMD ["node", "services/alarm-engine/dist/index.js"]

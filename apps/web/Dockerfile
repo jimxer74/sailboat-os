@@ -14,7 +14,7 @@ COPY tsconfig.base.json tsconfig.base.json
 COPY packages/layout packages/layout
 COPY packages/data-quality packages/data-quality
 COPY apps/web apps/web
-RUN npm run build -w @sailboat/layout && npm run build -w @sailboat/data-quality && npm run build -w @sailboat/web
+RUN npm run build -w @sailboat/data-quality && npm run build -w @sailboat/layout && npm run build -w @sailboat/web
 
 FROM nginx:1.27-alpine
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf

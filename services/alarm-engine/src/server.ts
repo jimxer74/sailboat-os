@@ -327,6 +327,7 @@ function state(deps: AppDeps) {
     units: deps.config.units,
     depthReference: deps.config.display.depthReference,
     staleAfterS: deps.config.alarms.stale.gpsMaxAgeS,
+    streamStaleAfterS: deps.config.alarms.stale.streamMaxAgeS,
     ais: deps.config.alarms.ais,
     maxRode_m: maxRodeM(deps.config),
     swingTolerance_m: deps.config.alarms.anchorDrag.swingToleranceM,

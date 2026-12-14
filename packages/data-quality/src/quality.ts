@@ -18,6 +18,7 @@ export type QualityReason =
   | "estimated-source"
   | "no-reading"
   | "no-value"
+  | "no-timestamp"
   | "too-old"
   | "wrong-type"
   | "not-finite"
@@ -29,6 +30,7 @@ export const REASON_TEXT: Record<QualityReason, string> = {
   "estimated-source": "estimated by a calculating source",
   "no-reading": "no data received",
   "no-value": "the reading has no value",
+  "no-timestamp": "the reading has no observation time",
   "too-old": "no update within the stale limit",
   "wrong-type": "not the expected kind of value",
   "not-finite": "not a finite number",

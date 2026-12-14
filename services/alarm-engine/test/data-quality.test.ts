@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { parseBoatConfig } from "@sailboat/boat-config";
+import { DEFAULT_AIS_STALE_S, DEFAULT_GPS_MAX_AGE_S, DEFAULT_STREAM_MAX_AGE_S, defaultRules, ruleFor } from "@sailboat/data-quality";
 import { dataQualityReport, envelopeFor, boatRules, subsystemDefs } from "../src/data-quality.ts";
 import type { Reading } from "../src/engine.ts";
 import { maxReadingAgeMs } from "../src/sensors.ts";
@@ -33,6 +34,22 @@ test("snapshots age from observation and stream deltas from receipt, as readingT
   const snapshot: Reading = { value: 3, receivedAt: NOW, observedAt: NOW - 25_000, origin: "snapshot" };
   assert.equal(envelopeFor(config, rules, "navigation.speedOverGround", snapshot, NOW).quality, "stale");
   assert.equal(envelopeFor(config, rules, "navigation.speedOverGround", { ...snapshot, origin: "stream" }, NOW).quality, "valid");
+});
+
+test("one rulebook: the alarm engine's limits equal the shared table for every configured path, and the HR38 file matches the shared defaults", () => {
+  assert.equal(config.alarms.stale.gpsMaxAgeS, DEFAULT_GPS_MAX_AGE_S);
+  assert.equal(config.alarms.stale.streamMaxAgeS, DEFAULT_STREAM_MAX_AGE_S);
+  assert.equal(config.alarms.ais.staleAfterS, DEFAULT_AIS_STALE_S);
+  assert.deepEqual(defaultRules(), defaultRules(config.alarms.stale));
+  const rules = boatRules(config);
+  let compared = 0;
+  for (const path of Object.values(config.signalk.paths)) {
+    const rule = path ? ruleFor(path, rules) : undefined;
+    if (!path || !rule) continue;
+    assert.equal(maxReadingAgeMs(config, path), rule.staleAfterMs, path);
+    compared += 1;
+  }
+  assert.ok(compared >= 8, "compared " + compared + " configured paths");
 });
 
 test("HR38 subsystems follow the boat file: planned autopilot current, no barometer entry, GPS not recorded", () => {

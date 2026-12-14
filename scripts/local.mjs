@@ -31,8 +31,8 @@ await main();
 async function main() {
   try {
     runNode(tsc, ["-p", "packages/boat-config"]);
-    runNode(tsc, ["-p", "packages/layout"]);
     runNode(tsc, ["-p", "packages/data-quality"]);
+    runNode(tsc, ["-p", "packages/layout"]);
     runNode(tsc, ["-p", "services/alarm-engine"]);
     if (withRecorder) runNode(tsc, ["-p", "services/recorder"]);
     runNode(vite, ["build"], path.join(root, "apps", "web"));

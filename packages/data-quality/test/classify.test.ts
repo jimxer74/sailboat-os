@@ -141,3 +141,22 @@ test("the rule table: SI units, stale limits from the boat file, exact before wi
   assert.ok(matchesPattern("electrical.solar.*.panelPower", "electrical.solar.a.panelPower"));
   assert.ok(!matchesPattern("electrical.solar.*.panelPower", "electrical.solar.a.b.panelPower"));
 });
+
+test("order invalid-first judges the value before age; the default order still reports a stopped feed as stale", () => {
+  const rule = { kind: "number" as const, min: 0, max: 10, staleAfterMs: 1000 };
+  const old = { value: 99, observedAt: NOW - 5000 };
+  assert.equal(classify("p", old, NOW, { rule, ageFrom: "observed" }).quality, "stale");
+  assert.equal(classify("p", old, NOW, { rule, ageFrom: "observed", order: "invalid-first" }).quality, "invalid");
+  assert.equal(classify("p", { value: 5, observedAt: NOW - 5000 }, NOW, { rule, ageFrom: "observed", order: "invalid-first" }).quality, "stale");
+});
+
+test("requireTime: no observation time is missing, a non-finite one is invalid, zero tolerance rejects the future", () => {
+  const rule = { kind: "number" as const, staleAfterMs: 1000 };
+  const options = { rule, ageFrom: "observed" as const, requireTime: true, clockToleranceMs: 0 };
+  assert.deepEqual([classify("p", { value: 1 }, NOW, options).quality, classify("p", { value: 1 }, NOW, options).reason], ["missing", "no-timestamp"]);
+  assert.equal(classify("p", { value: 1, observedAt: Number.NaN }, NOW, options).quality, "invalid");
+  assert.equal(classify("p", { value: 1, observedAt: NOW + 1 }, NOW, options).reason, "future-timestamp");
+  assert.equal(classify("p", { value: 1, observedAt: NOW }, NOW, options).quality, "valid");
+  // Without requireTime a reading with no time is still judged on its value.
+  assert.equal(classify("p", { value: 1 }, NOW, { rule }).quality, "valid");
+});

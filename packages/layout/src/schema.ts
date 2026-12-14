@@ -1,3 +1,4 @@
+import { DEFAULT_GPS_MAX_AGE_S, DEFAULT_STREAM_MAX_AGE_S } from "@sailboat/data-quality";
 import { z } from "zod";
 import { defaultRange, unitForPath, type QuantityUnit } from "./generic.js";
 
@@ -16,7 +17,7 @@ export const bindingSchema = z.object({
       derived: z.enum(["vmg"]).optional(),
     })
     .optional(),
-  staleAfterS: z.number().positive().default(15),
+  staleAfterS: z.number().positive().default(DEFAULT_STREAM_MAX_AGE_S),
   sourcePreference: z.array(z.string().min(1)).optional(),
 });
 export type Binding = z.infer<typeof bindingSchema>;
@@ -491,7 +492,7 @@ function legacyToGeneric(record: Record<string, unknown>, type: string, header: 
       max = range.max;
     }
   }
-  const staleAfterS = typeof first?.staleAfterS === "number" && first.staleAfterS > 0 ? first.staleAfterS : 15;
+  const staleAfterS = typeof first?.staleAfterS === "number" && first.staleAfterS > 0 ? first.staleAfterS : DEFAULT_STREAM_MAX_AGE_S;
   return {
     id: record.id,
     header,
@@ -563,7 +564,7 @@ const defaultLayoutInput = {
               type: "generic",
               kind: "simple",
               title: "Position",
-              bindings: [{ paths: ["navigation.position"], staleAfterS: 15 }],
+              bindings: [{ paths: ["navigation.position"], staleAfterS: DEFAULT_GPS_MAX_AGE_S }],
               settings: { format: "decimal", decimals: 1, style: "number", thresholdSide: "high" },
             },
           ],
@@ -577,7 +578,7 @@ const defaultLayoutInput = {
               type: "generic",
               kind: "simple",
               title: "Depth",
-              bindings: [{ paths: ["environment.depth.belowTransducer"], unit: "m", staleAfterS: 15 }],
+              bindings: [{ paths: ["environment.depth.belowTransducer"], unit: "m", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
               settings: { format: "decimal", decimals: 1, style: "number", thresholdSide: "low", sourceUnit: "m" },
             },
             {
@@ -585,7 +586,7 @@ const defaultLayoutInput = {
               type: "generic",
               kind: "simple",
               title: "House battery",
-              bindings: [{ paths: ["electrical.batteries.house.capacity.stateOfCharge"], unit: "percent", staleAfterS: 15 }],
+              bindings: [{ paths: ["electrical.batteries.house.capacity.stateOfCharge"], unit: "percent", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
               settings: {
                 format: "percentage",
                 decimals: 1,
@@ -603,7 +604,7 @@ const defaultLayoutInput = {
               type: "generic",
               kind: "simple",
               title: "Starter battery",
-              bindings: [{ paths: ["electrical.batteries.starter.voltage"], unit: "V", staleAfterS: 15 }],
+              bindings: [{ paths: ["electrical.batteries.starter.voltage"], unit: "V", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
               settings: {
                 format: "decimal",
                 decimals: 2,
@@ -684,7 +685,7 @@ const defaultLayoutInput = {
               type: "generic",
               kind: "simple",
               title: "Bow thruster battery",
-              bindings: [{ paths: ["electrical.batteries.bowThruster.voltage"], unit: "V", staleAfterS: 15 }],
+              bindings: [{ paths: ["electrical.batteries.bowThruster.voltage"], unit: "V", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
               settings: {
                 format: "decimal",
                 decimals: 2,
@@ -709,7 +710,7 @@ function fuelWidget(id: string, title: string, path: string) {
     type: "generic",
     kind: "simple",
     title,
-    bindings: [{ paths: [path], unit: "percent", staleAfterS: 15 }],
+    bindings: [{ paths: [path], unit: "percent", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
     settings: {
       format: "percentage",
       decimals: 1,
@@ -730,7 +731,7 @@ function tempWidget(id: string, title: string, path: string, min: number, max: n
     type: "generic",
     kind: "simple",
     title,
-    bindings: [{ paths: [path], unit: "C", staleAfterS: 15 }],
+    bindings: [{ paths: [path], unit: "C", staleAfterS: DEFAULT_STREAM_MAX_AGE_S }],
     settings: {
       format: "decimal",
       decimals: 1,

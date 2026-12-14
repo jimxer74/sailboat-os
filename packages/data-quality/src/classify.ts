@@ -23,6 +23,17 @@ export type ClassifyOptions = {
    * other when it is absent.
    */
   ageFrom?: "received" | "observed";
+  /**
+   * Which check comes first once a reading has a value. "stale-first" (the default) lets a stopped
+   * feed always read as stale. "invalid-first" checks the value, range and clock before age, for
+   * consumers that must never call a bad value merely old.
+   */
+  order?: "stale-first" | "invalid-first";
+  /**
+   * A reading with no usable time is missing (and one with a non-finite time is invalid) instead of
+   * being judged on its value alone. For consumers that need every sample timestamped.
+   */
+  requireTime?: boolean;
 };
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -82,7 +93,8 @@ export function ageReference(reading: RawReading, ageFrom: "received" | "observe
  * Order: missing (nothing, or no value), then stale (too old), then invalid (wrong kind, not
  * finite, out of range, or an observation time beyond the clock tolerance), then estimated (a
  * calculating source), then valid. An old reading is stale even when its value is also bad, so a
- * stopped feed always reads as stale.
+ * stopped feed always reads as stale. options.order "invalid-first" swaps the stale and invalid
+ * checks, and options.requireTime makes a missing observation time a missing reading.
  */
 export function classify(path: string, reading: RawReading | null | undefined, now: number, options: ClassifyOptions): Envelope {
   const observedAt = reading && typeof reading.observedAt === "number" && Number.isFinite(reading.observedAt) ? reading.observedAt : null;
@@ -94,11 +106,17 @@ export function classify(path: string, reading: RawReading | null | undefined, n
   const reference = ageReference(reading, options.ageFrom);
   const ageMs = reference == null ? null : now - reference;
   if (reading.value == null) return out("missing", "no-value", null, ageMs);
-  if (ageMs != null && ageMs > options.rule.staleAfterMs) return out("stale", "too-old", null, ageMs);
+  if (options.requireTime && reference == null) {
+    return reading.observedAt != null || reading.receivedAt != null ? out("invalid", "not-finite", reading.value, null) : out("missing", "no-timestamp", null, null);
+  }
+  const tooOld = ageMs != null && ageMs > options.rule.staleAfterMs;
+  const stale = () => out("stale", "too-old", null, ageMs);
+  if (tooOld && options.order !== "invalid-first") return stale();
   const problem = valueProblem(options.rule.kind ?? "any", reading.value, options.rule.min, options.rule.max);
   if (problem) return out("invalid", problem, reading.value, ageMs);
   const tolerance = options.clockToleranceMs ?? DEFAULT_CLOCK_TOLERANCE_MS;
   if (observedAt != null && observedAt - now > tolerance) return out("invalid", "future-timestamp", reading.value, ageMs);
+  if (tooOld) return stale();
   if (isEstimatedSource(source, options.estimatedSources)) return out("estimated", "estimated-source", reading.value, ageMs);
   return out("valid", "ok", reading.value, ageMs);
 }
