@@ -139,6 +139,8 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 ## 6. Voyage Intelligence and multi-objective routing
 
+The [multi-region validation plan](features/multi-region-routing-validation.md) establishes three permanent test regions. The Mediterranean remains the primary coastal benchmark, the Baltic stresses archipelago routing, and the Atlantic tests ocean-scale planning. The proposed suite grows from 130 to 550 cases including synthetic controls. Coverage gaps and independent nautical evidence are tracked separately from route quality.
+
 When the direct search grid is blocked by mapped land, the planner tries a wider eight-direction A* search before evaluating weather and timing along the detour. The offline map supports dragging, zooming and searching the initial Corfu catalogue. Up to two mandatory waypoints shape the search. Each alternative visits them in order and the selected passage shows estimated passing times. Local place references remain subject to the same land checks as entered coordinates.
 
 The crew can [start with two offshore locations](voyage-demo.md#start-with-your-own-endpoints) entered as coordinates or chosen on the map. A custom search builds a corridor around those points and uses its geometry for coastline checks, weather requests, sailing manoeuvres and forecast replays. The current bench search accepts sections from 0.1 NM and up to 300 NM of combined direct distance. The original Preveza–Corfu demonstration remains available separately.
