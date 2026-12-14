@@ -74,7 +74,7 @@ export async function evaluateScenario(item: Scenario, reverse: boolean) {
 }
 
 export async function geographyReport() {
-  const rows = [];
+  const rows: Awaited<ReturnType<typeof evaluateScenario>>[] = [];
   for (const item of scenarios) for (const reverse of [false, true]) rows.push(await evaluateScenario(item, reverse));
   const summary = [...new Set(scenarios.map(s => s.region))].map(region => {
     const group = rows.filter(r => r.region === region);
