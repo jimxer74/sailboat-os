@@ -1,5 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { land } from "./voyage-land";
+import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
@@ -43,10 +44,21 @@ function timeline(route: Route, sailing: boolean) {
         ${sailing ? `<br>True wind angle ${bearing(relativeAngle(l.midpoint.windFrom, l.heading))} · Average ${l.speed.toFixed(1)} kn · ${l.motorHours ? "Motor " + hours(l.motorHours) : "All sail"}` : ""}</td></tr>` : ""}
       ${l.current ? `<tr><td colspan="3" class="leg-weather">Mid-leg current ${l.current.speed.toFixed(2)} kn${l.current.speed ? " toward " + bearing(l.current.toward) : ""} · Heading ${bearing(l.heading)}<br>
         Leg average ${l.waterSpeed.toFixed(2)} kn through water · ${l.speed.toFixed(2)} kn over ground</td></tr>` : ""}
+      ${l.comfort ? `<tr><td colspan="3" class="leg-weather">Peak steepness ${l.comfort.steepness.toFixed(1)}% · ${l.comfort.frequency ? "Shortest encounter period " + (1 / l.comfort.frequency).toFixed(1) + " s" : "No crest encounters"}
+        ${l.comfort.outside ? `<br>Outside preferences for ${hours(l.comfort.outside)} · ${l.comfort.reasons.join(", ")}` : ""}</td></tr>` : ""}
       ${l.opposition ? `<tr><td colspan="3" class="leg-weather opposing-flow">Wind against current · ${clock(l.opposition.time)} UTC<br>
         Wind ${l.opposition.weather.wind.toFixed(1)} kn from ${bearing(l.opposition.weather.windFrom)} · Current ${l.opposition.flow.speed.toFixed(2)} kn toward ${bearing(l.opposition.flow.toward)}<br>
         Waves ${l.opposition.weather.wave.toFixed(2)} m · Period ${l.opposition.weather.period.toFixed(1)} s</td></tr>` : ""}`).join("")}</tbody></table>
     </details>`;
+}
+function comfortSummary(route: Route) {
+  const { longest, total, end } = route.stretch;
+  if (!total) return "<p>No intervals outside crew preferences in this estimate.</p>";
+  return `<p>Longest stretch outside preferences <b>${hours(longest)}</b> · ${clock(end - longest)}–${clock(end)} UTC<br>
+    Total outside preferences ${hours(total)}</p>`;
+}
+function comfortInput(key: keyof Comfort, label: string) {
+  return `<label>${label}<input type="number" min="0.01" step="any" name="crew-${key}" value="${exampleComfort[key]}" required></label>`;
 }
 const x = (lon: number) => (lon - 19.65) * 410 / 1.3;
 const y = (lat: number) => 14 + (39.74 - lat) * 408;
@@ -143,7 +155,19 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         ${field("windLimit", "Maximum wind (kn)", 25, 1, 60)}
         ${field("waveLimit", "Maximum waves (m)", 2, 0.1, 5, 0.1)}
       </div>
-      <label>How much later could the crew arrive for less wave exposure?
+      <label><input type="checkbox" name="crew-enabled"> Prioritise crew comfort</label>
+      <fieldset class="crew-settings" hidden disabled>
+        <legend>Example preferences</legend>
+        <p>At or above the minimum wave height, count steep waves or short intervals between crests. With currents enabled, also count wind against current at or above the opposing speed below.</p>
+        <div class="planner-inputs">
+          ${comfortInput("height", "Minimum wave height (m)")}
+          ${comfortInput("steepness", "Steepness at least (%)")}
+          ${comfortInput("seconds", "Encounter period at most (s)")}
+          ${comfortInput("opposing", "Opposing component (kn)")}
+        </div>
+        <p>Prefer the shortest uninterrupted stretch outside these preferences, then the least total time, then lower wave exposure. Deep-water estimates only. These settings cannot predict seasickness or establish safety.</p>
+      </fieldset>
+      <label>How much later could the crew arrive for improved conditions?
         <input type="number" min="0" max="720" step="1" value="120" required name="planner-flex"> minutes after the earliest option
       </label>
       <p>Hours from 24 indicate the following day. The arrival deadline and weather limits always apply.</p>
@@ -153,6 +177,12 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     <p class="planner-status" role="status"></p>
     <div class="planner-results"></div>`;
   const form = root.querySelector("form")!;
+  const crew = form.querySelector<HTMLInputElement>('[name="crew-enabled"]')!;
+  const settings = form.querySelector<HTMLFieldSetElement>(".crew-settings")!;
+  crew.addEventListener("change", () => {
+    settings.disabled = settings.hidden = !crew.checked;
+    calculate();
+  });
   let propulsion: Propulsion = "fixed";
   const speed = form.querySelector<HTMLInputElement>('[name="planner-speed"]')!;
   const turns = root.querySelector<HTMLInputElement>('[name="planner-turns"]')!;
@@ -248,7 +278,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     root.querySelector<HTMLElement>(".wind-examples")!.hidden = mode !== "simulation";
     doc.defaultView?.clearTimeout(expiry);
     if (busy || mode === "failed") return;
-    const inputs = Object.fromEntries(Array.from(form.querySelectorAll("input"), input => [input.name.replace("planner-", ""), Number(input.value)])) as Trip & { flex: number };
+    const inputs = Object.fromEntries(Array.from(form.querySelectorAll<HTMLInputElement>('input[name^="planner-"]'), input => [input.name.replace("planner-", ""), Number(input.value)])) as Trip & { flex: number };
+    const comfort = crew.checked ? Object.fromEntries(Array.from(settings.querySelectorAll("input"),
+      input => [input.name.slice(5), Number(input.value)])) as Comfort : undefined;
     try {
       const { flex, ...trip } = inputs;
       let sample: WeatherField | undefined;
@@ -280,7 +312,13 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           toward: Math.cos((t - 6) * Math.PI / 12) >= 0 ? 320 : 140 });
       }
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
-      const { options, preferred, evaluated, frontier, coverageGap, polarBlocked, trackBlocked } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow);
+      const { options, preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      if (comfort) {
+        if (!sample && !sailing) prefix += "Simulated directions and 5 s waves · ";
+        if (!flow) prefix += "Current opposition unchecked · ";
+        if (preferred) prefix += preferred === baseline ? "Crew and wave preferences agree. " :
+          `Longest stretch outside preferences changes from ${hours(baseline.stretch.longest)} to ${hours(preferred.stretch.longest)} versus the wave-only choice. `;
+      }
       if (sailing) prefix += sample ? "Example polar · " : "Example polar and simulated directions · ";
       status.textContent = prefix + (options.length ? `${options.length} distinct options from ${evaluated} candidates. ${frontier} have trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
         "No option found within these limits and this search area.") +
@@ -301,7 +339,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           const gybes = route.manoeuvres - tacks;
           const delayMinutes = tacks * minutes.Tack + gybes * minutes.Gybe;
           item.innerHTML = `<h2>${label}</h2>
-            ${route === preferred ? `<strong>Lowest exposure within your ${flex}-minute allowance</strong>` : ""}
+            ${route === preferred ? `<strong>${comfort ? "Crew choice" : "Lowest exposure"} within your ${flex}-minute allowance</strong>` : ""}
+            ${comfort && route === baseline && route !== preferred ? "<strong>Wave-only choice within your allowance</strong>" : ""}
+            ${comfort ? comfortSummary(route) : ""}
             <p>Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)} UTC</p>
             <dl><div><dt>Underway</dt><dd>${hours(route.arrival - route.departure)}</dd></div>
             <div><dt>Distance</dt><dd>${route.miles.toFixed(1)} NM</dd></div>

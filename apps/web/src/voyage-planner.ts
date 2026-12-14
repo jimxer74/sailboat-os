@@ -3,6 +3,7 @@ import { crossing, minutes, position, turnPoints, type Point, type Manoeuvre } f
 export { position };
 import type { Propulsion } from "./voyage-polar";
 import { opposingFlow, progress, type Current, type CurrentField } from "./voyage-current";
+import { accumulate, checkComfort, emptyStretch, seaState, type Comfort, type Stretch } from "./voyage-comfort";
 /** Fixed bench grid with synthetic exclusions and an optional forecast field. */
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 type Directions = { windFrom: number; waveFrom: number; period: number };
@@ -25,7 +26,9 @@ function courseAt(row: number, lane: number, to: number, endRow: number) {
   return (Math.atan2(east, b.latitude - a.latitude) / radians + 360) % 360;
 }
 export type Route = {
+  stretch: Stretch;
   legs: { start: number; end: number; wave: number; wind: number; course: number; midpoint?: Conditions;
+    comfort?: { steepness: number; frequency: number; reasons: string[]; outside: number };
     current?: Current; opposition?: Opposition; heading: number; finalHeading: number; waterSpeed: number;
     speed: number; motorHours: number; endPoint: Point; endsUnderSail: boolean; manoeuvre?: Manoeuvre }[];
   manoeuvres: number;
@@ -65,8 +68,8 @@ export function weather(row: number, lane: number, time: number) {
 }
 
 export function dominates(a: Route, b: Route) {
-  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns, a.headwind, a.motorHours, a.manoeuvres];
-  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns, b.headwind, b.motorHours, b.manoeuvres];
+  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns, a.headwind, a.motorHours, a.manoeuvres, a.stretch.longest, a.stretch.total];
+  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns, b.headwind, b.motorHours, b.manoeuvres, b.stretch.longest, b.stretch.total];
   return x.every((v, i) => v <= y[i] + 1e-8) && x.some((v, i) => v < y[i] - 1e-8);
 }
 
@@ -82,7 +85,18 @@ function directional(s: ReturnType<typeof weather>): s is Conditions { return "w
 
 const still = { speed: 0, toward: 0 };
 function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
-    field: WeatherField | typeof weather, propulsion: Propulsion, currents?: CurrentField, previous?: Route["legs"][number]) {
+    field: WeatherField | typeof weather, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
+    currents?: CurrentField, previous?: Route["legs"][number]) {
+  const comfort = limits ? { steepness: 0, frequency: 0, reasons: [] as string[], outside: 0 } : undefined;
+  function record(s: Conditions, heading: number, speed: number, flow: Current, time: number, hours: number) {
+    if (!comfort || !limits) return;
+    const sample = seaState(s, heading, speed, currents ? flow : undefined, limits);
+    comfort.steepness = Math.max(comfort.steepness, sample.steepness);
+    comfort.frequency = Math.max(comfort.frequency, sample.frequency);
+    for (const reason of sample.reasons) if (!comfort.reasons.includes(reason)) comfort.reasons.push(reason);
+    if (sample.reasons.length) comfort.outside += hours;
+    stretch = accumulate(stretch, time, hours, sample.reasons.length > 0);
+  }
   const sailing = propulsion !== "fixed";
   const { row: endRow, lane: to } = endPoint;
   const miles = distance(row, lane, to, endRow);
@@ -105,6 +119,7 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
       manoeuvre = crossing(previous.finalHeading, next.heading, at.windFrom);
       if (manoeuvre) {
         const delay = minutes[manoeuvre] / 60;
+        record(at, course, 0, flow, start, delay);
         const effect = exposure(at, course);
         dose += delay * effect.dose;
         headwind += delay * effect.headwind;
@@ -128,7 +143,10 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
     if (!sailing) {
       dose += effect.dose / (steps + 1);
       headwind += effect.headwind / (steps + 1);
-      if (!currents) continue;
+      if (!currents) {
+        if (limits && i < steps && directional(s)) record(s, course, trip.speed, still, time, duration / steps);
+        continue;
+      }
     }
     const flow = currents ? currents(r, l, time) : still;
     if (!flow) return "gap";
@@ -152,25 +170,28 @@ function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip:
     previousWind = effect.headwind;
     if (i === steps) break;
     elapsed = miles / steps / track.ground;
+    if (limits && directional(s)) record(s, track.heading, track.through, flow, time, elapsed);
     waterMiles += elapsed * track.through;
     endsUnderSail = sailing && !track.motor;
     if (track.motor) motorHours += elapsed;
     duration += elapsed;
   }
   if (!sailing) { dose *= duration; headwind *= duration; }
-  return { miles, dose, headwind, leg: { start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
+  return { miles, dose, headwind, stretch, leg: { comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
     current, opposition, heading, finalHeading, waterSpeed: variable ? waterMiles / duration : trip.speed,
     midpoint, speed: miles / duration, motorHours } };
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField) {
+export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort) {
   let trackBlocked = false;
   let coverageGap = false;
   let polarBlocked = false;
   const sailing = propulsion !== "fixed";
   const manoeuvres = sailing && allowTurns;
   const bends = new Map<string, ReturnType<typeof turnPoints>>();
-  const field = forecast ?? (sailing ? simulatedSailing : weather);
+  if (comfort) checkComfort(comfort);
+  const fixedExample: WeatherField = (r, l, t) => ({ ...simulatedSailing(r, l, t)!, ...weather(r, l, t) });
+  const field = forecast ?? (sailing ? simulatedSailing : comfort ? fixedExample : weather);
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy > 48 ||
@@ -179,14 +200,15 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const candidates: Route[] = [];
   // Diverse search priorities with eight labels retained per node.
   // This is a bounded candidate search, not an exhaustive optimizer.
-  const priorities: (number | "wind" | "motor" | "turns")[] = [0, 0.3, 1, 3];
+  const priorities: (number | "wind" | "motor" | "turns" | "comfort")[] = [0, 0.3, 1, 3];
+  if (comfort) priorities.push("comfort");
   if (manoeuvres) priorities.push("turns");
   if (forecast || sailing) priorities.push("wind");
   if (propulsion === "fallback") priorities.push("motor");
   for (let departure = trip.earliest; departure <= trip.latest; departure++) {
     for (const weight of priorities) {
       let states: Route[][] = Array.from({ length: lanes }, () => []);
-      states[4] = [{ departure, arrival: departure, miles: 0, dose: 0, headwind: 0, motorHours: 0, manoeuvres: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
+      states[4] = [{ stretch: emptyStretch, departure, arrival: departure, miles: 0, dose: 0, headwind: 0, motorHours: 0, manoeuvres: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
       for (let row = 0; row < levels; row++) {
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
@@ -199,14 +221,14 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             const direction = to - lane;
             const previous = route.path.length > 1 ? lane - route.path[route.path.length - 2] : direction;
             function advance(base: Route, from: Point, end: Point, detour: boolean) {
-              const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, currents,
+              const result = evaluateLeg(from, end, base.arrival, trip, field, detour ? "sail" : propulsion, base.stretch, comfort, currents,
                 manoeuvres ? base.legs.at(-1) : undefined);
               if (result === "track") { trackBlocked = true; return; }
               if (result === "gap") { coverageGap = true; return; }
               if (result === "polar") { polarBlocked = true; return; }
               if (!result) return;
               const { leg, miles, dose, headwind } = result;
-              return { ...base, arrival: leg.end, miles: base.miles + miles, legs: [...base.legs, leg],
+              return { ...base, stretch: result.stretch, arrival: leg.end, miles: base.miles + miles, legs: [...base.legs, leg],
                 manoeuvres: base.manoeuvres + Number(!!leg.manoeuvre),
                 motorHours: base.motorHours + leg.motorHours, dose: base.dose + dose,
                 headwind: base.headwind + headwind, peakWind: Math.max(base.peakWind, leg.wind),
@@ -233,9 +255,9 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
             }
           }
         }
-        const cost = (r: Route) => weight === "turns" ? r.manoeuvres : weight === "motor" ? r.motorHours : weight === "wind" ? r.headwind :
+        const cost = (r: Route) => weight === "comfort" ? r.stretch.longest : weight === "turns" ? r.manoeuvres : weight === "motor" ? r.motorHours : weight === "wind" ? r.headwind :
           r.arrival - r.departure + weight * r.dose + 0.04 * r.turns;
-        states = next.map(list => list.sort((a, b) => cost(a) - cost(b)).slice(0, 8));
+        states = next.map(list => list.sort(weight === "comfort" ? byComfort : (a, b) => cost(a) - cost(b)).slice(0, 8));
       }
       candidates.push(...states[4]);
     }
@@ -244,7 +266,13 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const frontier = unique.filter(r => !unique.some(other => dominates(other, r)));
   const first = Math.min(...frontier.map(r => r.arrival));
   const lowestExposure = (a: Route, b: Route) => a.dose - b.dose || a.arrival - b.arrival;
-  const preferred = frontier.filter(r => r.arrival <= first + extraMinutes / 60 + 1e-8).sort(lowestExposure)[0];
+  function byComfort(a: Route, b: Route) {
+    return a.stretch.longest - b.stretch.longest || a.stretch.total - b.stretch.total ||
+      a.dose - b.dose || a.arrival - b.arrival;
+  }
+  const eligible = frontier.filter(r => r.arrival <= first + extraMinutes / 60 + 1e-8);
+  const baseline = eligible.sort(lowestExposure)[0];
+  const preferred = comfort ? eligible.sort(byComfort)[0] : baseline;
   const options: { label: string; route: Route }[] = [];
   for (const [label, score] of [
     ["Earlier arrival", (r: Route) => r.arrival],
@@ -255,14 +283,15 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     ["Less motoring", (r: Route) => r.motorHours],
     ["Fewer manoeuvres", (r: Route) => r.manoeuvres],
   ] as const) {
-    if (!forecast && !sailing && label === "Less headwind") continue;
+    if (!forecast && !sailing && !comfort && label === "Less headwind") continue;
     if (propulsion !== "fallback" && label === "Less motoring") continue;
     if (!manoeuvres && label === "Fewer manoeuvres") continue;
     const route = [...frontier].sort((a, b) => score(a) - score(b) || a.arrival - b.arrival || a.dose - b.dose)[0];
     if (route && !options.some(o => o.route === route)) options.push({ label, route });
   }
+  if (comfort && baseline && !options.some(o => o.route === baseline)) options.push({ label: "Wave exposure within allowance", route: baseline });
   if (preferred && !options.some(o => o.route === preferred)) {
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
-  return { options, preferred, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked };
+  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked };
 }

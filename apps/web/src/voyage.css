@@ -71,6 +71,9 @@
 .voyage-planner { border-bottom: 2px solid var(--line); padding-bottom: 2rem; margin-bottom: 2rem; }
 .planner-weather { padding: .8rem 0; border-block: 1px solid var(--line); }
 .planner-propulsion { margin-top: 1rem; }
+.crew-settings { min-width: 0; border: 1px solid var(--line); margin: .5rem 0 1rem; }
+.crew-settings .planner-inputs { grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr)); }
+.voyage-planner input[name="crew-enabled"] { min-height: 0; width: 1.2rem; height: 1.2rem; accent-color: var(--sail); }
 .planner-propulsion button { margin-bottom: .35rem; }
 .turn-settings label, .planner-weather .current-switch { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
 .turn-settings input, .planner-weather .current-switch input { min-height: 0; width: 1.2rem; height: 1.2rem; accent-color: var(--sail); }

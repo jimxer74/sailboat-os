@@ -147,7 +147,7 @@ Optional [tacking and gybing](voyage-demo.md#compare-tacking-and-gybing) adds sa
 
 Optional [surface currents](voyage-demo.md#compare-ocean-currents) adjust heading, ground speed and forecast sampling times in all three speed models. The crew can repeat the search with the same cached weather to compare routes with and without currents.
 
-The planner highlights [wind against current](voyage-demo.md#wind-against-current) on the selected track and shows the coincident wind, current and wave conditions for review. The directional flag leaves the forecast wave values and route scores unchanged.
+The planner highlights [wind against current](voyage-demo.md#wind-against-current) on the selected track and shows the coincident wind, current and wave conditions for review. The optional [crew comfort comparison](voyage-demo.md#compare-crew-comfort) ranks feasible alternatives by sustained and total time outside editable preferences for steepness, encounter period and opposing flow. It retains the wave-only choice and leaves forecast wave heights unchanged.
 
 **Inputs**
 

@@ -13,6 +13,27 @@ The simulated 06:00–12:00 window at 5 kn produces three options. Forecast resu
 
 Open **Weather through the passage** for each segment's estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
+### Compare crew comfort
+
+Select **Prioritise crew comfort** to compare the crew choice with the lowest wave exposure available within the same arrival allowance. For an offline example choose **Sail only** and **Morning lull**. To compare real weather, enable **Include ocean currents** before refreshing. Change the example preferences and choose **Find route options** to rerun the search locally.
+
+The crew can change each of these example values. They are experimental preferences and have no status as safety limits.
+
+| Preference | Initial value | How an interval counts |
+|---|---:|---|
+| Minimum wave height | 0.5 m | Applies to both wave criteria below |
+| Wave steepness | 3% | Estimated height divided by wavelength meets or exceeds this percentage |
+| Encounter period | 4 s | Estimated time between successive crests is this short or shorter |
+| Opposing current | 0.5 kn | The component opposing the wind reaches this value during a flagged encounter, regardless of wave height |
+
+Any matching criterion counts the interval once. Adjacent intervals remain continuous across leg boundaries. Each card shows the longest stretch, its UTC window and the total time outside preferences. Expand **Weather through the passage** for the contributing conditions, peak estimated steepness and shortest encounter period on each leg. Disabled currents leave the opposing-flow criterion unchecked.
+
+The search adds a crew preference objective alongside the existing searches. It still enforces the weather limits, deadline and arrival allowance. It minimises the longest continuous stretch, then total time outside preferences, then weighted wave exposure and finally arrival time. The wave-only comparison uses the same candidate pool, which may contain additional paths found by the crew search. Turning the option off restores the default search.
+
+For each travel interval, the model uses its starting conditions and actual estimated duration. It treats manoeuvre allowances as stationary intervals. This can miss changes within an interval. Fixed-speed simulation adds an illustrative wave direction of 260°, a five-second period and simulated wind bearings when crew comparison is enabled. The forecast mode uses the downloaded directions and periods.
+
+The [US Naval Academy ship dynamics notes](https://www.usna.edu/NAOE/_files/documents/Courses/EN455/EN455_Course_Notes_Chapter_4_revisedAY21.pdf#page=16) describe the encounter-frequency relationship. The bench model approximates deep-water wavelength as `9.81 × period² / (2π)` in metres. It estimates encounter frequency in Hz as `abs(1 / period + speed toward wave source / wavelength)`, using heading and boat speed through water in m/s. It treats significant wave height and a single period and direction as representative. Shallow-water effects, multiple wave systems, vessel response and individual susceptibility are unmodelled. These values cannot predict seasickness or establish safe passage.
+
 ### Compare speed models
 
 Start with **Fixed speed** at 5 kn. Switch to **Sail only** and **Sail with motor fallback** to repeat the search on the same weather. Switching speed models does not download anything. The offline sailing example supplies synthetic wind and wave directions and period. The offline fixed-speed example uses only wind speed and wave height. Use one saved directional forecast to hold all weather inputs constant across models.
@@ -29,7 +50,7 @@ Try a 06:00 departure in the offline sailing example. A simulated 3 kn lull near
 
 Both sailing models exclude winds above 25 kn, the upper edge of the table. All models reject missing forecast coverage and enforce the crew's limits and arrival deadline. A failed sail-only search applies to this grid and these assumptions. It cannot rule out other routes or tacking strategies.
 
-Each sailing leg has four equal-distance intervals. Each interval's starting wind determines its speed, elapsed time and the next forecast sample time. The end sample also checks the constraints. The cards show average speed and estimated sailing and motoring time. **Weather through the passage** shows mid-leg true wind angle, average speed and motor time for each leg. **Less motoring** appears when that search adds a distinct option. The highlighted crew choice continues to prioritise wave exposure within the arrival allowance.
+Each sailing leg has four equal-distance intervals. Each interval's starting wind determines its speed, elapsed time and the next forecast sample time. The end sample also checks the constraints. The cards show average speed and estimated sailing and motoring time. **Weather through the passage** shows mid-leg true wind angle, average speed and motor time for each leg. **Less motoring** appears when that search adds a distinct option. The default choice prioritises wave exposure within the arrival allowance.
 
 ### Compare tacking and gybing
 
@@ -60,13 +81,13 @@ This bench approximation retains the atmospheric wind forecast for the polar, us
 
 ### Wind against current
 
-With **Include ocean currents** enabled, the planner checks every sampled point with directional wind. This includes all forecast speed modes and both simulated sailing modes. The fixed-speed simulation lacks a wind direction and labels this check unavailable. Try **Sail only** and **Downwind · 140°** in simulation to see the effect of the reversing current.
+With **Include ocean currents** enabled, the planner checks every sampled point with directional wind. This includes all forecast speed modes and both simulated sailing modes. In fixed-speed simulation, enable crew comparison for simulated wind direction. Try **Sail only** and **Downwind · 140°** in simulation to see the effect of the reversing current.
 
 Wind blowing against a tide or strong current can increase wave height and sea disturbance, as described in the [National Weather Service sea state guide](https://www.weather.gov/media/marine/SeaState.pdf). Wind **from** north and current **toward** north illustrate direct opposition. The planner flags nonzero flows at least 135° apart, equivalent to a difference of at most 45° between the reported bearings. This is an experimental direction filter. Even weak flows can qualify.
 
 Amber outlines identify segments with at least one match. Each card reports the number of affected segments and the strongest opposing current component, calculated by projecting the current against the wind flow. **Weather through the passage** shows that sample's UTC time, wind, current, wave height and period for each affected segment. Adjacent segments can share an endpoint. Counts do not measure exposure duration or severity.
 
-The flag prompts review. It does not inflate forecast waves, change ranking or certify conditions as safe. Coarse model cells and discrete sampling can miss local effects.
+The flag prompts review and leaves forecast wave heights unchanged. Only the optional crew comparison uses the opposing component as a preference. Coarse model cells and discrete sampling can miss local effects.
 
 ### Forecast coverage and offline use
 
