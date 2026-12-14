@@ -272,7 +272,9 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     return a.stretch.longest - b.stretch.longest || a.stretch.total - b.stretch.total ||
       a.dose - b.dose || a.arrival - b.arrival;
   }
-  const eligible = frontier.filter(r => r.arrival <= first + extraMinutes / 60 + 1e-8);
+  const arrivalCutoff = first + extraMinutes / 60;
+  const withinAllowance = (r: Route) => r.arrival <= arrivalCutoff + 1e-8;
+  const eligible = frontier.filter(withinAllowance);
   const baseline = eligible.sort(lowestExposure)[0];
   const preferred = comfort ? eligible.sort(byComfort)[0] : baseline;
   const options: { label: string; route: Route }[] = [];
@@ -296,5 +298,6 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
   const replay = { trip, field, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
-  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay };
+  return { options, preferred, baseline, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
+    arrivalCutoff, ensembleCandidates: unique.filter(withinAllowance).sort(comfort ? byComfort : lowestExposure) };
 }

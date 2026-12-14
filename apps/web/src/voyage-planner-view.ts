@@ -2,7 +2,7 @@ import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, 
 import { land } from "./voyage-land";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
-import { compareMembers, ensembleFields } from "./voyage-ensemble";
+import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
@@ -157,6 +157,10 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
       <label class="current-switch"><input type="checkbox" name="planner-ensemble"> Compare 40 wind ensemble members</label>
       <p>Enable before refreshing to download <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener noreferrer">DWD ICON-EU EPS via Open-Meteo</a>. Each member replays the shortlisted paths. Simulation uses hypothetical tests only.</p>
+      <div class="ensemble-ranking" hidden>
+        <label class="current-switch"><input type="checkbox" name="planner-robust"> Prioritise wind ensemble reliability</label>
+        <p>Compare all generated routes within your primary arrival allowance. Most members meeting hard limits wins. Ties favour crew preferences if enabled, then arrivals within the same allowance.</p>
+      </div>
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
@@ -231,7 +235,12 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const turns = root.querySelector<HTMLInputElement>('[name="planner-turns"]')!;
   const currents = root.querySelector<HTMLInputElement>('[name="planner-currents"]')!;
   const ensemble = root.querySelector<HTMLInputElement>('[name="planner-ensemble"]')!;
-  ensemble.addEventListener("change", calculate);
+  const robust = root.querySelector<HTMLInputElement>('[name="planner-robust"]')!;
+  ensemble.addEventListener("change", () => {
+    root.querySelector<HTMLElement>(".ensemble-ranking")!.hidden = !ensemble.checked;
+    calculate();
+  });
+  robust.addEventListener("change", calculate);
   currents.addEventListener("change", calculate);
   const examples = root.querySelectorAll<HTMLButtonElement>("[data-wind]");
   let example = "default";
@@ -361,9 +370,13 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           toward: Math.cos((t - 6) * Math.PI / 12) >= 0 ? 320 : 140 });
       }
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
-      const { options, preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      const plan = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
+      const { preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = plan;
+      const ranking = members && rankEnsemble(plan, members, robust.checked);
+      const options = ranking?.options ?? plan.options;
+      const comparisons = ranking?.comparisons;
+      const choice = ranking?.choice;
       const checks = options.map(o => stressTest(o.route, replay));
-      const comparisons = members && options.map(o => compareMembers(o.route, replay, members));
       if (comfort) {
         if (!sample && !sailing) prefix += "Simulated directions and 5 s waves · ";
         if (!flow) prefix += "Current opposition unchecked · ";
@@ -376,10 +389,20 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         (polarBlocked && !options.length ? " Some legs were outside the sailing model. Check wind angles, wind speed and motor preference." : "") +
         (trackBlocked && !options.length ? " Some tracks could not be maintained with this current and speed model." : "") +
         (coverageGap ? " Legs without complete forecast coverage were excluded. Check the date and forecast horizon." : "");
-      let selected = options.findIndex(o => o.route === preferred);
+      let selected = options.findIndex(o => o.route === (choice ?? preferred));
+      if (comparisons && robust.checked && preferred) {
+        const describe = (index: number) => {
+          const c = comparisons[index];
+          return `${c.met}/${c.total} met limits${comfort ? ", " + c.withinPreferences + " stayed within crew preferences" : ""}, ${c.withinAllowance} met limits by ${clock(plan.arrivalCutoff)} UTC`;
+        };
+        status.textContent += ` Wind ensemble compared ${plan.ensembleCandidates.length} candidates. `;
+        if (!choice) status.textContent += "No member confirmed a passage within limits. Showing the primary forecast choice.";
+        else if (choice === preferred) status.textContent += `Both favour the same route. ${describe(selected)}.`;
+        else status.textContent += `Ensemble choice · ${describe(selected)}. Primary forecast choice · ${describe(options.findIndex(o => o.route === preferred))}.`;
+      }
       if (checks.length) {
         const all = checks.filter(c => !c.failed && !c.unknown).length;
-        status.textContent += ` ${all} of ${checks.length} options meet the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. The original ranking stays in place.`;
+        status.textContent += ` ${all} of ${checks.length} options meet the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. Hypothetical tests do not affect ranking.`;
       }
       function paint() {
         results.innerHTML = `<div class="planner-map">${map(options, selected, sample)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
@@ -394,6 +417,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           const gybes = route.manoeuvres - tacks;
           const delayMinutes = tacks * minutes.Tack + gybes * minutes.Gybe;
           item.innerHTML = `<h2>${label}</h2>
+            ${route === choice && label !== "Wind ensemble choice" ? "<strong>Wind ensemble choice</strong>" : ""}
+            ${route === preferred && comparisons && robust.checked ? "<strong>Primary forecast choice</strong>" : ""}
             ${route === preferred ? `<strong>${comfort ? "Crew choice" : "Lowest exposure"} within your ${flex}-minute allowance</strong>` : ""}
             ${comfort && route === baseline && route !== preferred ? "<strong>Wave-only choice within your allowance</strong>" : ""}
             ${comfort ? comfortSummary(route) : ""}

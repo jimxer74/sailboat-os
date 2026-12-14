@@ -153,6 +153,8 @@ The planner highlights [wind against current](voyage-demo.md#wind-against-curren
 
 The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-forecasts) replays each option with 40 DWD ICON-EU wind members and common wave and current fields. It distinguishes completed, failed and unknown outcomes and summarises arrivals, motor time and crew exposure among completions. These model shares remain uncalibrated.
 
+Crews can also rank every generated candidate within the primary forecast arrival allowance by how many members meet all hard limits. Ties favour completions within crew preferences when enabled, then completions within the arrival allowance. The primary forecast choice remains visible for comparison.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.
