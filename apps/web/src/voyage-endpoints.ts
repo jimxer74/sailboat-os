@@ -18,7 +18,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     <button type="button" class="new-trip">New passage</button>
     <div class="endpoint-pair"></div>
     <button class="add-via" type="button">+ Add waypoint</button>
-    <p>Paste a latitude, longitude pair into either field. Negative south and west. Allow 0.1 NM between points and 180 NM total, within 80° latitude.</p>
+    <p>Paste a latitude, longitude pair into either field. Negative south and west. Allow 0.1 NM between points and 300 NM total, within 80° latitude.</p>
     <label class="shore-margin">Shore margin (NM) <input name="shore-margin" type="number" value="0" min="0" max="2" step="any"></label>
     <p>For custom passages only. Zero checks for land crossings without extra clearance. Applies to every leg and point.</p>
     <details open><summary>Choose points on the map</summary>

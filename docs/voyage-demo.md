@@ -4,6 +4,15 @@
 
 The opening **Plan Preveza → Corfu** screen starts offline with simulated weather. For real model forecasts, choose a UTC departure date (tomorrow by default) and select **Refresh and use forecast**. This immediately runs the search. **Use simulation** switches back to simulated weather for the active passage. Only the original demo uses artificial exclusion zones. Never use these routes for navigation.
 
+### Continuous multi-day passages
+
+Try a simulated crossing from 37.30, 15.40 to 37.30, 20.40 at 5 kn. This is roughly 239 NM across the Ionian Sea. At a 06:00 departure the direct crossing takes just under 48 hours and crosses two UTC midnights. Set **Arrival deadline** two dates after departure and **Arrive by** to 23. Choose **Find route options**.
+
+- The planner suggests a deadline date using the latest departure, distance along the corridor and entered speed. It keeps an explicitly edited deadline. Review it after changing trips, departure dates or propulsion.
+- The departure window stays within one UTC date. The deadline can fall on that date or the next four. Forecasts start today UTC, so later departures have fewer usable hours. The last available wind and wave pair is an upper bound. Missing local data, currents or ensemble members can further limit coverage. The planner never repeats a real forecast to fill a gap.
+- The selected passage shows daily hours underway and approximate miles. A turn consumes time without adding distance. A leg crossing midnight contributes distance to each date at the leg’s average speed. Times marked +1 or +2 count UTC days from departure. Crew exposure, motor hours and weather checks continue across midnight without rest or reset. The simulated afternoon sea repeats daily.
+- Plan continuous passages only. Waypoints have no waiting time. The calculation does not schedule watches, rest or overnight stops.
+
 ### Start with your own endpoints
 
 1. Choose **New passage** to clear the demo. Tap the map to set A and then B, enter decimal degrees or paste a latitude, longitude pair into either field. Negative values mean south or west. **Add waypoint** inserts up to two mandatory points before B. Choose a target button to move an existing point. Drag to pan, zoom with +/− or the wheel, and use **Show passage** to frame the entered points.
@@ -17,9 +26,9 @@ For a custom passage, set **Shore margin (NM)** between 0 and 2, then select **P
 
 Try the default A and B with waypoint 1 at 39.15, 20.33 and waypoint 2 at 39.40, 20.12. All alternatives must pass both points in order. The selected route shows estimated UTC passing times under the map. Waypoints have no layover. The optimizer carries elapsed time, motor time and crew exposure through each turn. The weather request includes all mandatory points, so edits can invalidate an earlier forecast.
 
-The local projection requires at least 0.1 NM between successive points and a combined direct distance of at most 180 NM, between 80° S and 80° N, excluding corridors that cross the date line. Forecast availability varies geographically.
+The local projection requires at least 0.1 NM between successive points and a combined direct distance of at most 300 NM, between 80° S and 80° N, excluding corridors that cross the date line. Forecast availability varies geographically.
 
-The planner uses 12–28 steps and 21–45 forecast points. Each turn gets a forecast station. The planner allocates extra stations to long sections, targeting about 10 NM between stations within that budget. A returned weather cell must still be within 12 NM of the evaluation point.
+The planner uses 12–28 steps and 21–45 forecast points through 180 NM. Longer corridors use up to 60 steps and 93 points with lateral spacing capped at 5 NM per lane. Each turn gets a forecast station. The planner allocates extra stations to long sections, targeting about 10 NM between stations within that budget. A returned weather cell must still be within 12 NM of the evaluation point.
 
 For a bench test, paste 39.20, 20.10 and 39.20, 20.22. The direct line intersects an island. Check the wider detour in both directions. The selected route appears on the editable map. **Compare route options** jumps to the detailed results.
 
@@ -38,7 +47,7 @@ Open **Weather through the passage** for each segment's estimated times and high
 
 ### Compare wind ensemble forecasts
 
-1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same passage points and two UTC days as the baseline.
+1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same passage points and five UTC dates as the baseline.
 2. Try **Sail with motor fallback** and enable **Prioritise crew comfort**. Expand **Wind ensemble** on any route card. Fixed speed can give identical arrival times because wind alone does not change the entered speed.
 3. Change a deadline or weather limit and search again. This reuses the saved data. After reloading, enable the ensemble switch and choose **Use saved forecast**. A refresh with the switch off replaces the saved download with one without ensemble members. Simulation never displays ensemble results.
 
@@ -135,7 +144,7 @@ These are illustrative search settings. The planner omits turn radius, leeway, d
 
 ### Compare ocean currents
 
-1. Enable **Include ocean currents** before **Refresh and use forecast**. This adds a third request for surface current velocity in knots and direction at the same 21–45 locations. The default remains off. The offline simulation uses a reversing current of up to 0.8 kn toward 320° or 140°.
+1. Enable **Include ocean currents** before **Refresh and use forecast**. This adds a third request for surface current velocity in knots and direction at the same 21–93 locations. The default remains off. The offline simulation uses a reversing current of up to 0.8 kn toward 320° or 140°.
 2. Compare the route cards and expand **Weather through the passage**. Each segment shows the mid-leg current, corrected heading and average speeds through water and over ground. Route averages include the time spent turning. The current bearing points **toward** the direction of flow. Wind and wave bearings describe where they come from.
 3. Toggle currents off and on to repeat the search without downloading again. The best departure and path may change. **Use saved forecast** restores currents when the last successful refresh included them. Refreshing with the switch off replaces that download with wind and waves only.
 
@@ -157,7 +166,7 @@ The flag prompts review and leaves forecast wave heights unchanged. Only the opt
 
 ### Forecast coverage and offline use
 
-Each manual refresh requests 21–45 points across the active grid in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). This includes both endpoints rounded to four decimal places. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
+Each manual refresh requests 21–93 points across the active grid in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). This includes both endpoints rounded to four decimal places. The planner requests five UTC dates starting today. Actual hourly coverage depends on the returned data. Departures in the past are skipped.
 
 Each sample uses the nearest returned cell independently for wind and waves. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -181,7 +190,7 @@ When the initial grid cannot connect the points, A* searches up to two areas. Th
 
 ### Deferred planning work
 
-- **Multi-day passages** remain unsupported. A route can cross midnight within the current window. Extend the departure calendar, forecast horizon and distance budget, carry weather and crew exposure across dates, and distinguish uninterrupted sailing from planned stops.
+- **Planned stops** need explicit arrival and departure windows, layover weather and a model for crew rest.
 - **Explain unsuccessful searches** in the planner. Identify the affected point or leg and separate mapped land, shore margin, exhausted search, missing forecast coverage, vessel performance and timing or weather limits. Offer a specific next step while preserving the crew’s settings. A bounded search failure cannot establish that no passage exists.
 
 ### What the prototype calculates

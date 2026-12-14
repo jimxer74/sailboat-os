@@ -1,6 +1,6 @@
 export type Point = { latitude: number; longitude: number };
 export const centre = { latitude: 39.27, longitude: 20.33 };
-export function forecastSources(points: Point[], directional = false, days: 2 | 3 = 2) {
+export function forecastSources(points: Point[], directional = false, days: 2 | 3 | 5 = 2) {
   const query = `latitude=${points.map(p => p.latitude).join(",")}&longitude=${points.map(p => p.longitude).join(",")}&forecast_days=${days}&timeformat=unixtime&cell_selection=sea`;
   return {
     ensemble: `https://ensemble-api.open-meteo.com/v1/ensemble?${query}&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&models=icon_eu`,
@@ -55,7 +55,7 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 = 2): Forecast[] {
+export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
   const data = object(raw);
   const expected = forecastSources(points, directional, days);
   const series = (raw: unknown, field: string, unit: string, point: Point) => readSeries(raw, field, unit, point, days);
@@ -125,7 +125,7 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 = 2) {
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2) {
   const urls = forecastSources(points, directional, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {

@@ -131,9 +131,12 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       return { a, b, east, north, length: Math.hypot(east, north), rows: 2, first: 0 };
     });
     // Short approach legs each need a forecast station. Keep sampling the
-    // longer legs about every 10 NM within the 45-point request budget.
+    // longer legs about every 10 NM within the request budget.
     const desired = sections.reduce((sum, s) => sum + 2 * Math.ceil(60 * s.length / 10), 0);
-    const levels = Math.max(12, sections.length * 2, Math.min(28, desired));
+    const long = sections.reduce((sum, s) => sum + s.length, 0) * 60 > 180;
+    const levels = Math.max(12, sections.length * 2, Math.min(long ? 60 : 28, desired));
+    // Keep the side forecast stations near the centre on offshore crossings.
+    const spacing = (length: number) => long ? Math.max(16, 60 * length / 5) : 16;
     // Every waypoint occupies an even row so that it receives a forecast request.
     for (let rows = sections.length * 2; rows < levels; rows += 2)
       sections.reduce((a, b) => a.length / a.rows >= b.length / b.rows ? a : b).rows += 2;
@@ -141,8 +144,8 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     const gates = sections.slice(1).map(s => s.first);
     const section = (row: number) => sections.find(s => row < s.first + s.rows) ?? sections.at(-1)!;
     function position(row: number, lane: number, sectionRow = row) {
-      const { a, b, north, first, rows, east } = section(sectionRow);
-      const f = (row - first) / rows, side = (lane - 4) / 16;
+      const { a, b, north, first, rows, east, length } = section(sectionRow);
+      const f = (row - first) / rows, side = (lane - 4) / spacing(length);
       if (lane === 4 && f === 0) return a;
       if (lane === 4 && f === 1) return b;
       return { latitude: a.latitude + north * f - east * side,
@@ -152,15 +155,15 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       const { a, north, east, length, first, rows } = section(fromRow);
       const x = (longitude - a.longitude) * scale, y = latitude - a.latitude;
       return { row: first + rows * (east * x + north * y) / length ** 2,
-        lane: 4 + 16 * (north * x - east * y) / length ** 2 };
+        lane: 4 + spacing(length) * (north * x - east * y) / length ** 2 };
     }
     const stops = sections.filter(s => via.includes(s.a)).map(s => s.first);
     return { position: Object.assign(position, { levels }), inverse, section, sections, gates, stops, levels };
   }
   let grid = build(points);
   const miles = 60 * grid.sections.reduce((total, section) => total + section.length, 0);
-  if (grid.sections.some(s => s.length * 60 < .1) || miles > 180)
-    throw Error("Keep successive points at least 0.1 NM apart and the total within 180 NM. Date line crossings are unsupported.");
+  if (grid.sections.some(s => s.length * 60 < .1) || miles > 300)
+    throw Error("Keep successive points at least 0.1 NM apart and the total within 300 NM. Date line crossings are unsupported.");
   const extent = () => Math.max(...grid.sections.flatMap(s => [s.a, s.b].map(p =>
     Math.max(Math.abs(p.longitude - mid.longitude) * scale + Math.abs(s.north) / 4,
       Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25 + clearance / 60;
@@ -208,7 +211,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
       path.push(b);
     }
     grid = build(path);
-    if (grid.levels > 28) throw Error("Too many coastal turns for one search. Split this passage into shorter trips.");
+    if (grid.sections.length > 14) throw Error("Too many coastal turns for one search. Split this passage into shorter trips.");
     radius = extent();
     if (Math.abs(mid.longitude) + radius / scale >= 180) throw Error("The detour crosses the date line.");
     land = await coastline({ mid, radius, scale });

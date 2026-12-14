@@ -1,3 +1,4 @@
+import { dailyProgress, deadlineHour, utcDate } from "./voyage-days";
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { endpointView, projection } from "./voyage-endpoints";
 import { coverage, type Corridor } from "./voyage-corridor";
@@ -162,7 +163,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     <h1>Plan Preveza → Corfu</h1>
     <p>Explore paths and departure times. The land check can miss islands and hazards. Depths and navigation restrictions are unavailable. Never use for navigation.</p>
     <div class="planner-weather">
-      <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
+      <label>Departure date (UTC) <input type="date" name="forecast-date"></label>
       <label class="current-switch"><input type="checkbox" name="planner-ensemble"> Compare 40 wind ensemble members</label>
       <p>Enable before refreshing to download <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener noreferrer">DWD ICON-EU EPS via Open-Meteo</a>. Each member replays the shortlisted paths. Simulation uses hypothetical tests only.</p>
       <div class="ensemble-ranking" hidden>
@@ -172,7 +173,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
-      <p>Refresh sends <span class="sample-count">21</span> points, including endpoints and waypoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
+      <p>Refresh sends <span class="sample-count">21</span> points, including endpoints and waypoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for five UTC days starting today. Actual coverage can end earlier.
       Estimates use DWD ICON Global wind and GWAM waves · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Non-commercial bench use.</p>
       <button type="button" class="refresh">Refresh and use forecast</button>
       <button type="button" class="cached" disabled>Use saved forecast</button>
@@ -206,10 +207,12 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         ${field("earliest", "Leave from (UTC hour)", 6, 0, 23)}
         ${field("latest", "Leave by (UTC hour)", 12, 0, 23)}
         ${field("speed", "Cruising speed (kn)", 5, 2, 10, 0.5)}
-        ${field("arriveBy", "Arrive by (UTC hour)", 23, 1, 48)}
+        <label>Arrival deadline (UTC)<input type="date" name="arrival-date" required></label>
+        ${field("arriveBy", "Arrive by (UTC hour)", 23, 0, 23)}
         ${field("windLimit", "Maximum wind (kn)", 25, 1, 60)}
         ${field("waveLimit", "Maximum waves (m)", 2, 0.1, 5, 0.1)}
       </div>
+      <p>Continuous passage · Up to five UTC dates. Waypoints have no layover. Times marked +1 fall on the next UTC date.</p>
       <label><input type="checkbox" name="crew-enabled"> Prioritise crew comfort</label>
       <fieldset class="crew-settings" hidden disabled>
         <legend>Example preferences</legend>
@@ -225,7 +228,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label>How much later could the crew arrive for improved conditions?
         <input type="number" min="0" max="720" step="1" value="120" required name="planner-flex"> minutes after the earliest option
       </label>
-      <p>Hours from 24 indicate the following day. The arrival deadline and weather limits always apply.</p>
+      <p>The arrival deadline and weather limits apply throughout the passage.</p>
       <button type="submit">Find route options</button>
       <p>Exposure adds squared wave height over time. With directional weather, waves from ahead and periods under 6 s get extra weight. These experimental weights do not predict comfort or change boat speed.</p>
     </form>
@@ -281,11 +284,26 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const simulate = root.querySelector<HTMLButtonElement>(".simulate")!;
   const day = 24 * hour;
   date.value = new Date(now() + day).toISOString().slice(0, 10);
+  const arrival = form.querySelector<HTMLInputElement>('[name="arrival-date"]')!;
+  let chosenDeadline = false;
+  function suggestDeadline() {
+    if (!date.value) return;
+    arrival.min = date.value;
+    arrival.max = utcDate(date.value, 4);
+    if (chosenDeadline) return;
+    const distance = grid?.sections.reduce((sum, s) => sum + 60 * s.length, 0) ?? 54;
+    const latest = Number(form.querySelector<HTMLInputElement>('[name="planner-latest"]')!.value);
+    const estimate = latest + distance / (Number(speed.value) || 5);
+    arrival.value = utcDate(date.value, Math.min(4, Math.max(0, Math.ceil((estimate - 23) / 24))));
+  }
+  arrival.addEventListener("input", () => { chosenDeadline = true; });
+  form.querySelector('[name="planner-arriveBy"]')!.addEventListener("input", () => { chosenDeadline = true; });
   let saved: Forecast[] | undefined;
   let mode: "simulation" | "forecast" | "failed" = "simulation";
   let busy = false;
   let expiry: number | undefined;
   let grid: Corridor | undefined;
+  suggestDeadline();
   let plannerPoints = samplingPoints();
   let cacheKey = plannerKey;
   let pending = false;
@@ -295,7 +313,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     try {
       const raw = doc.defaultView?.localStorage.getItem(cacheKey);
       if (raw) {
-        const batch = parseBatch(JSON.parse(raw), plannerPoints, true);
+        const data = JSON.parse(raw);
+        const batch = parseBatch(data, plannerPoints, true, data.windSource?.includes("forecast_days=5&") ? 5 : 2);
         forecastField(batch, 0, now(), grid?.position);
         saved = batch;
         cached.disabled = false;
@@ -314,6 +333,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     flag.textContent = "Planning prototype · Choose endpoints";
   }, selected => {
     grid = selected;
+    suggestDeadline();
     pending = false;
     plannerPoints = samplingPoints(grid?.position);
     root.querySelector(".sample-count")!.textContent = String(plannerPoints.length);
@@ -342,7 +362,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   }
   simulate.addEventListener("click", () => useForecast(false));
   cached.addEventListener("click", () => useForecast(true));
-  date.addEventListener("change", () => { if (mode === "forecast") calculate(); });
+  date.addEventListener("change", () => { suggestDeadline(); calculate(); });
   refresh.addEventListener("click", async () => {
     busy = endpoints.disabled = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
     endpoints.preview();
@@ -352,7 +372,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     state.textContent = currents.checked ? "Downloading wind, waves and currents…" : "Downloading wind and waves…";
     if (ensemble.checked) state.textContent += " Requesting wind ensemble…";
     try {
-      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked, ensemble.checked);
+      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked, ensemble.checked, 5);
       saved = forecasts;
       busy = false;
       useForecast(true);
@@ -380,6 +400,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       input => [input.name.slice(5), Number(input.value)])) as Comfort : undefined;
     try {
       const { flex, ...trip } = inputs;
+      trip.arriveBy = deadlineHour(date.value, arrival.value, trip.arriveBy);
+      if (trip.arriveBy <= trip.earliest) throw Error("Set the arrival deadline after the earliest departure.");
       let sample: WeatherField | undefined;
       let members: WeatherField[] | undefined;
       let flow: CurrentField | undefined;
@@ -451,11 +473,17 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       }
       function paint() {
         const chosen = options[selected]?.route;
+        const stamp = (t: number) => `${utcDate(date.value, Math.floor(Math.round(t * 60) / 1440))} ${clock(t).slice(0, 5)}`;
+        const days = chosen ? dailyProgress(chosen, date.value) : [];
+        const progress = days.length < 2 ? "" : `<h2>Daily progress · UTC</h2>
+          <table><thead><tr><th>Date</th><th>Underway</th><th>Est. NM</th></tr></thead>
+          <tbody>${days.map(d => `<tr><th>${d.date}</th><td>${hours(d.duration)}</td><td>${d.miles.toFixed(1)}</td></tr>`).join("")}</tbody></table>
+          <p>Continuous sailing. Daily distance uses each leg’s average speed.</p>`;
         const locate = grid?.position ?? position;
         if (chosen) endpoints.preview([locate(0, 4), ...chosen.legs.map(l => locate(l.endPoint.row, l.endPoint.lane))],
-          `${sample ? "Forecast" : "Simulation"} · ${chosen.miles.toFixed(1)} NM · Leave ${clock(chosen.departure)} · Arrive ${clock(chosen.arrival)} UTC`);
+          `${sample ? "Forecast" : "Simulation"} · ${chosen.miles.toFixed(1)} NM · Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC`);
         else endpoints.preview([], status.textContent ?? "No route found. Review the search details and limits below.");
-        results.innerHTML = `<div class="planner-map">${map(options, selected, sample, grid)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
+        results.innerHTML = `<div class="planner-map">${map(options, selected, sample, grid)}${progress}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
           const item = doc.createElement("article");
@@ -472,7 +500,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             ${route === preferred ? `<strong>${comfort ? "Crew choice" : "Lowest exposure"} within your ${flex}-minute allowance</strong>` : ""}
             ${comfort && route === baseline && route !== preferred ? "<strong>Wave-only choice within your allowance</strong>" : ""}
             ${comfort ? comfortSummary(route) : ""}
-            <p>Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)} UTC</p>
+            <p>${Math.round(route.arrival * 60) < 1440 ? `${utcDate(date.value, 0)} · Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)}` : `Leave ${stamp(route.departure)} · Arrive ${stamp(route.arrival)}`} UTC</p>
             ${comparisons ? ensembleDetails(comparisons[index], propulsion === "fallback") : ""}
             <dl><div><dt>Underway</dt><dd>${hours(route.arrival - route.departure)}</dd></div>
             <div><dt>Distance</dt><dd>${route.miles.toFixed(1)} NM</dd></div>
@@ -506,6 +534,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   }
   form.addEventListener("submit", event => { event.preventDefault(); calculate(); });
   form.addEventListener("input", () => {
+    suggestDeadline();
     endpoints.preview();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();

@@ -66,7 +66,7 @@ export function passageTimeline(route: Route) {
 }
 export function weather(row: number, lane: number, time: number) {
   // A moving afternoon sea on the western side creates a departure/path trade-off.
-  const afternoon = Math.max(0, 1 - Math.abs(time - 14) / 5);
+  const afternoon = Math.max(0, 1 - Math.abs(time % 24 - 14) / 5);
   const western = (8 - lane) / 8;
   const middle = Math.sin(Math.PI * row / levels);
   return { wind: 11 + 12 * afternoon * western * middle,
@@ -83,7 +83,7 @@ export type WeatherField = (row: number, lane: number, time: number) => Conditio
 export const simulatedSailing: WeatherField = (row, lane, time) => {
   const { wind, wave } = weather(row, lane, time);
   // A morning lull lets the offline example compare waiting with using the motor.
-  return { wind: row <= 1 && time < 7 ? 3 : wind, wave,
+  return { wind: row <= 1 && time % 24 < 7 ? 3 : wind, wave,
     windFrom: 235 + 25 * Math.sin(time / 3), waveFrom: 260, period: 5 };
 };
 
@@ -205,7 +205,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const field: PassageField = forecast ?? ((r, l, t) => simulated(r * levels / rowCount, l, t));
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
-      trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy > 48 ||
+      trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy >= 120 ||
       trip.arriveBy <= trip.earliest || trip.windLimit <= 0 || trip.waveLimit <= 0)
     throw new Error("Check the departure window, speed, limits and arrival deadline.");
   const candidates: Route[] = [];
