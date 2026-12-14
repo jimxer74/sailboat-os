@@ -1,0 +1,92 @@
+/* Voyage wizard (new planning experience). Separate from the voyage/demo debug bench. */
+.voyage-wizard { max-width: 80rem; margin: 0 auto; padding: .25rem 0 2rem; display: grid; gap: .6rem; font-variant-numeric: tabular-nums; }
+.voyage-wizard .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.voyage-wizard :focus-visible { outline: 3px solid var(--sail); outline-offset: 2px; }
+.voyage-wizard [tabindex="-1"]:focus { outline: none; }
+.voyage-wizard .wz-head { display: block; }
+.wz-head h1 { margin: 0 0 .4rem; font-size: clamp(1.3rem, 4.5vw, 1.9rem); }
+.wz-steps { display: flex; gap: .4rem; list-style: none; margin: 0; padding: 0; overflow-x: auto; }
+.wz-steps li { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: .5rem; align-items: center; padding: .45rem .6rem; border: 1px solid var(--line); border-radius: .6rem; color: var(--muted); }
+.wz-steps li.active { border: 2px solid var(--sail); color: var(--text); background: var(--bg-raise); }
+.wz-steps .wz-num { grid-row: span 2; display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 1px solid currentColor; font-weight: 700; }
+.wz-steps li.active .wz-num { background: var(--sail); color: var(--bg); border-color: var(--sail); }
+.wz-steps .wz-step-name { font-weight: 600; font-size: .95rem; }
+.wz-steps small { font-size: .75rem; color: var(--muted); }
+.wz-steps li.upcoming { border-style: dashed; }
+.wz-flag { margin: .5rem 0 0; color: var(--warn); font-size: .85rem; line-height: 1.4; }
+.wz-stage { min-width: 0; }
+.wz-map { position: relative; height: clamp(20rem, calc(100dvh - 25rem), 50rem); border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; background: color-mix(in srgb, var(--sail) 6%, var(--bg)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.wz-map:focus-visible { outline: 3px solid var(--sail); outline-offset: 2px; }
+.wz-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; -webkit-tap-highlight-color: transparent; }
+.wz-svg:active { cursor: grabbing; }
+.wz-land { fill: color-mix(in srgb, var(--muted) 52%, var(--bg)); stroke: none; }
+.wz-preview { fill: none; stroke: var(--sail); stroke-width: 1.6; stroke-dasharray: 6 6; opacity: .9; pointer-events: none; }
+.wz-route { fill: none; stroke: var(--sail); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.wz-turn { fill: var(--bg); stroke: var(--sail); stroke-width: 2; }
+.wz-marker { cursor: pointer; outline: none; }
+.wz-marker .shape { fill: var(--bg); stroke: var(--sail); stroke-width: 2.5; }
+.wz-marker.wz-departure .shape { fill: var(--sail); }
+.wz-marker.wz-arrival .shape { fill: var(--sail); stroke: var(--bg); stroke-width: 2; }
+.wz-marker text { font-size: 13px; font-weight: 800; fill: var(--text); pointer-events: none; }
+.wz-marker.wz-departure text, .wz-marker.wz-arrival text { fill: var(--bg); }
+.wz-marker:focus-visible .hit { stroke: var(--text); stroke-width: 3; stroke-dasharray: 5 3; }
+.wz-conflict { fill: none; stroke: var(--warn); stroke-width: 3; stroke-dasharray: 4 3; }
+.wz-choice circle { fill: var(--warn); }
+.wz-choice text { fill: var(--bg); font-weight: 800; font-size: 12px; }
+.wz-hint { position: absolute; left: .6rem; top: .6rem; max-width: calc(100% - 9rem); margin: 0; padding: .35rem .6rem; border-radius: .5rem; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--text); font-size: .85rem; line-height: 1.3; pointer-events: none; }
+.wz-tools { position: absolute; right: .5rem; top: .5rem; display: flex; flex-direction: column; gap: .35rem; }
+.wz-tools button, .voyage-wizard .wz-actions button, .wz-popover button, .wz-choices button, .wz-coords button { min-height: 44px; min-width: 44px; padding: .5rem .85rem; color: var(--text); background: var(--bg-raise); border: 1px solid var(--line); border-radius: .5rem; font-size: 1rem; cursor: pointer; }
+.wz-tools button { background: color-mix(in srgb, var(--bg) 85%, transparent); font-weight: 700; }
+.wz-info { position: absolute; left: .6rem; bottom: .4rem; margin: 0; max-width: calc(100% - 1.2rem); padding: .15rem .4rem; border-radius: .35rem; background: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--muted); font-size: .75rem; pointer-events: none; }
+.wz-popover { position: absolute; z-index: 5; width: 10.5rem; padding: .5rem; border: 1px solid var(--sail); border-radius: .6rem; background: var(--bg); box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.wz-popover[hidden] { display: none; }
+.wz-popover p { margin: 0 0 .4rem; color: var(--text); }
+.wz-popover div { display: flex; gap: .4rem; }
+.wz-cross { pointer-events: none; }
+.wz-cross circle { fill: none; stroke: var(--text); stroke-width: 2; }
+.wz-cross path { stroke: var(--text); stroke-width: 2; }
+/* Hold indicator: dots fill clockwise over the hold time. */
+.wz-hold { pointer-events: none; }
+.wz-hold-bg { fill: color-mix(in srgb, var(--bg) 55%, transparent); stroke: var(--line); }
+.wz-hold-core { fill: var(--text); }
+.wz-dot { fill: transparent; stroke: var(--sail); stroke-width: 1.5; animation: wz-fill 70ms linear forwards; animation-delay: calc((var(--i) + 1) * var(--step) - 70ms); }
+@keyframes wz-fill { to { fill: var(--sail); } }
+@media (prefers-reduced-motion: reduce) {
+  .wz-dot { animation: none; }
+  .wz-hold[data-stage="1"] .wz-dot[data-q="0"], .wz-hold[data-stage="2"] .wz-dot[data-q="0"], .wz-hold[data-stage="2"] .wz-dot[data-q="1"],
+  .wz-hold[data-stage="3"] .wz-dot[data-q="0"], .wz-hold[data-stage="3"] .wz-dot[data-q="1"], .wz-hold[data-stage="3"] .wz-dot[data-q="2"] { fill: var(--sail); }
+}
+.wz-panel { display: contents; }
+.voyage-wizard .wz-panel p { margin: 0; line-height: 1.45; }
+.wz-prompt { color: var(--text); font-weight: 600; }
+.wz-actions { display: flex; flex-wrap: wrap; gap: .5rem; position: sticky; bottom: 0; z-index: 3; padding: .5rem 0 .6rem; background: var(--bg); border-top: 1px solid var(--line); }
+.voyage-wizard .wz-actions .wz-create { margin-left: auto; background: var(--sail); color: var(--bg); font-weight: 700; border-color: var(--sail); }
+.voyage-wizard .wz-actions button:disabled { opacity: .5; cursor: default; }
+.wz-status { color: var(--text); }
+.wz-status:not(:empty) { padding: .5rem .7rem; border-left: 3px solid var(--sail); background: var(--bg-raise); border-radius: .3rem; }
+.wz-choices { display: grid; gap: .4rem; }
+.wz-choices p { color: var(--warn); font-size: .9rem; }
+.wz-choices button { text-align: left; }
+.wz-limit { color: var(--warn); font-size: .9rem; }
+.wz-coords { border: 1px solid var(--line); border-radius: .6rem; padding: 0 .75rem; }
+.wz-coords summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--sail); }
+.wz-coords ol { margin: 0 0 .75rem; padding-left: 1.4rem; }
+.wz-coords li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem 0; }
+.wz-coords li span { overflow-wrap: anywhere; }
+.wz-note { color: var(--muted); font-size: .85rem; }
+.wz-note a { color: var(--sail); }
+@media (min-width: 60rem) {
+  .voyage-wizard { grid-template-columns: minmax(0, 1fr) 21rem; align-items: start; }
+  .wz-head { grid-column: 1 / -1; }
+  .wz-map { height: clamp(26rem, calc(100dvh - 17rem), 62rem); }
+  .wz-panel { display: grid; gap: .5rem; position: sticky; top: 4.5rem; }
+  .wz-actions { position: static; padding: 0; border: 0; }
+}
+@media (max-width: 30rem) {
+  .wz-steps small { display: none; }
+  .wz-steps li { padding: .4rem; grid-template-columns: auto; justify-items: center; }
+  .wz-steps .wz-num { grid-row: auto; }
+  .wz-steps .wz-step-name { font-size: .8rem; }
+}
+
+.voyage-jump .voyage-new-link { display: inline-flex; align-items: center; min-height: 44px; padding: .5rem .75rem; color: var(--sail); border: 1px dashed var(--sail); border-radius: .5rem; text-decoration: none; }
