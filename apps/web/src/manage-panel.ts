@@ -1,8 +1,8 @@
-import { VOYAGE_PAGE, WATCHKEEPER_PAGE } from "./home";
+import { VOYAGE_PAGE, VOYAGE_WIZARD_PAGE, WATCHKEEPER_PAGE } from "./home";
 
 /** The Manage icon is only for a page whose layout can be edited. */
 export function manageButtonVisible(pageId: string): boolean {
-  return pageId !== "home" && pageId !== "config" && pageId !== "log" && pageId !== VOYAGE_PAGE && pageId !== WATCHKEEPER_PAGE;
+  return pageId !== "home" && pageId !== "config" && pageId !== "log" && pageId !== VOYAGE_PAGE && pageId !== VOYAGE_WIZARD_PAGE && pageId !== WATCHKEEPER_PAGE;
 }
 
 /** Manage is only for a layout page, and only while editing is on. */

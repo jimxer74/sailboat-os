@@ -21,9 +21,11 @@ import { alarmedAisTargets, loadWindAis, saveWindAis, windAisFromInput } from ".
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
-import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, launcherItems, pageFromHash } from "./home";
+import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, VOYAGE_WIZARD_PAGE, launcherItems, pageFromHash } from "./home";
 import { renderVoyage } from "./voyage-view";
 import "./voyage.css";
+import { renderVoyageWizard } from "./voyage-wizard-view";
+import "./voyage-wizard.css";
 import { SYSTEM_HEALTH_PAGE, WATCHKEEPER_PAGE } from "./home";
 import { renderSystemHealthPage } from "./system-health-view";
 import { createWatchkeeperBridge, instantFromLive, mountWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
@@ -130,6 +132,7 @@ let logStamp = 0;
 let appNight = false;
 let builtKey = "";
 let voyageView: HTMLElement | undefined;
+let voyageWizardView: HTMLElement | undefined;
 let systemHealthView: HTMLElement | undefined;
 const watchkeeper = createWatchkeeperBridge();
 let layoutBand = layoutWidthBand(window.innerWidth);
@@ -463,6 +466,12 @@ function paint(): void {
     builtKey = VOYAGE_PAGE;
     return;
   }
+  if (activePageId === VOYAGE_WIZARD_PAGE) {
+    voyageWizardView ??= renderVoyageWizard();
+    if (pageRoot.firstElementChild !== voyageWizardView) pageRoot.replaceChildren(voyageWizardView);
+    builtKey = VOYAGE_WIZARD_PAGE;
+    return;
+  }
   if (activePageId === LOG_PAGE) {
     paintLog();
     return;
@@ -543,7 +552,7 @@ function paintHeaderStrip(): void {
 }
 
 function paintHome(): void {
-  const items = launcherItems(pagesForDevice(layout));
+  const items = [...launcherItems(pagesForDevice(layout)), { id: VOYAGE_WIZARD_PAGE, name: "Voyage planner (new)", icon: "voyage" }];
   const key = JSON.stringify(items);
   if (!shouldReplacePage(key !== builtKey, editingText())) {
     if (key !== builtKey) deferredPaint = true;
@@ -1040,7 +1049,7 @@ function syncConfigureButton(): void {
 }
 
 function isSpecialPage(id: string): boolean {
-  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === WATCHKEEPER_PAGE || id === SYSTEM_HEALTH_PAGE;
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === VOYAGE_WIZARD_PAGE || id === WATCHKEEPER_PAGE || id === SYSTEM_HEALTH_PAGE;
 }
 
 function openPage(id: string): void {

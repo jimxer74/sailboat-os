@@ -70,6 +70,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
     <nav class="voyage-jump" aria-label="Voyage sections">
       <button type="button" data-jump=".voyage-planner">Active passage</button>
       <button type="button" data-jump=".voyage-experiments">Comparison experiments</button>
+      <a class="voyage-new-link" href="#voyage/new">Try the new step-by-step planner ↗</a>
     </nav>
     <section class="voyage-experiments" aria-labelledby="voyage-experiments-title">
     <p class="experiments-label">Comparison experiments · Separate from the active passage above. Nothing here changes your planned passage.</p>
