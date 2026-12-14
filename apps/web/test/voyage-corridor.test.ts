@@ -64,6 +64,66 @@ test("reject invalid, unsupported and inland points", async () => {
   await assert.rejects(corridor(p(51.5, -.12), a), /Departure touches/);
 });
 
+test("mandatory waypoints anchor route alternatives, forecast samples and continuous replay", async () => {
+  const start = p(38.93, 20.68), end = p(39.62, 19.96);
+  const via = [p(39.15, 20.33), p(39.4, 20.12)];
+  const grid = await corridor(start, end, via);
+  const result = plan(grid);
+  const samples = samplingPoints(grid.position);
+  assert.ok(result.options.length);
+  assert.deepEqual(grid.stops.map(row => samples[row / 2 * 3 + 1]), via);
+  for (const { route } of result.options) {
+    let previous = start;
+    for (const leg of route.legs) {
+      const next = grid.position(leg.endPoint.row, leg.endPoint.lane);
+      assert.ok(!grid.blocked(previous, next));
+      previous = next;
+    }
+    assert.deepEqual(grid.stops.map(row => {
+      const point = route.legs[row - 1].endPoint;
+      return grid.position(point.row, point.lane);
+    }), via);
+    const replay = replayRoute(route, result.replay, { label: "unchanged" });
+    assert.equal(replay.status, "met");
+    assert.equal(replay.arrival, route.arrival);
+  }
+  const difficult = await corridor(start, end, [via[0], p(39.35, 20.12)]);
+  assert.equal(plan(difficult).options.length, 0);
+  await assert.rejects(corridor(start, end, [start]), /apart/);
+  await assert.rejects(corridor(start, end, [p(39.649, 19.853)]), /Waypoint 1 touches/);
+});
+
+test("offline place search sets only the targeted point, waypoints reverse and can be removed", async () => {
+  const { document, Event } = parseHTML("<html></html>");
+  const view = plannerView(document, async () => assert.fail("unexpected network request"));
+  const click = (selector: string) => view.querySelector<HTMLButtonElement>(selector)!.click();
+  const input = (name: string) => view.querySelector<HTMLInputElement>(`[name=${name}]`)!;
+  const search = view.querySelector<HTMLInputElement>(".place-search")!;
+  search.value = "gouvia";
+  search.dispatchEvent(new Event("input", { bubbles: true }));
+  assert.equal(view.querySelectorAll(".place-list button").length, 1);
+  assert.ok(view.querySelector(".planner-map"));
+  click(".place-list button");
+  assert.equal(input("lat-1").value, "39.649");
+  assert.equal(input("lat-0").value, "38.93");
+  click(".demo-trip");
+  click(".add-via");
+  input("lat-2").value = "39.15";
+  input("lon-2").value = "20.33";
+  click(".add-via");
+  input("lat-3").value = "39.4";
+  input("lon-3").value = "20.12";
+  click(".swap-trip");
+  assert.equal(input("lat-0").value, "39.62");
+  assert.equal(input("lat-2").value, "39.4");
+  assert.equal(input("lat-3").value, "39.15");
+  for (let i = 0; i < 50 && !view.querySelector(".planner-map"); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(view.querySelector(".planner-map")!.textContent!, /Waypoint 1 .*Waypoint 2/);
+  click(".endpoint-pair button");
+  assert.equal(input("lat-2").value, "39.15");
+  assert.equal(view.querySelector(".planner-map"), null);
+});
+
 test("changing endpoints invalidates the old route and keeps downloads manual", async () => {
   const { document, Event } = parseHTML("<html></html>");
   const view = plannerView(document, async () => assert.fail("unexpected network request"));

@@ -1,0 +1,115 @@
+import type { Point } from "./ionian-forecast";
+import { coastline, type View } from "./voyage-corridor";
+import { land } from "./voyage-land";
+import { stays } from "./voyage-stays";
+import { position } from "./voyage-manoeuvres";
+
+export const places = [
+  { name: "Preveza · offshore", ...position(0, 4) },
+  { name: "Corfu · offshore", ...position(12, 4) },
+  ...stays.map(p => ({ name: p.name + (p.sectors ? " · anchorage" : " · marina"), latitude: p.latitude, longitude: p.longitude })),
+];
+
+export function projection(grid?: View & { land: typeof land }) {
+  const scale = grid ? 200 / grid.radius : 408;
+  const x = (lon: number) => grid ? 205 + (lon - grid.mid.longitude) * grid.scale * scale : (lon - 19.65) * 410 / 1.3;
+  const y = (lat: number) => grid ? 202 - (lat - grid.mid.latitude) * scale : 14 + (39.74 - lat) * scale;
+  const inverse = (px: number, py: number) => grid ?
+    [grid.mid.latitude + (202 - py) / scale, grid.mid.longitude + (px - 205) / scale / grid.scale] :
+    [39.74 - (py - 14) / scale, 19.65 + px * 1.3 / 410];
+  const coast = (grid?.land ?? land).map(ring => `<polygon points="${ring.map(([lon,lat]) =>
+    x(lon).toFixed(2)+","+y(lat).toFixed(2)).join(" ")}" fill="var(--line)" stroke="var(--muted)" stroke-width=".7"/>`).join("");
+  return { x, y, inverse, coast };
+}
+
+export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: (point: Point) => void) {
+  const svg = panel.querySelector("svg")!;
+  const info = panel.querySelector(".map-info")!;
+  let map = projection();
+  let radius = .49;
+  let revision = 0;
+  let drag: { id: number; x: number; y: number } | undefined;
+  function draw() {
+    const markers = points().map((p, i, all) => {
+      if (!Number.isFinite(p.latitude + p.longitude)) return "";
+      return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})"><circle r="10" fill="var(--sail)"/>
+        <text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${!i ? "A" : i === all.length - 1 ? "B" : i}</text></g>`;
+    });
+    const sites = stays.map(p => `<circle cx="${map.x(p.longitude)}" cy="${map.y(p.latitude)}" r="5"
+      fill="var(--warn)" stroke="var(--bg)"><title>${p.name}</title></circle>`);
+    svg.innerHTML = "<g>" + map.coast + sites.join("") + markers.join("") + "</g>";
+    info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · Amber dots mark Corfu stays`;
+  }
+  function fit(grid?: View & { land: typeof land }) {
+    revision++;
+    map = projection(grid);
+    radius = grid?.radius ?? .49;
+    draw();
+  }
+  async function move(latitude: number, longitude: number, size: number) {
+    const token = ++revision;
+    const mid = { latitude: Math.max(-80, Math.min(80, latitude)), longitude: Math.max(-180, Math.min(180, longitude)) };
+    const view = { mid, scale: Math.cos(mid.latitude * Math.PI / 180), radius: Math.max(.02, Math.min(4, size)) };
+    try {
+      const polygons = await coastline(view);
+      if (token === revision) fit({ ...view, land: polygons });
+    } catch {
+      if (token === revision) { draw(); info.textContent = "Could not load coastline. Previous map retained."; }
+    }
+  }
+  function zoom(factor: number, x = 205, y = 202) {
+    const ratio = Math.max(.02, Math.min(4, radius * factor)) / radius;
+    const [lat, lon] = map.inverse(x + (205 - x) * ratio, y + (202 - y) * ratio);
+    void move(lat, lon, radius * ratio);
+  }
+  function local(event: MouseEvent) {
+    return new DOMPoint(event.clientX, event.clientY).matrixTransform(svg.getScreenCTM()!.inverse());
+  }
+  svg.addEventListener("wheel", event => {
+    if (panel.disabled || !event.deltaY) return;
+    event.preventDefault();
+    const p = local(event);
+    zoom(event.deltaY > 0 ? 1.35 : 1 / 1.35, p.x, p.y);
+  }, { passive: false });
+  svg.addEventListener("pointerdown", event => {
+    if (panel.disabled || event.button || drag) return;
+    const { x, y } = local(event);
+    drag = { id: event.pointerId, x, y };
+    svg.setPointerCapture(event.pointerId);
+  });
+  svg.addEventListener("pointermove", event => {
+    if (drag?.id !== event.pointerId) return;
+    const p = local(event);
+    svg.firstElementChild?.setAttribute("transform", `translate(${p.x - drag.x} ${p.y - drag.y})`);
+  });
+  svg.addEventListener("lostpointercapture", event => {
+    if (event.pointerId === drag?.id) { drag = undefined; draw(); }
+  });
+  svg.addEventListener("pointerup", event => {
+    if (drag?.id !== event.pointerId) return;
+    const p = local(event);
+    const dx = p.x - drag.x, dy = p.y - drag.y;
+    drag = undefined;
+    if (panel.disabled) { draw(); return; }
+    if (Math.hypot(dx, dy) > 4) {
+      const [lat, lon] = map.inverse(205 - dx, 202 - dy);
+      void move(lat, lon, radius);
+    } else {
+      const [latitude, longitude] = map.inverse(p.x, p.y);
+      pick({ latitude, longitude });
+    }
+  });
+  panel.querySelector(".zoom-in")!.addEventListener("click", () => zoom(.5));
+  panel.querySelector(".zoom-out")!.addEventListener("click", () => zoom(2));
+  draw();
+  function showPoints() {
+    const valid = points().filter(p => Math.abs(p.latitude) <= 80 && Math.abs(p.longitude) <= 180);
+    if (!valid.length) return fit();
+    const center = (values: number[]) => (Math.min(...values) + Math.max(...values)) / 2;
+    const lat = center(valid.map(p => p.latitude)), lon = center(valid.map(p => p.longitude));
+    const size = Math.max(...valid.map(p => Math.max(Math.abs(p.latitude - lat),
+      Math.abs(p.longitude - lon) * Math.cos(lat * Math.PI / 180))));
+    void move(lat, lon, size ? size * 1.3 : .08);
+  }
+  return { draw, fit, showPoints, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
+}

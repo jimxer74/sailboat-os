@@ -222,7 +222,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
           for (const to of [lane - 1, lane, lane + 1]) {
-            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || (row + 1 === levels && to !== 4)) continue;
+            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || ((row + 1 === levels || grid?.stops.includes(row + 1)) && to !== 4)) continue;
             // Both sides of a diagonal must also be clear, avoiding corner cutting.
             if (!grid && (excluded(row, to) || excluded(row + 1, lane))) continue;
             if (blocked[row][lane][to - lane + 1]) continue;
@@ -244,7 +244,8 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
                 peakWave: Math.max(base.peakWave, leg.wave) };
             }
             function add(candidate: Route) {
-              candidate.turns += Number(previous !== direction);
+              candidate.turns += Number(grid?.stops.includes(row) && route.legs.length
+                ? relativeAngle(route.legs.at(-1)!.course, candidate.legs[route.legs.length].course) > 0.1 : previous !== direction);
               candidate.path = [...route.path, to];
               next[to].push(candidate);
             }

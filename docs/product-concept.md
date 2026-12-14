@@ -139,6 +139,8 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 ## 6. Voyage Intelligence and multi-objective routing
 
+The offline map supports dragging, zooming and searching the initial Corfu catalogue. Up to two mandatory waypoints shape the search. Each alternative visits them in order and the selected passage shows estimated passing times. Local place references remain subject to the same coarse land checks as entered coordinates.
+
 The crew can [start with two offshore locations](voyage-demo.md#start-with-your-own-endpoints) entered as coordinates or chosen on the map. A custom search builds a corridor around those points and uses its geometry for coastline checks, weather requests, sailing manoeuvres and forecast replays. The current bench search covers local passages of 1–180 NM. The original Preveza–Corfu demonstration remains available separately.
 
 The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.

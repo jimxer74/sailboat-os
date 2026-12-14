@@ -91,7 +91,13 @@
 .endpoint-pair input { display: block; width: 100%; min-width: 0; padding: .5rem; min-height: 44px; margin-top: .2rem; color: var(--text); background: var(--bg-raise); border: 1px solid var(--line); border-radius: .5rem; }
 .voyage-endpoints button { margin: .25rem .25rem .25rem 0; }
 .voyage-endpoints .apply-trip, .voyage-endpoints button[aria-pressed=true] { background: var(--sail); color: var(--bg); font-weight: 600; }
-.voyage-endpoints svg { display: block; width: min(100%, 32rem); margin: .5rem auto; background: var(--bg-raise); cursor: crosshair; }
+.voyage-endpoints svg { display: block; width: min(100%, 32rem); margin: .5rem auto; background: var(--bg-raise); cursor: crosshair; touch-action: none; user-select: none; }
+.voyage-endpoints svg:active { cursor: grabbing; }
+.voyage-endpoints .place-search { display: block; width: min(100%, 28rem); padding: .6rem; margin-block: .25rem; min-height: 44px; border-radius: .5rem; border: 1px solid var(--line); background: var(--bg-raise); color: var(--text); }
+.voyage-endpoints .place-list { font-size: .9rem; }
+.voyage-endpoints .zoom-in, .voyage-endpoints .zoom-out { min-width: 44px; }
+.endpoint-pair button { grid-column: span 2; justify-self: start; }
+.endpoint-pair > div { align-content: start; }
 @media (max-width: 680px) { .endpoint-pair { grid-template-columns: 1fr; } }
 .planner-weather { padding: .8rem 0; border-block: 1px solid var(--line); }
 .planner-propulsion { margin-top: 1rem; }

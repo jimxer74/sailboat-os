@@ -50,7 +50,11 @@ export function turnPoints(a: Point, b: Point, from: number, grid?: Corridor) {
     const dr = length * Math.cos(first) * 12 / .69;
     const row = a.row + dr;
     const lane = a.lane + (length * Math.sin(first) / scale + .72 * dr / 12) / .045;
-    const via = grid ? { ...grid.inverse(p.latitude + length * Math.cos(first), p.longitude + length * Math.sin(first) / scale), kind } : { row, lane, kind };
+    const via = grid ? { ...grid.inverse(p.latitude + length * Math.cos(first), p.longitude + length * Math.sin(first) / scale, a.row), kind } : { row, lane, kind };
+    if (grid) {
+      const section = grid.section(a.row);
+      if (via.row < section.first || via.row >= section.first + section.rows) continue;
+    }
     if (via.row >= 0 && via.row <= 12 && via.lane >= 0 && via.lane <= 8 && clearSegment(a, via, grid) && clearSegment(via, b, grid))
       points.push(via);
   }

@@ -109,8 +109,8 @@ const field = (name: keyof Trip, label: string, value: number, min: number, max:
 function map(options: { label: string; route: Route }[], selected: number, forecast?: WeatherField, corridor?: Corridor) {
   const { x, y, coast } = projection(corridor);
   const locate = corridor?.position ?? position;
-  function projected(row: number, lane: number) {
-    const p = locate(row, lane);
+  function projected(row: number, lane: number, sectionRow = row) {
+    const p = locate(row, lane, sectionRow);
     return `${x(p.longitude)},${y(p.latitude)}`;
   }
   const at = forecast ? options[selected]?.route.departure : 14;
@@ -118,7 +118,8 @@ function map(options: { label: string; route: Route }[], selected: number, forec
   for (let row = 0; row <= levels; row++) for (let lane = 0; lane < lanes; lane++) {
     if (at === undefined) continue;
     const wave = (forecast ?? weather)(row, lane, at)?.wave;
-    const corners = [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]].map(([r,l]) => projected(row+r, lane+l));
+    // Keep each wave cell aligned with its own section at a waypoint bend.
+    const corners = [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]].map(([r,l]) => projected(row+r, lane+l, row));
     grid += `<polygon points="${corners.join(" ")}" fill="${!corridor && excluded(row, lane) ? "url(#voyage-hatch)" : wave == null ? "var(--muted)" : "var(--warn)"}" opacity="${!corridor && excluded(row, lane) ? 1 : wave == null ? .3 : Math.min(1, wave / 4)}"/>`;
   }
 
@@ -136,14 +137,18 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     return `<g transform="translate(${projected(row, lane)})"><title>${l.manoeuvre} ${clock(legs[i - 1].end)} UTC</title>
       <circle r="6" fill="var(--bg)" stroke="var(--sail)"/><text text-anchor="middle" y="3.5" fill="var(--text)">${l.manoeuvre[0]}</text></g>`;
   }).join("");
-  const ends = [0, levels].map(row => {
+  const ends = [0, ...(corridor?.stops ?? []), levels].map((row, i) => {
     const p = locate(row, 4);
     return `<circle cx="${x(p.longitude)}" cy="${y(p.latitude)}" r="5" fill="var(--text)"/>
-      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row ? "B" : "A") : row ? "Corfu" : "Preveza"}</text>`;
+      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row === levels ? "B" : row ? i : "A") : row ? "Corfu" : "Preveza"}</text>`;
   });
   return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up passage map with coarse coastline">
     <defs><pattern id="voyage-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)"/></pattern></defs>
     ${grid}${coast}${routes.filter((_, i) => i !== selected).join("")}${opposition ?? ""}${routes[selected] ?? ""}${markers ?? ""}${ends.join("")}</svg>
+    ${corridor?.stops.length && options[selected] ? "<p>" + corridor.stops.map((row, i) => {
+      const leg = options[selected].route.legs.find(l => l.endPoint.row === row && l.endPoint.lane === 4)!;
+      return `Waypoint ${i + 1} · ${clock(leg.end)} UTC`;
+    }).join(" · ") + "</p>" : ""}
     ${opposition ? '<p class="opposing-flow">Amber outlines mark legs with wind against current. Waves may steepen. Check the passage table for sample times and conditions.</p>' : ""}
     ${markers ? "<p>T · Tack &nbsp; G · Gybe · Turn times are in the passage table.</p>" : ""}
     <p>North up · Natural Earth coastline · Never use for navigation.<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
@@ -166,7 +171,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
-      <p>Refresh sends 21 points, including both endpoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
+      <p>Refresh sends 21 points, including endpoints and waypoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
       Estimates use DWD ICON Global wind and GWAM waves · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Non-commercial bench use.</p>
       <button type="button" class="refresh">Refresh and use forecast</button>
       <button type="button" class="cached" disabled>Use saved forecast</button>
