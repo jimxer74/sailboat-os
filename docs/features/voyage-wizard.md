@@ -108,3 +108,19 @@ Controls the engine cannot honour are still shown, with a visible "Needs engine 
 - Step 2 time is limited by the engine to whole UTC hours, one date and, for arrival, a deadline. The minimum sailing speed is collected but not yet used by the engine. The sailing polar is an example, not HR38 data.
 
 - Coverage check (engine, `routeCoverage`): inside the detailed area, a route whose search area contains no coastline polygons is reported as coverage unknown, so the wizard refuses it. This hits open-water passages, for example 38.55, 20.3 to 38.75, 20.25. It is reported to Codex; see `voyage-wizard-codex-requests.md`.
+
+## Step 3 integration notes (from Codex, 2026-12-14; step 3 not started)
+
+Step 3 is not designed yet. Jani defines it. When it is built:
+
+- Use `planPassage(grid, request)` from `apps/web/src/voyage-schedule.ts`. Do not use the old `planTrip` options.
+- The new API supports:
+  - exact UTC minutes
+  - planning backwards from an arrival time
+  - explicit weather modes
+- Remove the provisional whole-hour rounding in step 2 (departure rounded up, arrival rounded down) and its UI notes when integrating. Switch `toEngineOptions()` in `voyage-wizard-settings.ts` to build a `planPassage` request.
+- Contracts:
+  - [Scheduling contract](voyage-schedule-contract.md)
+  - [Corridor contract](voyage-corridor-contract.md)
+- Step 2's "Needs engine support (requested)" and "Partly supported" labels should then be rechecked against the new API and removed where they no longer apply.
+- Engine code stays Codex's. Any gaps found go into `voyage-wizard-codex-requests.md`.

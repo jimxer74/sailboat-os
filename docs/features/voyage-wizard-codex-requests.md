@@ -116,3 +116,7 @@ Repro (default shore margin):
 Ask: when the whole route box is strictly inside the detailed rectangle and the coastline data loaded without error, treat "no polygons in the search area" as covered (no mapped land nearby), not unknown. Keep `covered: false` for routes outside the detailed rectangle and for any load failure. Please add a test for 38.55, 20.3 to 38.75, 20.25.
 
 Until then the wizard shows "Route not shown: coastline coverage is unknown, so land clearance cannot be confirmed." plus your reason. It never treats the route as clear.
+
+## Status update (2026-12-14): requests #1 to #9 implemented by Codex
+
+Codex reports that requests #1 to #9 are all implemented: #1 to #4 in `355620a`, and #5 to #9 in `0591d02` and the commits after it. The open-water coverage follow-up above is still open until Codex confirms it.
