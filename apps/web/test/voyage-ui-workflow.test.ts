@@ -36,7 +36,7 @@ test("demo alternatives at 5 kn: choosing another track moves the ETA, summary, 
   const initial = cards().findIndex(c => c.className === "selected");
   const other = cards().findIndex(c => arrive(c) !== arrive(cards()[initial]));
   assert.ok(initial >= 0 && other >= 0);
-  assert.match(cards()[initial].textContent!, new RegExp("Map · Solid line, selected labelled " + (initial + 1)));
+  assert.match(cards()[initial].textContent!, new RegExp("Map · Solid line, selected numbered " + (initial + 1)));
   const [first, second] = [arrive(cards()[initial]), arrive(cards()[other])];
   const solid = () => $(".planner-map polyline[stroke-width='4']").getAttribute("data-option");
   assert.equal(solid(), String(initial));
@@ -47,7 +47,7 @@ test("demo alternatives at 5 kn: choosing another track moves the ETA, summary, 
   assert.match(summary(), new RegExp("Option " + (other + 1) + " · .*Arrive \\d{4}-\\d\\d-\\d\\d " + second + " UTC"));
   assert.match($(".trip-preview").textContent!, new RegExp("Arrive \\d{4}-\\d\\d-\\d\\d " + second));
   assert.notEqual($(".planner-map").textContent, before, "passage table follows the selection");
-  assert.match(cards()[other].textContent!, new RegExp("Map · Solid line, selected labelled " + (other + 1)));
+  assert.match(cards()[other].textContent!, new RegExp("Map · Solid line, selected numbered " + (other + 1)));
   assert.equal(cards()[other].querySelector("button")!.getAttribute("aria-pressed"), "true");
   // Selecting the numbered label on the map selects the same option as its card.
   $(`.planner-map .option-label[data-option='${initial}'] rect`).dispatchEvent(new Event("click", { bubbles: true }));
