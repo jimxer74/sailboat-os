@@ -120,7 +120,7 @@ export function windInstrumentHtml(): string {
 
 export function dialMarkup(state: DialState): string {
   const parts: string[] = [];
-  parts.push(`<svg class="wind-instrument" viewBox="-64 -64 368 368" role="img">`);
+  parts.push(`<svg class="wind-instrument" viewBox="-64 -40 368 320" role="img">`);
   parts.push(`<circle class="bezel" cx="120" cy="120" r="112"/>`);
   parts.push(`<circle class="face" cx="120" cy="120" r="100"/>`);
   parts.push(band(20, 60, 98, 86, "sector close-stbd"));
