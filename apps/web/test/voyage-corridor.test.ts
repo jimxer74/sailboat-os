@@ -4,6 +4,7 @@ import { parseHTML } from "linkedom";
 import { corridor, type Corridor } from "../src/voyage-corridor.ts";
 import { planTrip } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
+import { coordinatePair } from "../src/voyage-endpoints.ts";
 import { replayRoute } from "../src/voyage-robustness.ts";
 import { turnPoints } from "../src/voyage-manoeuvres.ts";
 import { samplingPoints, forecastField } from "../src/voyage-weather.ts";
@@ -87,10 +88,81 @@ test("mandatory waypoints anchor route alternatives, forecast samples and contin
     assert.equal(replay.status, "met");
     assert.equal(replay.arrival, route.arrival);
   }
-  const difficult = await corridor(start, end, [via[0], p(39.35, 20.12)]);
-  assert.equal(plan(difficult).options.length, 0);
+  const required = [via[0], p(39.35, 20.12)];
+  const difficult = await corridor(start, end, required);
+  assert.ok(difficult.gates.length > difficult.stops.length);
+  assert.deepEqual(difficult.stops.map(r => difficult.position(r, 4)), required);
+  verifyDetour(difficult, start, end);
   await assert.rejects(corridor(start, end, [start]), /apart/);
   await assert.rejects(corridor(start, end, [p(39.649, 19.853)]), /Waypoint 1 touches/);
+});
+
+function verifyDetour(grid: Corridor, start: ReturnType<typeof p>, end: ReturnType<typeof p>) {
+  const result = plan(grid);
+  assert.ok(result.options.length);
+  for (const { route } of result.options) {
+    let previous = start;
+    const visited = [];
+    for (const { endPoint } of route.legs) {
+      const next = grid.position(endPoint.row, endPoint.lane);
+      assert.ok(!grid.blocked(previous, next));
+      if (grid.gates.includes(endPoint.row)) {
+        assert.equal(endPoint.lane, 4);
+        visited.push(endPoint.row);
+      }
+      previous = next;
+    }
+    assert.deepEqual(previous, end);
+    assert.deepEqual(visited, grid.gates);
+    const replay = replayRoute(route, result.replay, { label: "unchanged" });
+    assert.equal(replay.status, "met");
+    assert.equal(replay.arrival, route.arrival);
+  }
+}
+
+test("island detours work in both directions and do not invent skipper waypoints", async () => {
+  const west = p(39.2, 20.1), east = p(39.2, 20.22);
+  for (const [a, b] of [[west, east], [east, west]]) {
+    const grid = await corridor(a, b);
+    assert.ok(grid.blocked(a, b));
+    assert.ok(grid.gates.length > 0);
+    assert.deepEqual(grid.stops, []);
+    verifyDetour(grid, a, b);
+  }
+});
+
+test("short offshore trips preserve the selected coordinates", async () => {
+  const a = p(50, -2), b = p(50.005, -2);
+  const grid = await corridor(a, b);
+  assert.ok(Math.abs(plan(grid).preferred.miles - .3) < 1e-6);
+  verifyDetour(grid, a, b);
+});
+
+test("new passages clear all old route markers and accept signed coordinate pairs", async () => {
+  assert.deepEqual(coordinatePair(" 50.25, -2.4 "), p(50.25, -2.4));
+  assert.deepEqual(coordinatePair("-30.2 111.0"), p(-30.2, 111));
+  for (const value of ["", "51,", "91, 33", "0, -181", "39.2, 20.1, 0"])
+    assert.equal(coordinatePair(value), undefined);
+  const { document, Event } = parseHTML("<html></html>");
+  const view = plannerView(document, async () => assert.fail("unexpected network request"));
+  const click = (selector: string) => view.querySelector<HTMLButtonElement>(selector)!.click();
+  click(".new-trip");
+  assert.equal(view.querySelector("polyline"), null);
+  assert.ok(Array.from(view.querySelectorAll<HTMLInputElement>(".endpoint-pair input")).every(el => el.value === ""));
+  click(".apply-trip");
+  assert.match(view.querySelector(".voyage-endpoints [role=status]")!.textContent!, /departure/);
+  const search = view.querySelector<HTMLInputElement>(".place-search")!;
+  for (const pair of ["39.2, 20.1", "39.2, 20.22"]) {
+    search.value = pair;
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    click(".place-list button");
+  }
+  click(".apply-trip");
+  for (let i = 0; i < 100 && !view.querySelector(".planner-map"); i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.match(view.querySelector(".trip-preview")!.textContent!, /Simulation.*NM/);
+  assert.ok(view.querySelector(".voyage-endpoints polyline"));
+  assert.ok(view.querySelector("a.navily"));
+  assert.equal(view.querySelector(".voyage-stays"), null);
 });
 
 test("offline place search sets only the targeted point, waypoints reverse and can be removed", async () => {

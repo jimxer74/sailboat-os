@@ -6,16 +6,20 @@ The opening **Plan Preveza → Corfu** screen starts offline with simulated weat
 
 ### Start with your own endpoints
 
-1. Enter departure A and arrival B in decimal degrees, using negative values south or west. **Add waypoint** inserts up to two mandatory points before B. Alternatively open **Search places or pick points on the map**, select a target and tap the map or choose an offline search result. The target stays selected until you change it. Drag to pan, zoom with +/− or the wheel, and use **Show passage** to frame the entered points.
+1. Choose **New passage** to clear the demo. Tap the map to set A and then B, enter decimal degrees or paste a latitude, longitude pair into either field. Negative values mean south or west. **Add waypoint** inserts up to two mandatory points before B. Choose a target button to move an existing point. Drag to pan, zoom with +/− or the wheel, and use **Show passage** to frame the entered points.
 2. Select **Plan these points**. The map recentres on the passage, checks each point against coarse land and runs the search with simulated weather. For an offshore bench example, try A at 38.93, 20.68 and B at 39.20, 20.20 toward Paxos. **Swap** reverses the endpoints and waypoint order. **Preveza → Corfu demo** removes waypoints and restores the original grid.
 3. Set your passage constraints below and run **Find route options**. Check the arrival deadline for longer trips. At 5 kn a 100 NM trip takes at least 20 hours in still water.
 4. Choose **Refresh and use forecast** to download weather for this passage. The most recent custom forecast is cached separately from the demo. After reopening, reapply the same points and choose **Use saved forecast**. Changing endpoints clears the old results and requires a matching forecast grid. The separate comparison examples below the planner always use Preveza and Corfu.
 
 Search covers the two offshore demo points and the three Corfu stays below. Search is local. Selecting a result fills its approximate coordinates and zooms to that location. Some stay references, including Gouvia and Kalami, touch land on this coarse map. The planner will reject such points. Choose a separate offshore location for the bench exercise. No harbour approach is inferred.
 
-Try the default A and B with waypoint 1 at 39.15, 20.33 and waypoint 2 at 39.40, 20.12. All alternatives must pass both points in order. The selected route shows estimated UTC passing times under the map. Waypoints have no layover. The optimizer carries elapsed time, motor time and crew exposure through each turn. The 21-point weather request includes all mandatory points, so edits can invalidate an earlier forecast.
+Try the default A and B with waypoint 1 at 39.15, 20.33 and waypoint 2 at 39.40, 20.12. All alternatives must pass both points in order. The selected route shows estimated UTC passing times under the map. Waypoints have no layover. The optimizer carries elapsed time, motor time and crew exposure through each turn. The weather request includes all mandatory points, so edits can invalidate an earlier forecast.
 
-The local projection requires at least 1 NM between successive points and a combined direct distance of at most 180 NM, between 80° S and 80° N, excluding corridors that cross the date line. The twelve search steps are shared between sections in pairs, with at least two steps per section. Each section extends laterally by a quarter of its direct distance. Islands may require wider detours or backtracking that this search cannot find. Forecast coverage, including regional wind ensemble coverage, depends on location. Do not interpret an empty search as evidence that no passage exists.
+The local projection requires at least 0.1 NM between successive points and a combined direct distance of at most 180 NM, between 80° S and 80° N, excluding corridors that cross the date line. Forecast availability varies geographically.
+
+The first search uses twelve steps along the requested sections. If mapped land blocks every connected path through this grid, a deterministic A* search tries two wider areas. It can move in eight directions, including away from the destination. It shortens the resulting path only across clear segments and rechecks the full chain against land polygons. The optimizer then searches around that chain, keeping its bends separate from your waypoints. Up to 28 steps and 45 weather samples per hour are supported. This bounded search can still miss channels or detours. There is no depth, clearance or restricted-area check.
+
+For a bench test, paste 39.20, 20.10 and 39.20, 20.22. The direct line intersects an island. Check the wider detour in both directions. The selected route appears on the editable map. **Compare route options** jumps to the detailed results.
 
 1. Choose a speed model and set the departure window, arrival deadline and wind/wave limits.
 2. Select **Find route options**. The search generates paths and evaluates departures against time-varying weather.
@@ -26,27 +30,13 @@ The simulated 06:00–12:00 window at 5 kn produces three options. Forecast resu
 
 Open **Weather through the passage** for each segment's estimated times and highest sampled wind and waves. The amber map layer shows waves at the selected departure in forecast mode and 14:00 UTC in simulation. The leg table uses expected traversal times in both modes.
 
-### Where to stay in Corfu
+### Destination reference
 
-Open **Where to stay in Corfu** above the route forecast controls. This first catalogue covers two anchorages and a marina. Save a **First choice** and a **Backup** in this browser. Press a selected button again to clear it. Giving a place the opposite role swaps the two choices. The selection does not change the route endpoint.
-
-Enter an arrival in UTC and a stay of 1–24 hours. Alternatively, select a forecast route and press **Copy route ETA**. This copies the offshore ETA once. Allow time for the actual approach and copy again after changing routes. The simulated route supplies no ETA to this panel.
-
-**Refresh stay forecasts** sends three fixed locations to Open-Meteo and downloads three UTC days of regional wind and wave data. This separate cache expires after six hours. Changing the stay or opening saved data makes no request. If the stay extends past coverage, missing samples are marked. The comparison includes the whole hours bracketing the stay, so a peak can fall just before arrival or just after departure.
-
-The comparison counts hourly samples where nonzero wind or waves come from a sector marked for review. Each sample counts once. Expand a card's hourly conditions to see what triggered a flag. The broad sectors below are bench assumptions based on published bay descriptions. They are incomplete and do not estimate wave attenuation, surge, local gusts or holding.
-
-| Place | Directions to review | References |
-|---|---|---|
-| Garitsa Bay near the Old Citadel | E, SE, S | [Navily](https://www.navily.com/fr/mouillage/corfu-old-citadel/14858), [Corfu sailing guide](https://sailgreeceguide.com/ionian/corfu/), [Garitsa Bay](https://sailspo.com/places/greece-west/garitsa-bay-anchorage) |
-| D-Marin Gouvia | Berth exposure unknown | [Marina operator](https://www.d-marin.com/en/marinas/gouvia/), [Navily](https://www.navily.com/port/186a157b2992e7daed3677ce8e9fe40f/1404) |
-| Ormos Kalami | E, SE | [Navily](https://www.navily.com/mouillage/ormos-kalami/16856), [Bay orientation](https://calmbeach.gr/beaches/corfu/3103-kalami/) |
-
-Navily and Google Maps open externally. The planner imports no reviews, photos, ratings or berth inventory. Locations are approximate reference points. Verify current restrictions, depths, holding, approaches, local weather and availability independently. Zero flags cannot establish suitability.
+**Check destinations on Navily** opens [Navily](https://www.navily.com/) in a separate tab. The planner does not send coordinates to Navily. The earlier Corfu stay comparison is parked outside the planning flow.
 
 ### Compare wind ensemble forecasts
 
-1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same 21 fixed points and two UTC days as the baseline.
+1. Enable **Compare 40 wind ensemble members** before selecting **Refresh and use forecast**. Optionally include currents in the same refresh. This adds one request for DWD ICON-EU EPS 10 m wind speed and direction via the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api). It uses the same passage points and two UTC days as the baseline.
 2. Try **Sail with motor fallback** and enable **Prioritise crew comfort**. Expand **Wind ensemble** on any route card. Fixed speed can give identical arrival times because wind alone does not change the entered speed.
 3. Change a deadline or weather limit and search again. This reuses the saved data. After reloading, enable the ensemble switch and choose **Use saved forecast**. A refresh with the switch off replaces the saved download with one without ensemble members. Simulation never displays ensemble results.
 
@@ -133,7 +123,7 @@ Each sailing leg has four equal-distance intervals. Each interval's starting win
 3. Switch to **Downwind · 140°**. Compare distance, arrival, wave exposure and the number of gybes. Both examples hold the wind at 14 kn and use simulated waves. **Morning lull** restores the original example.
 4. Choose **Refresh and use forecast** or **Use saved forecast** to try the same search with forecast wind and waves. The simulation presets only apply in simulation. With motor fallback, the search can compare direct motoring with sailing a longer path.
 
-The switch defaults off for comparison. When enabled in either sailing mode, the planner can add one intermediate turn within each of the twelve grid legs. It also checks for changes of side at grid junctions under sail. A turn across the incoming wind counts as a tack and a turn across the downwind axis counts as a gybe. Both courses use the same local wind for this check. Motor transitions do not count.
+The switch defaults off for comparison. When enabled in either sailing mode, the planner can add one intermediate turn within each grid leg. It also checks for changes of side at grid junctions under sail. A turn across the incoming wind counts as a tack and a turn across the downwind axis counts as a gybe. Both courses use the same local wind for this check. Motor transitions do not count.
 
 The bench model assumes 3 minutes per tack and 2 per gybe with no forward progress. It adds exposure during the allowance using conditions at the turn, then resamples at the delayed time. The ETA includes those minutes. The sailing and motoring durations on the card exclude them. The search compares total manoeuvre count separately from changes of grid direction. **Fewer manoeuvres** appears when that objective adds a distinct option.
 
@@ -165,7 +155,7 @@ The flag prompts review and leaves forecast wave heights unchanged. Only the opt
 
 ### Forecast coverage and offline use
 
-Each manual refresh requests 21 points across the active grid in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). This includes both endpoints rounded to four decimal places. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
+Each manual refresh requests 21–45 points across the active grid in two calls to [Open-Meteo](https://open-meteo.com/en/docs) for DWD ICON Global 10 m wind speed and direction and [GWAM significant wave height, mean direction and period](https://open-meteo.com/en/docs/marine-weather-api). This includes both endpoints rounded to four decimal places. Hourly coverage spans today and tomorrow UTC, ending at 23:00 tomorrow. Departures in the past are skipped.
 
 Each sample uses the nearest returned cell independently for wind and waves. The bench cutoff is 12 NM. Adjacent requested points can share a model cell. The planner interpolates linearly between surrounding UTC hours, using the shorter arc for bearings. Halfway between 350° and 10° is north. Exactly opposite directions leave the intervening times ambiguous. Missing fields, ambiguous samples and nonpositive periods exclude the affected leg. The planner cannot resolve local shelter or extend forecasts beyond the available hours. These derived estimates use DWD data via Open-Meteo under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -181,7 +171,7 @@ Each possible grid leg is checked for contact with polygon edges and enclosure w
 
 ### What the prototype calculates
 
-The search advances through twelve geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain paths. Each edge has three weather samples at fixed speed and five using the polar.
+The search advances through 12–28 geographic bands, each with nine lateral positions. Synthetic blocked cells and corner-crossing checks constrain the original demo. Each edge has three weather samples at fixed speed and five using the polar.
 
 For each hourly departure, four base search priorities retain up to eight labels at each node. Directional weather, motor fallback and manoeuvre exploration add searches for lower headwind exposure, engine time and manoeuvre count respectively. This bounded search produces candidates without guaranteeing a global optimum. Dominance filtering compares arrival time, passage duration, wave exposure, grid-direction changes and the additional objectives in use. The shortlist shows each route and departure combination only once. Explanations use these computed values and contain no language-model output.
 

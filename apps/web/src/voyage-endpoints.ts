@@ -4,19 +4,26 @@ import { position } from "./voyage-manoeuvres";
 import { picker, places } from "./voyage-picker";
 export { projection } from "./voyage-picker";
 
+export function coordinatePair(text: string) {
+  const match = text.trim().match(/^([+-]?\d+(?:\.\d+)?)\s*[,;\s]\s*([+-]?\d+(?:\.\d+)?)$/);
+  if (!match) return;
+  const latitude = Number(match[1]), longitude = Number(match[2]);
+  if (Math.abs(latitude) <= 80 && Math.abs(longitude) <= 180) return { latitude, longitude };
+}
+
 export function endpointView(doc: Document, invalidate: () => void, apply: (grid?: Corridor) => void) {
   const panel = doc.createElement("fieldset");
   panel.className = "voyage-endpoints";
   panel.innerHTML = `<legend>Passage endpoints</legend>
+    <button type="button" class="new-trip">New passage</button>
     <div class="endpoint-pair"></div>
     <button class="add-via" type="button">+ Add waypoint</button>
-    <p>Decimal degrees · Negative south and west. Allow 1 NM between points and 180 NM total, within 80° latitude.</p>
-    <details><summary>Search places or pick points on the map</summary>
+    <p>Paste a latitude, longitude pair into either field. Negative south and west. Allow 0.1 NM between points and 180 NM total, within 80° latitude.</p>
+    <details open><summary>Choose points on the map</summary>
       <p>Choose the point to set. Drag to pan, zoom with the buttons or mouse wheel, and tap to place a point.</p>
       <div class="pick-target"></div>
-      <label>Offline places<input class="place-search" type="search" placeholder="Search Preveza or Corfu stays"></label>
+      <label>Find coordinates or a local place<input class="place-search" type="search" placeholder="e.g. 39.20, 20.10"></label>
       <div class="place-list"></div>
-      <p>Stay locations are approximate. If the coarse map shows land, choose a separate offshore point for review.</p>
       <button type="button" class="zoom-in" aria-label="Zoom in">+</button>
       <button type="button" class="zoom-out" aria-label="Zoom out">−</button>
       <button type="button" class="map-reset">Show passage</button>
@@ -26,7 +33,10 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     <button type="button" class="apply-trip">Plan these points</button>
     <button type="button" class="swap-trip">Swap</button>
     <button type="button" class="demo-trip">Preveza → Corfu demo</button>
-    <p role="status"></p>`;
+    <a class="navily" href="https://www.navily.com/" target="_blank" rel="noopener noreferrer">Check destinations on Navily ↗</a>
+    <p role="status"></p>
+    <p class="trip-preview" aria-live="polite"></p>
+    <button type="button" class="see-options" hidden>Compare route options ↓</button>`;
   const inputs = panel.querySelector(".endpoint-pair")!;
   const targets = panel.querySelector(".pick-target")!;
   const add = panel.querySelector<HTMLButtonElement>(".add-via")!;
@@ -68,6 +78,16 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
         });
         row.append(remove);
       }
+      row.addEventListener("paste", event => {
+        const pair = coordinatePair(event.clipboardData?.getData("text") ?? "");
+        if (!pair) return;
+        event.preventDefault();
+        lat.value = String(pair.latitude);
+        lon.value = String(pair.longitude);
+        select(!i && !inputs.children[1].querySelector("input")!.value ? 1 : i);
+        change();
+        map.showPoints();
+      });
       inputs.append(row);
       const button = doc.createElement("button");
       button.type = "button";
@@ -83,6 +103,7 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     const [lat, lon] = inputs.children[active].querySelectorAll("input");
     lat.value = p.latitude.toFixed(5);
     lon.value = p.longitude.toFixed(5);
+    if (!active && !inputs.children[1].querySelector("input")!.value) select(1);
     change();
   });
   function change() {
@@ -91,6 +112,14 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     map.draw();
   }
   inputs.addEventListener("input", change);
+  panel.querySelector(".new-trip")!.addEventListener("click", () => {
+    const empty = { latitude: NaN, longitude: NaN };
+    populate([empty, empty], 0);
+    panel.querySelector("details")!.open = true;
+    search.value = "";
+    matches();
+    change();
+  });
   add.addEventListener("click", () => {
     const points = read();
     points.splice(-1, 0, { latitude: NaN, longitude: NaN });
@@ -102,14 +131,18 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     const list = panel.querySelector(".place-list")!;
     list.replaceChildren();
     const term = search.value.toLowerCase().trim();
-    for (const place of places.filter((p, i) => (p.name + (i >= 2 ? " Corfu" : "")).toLowerCase().includes(term))) {
+    if (!term) return;
+    const pair = coordinatePair(term);
+    const results = pair ? [{ ...pair, name: "Use " + pair.latitude + ", " + pair.longitude }] :
+      places.filter((p, i) => (p.name + (i >= 2 ? " Corfu" : "")).toLowerCase().includes(term));
+    for (const place of results) {
       const button = doc.createElement("button");
       button.type = "button";
       button.textContent = place.name;
       button.addEventListener("click", () => {
         const points = read();
         points[active] = place;
-        populate(points, active);
+        populate(points, !active && !Number.isFinite(points[1].latitude) ? 1 : active);
         map.center(place);
         change();
       });
@@ -126,9 +159,14 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     status.textContent = "Checking coastline…";
     try {
       const points = read();
+      const missing = points.findIndex(p => !Number.isFinite(p.latitude + p.longitude));
+      if (missing >= 0) {
+        select(missing);
+        throw Error("Enter both coordinates for " + (missing === 0 ? "departure" : missing === points.length - 1 ? "arrival" : "waypoint " + missing) + ".");
+      }
       const grid = await corridor(points[0], points.at(-1)!, points.slice(1, -1));
       map.fit(grid);
-      status.textContent = `${grid.miles.toFixed(1)} NM ${grid.stops.length ? "via waypoints" : "direct"} · Coarse land check only. See route options below the settings.`;
+      status.textContent = `${grid.miles.toFixed(1)} NM ${grid.stops.length ? "via waypoints" : "direct"} · ${grid.gates.length > grid.stops.length ? "Wider detour around mapped land." : "Coarse land check only."}`;
       apply(grid);
     } catch (error) {
       status.textContent = error instanceof Error ? error.message : "Could not load coastline.";
@@ -147,5 +185,11 @@ export function endpointView(doc: Document, invalidate: () => void, apply: (grid
     status.textContent = "";
     apply();
   });
-  return panel;
+  const jump = panel.querySelector<HTMLButtonElement>(".see-options")!;
+  jump.addEventListener("click", () => panel.parentElement?.querySelector(".planner-status")?.scrollIntoView({ block: "center" }));
+  return Object.assign(panel, { preview(path: Point[] = [], text = "") {
+    map.preview(path);
+    panel.querySelector(".trip-preview")!.textContent = text;
+    jump.hidden = !path.length;
+  } });
 }

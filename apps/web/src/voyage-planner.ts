@@ -49,7 +49,7 @@ export function crossesLand(row: number, from: number, to: number) {
   return touchesLand([a.longitude, a.latitude], [b.longitude, b.latitude]);
 }
 function barriers(grid?: Corridor) {
-  return Array.from({ length: levels }, (_, row) =>
+  return Array.from({ length: grid?.levels ?? levels }, (_, row) =>
     Array.from({ length: lanes }, (_, from) =>
       [-1, 0, 1].map(delta => grid ? grid.blocked(grid.position(row, from), grid.position(row + 1, from + delta)) :
         crossesLand(row, from, from + delta))));
@@ -192,6 +192,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
 
 export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor) {
   const blocked = grid ? barriers(grid) : demoBarriers;
+  const rowCount = grid?.levels ?? levels;
   let trackBlocked = false;
   let coverageGap = false;
   let polarBlocked = false;
@@ -200,7 +201,8 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const bends = new Map<string, ReturnType<typeof turnPoints>>();
   if (comfort) checkComfort(comfort);
   const fixedExample: WeatherField = (r, l, t) => ({ ...simulatedSailing(r, l, t)!, ...weather(r, l, t) });
-  const field = forecast ?? (sailing ? simulatedSailing : comfort ? fixedExample : weather);
+  const simulated = sailing ? simulatedSailing : comfort ? fixedExample : weather;
+  const field: PassageField = forecast ?? ((r, l, t) => simulated(r * levels / rowCount, l, t));
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest > 23 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy > 48 ||
@@ -218,11 +220,11 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     for (const weight of priorities) {
       let states: Route[][] = Array.from({ length: lanes }, () => []);
       states[4] = [{ stretch: emptyStretch, departure, arrival: departure, miles: 0, dose: 0, headwind: 0, motorHours: 0, manoeuvres: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
-      for (let row = 0; row < levels; row++) {
+      for (let row = 0; row < rowCount; row++) {
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
           for (const to of [lane - 1, lane, lane + 1]) {
-            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || ((row + 1 === levels || grid?.stops.includes(row + 1)) && to !== 4)) continue;
+            if (to < 0 || to >= lanes || (!grid && excluded(row + 1, to)) || ((row + 1 === rowCount || grid?.gates.includes(row + 1)) && to !== 4)) continue;
             // Both sides of a diagonal must also be clear, avoiding corner cutting.
             if (!grid && (excluded(row, to) || excluded(row + 1, lane))) continue;
             if (blocked[row][lane][to - lane + 1]) continue;
@@ -244,7 +246,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
                 peakWave: Math.max(base.peakWave, leg.wave) };
             }
             function add(candidate: Route) {
-              candidate.turns += Number(grid?.stops.includes(row) && route.legs.length
+              candidate.turns += Number(grid?.gates.includes(row) && route.legs.length
                 ? relativeAngle(route.legs.at(-1)!.course, candidate.legs[route.legs.length].course) > 0.1 : previous !== direction);
               candidate.path = [...route.path, to];
               next[to].push(candidate);

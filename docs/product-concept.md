@@ -139,11 +139,11 @@ v0 already follows the "missing is not zero" rule: a quiet bus shows `--` rather
 
 ## 6. Voyage Intelligence and multi-objective routing
 
-The offline map supports dragging, zooming and searching the initial Corfu catalogue. Up to two mandatory waypoints shape the search. Each alternative visits them in order and the selected passage shows estimated passing times. Local place references remain subject to the same coarse land checks as entered coordinates.
+When the direct search grid is blocked by mapped land, the planner tries a wider eight-direction A* search before evaluating weather and timing along the detour. The offline map supports dragging, zooming and searching the initial Corfu catalogue. Up to two mandatory waypoints shape the search. Each alternative visits them in order and the selected passage shows estimated passing times. Local place references remain subject to the same coarse land checks as entered coordinates.
 
-The crew can [start with two offshore locations](voyage-demo.md#start-with-your-own-endpoints) entered as coordinates or chosen on the map. A custom search builds a corridor around those points and uses its geometry for coastline checks, weather requests, sailing manoeuvres and forecast replays. The current bench search covers local passages of 1–180 NM. The original Preveza–Corfu demonstration remains available separately.
+The crew can [start with two offshore locations](voyage-demo.md#start-with-your-own-endpoints) entered as coordinates or chosen on the map. A custom search builds a corridor around those points and uses its geometry for coastline checks, weather requests, sailing manoeuvres and forecast replays. The current bench search accepts sections from 0.1 NM and up to 180 NM of combined direct distance. The original Preveza–Corfu demonstration remains available separately.
 
-The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.
+The [planning workflow prototype](voyage-demo.md#plan-a-passage) generates candidate paths and departure options, rejects intersections with coarse Natural Earth land polygons and compares trade-offs using either simulation or cached DWD wind and wave forecasts from 21–45 Open-Meteo points. Reviewed coastal and depth constraints, vessel performance and calibrated comfort models remain required for operational route optimization.
 
 The [directional comparison](voyage-demo.md#reading-the-directional-comparison) evaluates incoming wind and wave bearings against each leg's course. It compares headwind exposure separately and gives short-period and oncoming waves extra weight in the crew preference calculation. The [speed models](voyage-demo.md#compare-speed-models) offer fixed speed, sailing only and sailing with motor fallback. An invented bench polar relates true wind speed and angle to boat speed. HR38 calibration remains outstanding.
 
@@ -159,7 +159,7 @@ The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-for
 
 Crews can also rank every generated candidate within the primary forecast arrival allowance by how many members meet all hard limits. Ties favour completions within crew preferences when enabled, then completions within the arrival allowance. The primary forecast choice remains visible for comparison.
 
-Destination planning should let the crew compare anchorages and marinas for the entire intended stay, choose a preferred stop and a fallback, and eventually route to a reviewed approach for each. The [Corfu prototype](voyage-demo.md#where-to-stay-in-corfu) combines a small offline catalogue, an editable arrival copied from the passage, regional overnight forecasts, directional exposure flags and links to local information. The passage endpoint remains fixed.
+Destination planning should let the crew compare anchorages and marinas for the entire intended stay, choose a preferred stop and a fallback, and eventually route to a reviewed approach for each. The active workflow currently links to [Navily](https://www.navily.com/) for destination review. The earlier Corfu stay prototype is parked while core passage planning takes priority.
 
 **Inputs**
 

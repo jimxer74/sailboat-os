@@ -1,7 +1,6 @@
 import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, type Route, type Trip } from "./voyage-planner";
 import { endpointView, projection } from "./voyage-endpoints";
 import type { Corridor } from "./voyage-corridor";
-import { staysView } from "./voyage-stays-view";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
@@ -109,15 +108,16 @@ const field = (name: keyof Trip, label: string, value: number, min: number, max:
 function map(options: { label: string; route: Route }[], selected: number, forecast?: WeatherField, corridor?: Corridor) {
   const { x, y, coast } = projection(corridor);
   const locate = corridor?.position ?? position;
+  const rowCount = corridor?.levels ?? levels;
   function projected(row: number, lane: number, sectionRow = row) {
     const p = locate(row, lane, sectionRow);
     return `${x(p.longitude)},${y(p.latitude)}`;
   }
   const at = forecast ? options[selected]?.route.departure : 14;
   let grid = "";
-  for (let row = 0; row <= levels; row++) for (let lane = 0; lane < lanes; lane++) {
+  for (let row = 0; row <= rowCount; row++) for (let lane = 0; lane < lanes; lane++) {
     if (at === undefined) continue;
-    const wave = (forecast ?? weather)(row, lane, at)?.wave;
+    const wave = forecast ? forecast(row, lane, at)?.wave : weather(row * levels / rowCount, lane, at).wave;
     // Keep each wave cell aligned with its own section at a waypoint bend.
     const corners = [[-.5,-.5],[-.5,.5],[.5,.5],[.5,-.5]].map(([r,l]) => projected(row+r, lane+l, row));
     grid += `<polygon points="${corners.join(" ")}" fill="${!corridor && excluded(row, lane) ? "url(#voyage-hatch)" : wave == null ? "var(--muted)" : "var(--warn)"}" opacity="${!corridor && excluded(row, lane) ? 1 : wave == null ? .3 : Math.min(1, wave / 4)}"/>`;
@@ -137,10 +137,10 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     return `<g transform="translate(${projected(row, lane)})"><title>${l.manoeuvre} ${clock(legs[i - 1].end)} UTC</title>
       <circle r="6" fill="var(--bg)" stroke="var(--sail)"/><text text-anchor="middle" y="3.5" fill="var(--text)">${l.manoeuvre[0]}</text></g>`;
   }).join("");
-  const ends = [0, ...(corridor?.stops ?? []), levels].map((row, i) => {
+  const ends = [0, ...(corridor?.stops ?? []), rowCount].map((row, i) => {
     const p = locate(row, 4);
     return `<circle cx="${x(p.longitude)}" cy="${y(p.latitude)}" r="5" fill="var(--text)"/>
-      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row === levels ? "B" : row ? i : "A") : row ? "Corfu" : "Preveza"}</text>`;
+      <text x="${x(p.longitude)}" y="${y(p.latitude) + (row ? -13 : 22)}" text-anchor="${row || corridor ? "middle" : "end"}" fill="var(--text)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${corridor ? (row === rowCount ? "B" : row ? i : "A") : row ? "Corfu" : "Preveza"}</text>`;
   });
   return `<svg viewBox="0 0 410 405" role="img" aria-label="North-up passage map with coarse coastline">
     <defs><pattern id="voyage-hatch" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 6L6 0" stroke="var(--muted)"/></pattern></defs>
@@ -171,7 +171,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
-      <p>Refresh sends 21 points, including endpoints and waypoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
+      <p>Refresh sends <span class="sample-count">21</span> points, including endpoints and waypoints rounded to four decimals, to <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> for today and tomorrow UTC.
       Estimates use DWD ICON Global wind and GWAM waves · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a> · Non-commercial bench use.</p>
       <button type="button" class="refresh">Refresh and use forecast</button>
       <button type="button" class="cached" disabled>Use saved forecast</button>
@@ -279,8 +279,6 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const cached = root.querySelector<HTMLButtonElement>(".cached")!;
   const simulate = root.querySelector<HTMLButtonElement>(".simulate")!;
   const day = 24 * hour;
-  const stay = staysView(doc, request, now);
-  root.insertBefore(stay.panel, root.querySelector(".planner-weather"));
   date.value = new Date(now() + day).toISOString().slice(0, 10);
   let saved: Forecast[] | undefined;
   let mode: "simulation" | "forecast" | "failed" = "simulation";
@@ -308,25 +306,23 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     pending = true;
     doc.defaultView?.clearTimeout(expiry);
     refresh.disabled = cached.disabled = simulate.disabled = true;
-    stay.setETA();
+    endpoints.preview();
     results.replaceChildren();
     status.textContent = state.textContent = "";
     root.querySelector("h1")!.textContent = "Plan a passage";
     flag.textContent = "Planning prototype · Choose endpoints";
   }, selected => {
     grid = selected;
-    const destination = grid?.position(12, 4);
-    stay.panel.hidden = !!destination && (Math.abs(destination.latitude - 39.62) > .25 ||
-      Math.abs(destination.longitude - 19.9) > .25);
     pending = false;
     plannerPoints = samplingPoints(grid?.position);
+    root.querySelector(".sample-count")!.textContent = String(plannerPoints.length);
     cacheKey = grid ? plannerKey + "-custom" : plannerKey;
     loadSaved();
     refresh.disabled = simulate.disabled = false;
     root.querySelector("h1")!.textContent = grid ? "Plan a passage · A → B" : "Plan Preveza → Corfu";
     useForecast(false);
   });
-  root.insertBefore(endpoints, stay.panel);
+  root.insertBefore(endpoints, root.querySelector(".planner-weather"));
   function useForecast(enabled: boolean) {
     mode = enabled ? "forecast" : "simulation";
     flag.textContent = enabled ? "Planning prototype · DWD forecast · Simulated exclusions" :
@@ -349,7 +345,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   date.addEventListener("change", () => { if (mode === "forecast") calculate(); });
   refresh.addEventListener("click", async () => {
     busy = endpoints.disabled = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
-    stay.setETA();
+    endpoints.preview();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
     status.textContent = "";
@@ -374,7 +370,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     }
   });
   function calculate() {
-    stay.setETA();
+    endpoints.preview();
     root.querySelector<HTMLElement>(".turn-settings")!.hidden = propulsion === "fixed";
     root.querySelector<HTMLElement>(".wind-examples")!.hidden = mode !== "simulation";
     doc.defaultView?.clearTimeout(expiry);
@@ -400,7 +396,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         prefix = `${date.value} UTC · Searching departures from ${clock(trip.earliest)}. `;
         const until = Math.min(saved[0].retrieved + cacheAge, midnight + trip.earliest * hour + 1);
         expiry = doc.defaultView?.setTimeout(() => {
-          stay.setETA();
+          endpoints.preview();
           results.replaceChildren();
           status.textContent = "Time has advanced. Recalculate or refresh the forecast.";
         }, until - time);
@@ -410,7 +406,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       if (propulsion === "sail") trip.speed = 5; // Disabled input is ignored by the sailing model.
       const explore = sailing && turns.checked;
       const testWind: WeatherField | undefined = sailing && mode === "simulation" && example !== "default"
-        ? (r, l, t) => ({ ...weather(r, l, t), wind: 14, windFrom: Number(example), waveFrom: 260, period: 5 }) : undefined;
+        ? (r, l, t) => ({ ...weather(r * levels / (grid?.levels ?? levels), l, t), wind: 14, windFrom: Number(example), waveFrom: 260, period: 5 }) : undefined;
       if (mode === "simulation" && currents.checked) {
         flow = (_r, _l, t) => ({ speed: .8 * Math.abs(Math.cos((t - 6) * Math.PI / 12)),
           toward: Math.cos((t - 6) * Math.PI / 12) >= 0 ? 320 : 140 });
@@ -430,6 +426,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           `Longest stretch outside preferences changes from ${hours(baseline.stretch.longest)} to ${hours(preferred.stretch.longest)} versus the wave-only choice. `;
       }
       if (sailing) prefix += sample ? "Example polar · " : "Example polar and simulated directions · ";
+      if (grid && grid.gates.length > grid.stops.length) prefix += "Wider detour around mapped land. ";
+      if (grid && !options.length && !sailing && !flow && trip.earliest + grid.miles / trip.speed > trip.arriveBy)
+        prefix += "Even the direct distance exceeds your arrival deadline at this speed. ";
       status.textContent = prefix + (options.length ? `${options.length} distinct ${options.length === 1 ? "option" : "options"} from ${evaluated} ${evaluated === 1 ? "candidate" : "candidates"}. ${frontier} ${frontier === 1 ? "has" : "have"} trade-offs across arrival, passage duration, wave exposure${sample || sailing ? ", headwind" : ""}${propulsion === "fallback" ? ", motor time" : ""} and course changes.` :
         "No option found within these limits and this search area.") +
         (polarBlocked && !options.length ? " Some legs were outside the sailing model. Check wind angles, wind speed and motor preference." : "") +
@@ -451,8 +450,11 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         status.textContent += ` ${all} of ${checks.length} ${checks.length === 1 ? "option meets" : "options meet"} the hard limits in all ${checks[0].results.length} hypothetical weather tests. Counts are not probabilities. Hypothetical tests do not affect ranking.`;
       }
       function paint() {
-        if (sample && options[selected]) stay.setETA(Date.parse(date.value + "T00:00:00Z") +
-          Math.round(options[selected].route.arrival * 60) * 60000);
+        const chosen = options[selected]?.route;
+        const locate = grid?.position ?? position;
+        if (chosen) endpoints.preview([locate(0, 4), ...chosen.legs.map(l => locate(l.endPoint.row, l.endPoint.lane))],
+          `${sample ? "Forecast" : "Simulation"} · ${chosen.miles.toFixed(1)} NM · Leave ${clock(chosen.departure)} · Arrive ${clock(chosen.arrival)} UTC`);
+        else endpoints.preview([], status.textContent ?? "No route found. Review the search details and limits below.");
         results.innerHTML = `<div class="planner-map">${map(options, selected, sample, grid)}${options[selected] ? timeline(options[selected].route, sailing) : ""}</div><div class="planner-options"></div>`;
         const cards = results.querySelector(".planner-options")!;
         options.forEach(({ label, route }, index) => {
@@ -498,12 +500,13 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       paint();
     } catch (error) {
       results.replaceChildren();
-      status.textContent = error instanceof Error ? error.message : "Could not plan this example.";
+      status.textContent = error instanceof Error ? error.message : "Could not plan this passage.";
+      endpoints.preview([], status.textContent);
     }
   }
   form.addEventListener("submit", event => { event.preventDefault(); calculate(); });
   form.addEventListener("input", () => {
-    stay.setETA();
+    endpoints.preview();
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
     status.textContent = "Inputs changed. Find route options to recalculate.";

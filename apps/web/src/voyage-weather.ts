@@ -3,7 +3,9 @@ import { position, type WeatherField } from "./voyage-planner";
 import { blend, type CurrentField } from "./voyage-current";
 
 export const plannerKey = "sailboat-planner-dwd-v2";
-export const samplingPoints = (locate = position) => [0, 2, 4, 6, 8, 10, 12].flatMap(row => [1, 4, 7].map(lane => {
+type Locator = typeof position & { levels?: number };
+const stations = (locate: Locator) => (locate.levels ?? 12) / 2 + 1;
+export const samplingPoints = (locate: Locator = position) => Array.from({ length: stations(locate) }, (_, i) => i * 2).flatMap(row => [1, 4, 7].map(lane => {
   const p = locate(row, lane);
   return { latitude: +p.latitude.toFixed(4), longitude: +p.longitude.toFixed(4) };
 }));
@@ -24,9 +26,9 @@ function interpolate(values: Map<number, number | null> | undefined, timestamp: 
   return delta === -180 ? null : (a + delta * fraction + 360) % 360;
 }
 
-function validate(batch: Forecast[], midnight: number, now: number) {
+function validate(batch: Forecast[], midnight: number, now: number, locate: Locator) {
   const retrieved = batch[0]?.retrieved;
-  if (!retrieved || batch.length !== plannerPoints.length || batch.some(f => f.retrieved !== retrieved) ||
+  if (!retrieved || batch.length !== stations(locate) * 3 || batch.some(f => f.retrieved !== retrieved) ||
       now < retrieved || now - retrieved >= cacheAge) throw new Error("Forecast unavailable or expired. Refresh the planner forecast.");
   if (!Number.isFinite(midnight) || midnight % (24 * hour)) throw new Error("Choose a UTC departure date.");
 }
@@ -46,7 +48,7 @@ function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "
 }
 
 export function currentField(batch: Forecast[], midnight: number, now: number, locate = position): CurrentField {
-  validate(batch, midnight, now);
+  validate(batch, midnight, now, locate);
   if (!batch.every(f => f.current)) throw new Error("Refresh with ocean currents enabled to include them in this search.");
   const cells = new Map<string, Forecast["current"]>();
   return (row, lane, time) => {
@@ -69,7 +71,7 @@ export function currentField(batch: Forecast[], midnight: number, now: number, l
 }
 
 export function forecastField(batch: Forecast[], midnight: number, now: number, locate = position): WeatherField {
-  validate(batch, midnight, now);
+  validate(batch, midnight, now, locate);
   // Resolve the closest returned cell per model once for each grid point and edge midpoint.
   const cells = new Map<string, { wind?: Forecast["wind"]; waves?: Forecast["waves"] }>();
   return (row, lane, time) => {

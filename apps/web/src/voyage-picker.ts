@@ -28,6 +28,7 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
   let map = projection();
   let radius = .49;
   let revision = 0;
+  let route: Point[] = [];
   let drag: { id: number; x: number; y: number } | undefined;
   function draw() {
     const markers = points().map((p, i, all) => {
@@ -35,10 +36,11 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
       return `<g transform="translate(${map.x(p.longitude)} ${map.y(p.latitude)})"><circle r="10" fill="var(--sail)"/>
         <text y="4" text-anchor="middle" fill="var(--bg)" font-size="12">${!i ? "A" : i === all.length - 1 ? "B" : i}</text></g>`;
     });
-    const sites = stays.map(p => `<circle cx="${map.x(p.longitude)}" cy="${map.y(p.latitude)}" r="5"
-      fill="var(--warn)" stroke="var(--bg)"><title>${p.name}</title></circle>`);
-    svg.innerHTML = "<g>" + map.coast + sites.join("") + markers.join("") + "</g>";
-    info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · Amber dots mark Corfu stays`;
+    const path = route.map(p => map.x(p.longitude) + "," + map.y(p.latitude)).join(" ");
+    const track = path ? `<polyline points="${path}" fill="none" stroke="var(--sail)" stroke-width="2.5"/>` : "";
+    svg.innerHTML = "<g>" + map.coast + track + markers.join("") + "</g>";
+    info.textContent = `North up · ${(radius * 120).toFixed(1)} NM across · Coarse coastline`;
+
   }
   function fit(grid?: View & { land: typeof land }) {
     revision++;
@@ -111,5 +113,5 @@ export function picker(panel: HTMLFieldSetElement, points: () => Point[], pick: 
       Math.abs(p.longitude - lon) * Math.cos(lat * Math.PI / 180))));
     void move(lat, lon, size ? size * 1.3 : .08);
   }
-  return { draw, fit, showPoints, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
+  return { draw, fit, showPoints, preview(path: Point[]) { route = path; draw(); }, center(p: Point) { void move(p.latitude, p.longitude, .08); } };
 }

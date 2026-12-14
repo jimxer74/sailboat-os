@@ -55,7 +55,7 @@ export function turnPoints(a: Point, b: Point, from: number, grid?: Corridor) {
       const section = grid.section(a.row);
       if (via.row < section.first || via.row >= section.first + section.rows) continue;
     }
-    if (via.row >= 0 && via.row <= 12 && via.lane >= 0 && via.lane <= 8 && clearSegment(a, via, grid) && clearSegment(via, b, grid))
+    if (via.row >= 0 && via.row <= (grid?.levels ?? 12) && via.lane >= 0 && via.lane <= 8 && clearSegment(a, via, grid) && clearSegment(via, b, grid))
       points.push(via);
   }
   return points;
