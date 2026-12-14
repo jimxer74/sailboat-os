@@ -8,13 +8,13 @@ test("geographical report separates unsupported regions from verified benchmark 
   assert.equal(rows.length, 2 * scenarios.length);
   assert.deepEqual(rows.filter(r => r.status === "failed"), []);
   assert.deepEqual(summary.map(s => [s.region, s.routed, s.rejected, s.unsupported]), [
-    ["Mediterranean", 24, 8, 0], ["Baltic", 14, 2, 0], ["Atlantic", 16, 2, 4], ["Synthetic", 0, 8, 0],
+    ["Mediterranean", 24, 8, 0], ["Baltic", 14, 2, 0], ["Atlantic", 20, 2, 2], ["Synthetic", 0, 8, 0],
   ]);
   assert.ok(rows.every(r => r.status === "routed" ? Number.isFinite(r.ratio) : r.shortestNm === undefined));
 });
 
 test("an unsupported passage cannot pass an expected route assertion", async () => {
-  const item = scenarios.find(s => s.id === "portugal-madeira")!;
+  const item = scenarios.find(s => s.id === "portugal-cape-verde")!;
   const result = await evaluateScenario({ ...item, expected: ["route", "route"] }, false);
   assert.equal(result.status, "failed");
   assert.equal(result.actual, "too-long");

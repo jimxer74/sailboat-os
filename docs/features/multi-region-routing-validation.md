@@ -2,11 +2,11 @@
 
 **Planning decision · 14 December 2026**
 
-Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. Ocean-scale routing remains planned.
+Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. The first ocean engine covers eastern Atlantic crossings. Rolling replanning remains planned.
 
 ## Starting point
 
-The [current planner](../voyage-demo.md) uses three detailed coastline regions, coarser worldwide land, a local projection, up to 300 NM of combined direct distance and up to five UTC dates. Forecast coverage can end earlier. The [reviewed Ionian suite](ionian-routing-benchmark-results.md) covers 16 cases in both directions. Its history includes the Lefkada channel detour and the effect of changing shore margins.
+The [current planner](../voyage-demo.md) uses three detailed coastline regions, coarser worldwide land, a regional grid up to 300 NM and a five-date interface. The eastern Atlantic engine also supports up to 1,000 NM and ten UTC dates. Forecast coverage can end earlier. The [reviewed Ionian suite](ionian-routing-benchmark-results.md) covers 16 cases in both directions. Its history includes the Lefkada channel detour and the effect of changing shore margins.
 
 All work before boat access in June 2027 uses bench simulation, recorded data and explicit forecast downloads. Supervised onboard evaluation is a later milestone. Mapped geometry alone cannot establish navigability. Record independent evidence separately for shoreline, depth, clearance, restrictions and time-dependent access. Leave unsupported checks visibly unknown.
 
@@ -28,17 +28,23 @@ Run `node --import tsx scripts/voyage-geography.ts` at the repository root. Add 
 |---|---:|---:|---:|---:|---:|
 | Mediterranean | 16 | 32 | 24 | 8 | 0 |
 | Baltic | 8 | 16 | 14 | 2 | 0 |
-| Atlantic | 11 | 22 | 16 | 2 | 4 |
+| Atlantic | 12 | 24 | 20 | 2 | 2 |
 | Synthetic | 4 | 8 | 0 | 8 | 0 |
-| Total | 39 | 78 | 54 | 20 | 4 |
+| Total | 40 | 80 | 58 | 20 | 2 |
 
 The original Turku–Nauvo probe at 60.2° N, 21.9° E intersects mapped land. Retain both refusals and exercise a separate offshore endpoint at 60.18° N, 21.92° E. Madeira also has a deliberate inland control. Madeira–Canaries uses a longer arrival window. See [coverage and rebuild instructions](../voyage-demo.md#offline-land-screening).
 
 Each case records an ID, region, ordered decimal latitude and longitude pairs, expected results in both directions and any control override. The shared inputs are a 5 kn fixed-speed vessel departing at 06:00 UTC, the Ionian uniform weather field, zero extra margin and the bundled land data from the tested checkout. Coordinates are unverified bench probes. Record the Git revision alongside any exported report.
 
-The first baseline predates the new extracts. Portugal–Madeira and Canary Islands–Cape Verde still exceed 300 NM in both directions. Synthetic controls isolate coincident points, deadline, excessive waves and a missing forecast. When capability changes, review the affected expectations and summary together.
+The first baseline predates the new extracts. Portugal–Madeira and Canary Islands–Cape Verde previously exceeded the local limit. Both now route in both directions under uniform conditions, with shortest options of 450.56 and 790.04 NM. Portugal–Cape Verde remains above the new 1,000 NM limit. Synthetic controls isolate coincident points, deadline, excessive waves and a missing forecast. When capability changes, review the affected expectations and summary together.
 
 For a supported passage, every option goes through waypoint, timing, distance, sampled weather and segment checks. The report lists the shortest option’s distance and ratio to the great-circle lower bound, the number of automatic turns in the geometry preview and elapsed time per direction. Timing is observational. Repeated device benchmarks, peak memory, recorded weather replays, geographic diversity and independent nautical evidence remain future work.
+
+## Baltic and Atlantic bench checks
+
+On one Windows run the Turku–Åland preview fell from 6.61 to 5.36 seconds. Twenty passes over its returned legs fell from 556 to 118 ms. The two paths have different turn counts, so the latter measures the whole workload. Treat these numbers as observations only. Recheck on the Raspberry Pi. The search reuses dense local windows, indexes full rings by latitude and expands edge queries for clearance. Synthetic tests include an offset opening 0.00012° high with both zero and blocking margins.
+
+The [ocean tests](../../apps/web/test/voyage-ocean.test.ts) exercise a mandatory waypoint, UTC rollover, geographic limits and a forecast ending at hour 120. At 5 kn the longer crossing takes about 158 hours. A missing forecast sample must prevent a complete weather-backed option. Uniform simulated weather is available throughout the benchmark only.
 
 ## Regional test catalogue
 
@@ -71,7 +77,7 @@ Count one scenario once, regardless of direction, repetitions or assertions. Inc
 1. **Freeze the inputs.** Store a case ID, region, exact coordinates, waypoint order, UTC window, vessel model, margin, limits, data versions, licence and expected outcome with supporting evidence. Start with the Ionian 5 kn uniform-weather control. Add timestamped weather and current replays. Keep regression runs offline and live checks separate.
 2. **Test both directions where meaningful.** Repeat identical requests, perturb points near boundaries and vary margins. Directional weather and currents may legitimately produce different outcomes. Keep some cases out of algorithm tuning and report their results separately.
 3. **Check every candidate.** Independently verify endpoint and waypoint order, segment crossings and clearance, continuous times, distance, deadline, weather limits and missing-data handling. Include expected rejections. An exhausted search does not prove a passage impossible.
-4. **Report by region and scenario type.** Separate successful routes, correct rejections, unexpected failures, incorrect acceptances and unavailable coverage. Measure success among supported cases expected to route. Show the unsupported count beside it. A correct refusal at the 300 NM limit does not count as a successful Atlantic crossing.
+4. **Report by region and scenario type.** Separate successful routes, correct rejections, unexpected failures, incorrect acceptances and unavailable coverage. Measure success among supported cases expected to route. Show the unsupported count beside it. A correct refusal at a distance limit does not count as a successful Atlantic crossing.
 5. **Compare route quality.** Record distance against a great-circle lower bound through required points, excessive turns, backtracking, geographic diversity, duration, exposure and motor hours. Compare against a reviewed feasible reference where available. A straight line across land is only a lower bound. Investigate large changes before setting thresholds.
 6. **Measure performance.** Record cold and warm runs, median and 95th-percentile time, peak memory, device, software version and search budget. Report Windows and Raspberry Pi separately. Establish device budgets from measurements.
 7. **Preserve history.** Run the supported suite after significant engine changes. Treat new hard-constraint violations and unexpected classifications as failures. Review changes in data and expected outcomes explicitly, retain the previous baseline and document the reason for each accepted change.

@@ -42,8 +42,9 @@ export const scenarios: Scenario[] = [
   { id: "tenerife-crossing", region: "Atlantic", points: [[28.3, -16.95], [28.3, -16.2]], expected: ["route", "route"] },
   { id: "tenerife-gran-canaria", region: "Atlantic", points: [[28.05, -16.4], [28.2, -15.58]], expected: ["route", "route"] },
   { id: "cape-verde-islands", region: "Atlantic", points: [[16.88, -25.1], [16.75, -24.86]], expected: ["route", "route"] },
-  { id: "portugal-madeira", region: "Atlantic", points: [[37, -9], [32.7, -16.5]], expected: ["too-long", "too-long"] },
-  { id: "canaries-cape-verde", region: "Atlantic", points: [[27.7, -16.7], [17, -25]], expected: ["too-long", "too-long"] },
+  { id: "portugal-madeira", region: "Atlantic", points: [[37, -9], [32.7, -16.5]], arriveBy: 216, expected: ["route", "route"] },
+  { id: "canaries-cape-verde", region: "Atlantic", points: [[27.7, -16.7], [17, -25]], arriveBy: 216, expected: ["route", "route"] },
+  { id: "portugal-cape-verde", region: "Atlantic", points: [[37, -9], [17, -25]], expected: ["too-long", "too-long"] },
   { id: "coincident", region: "Synthetic", points: [crossing[0], crossing[0]], expected: ["too-close", "too-close"] },
   ...(["deadline", "waves", "gap"] as const).map((control): Scenario => ({
     id: "control-" + control, region: "Synthetic", points: crossing, control, expected: [control, control],

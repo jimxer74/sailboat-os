@@ -1,3 +1,4 @@
+import { oceanDeadlineHours, oceanDistance } from "./voyage-ocean";
 import type { Corridor } from "./voyage-corridor";
 import { touchesLand } from "./voyage-coast";
 import { crossing, minutes, position, turnPoints, type Point, type Manoeuvre } from "./voyage-manoeuvres";
@@ -59,6 +60,7 @@ const demoBarriers = barriers();
 function distance(row: number, a: number, b: number, endRow: number, grid?: Corridor) {
   const locate = grid?.position ?? position;
   const p = locate(row, a), q = locate(endRow, b);
+  if (grid?.ocean) return oceanDistance(p, q);
   return 60 * Math.hypot(q.latitude - p.latitude, (q.longitude - p.longitude) * Math.cos((grid ? (p.latitude + q.latitude) / 2 : 39.3) * radians));
 }
 export function passageTimeline(route: Route) {
@@ -220,7 +222,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const field: PassageField = forecast ?? ((r, l, t) => simulated(r * levels / rowCount, l, t));
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
   if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest >= 24 ||
-      trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy >= 120 ||
+      trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy >= (grid?.ocean ? oceanDeadlineHours : 120) ||
       trip.arriveBy <= trip.earliest || trip.windLimit <= 0 || trip.waveLimit <= 0)
     throw new Error("Check the departure window, speed, limits and arrival deadline.");
   const candidates: Route[] = [];

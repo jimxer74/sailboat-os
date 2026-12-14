@@ -1,3 +1,4 @@
+import { atlanticLimitNm, oceanArc, oceanDistance } from "./voyage-ocean";
 import { regions } from "./voyage-coast-index";
 import { coastalDetour, maxSections } from "./voyage-detour";
 import type { Point } from "./ionian-forecast";
@@ -255,19 +256,37 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     return { position: Object.assign(position, { levels }), inverse, section, sections, gates, stops, levels };
   }
   let grid = build(points);
-  const miles = 60 * grid.sections.reduce((total, section) => total + section.length, 0);
+  const localMiles = 60 * grid.sections.reduce((total, section) => total + section.length, 0);
   const close = grid.sections.find(s => s.length * 60 < .1);
   if (close) throw new CorridorError("too-close", "Keep successive points at least 0.1 NM apart.", .1, close.length * 60);
-  if (miles > maxPassageNm) throw new CorridorError("too-long",
-    `Keep successive points at least 0.1 NM apart and the total within ${maxPassageNm} NM. Requested ${miles.toFixed(2)} NM. Date line crossings are unsupported.`, maxPassageNm, miles);
+  const atlantic = regions.find(r => r.name === "Eastern Atlantic")!;
+  const ocean = localMiles > maxPassageNm && points.every(p => p.longitude > atlantic.west &&
+    p.longitude < atlantic.east && p.latitude > atlantic.south && p.latitude < atlantic.north);
+  const arcs = ocean ? grid.sections.map(s => oceanArc(s.a, s.b)) : [];
+  const miles = ocean ? arcs.reduce((sum, arc) => sum + arc.nm, 0) : localMiles;
+  const limit = ocean ? atlanticLimitNm : maxPassageNm;
+  if (miles > limit) throw new CorridorError("too-long",
+    `Keep successive points at least 0.1 NM apart and the total within ${limit} NM. Requested ${miles.toFixed(2)} NM. Date line crossings are unsupported.`, limit, miles);
+
   const extent = () => Math.max(...grid.sections.flatMap(s => [s.a, s.b].map(p =>
     Math.max(Math.abs(p.longitude - mid.longitude) * scale + Math.abs(s.north) / 4,
       Math.abs(p.latitude - mid.latitude) + Math.abs(s.east) / 4)))) * 1.25 + clearance / 60;
-  const loadedRadius = extent();
+  // Include the unsplit legs as well if a sample needs removing near land.
+  const directRadius = extent();
+  if (ocean) grid = build([start, ...arcs.flatMap((arc, i) => [...arc.turns, points[i + 1]])]);
+  const loadedRadius = Math.max(directRadius, extent());
   let radius = loadedRadius;
   if (Math.abs(mid.longitude) + radius / scale >= 180) throw new CorridorError("date-line", "The search area crosses the date line.");
   let land = await coastline({ mid, radius, scale });
-  let blocked = blockers(land, clearance, scale);
+  // The northern edge gives the smallest NM per longitude degree.
+  const marginScale = ocean ? Math.cos(atlantic.north * Math.PI / 180) : scale;
+  const screen = () => {
+    const test = blockers(land, clearance, marginScale);
+    const outside = (p: Point) => p.longitude <= atlantic.west || p.longitude >= atlantic.east ||
+      p.latitude <= atlantic.south || p.latitude >= atlantic.north;
+    return ocean ? (a: Point, b: Point) => outside(a) || outside(b) || test(a, b) : test;
+  };
+  let blocked = screen();
   points.forEach((p, i) => {
     if (!blocked(p, p)) return;
     const label = i === 0 ? "Departure" : i === points.length - 1 ? "Arrival" : `Waypoint ${i}`;
@@ -302,6 +321,13 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
     }
     return bends;
   }
+  // Intermediate arc samples are optional steering points. Remove a blocked
+  // sample so the coastal search can detour around its island.
+  if (ocean) {
+    const path = [start, ...arcs.flatMap((arc, i) =>
+      [...arc.turns.filter(p => !blocked(p, p)), points[i + 1]])];
+    grid = build(path);
+  }
   let previews = grid.sections.map(previewBends);
   if (previews.includes(undefined)) {
     const path = [start];
@@ -311,13 +337,13 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
         let bends: Point[] | undefined;
         const sizes = [Math.max(length * .85, .05), Math.max(length * 1.6, .25)];
         // Reuse the loaded window for dense single-leg archipelago searches.
-        const reuse = points.length === 2 && land.length > 1000;
+        const reuse = !ocean && grid.sections.length === 1 && land.length > 1000;
         if (reuse) sizes.unshift(radius - clearance / 60);
         for (const size of sizes) {
           if (Math.abs(center.longitude) + size / scale >= 180) continue;
           const view = { mid: center, radius: size, scale };
-          const coast = reuse && size === sizes[0] ? land : await coastline({ ...view, radius: size + clearance / 60 });
-          const check = edgeCheck(coast, view, clearance);
+          const coast = reuse && size === sizes[0] ? land : await coastline({ ...view, radius: size + clearance / 60 * scale / marginScale });
+          const check = edgeCheck(coast, view, clearance, marginScale);
           bends = coastalDetour(a, b, view, check);
           if (bends) break;
         }
@@ -342,7 +368,7 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const route: RouteVertex[] = [{ position: start, kind: "departure", nm: 0 }];
   function append(position: Point, kind: RouteVertex["kind"]) {
     const prev = route.at(-1)!.position;
-    const nm = 60 * Math.hypot(position.latitude - prev.latitude,
+    const nm = ocean ? oceanDistance(prev, position) : 60 * Math.hypot(position.latitude - prev.latitude,
       (position.longitude - prev.longitude) * Math.cos((position.latitude + prev.latitude) * Math.PI / 360));
     route.push({ position, kind, nm });
   }
@@ -353,13 +379,13 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const lat = route.map(v => v.position.latitude), lon = route.map(v => v.position.longitude);
   const bbox = { west: Math.min(...lon), east: Math.max(...lon), north: Math.max(...lat), south: Math.min(...lat) };
   const legs = route.slice(1).map(({ position, nm }, i) => ({ from: route[i].position, to: position, nm }));
-  return { ...grid, land, scale, mid, radius, miles, blocked, clearance, route, legs, bbox,
+  return { ...grid, ocean, land, scale, mid, radius, miles, blocked, clearance, route, legs, bbox,
     routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage: routeCoverage(bbox, true) };
 }
 
 // A* always starts in water. Testing every crossing is sufficient for its
 // connected edges. The planner independently checks complete polygons again.
-function edgeCheck(land: XY[][], view: View, clearance: number) {
+function edgeCheck(land: XY[][], view: View, clearance: number, marginScale: number) {
   const pad = clearance / 60;
   // A 2D index keeps fine harbour searches local even on long passages.
   const side = 192;
@@ -368,7 +394,7 @@ function edgeCheck(land: XY[][], view: View, clearance: number) {
   const col = (lon: number) => bin((lon - view.mid.longitude) * view.scale);
   const row = (lat: number) => bin(lat - view.mid.latitude);
   // Expand queries instead of duplicating every edge across the margin.
-  const dx = pad / view.scale;
+  const dx = pad / marginScale;
   for (const ring of land) {
     let p = ring.at(-1)!;
     for (const q of ring) {
@@ -385,7 +411,7 @@ function edgeCheck(land: XY[][], view: View, clearance: number) {
     for (let x = col(Math.min(a.longitude, b.longitude) - dx); x <= east; x++)
       for (let y = row(Math.min(a.latitude, b.latitude) - pad); y <= north; y++) {
         const edges = bins[y * side + x];
-        if (edges.length && touchesLand(start, end, edges, clearance, view.scale)) return true;
+        if (edges.length && touchesLand(start, end, edges, clearance, marginScale)) return true;
       }
     return false;
   };

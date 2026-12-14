@@ -1,3 +1,4 @@
+import { oceanDeadlineHours } from "./voyage-ocean";
 import type { Route } from "./voyage-planner";
 
 const day = 86400000;
@@ -5,10 +6,10 @@ export function utcDate(date: string, offset: number) {
   return new Date(Date.parse(date + "T00:00:00Z") + offset * day).toISOString().slice(0, 10);
 }
 
-export function deadlineHour(date: string, arrival: string, hour: number) {
+export function deadlineHour(date: string, arrival: string, hour: number, ocean = false) {
   const offset = (Date.parse(arrival + "T00:00:00Z") - Date.parse(date + "T00:00:00Z")) / day;
-  if (!Number.isInteger(offset) || offset < 0 || offset > 4 || !Number.isInteger(hour) || hour < 0 || hour > 23)
-    throw Error("Choose an arrival from the departure date through the next four UTC dates, at hour 00–23.");
+  if (!Number.isInteger(offset) || offset < 0 || offset >= (ocean ? oceanDeadlineHours / 24 : 5) || !Number.isInteger(hour) || hour < 0 || hour > 23)
+    throw Error(ocean ? "Choose an arrival within ten UTC dates, at hour 00–23." : "Choose an arrival from the departure date through the next four UTC dates, at hour 00–23.");
   return offset * 24 + hour;
 }
 
