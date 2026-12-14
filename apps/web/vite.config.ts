@@ -94,6 +94,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
+      "/api/history": "http://127.0.0.1:8790",
+      "/api/recorder": "http://127.0.0.1:8790",
       "/api": "http://127.0.0.1:8787",
       "/signalk": { target: "http://127.0.0.1:3000", ws: true, changeOrigin: true },
     },

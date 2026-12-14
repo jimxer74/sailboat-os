@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 COPY packages/boat-config/package.json packages/boat-config/package.json
 COPY packages/layout/package.json packages/layout/package.json
 COPY services/alarm-engine/package.json services/alarm-engine/package.json
+COPY services/recorder/package.json services/recorder/package.json
 COPY services/fake-boat/package.json services/fake-boat/package.json
 COPY services/ntfy-stub/package.json services/ntfy-stub/package.json
 COPY apps/web/package.json apps/web/package.json

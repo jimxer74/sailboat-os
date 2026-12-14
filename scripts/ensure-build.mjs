@@ -6,6 +6,7 @@ export const OUTPUT_FILES = [
   "packages/boat-config/dist/index.js",
   "packages/layout/dist/index.js",
   "services/alarm-engine/dist/index.js",
+  "services/recorder/dist/index.js",
   "apps/web/dist/index.html",
 ];
 
@@ -18,6 +19,8 @@ export const INPUT_FILES = [
   "packages/layout/tsconfig.json",
   "services/alarm-engine/package.json",
   "services/alarm-engine/tsconfig.json",
+  "services/recorder/package.json",
+  "services/recorder/tsconfig.json",
   "apps/web/package.json",
   "apps/web/tsconfig.json",
   "apps/web/vite.config.ts",
@@ -28,6 +31,7 @@ export const INPUT_DIRS = [
   "packages/boat-config/src",
   "packages/layout/src",
   "services/alarm-engine/src",
+  "services/recorder/src",
   "apps/web/src",
 ];
 

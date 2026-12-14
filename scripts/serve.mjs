@@ -3,6 +3,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 import { parseByteRange } from "./byte-range.mjs";
+import { isRecorderApi } from "./recorder-route.mjs";
 import { discoverPacks } from "./charts-index.mjs";
 import { lanAddresses } from "./lan-urls.mjs";
 import { staticFile } from "./static-path.mjs";
@@ -13,6 +14,7 @@ const port = Number(process.env.WEB_PORT ?? 8080);
 const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
 const host = process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
+const recorderPort = Number(process.env.RECORDER_PORT ?? 8790);
 const signalkPort = Number(process.env.SIGNALK_PORT ?? 3000);
 const tlsCert = process.env.TLS_CERT || "";
 const tlsKey = process.env.TLS_KEY || "";
@@ -53,6 +55,10 @@ const server = createServer((request, response) => {
       "content-disposition": "attachment; filename=sailboat-ca.crt",
     });
     response.end(readFileSync(tlsCa));
+    return;
+  }
+  if (isRecorderApi(pathname)) {
+    proxyHttp(request, response, recorderPort);
     return;
   }
   if (url === "/api" || url.startsWith("/api/") || url.startsWith("/api?")) {

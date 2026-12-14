@@ -3,7 +3,7 @@ import { createServer as createNetServer } from "node:net";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAppliance } from "./supervisor.mjs";
+import { recorderEnabled, runAppliance } from "./supervisor.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -13,7 +13,9 @@ const ports = {
   alarm: 8787,
   ntfy: 8789,
   playback: Number(process.env.PLAYBACK_PORT ?? 10112),
+  recorder: Number(process.env.RECORDER_PORT ?? 8790),
 };
+const withRecorder = recorderEnabled(process.env.SAILBOAT_RECORDER);
 
 const tsc = path.join(root, "node_modules", "typescript", "lib", "tsc.js");
 const vite = path.join(root, "node_modules", "vite", "bin", "vite.js");
@@ -31,12 +33,14 @@ async function main() {
     runNode(tsc, ["-p", "packages/boat-config"]);
     runNode(tsc, ["-p", "packages/layout"]);
     runNode(tsc, ["-p", "services/alarm-engine"]);
+    if (withRecorder) runNode(tsc, ["-p", "services/recorder"]);
     runNode(vite, ["build"], path.join(root, "apps", "web"));
     await assertPortFree(ports.web);
     await assertPortFree(ports.signalk);
     await assertPortFree(ports.alarm);
     await assertPortFree(ports.ntfy);
     await assertPortFree(ports.playback);
+    if (withRecorder) await assertPortFree(ports.recorder);
     runAppliance(root);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);

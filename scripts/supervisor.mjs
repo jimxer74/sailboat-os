@@ -152,15 +152,17 @@ export function stackSpecs(root) {
     alarm: Number(process.env.ALARM_PORT ?? 8787),
     ntfy: Number(process.env.NTFY_PORT ?? 8789),
     playback: Number(process.env.PLAYBACK_PORT ?? 10112),
+    recorder: Number(process.env.RECORDER_PORT ?? 8790),
   };
   const signalkPackage = JSON.parse(readFileSync(path.join(root, "node_modules", "signalk-server", "package.json"), "utf8"));
   const signalkBin = path.join(root, "node_modules", "signalk-server", signalkPackage.bin["signalk-server"]);
-  const logFile = path.join(root, "deploy", "signalk", "hr38.log");
+  // PLAYBACK_LOG replays another multiplexed log, for example one made by npm run recorder -- replay-log.
+  const logFile = process.env.PLAYBACK_LOG ? path.resolve(root, process.env.PLAYBACK_LOG) : path.join(root, "deploy", "signalk", "hr38.log");
   const boatFile = JSON.parse(readFileSync(path.join(root, "packages", "boat-config", "boats", "hr38.json"), "utf8"));
   const chartsDir = path.resolve(root, boatFile.charts?.directory || "data/charts");
   mkdirSync(chartsDir, { recursive: true });
   writePlaybackSettings(signalkHome, ports.playback);
-  return [
+  const specs = [
     {
       name: "ntfy",
       script: path.join(root, "scripts", "ntfy-serve.mjs"),
@@ -213,6 +215,7 @@ export function stackSpecs(root) {
         WEB_DIST: path.join(root, "apps", "web", "dist"),
         WEB_PORT: String(ports.web),
         API_PORT: String(ports.alarm),
+        RECORDER_PORT: String(ports.recorder),
         SIGNALK_PORT: String(ports.signalk),
         CHARTS_DIR: chartsDir,
         WEB_HOST: process.env.WEB_HOST || "::",
@@ -220,6 +223,30 @@ export function stackSpecs(root) {
       },
     },
   ];
+  // The recorder is its own child. The alarm engine has no setting that points at it, so a recorder
+  // crash or a recorder that is switched off leaves the alarms as they are. SAILBOAT_RECORDER=off
+  // leaves it out entirely; PUT /api/recorder/config with enabled false pauses it but keeps the API.
+  if (recorderEnabled(process.env.SAILBOAT_RECORDER)) {
+    specs.push({
+      name: "recorder",
+      script: path.join(root, "services", "recorder", "dist", "index.js"),
+      cwd: root,
+      env: {
+        PORT: String(ports.recorder),
+        BOAT_CONFIG: path.join(root, "packages", "boat-config", "boats", "hr38.json"),
+        SIGNALK_HTTP: `http://127.0.0.1:${ports.signalk}`,
+        SIGNALK_WS: `ws://127.0.0.1:${ports.signalk}/signalk/v1/stream?subscribe=none`,
+        RECORDER_DB: path.join(dataDir, "history", "recorder.sqlite"),
+        RECORDER_CONFIG_FILE: path.join(dataDir, "recorder.json"),
+        SIMULATED: "1",
+      },
+    });
+  }
+  return specs;
+}
+
+export function recorderEnabled(value) {
+  return !/^(off|0|false|no)$/i.test(String(value ?? "").trim());
 }
 
 export function runAppliance(root) {
