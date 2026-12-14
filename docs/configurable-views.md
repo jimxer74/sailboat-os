@@ -52,7 +52,7 @@ const bindingSchema = z.object({
 });
 ```
 
-`staleAfterS` defaults to the same 15 seconds the app already uses for GPS. A missing value and a stale value look the same: `--`, grey, never a substitute 0.
+`staleAfterS` defaults to the shared 20 second stream limit (15 seconds for the position), see [data quality](features/data-quality-and-health.md#one-rulebook). Bindings saved earlier keep their own value. A missing value and a stale value look the same: `--`, grey, never a substitute 0.
 
 Device classes use these widths. TV is also chosen when the client says it is a TV, even if the width is smaller.
 

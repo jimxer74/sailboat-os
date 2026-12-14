@@ -57,10 +57,10 @@ Every observation lists five sources in fixed order with a quality from the data
 
 | Source | `missing` | `invalid` | `stale` |
 | --- | --- | --- | --- |
-| `own-fix` | latitude, longitude or time null | non-finite, out of range, or time more than 1 s in the future | age over `ownFixMaxAgeMs` (15 s) |
+| `own-fix` | latitude, longitude or time null | non-finite, out of range, or time more than 1 s in the future | age over `ownFixMaxAgeMs` (15 s, the shared position limit) |
 | `own-motion` | COG or SOG null | non-finite or negative SOG | inherits the fix quality |
 | `heading` | null | non-finite | own observation older than `ownFixMaxAgeMs` |
-| `wind` | object or any field null | non-finite, negative speed, future time | age over `windMaxAgeMs` (15 s) |
+| `wind` | object or any field null | non-finite, negative speed, future time | age over `windMaxAgeMs` (20 s, the shared stream limit) |
 | `ais` | no contact newer than `staleAfterS` | — | only stale contacts remain |
 
 AIS with no recent report is `missing`. **Silence is never treated as clear water.** `degraded` is true whenever any source is not `valid`, so a lost feed stays visible even when nothing else is happening.

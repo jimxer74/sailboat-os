@@ -147,7 +147,7 @@ Learning is protected against creep: nothing is recorded while any level is rais
 
 ### Not assessed, never guessed
 
-The assessment says "not assessed" with a code for each of: no data for 15 s (`data-stale`), rudder or wind angle missing, stale or invalid, pilot in standby or in alarm or direct control, pilot state missing, stale or invalid, pilot just engaged, motoring, or too little history. **Standby suppresses.** An unknown pilot state is not assumed to be engaged unless `allowUnknownPilotState` is switched on, and then confidence drops 20 points and says why.
+The assessment says "not assessed" with a code for each of: no data for 20 s (`data-stale`, the shared stream limit), rudder or wind angle missing, stale or invalid, pilot in standby or in alarm or direct control, pilot state missing, stale or invalid, pilot just engaged, motoring, or too little history. **Standby suppresses.** An unknown pilot state is not assumed to be engaged unless `allowUnknownPilotState` is switched on, and then confidence drops 20 points and says why.
 
 ### Confidence
 
