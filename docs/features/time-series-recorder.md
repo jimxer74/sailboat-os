@@ -58,13 +58,15 @@ Intervals are seconds. Deadbands are in the stored SI unit.
 | environment.outside.pressure | 60 | 10 Pa | 600 | 600 | |
 | steering.rudderAngle | 2 | 0.5° | 60 | 20 | EV-200 rudder reference. Not yet seen on a live bus. |
 | steering.autopilot.state | 1 | change | 600 | 120 | No source publishes this yet. |
-| electrical.batteries.house.capacity.stateOfCharge | 30 | 0.005 | 300 | 120 | |
-| electrical.batteries.house.voltage | 10 | 0.02 V | 300 | 120 | From the boat file |
-| electrical.batteries.house.current | 10 | 0.2 A | 300 | 120 | From the boat file |
-| electrical.batteries.starter.voltage | 30 | 0.02 V | 300 | 120 | From the boat file |
-| electrical.dcload.autopilot.current | 5 | 0.1 A | 60 | 30 | Planned second SmartShunt on the EV-200 feed. Not fitted. |
+| electrical.batteries.house.capacity.stateOfCharge | 30 | 0.005 | 300 | 20 | |
+| electrical.batteries.house.voltage | 10 | 0.02 V | 300 | 20 | From the boat file |
+| electrical.batteries.house.current | 10 | 0.2 A | 300 | 20 | From the boat file |
+| electrical.batteries.starter.voltage | 30 | 0.02 V | 300 | 20 | From the boat file |
+| electrical.dcload.autopilot.current | 5 | 0.1 A | 60 | 20 | Planned second SmartShunt on the EV-200 feed. Not fitted. |
 | electrical.solar.*.panelPower | 30 | 5 W | 300 | 120 | MPPT ids are set when signalk-victron-ble is configured |
 | navigation.attitude | 5 | 0.5° on any field | 60 | 20 | Heel is the roll field. Whether the EV-1 publishes attitude is unverified. |
+
+Since 14 December the stale limits and plausibility ranges come from the shared [data-quality rules](data-quality-and-health.md). That changed the electrical paths from 120 s to 20 s and the autopilot current from 30 s to 20 s, to match the alarm engine's stream limit.
 
 A wildcard rule records each concrete path that appears, for example one per MPPT. It records nothing, and reports nothing missing, until one appears.
 

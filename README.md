@@ -78,6 +78,8 @@ Run `npm run sensors` in a second terminal to see which configured inputs are ar
 
 The [time-series recorder](docs/features/time-series-recorder.md) runs as its own process and keeps a local history of selected Signal K paths, with gaps marked. Read it at `/api/history`, export it with `npm run recorder -- export`, and see its state in **Configure → Recorder health**. Set `SAILBOAT_RECORDER=off` to leave it out. It needs Node 24 (or 22.13+). The older one-off bench recorder, `npm run history`, is kept for reading old sessions ([history.md](docs/history.md)).
 
+**Home → System health** shows whether each subsystem (position, heading, wind, depth, speed through water, AIS, steering, house electrical, starter, solar, pressure) and each process is working, and labels simulated data. The same report is at `/api/system-health`. See [data quality and system health](docs/features/data-quality-and-health.md).
+
 Open **Home → Voyage demo** to [compare Preveza to Corfu at 5 kn](docs/voyage-demo.md) using simulated wind and waves. This exercise is for bench review only.
 
 | Port | What it is |
@@ -197,6 +199,7 @@ npm run generate:log
 | [Release and rollback](docs/release-and-rollback.md) | Reproducible install from a clean clone, playback on other ports, the 14 December 2026 test baseline, release tagging convention and rollback with the data files to keep. |
 | [HR38 inputs inventory](docs/hr38-inputs-inventory.md) | Every boat input SailboatOS uses or plans to use, with Signal K path, expected source, status and how to confirm it at the spring 2027 survey. |
 | [Time-series recorder](docs/features/time-series-recorder.md) | The local history of selected Signal K paths: design, schema, defaults, retention, power-loss handling, API, export and replay, open decisions. |
+| [Data quality and system health](docs/features/data-quality-and-health.md) | Shared valid/estimated/stale/missing/invalid states and per-path rules, subsystem and process health, `GET /api/system-health` and the System health page. |
 | [AGENTS.md](AGENTS.md) | Which coding agent owns which feature area (Codex: Voyage Optimization; Grok Build: Intelligent Watchkeeper), coordination rules, and the safety constraints every change must respect. |
 
 ## Development without the full stack

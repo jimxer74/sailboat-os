@@ -59,6 +59,10 @@ The [Windows recorder](history.md) captures selected simulated readings in a sep
 
 The [time-series recorder](features/time-series-recorder.md) supersedes that bench recorder and delivers the cycle 3 prototype early, on 14 December. It runs as its own supervised process with per-path interval, deadband and heartbeat, valid, estimated, stale, missing and invalid states, explicit gaps, retention by age and size, JSONL and CSV export, a read API and replay through the playback feed. A kill test covers power loss. Pi storage endurance and backup restoration are still open.
 
+### Data quality and system health · 14 December 2026
+
+The [data-quality and system-health layer](features/data-quality-and-health.md) delivers the rest of the January data item early. A pure shared package, `packages/data-quality`, defines the valid, estimated, stale, missing and invalid states, an envelope with SI value, observation and receipt times and source, per-path rules, and the subsystem rollup. The recorder now uses the shared rules. The alarm engine exposes `GET /api/data-quality` without changing any alarm behaviour, and the web server exposes `GET /api/system-health` with subsystem and process health. A read-only **System health** page is on Home and linked from Configure. The web app still uses its own 15 s display staleness; whether to align it with the shared 20 s stream limit is open.
+
 The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for early owner review. It compares two Preveza to Corfu itineraries at the owner's assumed 5 kn, shows synthetic weather inputs and gaps, and saves scenarios locally. Vessel inputs, real forecast provenance and the wider scenario matrix remain open. The earlier recovery and Pi checks still apply.
 
 An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ionian-test-point) now shows real forecasts at one fixed point. Windows checks covered manual download and offline display. This leaves route-wide coverage, issue times and onboard validation open.

@@ -13,6 +13,7 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
   - **planned**: not fitted, set up or built. It is a design or a recommendation.
   - **absent**: nothing provides it, or the design excludes it.
 - **Missing is never zero.** The software shows an input that is not arriving as missing, stale or invalid. It does not fill a value in.
+- **System health.** The read-only [System health page](features/data-quality-and-health.md) groups these inputs into subsystems (position, heading, wind, depth, speed through water, AIS, steering and autopilot, house electrical, starter, solar, pressure) and shows each one's state from the fitted status in the boat file and the quality of its paths.
 - **Survey window.** The HR38 is ashore in Greece. Boat checks wait for the spring 2027 survey and commissioning (see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)).
 - **Bench kit** (README): a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card and a USB GPS are ordered. The MacArthur HAT and sensors are deferred. The plan of 13 December lists the Pi as in transit.
 
