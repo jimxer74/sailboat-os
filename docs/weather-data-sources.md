@@ -8,6 +8,8 @@ Related: [product concept](product-concept.md), [ROADMAP](../ROADMAP.md).
 
 The [voyage planner](voyage-demo.md#forecast-coverage-and-offline-use) can search paths and departure times using manually downloaded, locally cached Open-Meteo wind, wave and optional [surface current forecasts](voyage-demo.md#compare-ocean-currents) at 21 fixed points. The single-point trial and eight locations on synthetic tracks remain separate. The broader sources and gridded-field architecture below remain research.
 
+The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-forecasts) uses the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api) with `models=icon_eu`. The bench check retrieved all 40 DWD wind members at 21 Ionian locations. Member zero uses the unsuffixed fields and the remaining speed and direction pairs use `_member01` through `_member39`. Forecast skill and calibration remain unverified.
+
 ## Executive summary
 
 Two kinds of source matter, and they serve different jobs.

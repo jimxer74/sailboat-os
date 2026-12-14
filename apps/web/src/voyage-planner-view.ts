@@ -2,6 +2,7 @@ import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, 
 import { land } from "./voyage-land";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
 import { reasons, stressTest } from "./voyage-robustness";
+import { compareMembers, ensembleFields } from "./voyage-ensemble";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
 import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
@@ -18,6 +19,27 @@ const hours = (value: number) => {
   return mins < 60 ? `${mins} min` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
 };
 const bearing = (angle: number) => Math.round(angle) % 360 + "°";
+function ensembleDetails(check: ReturnType<typeof compareMembers>, motor: boolean) {
+  const { met, total, failed, unknown, arrival, wind, longest } = check;
+  const rows = Array.from(check.failures, ([reason, count]) => `<li>${reason} · ${count}</li>`).join("");
+  function spread(range: NonNullable<typeof arrival>, format: (value: number) => string) {
+    if (format(range.low) === format(range.high)) return format(range.low);
+    return `${format(range.low)}–${format(range.high)} · Median ${format(range.median)}`;
+  }
+  return `<details class="voyage-ensemble">
+    <summary>Wind ensemble · ${met}/${total} met limits (${100 * met / total}%) · ${failed} failed · ${unknown} unknown
+      <span class="member-bar" aria-hidden="true"><i style="flex:${met}"></i><i style="flex:${failed}"></i><i style="flex:${unknown}"></i></span>
+    </summary>
+    ${rows ? `<p>First failed checks</p><ul>${rows}</ul>` : ""}
+    ${unknown ? "<p>Unknown members lacked forecast coverage.</p>" : ""}
+    ${arrival && wind ? `<p>Among ${met} members meeting all hard limits</p>
+      <p>Arrival UTC · ${spread(arrival, clock)}<br>Peak wind · ${spread(wind, n => n.toFixed(1) + " kn")}</p>
+      ${motor && check.motor ? `<p>Motor time · ${spread(check.motor, hours)}</p>` : ""}
+      ${longest ? `<p>${check.withinPreferences}/${met} stayed within crew preferences throughout.<br>Longest stretch outside preferences · ${spread(longest, hours)}</p>` : ""}
+    ` : "<p>No completed runs to summarise.</p>"}
+    <p>Wind varies across members. All use the same wave and current sources. Member shares are model estimates, not safety probabilities.</p>
+  </details>`;
+}
 function scenarioDetails(check: ReturnType<typeof stressTest>, crew: boolean, motor: boolean) {
   const completed = check.results.filter(r => r.status === "met");
   const worst = completed.sort((a, b) => b.stretch.longest - a.stretch.longest)[0];
@@ -133,6 +155,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     <p>Explore paths and departure times. The coarse land check can miss islands and hazards. Depths and navigation restrictions are unavailable.</p>
     <div class="planner-weather">
       <label>Forecast departure date (UTC) <input type="date" name="forecast-date"></label>
+      <label class="current-switch"><input type="checkbox" name="planner-ensemble"> Compare 40 wind ensemble members</label>
+      <p>Enable before refreshing to download <a href="https://open-meteo.com/en/docs/ensemble-api" target="_blank" rel="noopener noreferrer">DWD ICON-EU EPS via Open-Meteo</a>. Each member replays the shortlisted paths. Simulation uses hypothetical tests only.</p>
       <label class="current-switch"><input type="checkbox" name="planner-currents"> Include ocean currents</label>
       <p>Checks for wind against current when wind direction is available. Flows at least 135° apart are flagged for review, even in light conditions. This does not predict wave danger.</p>
       <p>Enable before refreshing to download surface currents from <a href="https://open-meteo.com/en/docs/marine-weather-api" target="_blank" rel="noopener noreferrer">Open-Meteo Marine</a> using Copernicus Marine data. Speeds you enter are through water.</p>
@@ -206,6 +230,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   const speed = form.querySelector<HTMLInputElement>('[name="planner-speed"]')!;
   const turns = root.querySelector<HTMLInputElement>('[name="planner-turns"]')!;
   const currents = root.querySelector<HTMLInputElement>('[name="planner-currents"]')!;
+  const ensemble = root.querySelector<HTMLInputElement>('[name="planner-ensemble"]')!;
+  ensemble.addEventListener("change", calculate);
   currents.addEventListener("change", calculate);
   const examples = root.querySelectorAll<HTMLButtonElement>("[data-wind]");
   let example = "default";
@@ -262,6 +288,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const last = Math.max(...saved.flatMap(f => Array.from(f.wind.values.keys())
         .filter(t => f.wind.values.get(t) != null && f.waves.values.get(t) != null && hasDirections(f, t))));
       state.textContent = `Downloaded ${stamp(retrieved)} UTC · Refresh by ${stamp(retrieved + cacheAge)} UTC · Last wind and wave pair ${stamp(last)} UTC. Coverage varies by location. ${saved[0].current ? "Ocean currents saved." : "No currents in this download."}`;
+      if (saved[0].members) state.textContent += " Includes 40 wind members.";
     }
     calculate();
   }
@@ -269,13 +296,14 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   cached.addEventListener("click", () => useForecast(true));
   date.addEventListener("change", () => { if (mode === "forecast") calculate(); });
   refresh.addEventListener("click", async () => {
-    busy = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
+    busy = ensemble.disabled = currents.disabled = refresh.disabled = cached.disabled = simulate.disabled = true;
     doc.defaultView?.clearTimeout(expiry);
     results.replaceChildren();
     status.textContent = "";
     state.textContent = currents.checked ? "Downloading wind, waves and currents…" : "Downloading wind and waves…";
+    if (ensemble.checked) state.textContent += " Requesting wind ensemble…";
     try {
-      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked);
+      const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked, ensemble.checked);
       saved = forecasts;
       busy = false;
       useForecast(true);
@@ -288,7 +316,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       // Require an explicit choice before reusing a previous download.
       status.textContent = "";
     } finally {
-      busy = currents.disabled = refresh.disabled = simulate.disabled = false;
+      busy = ensemble.disabled = currents.disabled = refresh.disabled = simulate.disabled = false;
       cached.disabled = !saved;
     }
   });
@@ -303,6 +331,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     try {
       const { flex, ...trip } = inputs;
       let sample: WeatherField | undefined;
+      let members: WeatherField[] | undefined;
       let flow: CurrentField | undefined;
       let prefix = "";
       if (mode === "forecast") {
@@ -310,6 +339,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         const time = now();
         const midnight = Date.parse(date.value + "T00:00:00Z");
         sample = forecastField(saved, midnight, time);
+        if (ensemble.checked) members = ensembleFields(saved, midnight, time);
         if (currents.checked) flow = currentField(saved, midnight, time);
         trip.earliest = Math.max(trip.earliest, Math.ceil((time - midnight) / hour));
         if (trip.earliest > trip.latest) throw new Error("Departure window has passed. Choose a future UTC date or hour.");
@@ -333,6 +363,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       if (flow) prefix += sample ? "Forecast currents · " : "Simulated reversing current up to 0.8 kn · ";
       const { options, preferred, baseline, evaluated, frontier, coverageGap, polarBlocked, trackBlocked, replay } = planTrip(trip, flex, sample ?? testWind, propulsion, explore, flow, comfort);
       const checks = options.map(o => stressTest(o.route, replay));
+      const comparisons = members && options.map(o => compareMembers(o.route, replay, members));
       if (comfort) {
         if (!sample && !sailing) prefix += "Simulated directions and 5 s waves · ";
         if (!flow) prefix += "Current opposition unchecked · ";
@@ -367,6 +398,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             ${comfort && route === baseline && route !== preferred ? "<strong>Wave-only choice within your allowance</strong>" : ""}
             ${comfort ? comfortSummary(route) : ""}
             <p>Leave ${clock(route.departure)} · Arrive ${clock(route.arrival)} UTC</p>
+            ${comparisons ? ensembleDetails(comparisons[index], propulsion === "fallback") : ""}
             <dl><div><dt>Underway</dt><dd>${hours(route.arrival - route.departure)}</dd></div>
             <div><dt>Distance</dt><dd>${route.miles.toFixed(1)} NM</dd></div>
             ${flow ? `<div><dt>Avg over ground</dt><dd>${(route.miles / (route.arrival - route.departure)).toFixed(2)} kn</dd></div>

@@ -104,6 +104,10 @@
 .voyage-planner input[name="planner-flex"] { width: 5rem; min-height: 44px; margin: .4rem; padding: .5rem; border-radius: .4rem; border: 1px solid var(--line); background: var(--bg-raise); }
 .planner-options strong { color: var(--sail); font-size: .9rem; }
 .planner-options .voyage-stress { margin: .7rem 0; }
+.voyage-ensemble .member-bar { display: flex; height: .45rem; margin-top: .5rem; border-radius: .25rem; overflow: hidden; }
+.member-bar i { background: var(--sail); }
+.member-bar i:nth-child(2) { background: var(--warn); }
+.member-bar i:last-child { background: var(--muted); }
 .voyage-stress ul { list-style: none; padding: 0; margin: .5rem 0; }
 .voyage-stress li { border-top: 1px solid var(--line); padding: .6rem 0; font-size: .9rem; line-height: 1.5; }
 .voyage-planner form > label { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem; }

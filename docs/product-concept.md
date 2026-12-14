@@ -151,6 +151,8 @@ The planner highlights [wind against current](voyage-demo.md#wind-against-curren
 
 [Weather sensitivity tests](voyage-demo.md#test-each-route-against-weather-changes) replay shortlisted departures and paths under changes in wind, waves and timing. They report the first failed constraint, missing coverage or the revised arrival and conditions. The scenarios carry no probability estimates and leave the original ranking unchanged.
 
+The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-forecasts) replays each option with 40 DWD ICON-EU wind members and common wave and current fields. It distinguishes completed, failed and unknown outcomes and summarises arrivals, motor time and crew exposure among completions. These model shares remain uncalibrated.
+
 **Inputs**
 
 - Vessel: profile, polars or measured performance.
