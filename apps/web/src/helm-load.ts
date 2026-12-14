@@ -25,6 +25,7 @@
  * rudder to port is weather helm. The sign follows the wind side, so a tack flips it correctly.
  */
 import type { SailState } from "./watchkeeper-advisory";
+import { classify, STREAM_STALE_MS } from "@sailboat/data-quality";
 import type { Quality } from "./watchkeeper-observer";
 
 const DEG = Math.PI / 180;
@@ -70,13 +71,19 @@ export function classifyNumber(
   maxAgeMs: number,
   range?: { min: number; max: number },
 ): Reading<number> {
-  if (raw == null || observedAtMs == null) return missing<number>();
-  if (typeof raw !== "number" || !Number.isFinite(raw) || !Number.isFinite(observedAtMs)) return invalid<number>();
-  if (range && (raw < range.min || raw > range.max)) return invalid<number>();
-  const ageMs = nowMs - observedAtMs;
-  if (ageMs < 0) return invalid<number>();
-  if (ageMs > maxAgeMs) return stale<number>(null, ageMs);
-  return valid(raw, ageMs);
+  // The shared classifier, with this monitor's stricter order: the value, its range and the clock
+  // are checked before age, a sample without a time is missing, and no clock error is tolerated.
+  const result = classify("helm-load", { value: raw, observedAt: observedAtMs }, nowMs, {
+    rule: { kind: "number", min: range?.min, max: range?.max, staleAfterMs: maxAgeMs },
+    ageFrom: "observed",
+    order: "invalid-first",
+    requireTime: true,
+    clockToleranceMs: 0,
+  });
+  if (result.quality === "missing") return missing<number>();
+  if (result.quality === "invalid") return invalid<number>();
+  if (result.quality === "stale") return stale<number>(null, result.ageMs ?? undefined);
+  return valid(raw as number, result.ageMs ?? 0);
 }
 
 /** The quality a reading really has. A "valid" reading with no number is missing, and a non-finite number is invalid. */
@@ -162,7 +169,7 @@ export const DEFAULT_HELM_LOAD_CONFIG: HelmLoadConfig = {
   longWindowMs: 10 * 60_000,
   minCoverageMs: 5 * 60_000,
   maxGapMs: 15_000,
-  staleAfterMs: 15_000,
+  staleAfterMs: STREAM_STALE_MS,
   windMinAbsRad: 20 * DEG,
   windMaxAbsRad: 165 * DEG,
   tackSettleMs: 90_000,

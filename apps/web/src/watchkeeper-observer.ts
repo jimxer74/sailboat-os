@@ -13,7 +13,7 @@ import { replay, type ContactObservation, type EvidenceInstant, type Gap, type O
 
 /** The shared data-quality states (packages/data-quality). */
 export type { Quality } from "@sailboat/data-quality";
-import type { Quality } from "@sailboat/data-quality";
+import { STREAM_STALE_MS, type Quality } from "@sailboat/data-quality";
 
 export const SOURCE_IDS = ["own-fix", "own-motion", "heading", "wind", "ais"] as const;
 export type SourceId = (typeof SOURCE_IDS)[number];
@@ -111,7 +111,7 @@ export const DEFAULT_OBSERVER_CONFIG: ObserverConfig = {
   minSogForCourseMps: 1 * KN,
   windRiseMps: 5 * KN,
   windShiftRad: 15 * DEG,
-  windMaxAgeMs: 15_000,
+  windMaxAgeMs: STREAM_STALE_MS,
   futureToleranceMs: 1_000,
   historyLimit: 500,
 };

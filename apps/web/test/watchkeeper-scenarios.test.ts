@@ -136,7 +136,7 @@ test("the scenario module stays pure and inside the Watchkeeper import rule", ()
   const source = readFileSync(new URL("../src/watchkeeper-scenarios.ts", import.meta.url), "utf8");
   const imports = [...source.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
   assert.ok(imports.length > 0);
-  for (const spec of imports) assert.match(spec, /^\.\/(ais|watchkeeper-[a-z-]+)$/, spec);
+  for (const spec of imports) assert.match(spec, /^(\.\/(ais|watchkeeper-[a-z-]+)|@sailboat\/data-quality)$/, spec);
   assert.doesNotMatch(source, /fetch\(|WebSocket|localStorage|setInterval|setTimeout|Date\.now|Math\.random/);
   assert.equal(source.includes("\r"), false);
   assert.doesNotMatch(JSON.stringify(WATCHKEEPER_SCENARIOS), /command|steer|autopilot|acknowledge/i);

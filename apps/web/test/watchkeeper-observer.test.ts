@@ -228,8 +228,8 @@ test("the illustrative wind rise and shift become developing concerns with prove
   assert.ok(noHeading.observation.withheld.some((item) => item.kind === "wind-shift" && item.reason === "heading-missing"));
   assert.deepEqual(noHeading.observation.open.map((item) => item.kind), ["wind-rising"]);
 
-  // The wind feed stops: 20 s later the reading is stale, the rise closes and the loss is visible.
-  const stopped = expire(noHeading.state, T0 + 7 * 60_000 + 20_000);
+  // The wind feed stops: 25 s later the reading is past the shared 20 s stream limit, so it is stale, the rise closes and the loss is visible.
+  const stopped = expire(noHeading.state, T0 + 7 * 60_000 + 25_000);
   const events = stopped.observation.events.map((event) =>
     event.type === "source-changed" ? [event.source, event.from, event.to] : [event.kind, event.type === "concern-closed" ? event.reason : "opened"],
   );

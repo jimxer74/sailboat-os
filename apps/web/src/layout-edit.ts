@@ -1,3 +1,4 @@
+import { DEFAULT_STREAM_MAX_AGE_S } from "@sailboat/data-quality";
 import { isCompoundType, type Binding, type ColumnsPerRow, type GenericSettings, type Layout, type Widget } from "@sailboat/layout";
 import { GENERIC_PRESETS, type GenericPresetId } from "./catalog";
 
@@ -115,7 +116,7 @@ export function addWidget(
     type: "generic",
     title: chosen?.title ?? title,
     header: chosen?.title,
-    bindings: chosen ? [{ paths: [chosen.path], unit: chosen.unit, staleAfterS: 15 }] : [],
+    bindings: chosen ? [{ paths: [chosen.path], unit: chosen.unit, staleAfterS: DEFAULT_STREAM_MAX_AGE_S }] : [],
     settings: chosen?.settings ?? { format: "decimal", decimals: 1, style: "number", thresholdSide: "high" },
     night: "follow",
   });
@@ -138,7 +139,7 @@ export function setGenericConfig(
     delete widget.title;
   }
   widget.bindings = input.path
-    ? [{ paths: [input.path], unit: input.unit, staleAfterS: widget.bindings[0]?.staleAfterS ?? 15 }]
+    ? [{ paths: [input.path], unit: input.unit, staleAfterS: widget.bindings[0]?.staleAfterS ?? DEFAULT_STREAM_MAX_AGE_S }]
     : [];
   widget.settings = input.settings;
   return next;
@@ -192,7 +193,7 @@ export function setWidgetBinding(
     {
       paths: [path],
       unit: unit ?? previous?.unit,
-      staleAfterS: previous?.staleAfterS ?? 15,
+      staleAfterS: previous?.staleAfterS ?? DEFAULT_STREAM_MAX_AGE_S,
       transform: previous?.transform,
       sourcePreference: previous?.sourcePreference,
     },

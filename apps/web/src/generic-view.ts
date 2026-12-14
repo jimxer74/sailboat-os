@@ -7,6 +7,7 @@ import {
   type QuantityUnit,
   type Widget,
 } from "@sailboat/layout";
+import { STREAM_STALE_MS } from "@sailboat/data-quality";
 import { describeCurrent, formatPosition, readNumber } from "./header-status";
 import { formatDataAge } from "./signalk";
 import type { ScreenModel } from "./screen";
@@ -74,7 +75,7 @@ function appendHouseCurrent(wrap: HTMLElement, widget: Widget, model: ScreenMode
   line.className = "current-note";
   const reading = model.house.currentPath ? model.readings.get(model.house.currentPath) : undefined;
   const held = readNumber(reading, model.now, Number.POSITIVE_INFINITY);
-  const fresh = readNumber(reading, model.now, 15_000);
+  const fresh = readNumber(reading, model.now, STREAM_STALE_MS);
   const described = describeCurrent(held);
   if (described.direction === "missing") {
     line.textContent = "Current not available";

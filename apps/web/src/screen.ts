@@ -9,6 +9,7 @@ import {
   type Row,
   type Widget,
 } from "@sailboat/layout";
+import { STREAM_STALE_MS } from "@sailboat/data-quality";
 import type { AisContact, AisLimits } from "./ais";
 import { DEFAULT_AIS_LIMITS } from "./ais";
 import { aisBody } from "./ais-view";
@@ -558,7 +559,7 @@ function windModel(model: ScreenModel): WindModel {
   };
   return {
     now: model.now,
-    staleAfterMs: 15_000,
+    staleAfterMs: STREAM_STALE_MS,
     speedUnit: model.units.speed,
     depthUnit: model.units.depth,
     depthReference: model.depthReference,
@@ -610,7 +611,7 @@ function windAisMarkers(
 }
 
 function freshRad(reading: { value: unknown; at: number } | undefined, now: number): number | null {
-  if (!reading || now - reading.at > 15_000 || typeof reading.value !== "number") return null;
+  if (!reading || now - reading.at > STREAM_STALE_MS || typeof reading.value !== "number") return null;
   return reading.value;
 }
 

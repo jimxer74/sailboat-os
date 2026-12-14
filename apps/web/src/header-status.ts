@@ -1,7 +1,10 @@
+import { GPS_STALE_MS, STREAM_STALE_MS } from "@sailboat/data-quality";
 import { metersPerSecondToKnots, trueWindFromApparent } from "./units";
 
-/** Same 15 second limit the wind dial and layout bindings use. */
-export const HEADER_STALE_MS = 15_000;
+/** The shared stream limit (packages/data-quality): the wind dial, header chips and layout bindings use it. */
+export const HEADER_STALE_MS = STREAM_STALE_MS;
+/** The shared position limit. A fix is stale sooner than other readings, as in the alarm engine. */
+export const HEADER_POSITION_STALE_MS = GPS_STALE_MS;
 
 export type Stamp = { value: unknown; at: number };
 
@@ -33,7 +36,7 @@ export function formatPosition(latitude: number, longitude: number): string {
 export function headerPosition(
   reading: Stamp | undefined,
   now: number,
-  staleAfterMs = HEADER_STALE_MS,
+  staleAfterMs = HEADER_POSITION_STALE_MS,
 ): { text: string; stale: boolean } {
   if (!reading || now - reading.at > staleAfterMs) return { text: "--", stale: true };
   const value = reading.value;

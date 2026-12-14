@@ -1,3 +1,4 @@
+import { GPS_STALE_MS } from "@sailboat/data-quality";
 import {
   evaluateAis,
   type AisContact,
@@ -6,7 +7,7 @@ import {
   type OwnShip,
 } from "./ais";
 
-export const POSITION_STALE_MS = 15_000;
+export const POSITION_STALE_MS = GPS_STALE_MS;
 const EARTH_M = 6_371_000;
 
 export type MapOrientation = "north" | "course";

@@ -162,15 +162,16 @@ test("a stopped feed visibly goes valid, stale, then missing through live ages a
   bridge.sample(instant(T0), "simulated");
   const frozen = liveAt(T0);
   const contacts = [contact(T0)];
-  bridge.sample(instant(T0 + 20_000, frozen, contacts), "simulated");
-  let root = renderWatchkeeper(bridge.snapshot(), T0 + 20_000);
+  // 25 s: past the 15 s position limit and the shared 20 s stream limit that the wind now follows.
+  bridge.sample(instant(T0 + 25_000, frozen, contacts), "simulated");
+  let root = renderWatchkeeper(bridge.snapshot(), T0 + 25_000);
   assert.equal(quality(root, "own-fix"), "stale");
   assert.equal(quality(root, "own-motion"), "stale");
   assert.equal(quality(root, "heading"), "stale");
   assert.equal(quality(root, "wind"), "stale");
   assert.equal(quality(root, "ais"), "valid");
   assert.match(text(root.querySelector(".wk-degraded")), /Own position stale.*True wind stale/);
-  assert.match(text(root.querySelector('[data-source="wind"] .wk-age')), /20 s ago/);
+  assert.match(text(root.querySelector('[data-source="wind"] .wk-age')), /25 s ago/);
 
   bridge.tick(T0 + 200_000);
   root = renderWatchkeeper(bridge.snapshot(), T0 + 200_000);
@@ -292,7 +293,7 @@ test("the Watchkeeper page is reachable from the launcher and #watchkeeper, and 
 test("the view and its stylesheet stay apart from the alarm engine and alarm colours", () => {
   const source = readFileSync(new URL("../src/watchkeeper-view.ts", import.meta.url), "utf8");
   const imports = [...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1]);
-  assert.deepEqual(imports.filter((spec) => !/^\.\/(ais|watchkeeper-[a-z-]+)$/.test(spec)), []);
+  assert.deepEqual(imports.filter((spec) => !/^(\.\/(ais|watchkeeper-[a-z-]+)|@sailboat\/data-quality)$/.test(spec)), []);
   const css = readFileSync(new URL("../src/watchkeeper.css", import.meta.url), "utf8");
   assert.doesNotMatch(css, /--alarm|--header-alarm|\.alarm/);
 });

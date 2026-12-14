@@ -77,6 +77,8 @@ type BoatState = {
     batteries?: { id: string; label: string; path: string }[];
   };
   staleAfterS?: number;
+  /** The boat file's stream limit (alarms.stale.streamMaxAgeS). staleAfterS is the position limit. */
+  streamStaleAfterS?: number;
   ais?: AisLimits;
   awa?: {
     enabled: boolean;
@@ -522,7 +524,7 @@ function paintHeaderStrip(): void {
     statusStrip,
     formatHeaderPoints(headerPoints, {
       now: Date.now(),
-      staleAfterMs: (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000,
+      staleAfterMs: (boat?.streamStaleAfterS ?? HEADER_STALE_MS / 1000) * 1000,
       units: { speed: boat?.units?.speed ?? "kn", depth: boat?.units?.depth ?? "m" },
       paths: {
         sog: paths.sog,
@@ -1176,7 +1178,7 @@ async function clearAnchor(): Promise<void> {
 }
 
 function applyTree(tree: unknown): void {
-  seedReadings(tree, live, Date.now(), (boat?.staleAfterS ?? HEADER_STALE_MS / 1000) * 1000);
+  seedReadings(tree, live, Date.now(), (boat?.streamStaleAfterS ?? HEADER_STALE_MS / 1000) * 1000);
   paint();
 }
 

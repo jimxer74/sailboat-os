@@ -1,3 +1,5 @@
+import { DEFAULT_AIS_DROP_S, DEFAULT_AIS_STALE_S, GPS_STALE_MS } from "@sailboat/data-quality";
+
 /** Mean Earth radius, metres. Local east/north is enough for CPA inside a few miles. */
 const EARTH_M = 6_371_000;
 export const METERS_PER_NM = 1852;
@@ -16,8 +18,8 @@ export const DEFAULT_AIS_LIMITS: AisLimits = {
   cpaAlarmNm: 0.5,
   tcpaWarnS: 20 * 60,
   tcpaAlarmS: 10 * 60,
-  staleAfterS: 3 * 60,
-  dropAfterS: 10 * 60,
+  staleAfterS: DEFAULT_AIS_STALE_S,
+  dropAfterS: DEFAULT_AIS_DROP_S,
 };
 
 export type AisContact = {
@@ -109,7 +111,7 @@ export function evaluateAis(
   own: OwnShip,
   limits: AisLimits,
   now: number,
-  fixMaxAgeMs = 15_000,
+  fixMaxAgeMs = GPS_STALE_MS,
 ): AisTrack[] {
   const ownFix =
     typeof own.latitude === "number" &&

@@ -1,8 +1,9 @@
+import { STREAM_STALE_MS } from "@sailboat/data-quality";
 import { describeCurrent, readNumber } from "./header-status";
 import { formatDataAge } from "./signalk";
 import type { ScreenModel, ScreenReading } from "./screen";
 
-const STALE_MS = 15_000;
+const STALE_MS = STREAM_STALE_MS;
 
 export function houseBatteriesBody(model: ScreenModel, title = "House current"): HTMLElement {
   const wrap = document.createElement("div");

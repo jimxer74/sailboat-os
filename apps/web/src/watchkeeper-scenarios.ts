@@ -9,6 +9,7 @@
  * Bench only. Every scenario is "simulated". Nothing here reads a sensor, the alarm engine or
  * the network, and nothing here sends anything to the boat.
  */
+import { GPS_STALE_MS } from "@sailboat/data-quality";
 import { DEFAULT_AIS_LIMITS } from "./ais";
 import {
   advise,
@@ -98,7 +99,7 @@ function instantAt(t: number, shape: Shape): EvidenceInstant {
   return {
     nowMs,
     aisLimits: { ...DEFAULT_AIS_LIMITS },
-    ownFixMaxAgeMs: 15_000,
+    ownFixMaxAgeMs: GPS_STALE_MS,
     own: {
       ...at(6 * KN * fixT, 0),
       cogRad: 0,

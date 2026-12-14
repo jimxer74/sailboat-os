@@ -20,6 +20,7 @@
  * no buttons or links, sends nothing to the boat, never calls the alarm engine and is
  * styled apart from alarms.
  */
+import { GPS_STALE_MS, PRESSURE_STALE_MS } from "@sailboat/data-quality";
 import type { AisContact, AisLimits } from "./ais";
 import {
   actionDetail,
@@ -94,7 +95,7 @@ export const DEFAULT_LIVE_PATHS: Required<LivePaths> = {
   twaWater: "environment.wind.angleTrueWater",
 };
 
-export const OWN_FIX_MAX_AGE_MS = 15_000;
+export const OWN_FIX_MAX_AGE_MS = GPS_STALE_MS;
 
 /** A present reading that is not a number becomes NaN so the observer labels it invalid, never 0. */
 function numeric(reading: LiveReading | undefined): number | null {
@@ -229,7 +230,7 @@ export const SNOOZE_MINUTES = 10;
 export const TREND_WINDOW_MS = 30 * 60_000;
 const TREND_MAX_SAMPLES = 1200;
 /** A barometer reading older than this is not drawn. */
-const PRESSURE_MAX_AGE_MS = 10 * 60_000;
+const PRESSURE_MAX_AGE_MS = PRESSURE_STALE_MS;
 
 export type WatchkeeperSnapshot = {
   origin: Origin | null;
