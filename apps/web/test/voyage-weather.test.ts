@@ -185,7 +185,8 @@ test("short head seas add exposure and headwinds can create a separate departure
   const base = { wind: 12, wave: 1, windFrom: 0, waveFrom: 0, period: 3 };
   assert.deepEqual(exposure(base, 0), { headwind: 12, dose: 1.75 });
   assert.deepEqual(exposure({ ...base, period: 7 }, 180), { headwind: 0, dose: 1 });
-  const result = planTrip(trip, 120, (_r, _l, t) => ({ ...base, windFrom: t < 12 ? 320 : 150 }));
+  // Use a sailable headwind angle and allow time for the slower downwind passage.
+  const result = planTrip({ ...trip, arriveBy: 28 }, 120, (_r, _l, t) => ({ ...base, windFrom: t < 12 ? 30 : 150 }), "sail");
   const option = result.options.find(o => o.label === "Less headwind");
   assert.equal(option?.route.departure, 12);
   assert.equal(option?.route.headwind, 0);

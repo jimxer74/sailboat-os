@@ -37,7 +37,9 @@ export type Route = {
     speed: number; motorHours: number; endPoint: Point; endsUnderSail: boolean; manoeuvre?: Manoeuvre; propulsion: Propulsion }[];
   manoeuvres: number;
   motorHours: number;
+  /** All underway exposure for reporting. Only sailing exposure affects decisions. */
   headwind: number;
+  sailingHeadwind: number;
   departure: number; arrival: number; miles: number; dose: number; turns: number;
   peakWind: number; peakWave: number; path: number[];
 };
@@ -78,8 +80,8 @@ export function weather(row: number, lane: number, time: number) {
 }
 
 export function dominates(a: Route, b: Route) {
-  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns, a.headwind, a.motorHours, a.manoeuvres, a.stretch.longest, a.stretch.total];
-  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns, b.headwind, b.motorHours, b.manoeuvres, b.stretch.longest, b.stretch.total];
+  const x = [a.arrival, a.arrival - a.departure, a.dose, a.turns, a.sailingHeadwind, a.motorHours, a.manoeuvres, a.stretch.longest, a.stretch.total];
+  const y = [b.arrival, b.arrival - b.departure, b.dose, b.turns, b.sailingHeadwind, b.motorHours, b.manoeuvres, b.stretch.longest, b.stretch.total];
   return x.every((v, i) => v <= y[i] + 1e-8) && x.some((v, i) => v < y[i] - 1e-8);
 }
 
@@ -121,6 +123,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
   let midpoint: Conditions | undefined;
   let opposition: Opposition | undefined;
   let manoeuvre: Manoeuvre | undefined;
+  let sailingHeadwind = 0;
   let endsUnderSail = false;
   if (previous?.endsUnderSail) {
     const at = field(row, lane, start);
@@ -137,6 +140,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
         const effect = exposure(at, course);
         dose += delay * effect.dose;
         headwind += delay * effect.headwind;
+        sailingHeadwind += delay * effect.headwind;
         start += delay;
       }
     }
@@ -183,7 +187,10 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     finalHeading = track.heading;
     if (sailing) {
       dose += elapsed * (previousDose + effect.dose) / 2;
-      headwind += elapsed * (previousWind + effect.headwind) / 2;
+      // The preceding sample selected propulsion for the interval just completed.
+      const intervalWind = elapsed * (previousWind + effect.headwind) / 2;
+      headwind += intervalWind;
+      if (endsUnderSail) sailingHeadwind += intervalWind;
     }
     previousDose = effect.dose;
     previousWind = effect.headwind;
@@ -207,10 +214,14 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
           variable ? rules.midnight + start * 3600000 : end)) return "night";
     }
   }
-  if (!sailing) { dose *= duration; headwind *= duration; }
-  return { miles, dose, headwind, stretch, leg: { propulsion, comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
+  if (!sailing) { dose *= duration; headwind *= duration; motorHours = duration; }
+  return { miles, dose, headwind, sailingHeadwind, stretch, leg: { propulsion, comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
     current, opposition, heading, finalHeading, waterSpeed: variable ? waterMiles / duration : trip.speed,
     midpoint, speed: miles / duration, motorHours } };
+}
+
+export function hasSailing(route: Route) {
+  return route.arrival - route.departure - route.motorHours > 1e-8;
 }
 
 export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor, model?: PerformanceModel) {
@@ -252,12 +263,12 @@ export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: Weathe
   const priorities: (number | "wind" | "motor" | "turns" | "comfort")[] = [0, 0.3, 1, 3];
   if (comfort) priorities.push("comfort");
   if (manoeuvres) priorities.push("turns");
-  if (forecast || sailing) priorities.push("wind");
+  if (sailing) priorities.push("wind");
   if (propulsion === "fallback") priorities.push("motor");
   for (let departure = trip.earliest; departure <= trip.latest; departure++) {
     for (const weight of priorities) {
       let states: Route[][] = Array.from({ length: lanes }, () => []);
-      states[4] = [{ stretch: emptyStretch, departure, arrival: departure, miles: 0, dose: 0, headwind: 0, motorHours: 0, manoeuvres: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
+      states[4] = [{ stretch: emptyStretch, departure, arrival: departure, miles: 0, dose: 0, headwind: 0, sailingHeadwind: 0, motorHours: 0, manoeuvres: 0, turns: 0, peakWind: 0, peakWave: 0, path: [4], legs: [] }];
       for (let row = 0; row < rowCount; row++) {
         const next: Route[][] = Array.from({ length: lanes }, () => []);
         for (let lane = 0; lane < lanes; lane++) for (const route of states[lane]) {
@@ -284,6 +295,7 @@ export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: Weathe
               return { ...base, stretch: result.stretch, arrival: leg.end, miles: base.miles + miles, legs: [...base.legs, leg],
                 manoeuvres: base.manoeuvres + Number(!!leg.manoeuvre),
                 motorHours: base.motorHours + leg.motorHours, dose: base.dose + dose,
+                sailingHeadwind: base.sailingHeadwind + result.sailingHeadwind,
                 headwind: base.headwind + headwind, peakWind: Math.max(base.peakWind, leg.wind),
                 peakWave: Math.max(base.peakWave, leg.wave) };
             }
@@ -309,7 +321,7 @@ export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: Weathe
             }
           }
         }
-        const cost = (r: Route) => weight === "comfort" ? r.stretch.longest : weight === "turns" ? r.manoeuvres : weight === "motor" ? r.motorHours : weight === "wind" ? r.headwind :
+        const cost = (r: Route) => weight === "comfort" ? r.stretch.longest : weight === "turns" ? r.manoeuvres : weight === "motor" ? r.motorHours : weight === "wind" ? r.sailingHeadwind :
           r.arrival - r.departure + weight * r.dose + 0.04 * r.turns;
         states = next.map(list => list.sort(weight === "comfort" ? byComfort : (a, b) => cost(a) - cost(b)).slice(0, 8));
       }
@@ -335,14 +347,15 @@ export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: Weathe
     ["Lower wave exposure", (r: Route) => r.dose],
     ["Shorter passage", (r: Route) => r.arrival - r.departure],
     ["Fewer course changes", (r: Route) => r.turns],
-    ["Less headwind", (r: Route) => r.headwind],
+    ["Less headwind", (r: Route) => r.sailingHeadwind],
     ["Less motoring", (r: Route) => r.motorHours],
     ["Fewer manoeuvres", (r: Route) => r.manoeuvres],
   ] as const) {
-    if (!forecast && !sailing && !comfort && label === "Less headwind") continue;
+    if (label === "Less headwind" && !frontier.some(r => r.sailingHeadwind > 0)) continue;
     if (propulsion !== "fallback" && label === "Less motoring") continue;
     if (!manoeuvres && label === "Fewer manoeuvres") continue;
-    const route = [...frontier].sort((a, b) => score(a) - score(b) || a.arrival - b.arrival || a.dose - b.dose)[0];
+    const pool = label === "Less headwind" ? frontier.filter(hasSailing) : [...frontier];
+    const route = pool.sort((a, b) => score(a) - score(b) || a.arrival - b.arrival || a.dose - b.dose)[0];
     if (route && !options.some(o => o.route === route)) options.push({ label, route });
   }
   if (comfort && baseline && !options.some(o => o.route === baseline)) options.push({ label: "Wave exposure within allowance", route: baseline });

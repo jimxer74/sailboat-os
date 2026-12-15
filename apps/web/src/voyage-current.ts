@@ -35,7 +35,7 @@ export function progress(course: number, current: Current, propulsion: Propulsio
     wind: number, windFrom?: number, model?: PerformanceModel) {
   const powered = () => {
     const track = groundTrack(course, propulsion === "fallback" ? model?.motorKn ?? fixed : fixed, current);
-    return track && { ...track, motor: propulsion === "fallback" };
+    return track && { ...track, motor: true };
   };
   if (propulsion === "fixed") return powered();
   if (windFrom == null) return null;
