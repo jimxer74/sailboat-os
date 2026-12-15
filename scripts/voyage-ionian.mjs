@@ -11,8 +11,15 @@ const digest = hash.digest("hex");
 console.log(digest);
 if (digest !== "59d3c0484ce5d5efae805d4b79a50076634e7858f77e351d2cec0c6ee1a63d52") throw Error("Unexpected OSM archive. Check the source date and compare the routing fixtures before updating.");
 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+// Keep the existing Ionian pack as one tile. For the expansion, assign each
+// complete ring to one 2-degree cell and index the actual extent, including
+// overhang into neighbouring cells. Do not cut polygons at tile boundaries.
+function tile(w, s, e, n) {
+  if (e >= 14 && w <= 24 && n >= 35 && s <= 41.5) return "ionian";
+  return Math.floor(w / 2) * 2 + "_" + Math.floor(s / 2) * 2;
+}
 const areas = [
-  { id: "ionian", name: "Ionian", west: 14, south: 35, east: 24, north: 41.5 },
+  { id: "med", name: "Mediterranean", west: -6, south: 29, east: 37, north: 47 },
   { id: "baltic", name: "Baltic", west: 9, south: 53, east: 31, north: 66.5 },
   { id: "atlantic", name: "Eastern Atlantic", west: -27.5, south: 14, east: -5, north: 44 },
 ].map(area => ({ ...area, lines: [] }));
@@ -56,7 +63,7 @@ function record(buf) {
     }
     // Retain original rings. Clipping a concave coastline into cells can create
     // artificial connecting edges across water at the internal seams.
-    const ring = encode(points);
+    const ring = { ...encode(points), tile: tile(w, s, e, n) };
     for (const area of targets) area.lines.push(ring);
   }
 }
@@ -94,11 +101,13 @@ mkdirSync(root + "/voyage-coasts", { recursive: true });
 const manifest = [];
 for (const { lines, id, ...area } of areas) {
   if (!lines.length) throw Error("Empty " + id);
-  if (id !== "ionian") lines.sort((a, b) => Math.floor(a.west) - Math.floor(b.west) || a.south - b.south);
+  if (id === "med") lines.sort((a,b) => a.tile < b.tile ? -1 : a.tile > b.tile ? 1 : 0);
+  else lines.sort((a, b) => Math.floor(a.west) - Math.floor(b.west) || a.south - b.south);
   const chunks = [];
-  let size = 0, group = [];
+  let size = 0, group = [], part = 0;
   function flush() {
-    const path = id === "ionian" ? "voyage-ionian-land" : "voyage-coasts/" + id + "-" + chunks.length;
+    const path = id !== "med" ? "voyage-coasts/" + id + "-" + chunks.length :
+      group[0].tile === "ionian" ? "voyage-ionian-land" : "voyage-coasts/med-" + group[0].tile + "-" + part++;
     const body = group.map(r => r.line).join("\n");
     writeFileSync(root + "/" + path + ".ts", notice + "export default `" + body + "`;\n");
     const box = group.reduce((b, r) => ({ west: Math.min(b.west,r.west), south: Math.min(b.south,r.south),
@@ -108,7 +117,11 @@ for (const { lines, id, ...area } of areas) {
     size = 0;
   }
   for (const ring of lines) {
-    if (size && size + ring.line.length > 1800000 && id !== "ionian") flush();
+    if (id === "med" && size && ring.tile !== group[0].tile) {
+      flush();
+      part = 0;
+    }
+    if (size && size + ring.line.length > 1800000 && !(id === "med" && ring.tile === "ionian")) flush();
     size += ring.line.length + 1;
     group.push(ring);
   }

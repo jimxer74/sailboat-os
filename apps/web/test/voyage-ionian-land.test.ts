@@ -14,7 +14,7 @@ test("Ionian extract retains the original chart pack's land and ocean probes", a
   for (const [lat, lon, sea] of [[38.67, 20.8, 20.81], [38.37, 20.75, 20.77]]) {
     const view = { mid: p(lat, lon), radius: .04, scale: .78 };
     const rings = await coastline(view);
-    assert.equal(coverage(view), "Ionian detail");
+    assert.equal(coverage(view), "Mediterranean detail");
     assert.ok(touchesLand([lon, lat], [lon, lat], rings));
     assert.ok(!touchesLand([sea, lat], [sea, lat], rings));
     await assert.rejects(corridor(p(lat, sea), p(lat, lon)), /Arrival touches mapped land/);
@@ -48,7 +48,7 @@ test("refinement recovers an off-grid channel and honours the margin when the ga
 test("the former northern boundary is now fully covered, including the Corfu approach", async () => {
   const view = { mid: p(39.6, 20), radius: .25, scale: .77 };
   const rings = await coastline(view);
-  assert.equal(coverage(view), "Ionian detail");
+  assert.equal(coverage(view), "Mediterranean detail");
   assert.ok(touchesLand([19.85, 39.599], [19.85, 39.601], rings));
   assert.ok(!touchesLand([20, 39.599], [20, 39.601], rings));
   assert.equal(coverage({ ...view, mid: p(50, -2) }), "Natural Earth");
@@ -58,11 +58,11 @@ test("the former northern boundary is now fully covered, including the Corfu app
 test("basin coverage includes Sicily, Taranto, southern Greece and the northern islands", async () => {
   for (const [lat, lon] of [[37.5, 15.06], [40.46, 17.26], [36.78, 21.7], [39.85, 19.41]]) {
     const view = { mid: p(lat, lon), radius: .05, scale: .8 };
-    assert.equal(coverage(view), "Ionian detail");
+    assert.equal(coverage(view), "Mediterranean detail");
     assert.ok(touchesLand([lon, lat], [lon, lat], await coastline(view)));
   }
   const seam = { mid: p(37.1, 14), radius: .8, scale: .8 };
-  assert.equal(coverage(seam), "Ionian detail + Natural Earth");
+  assert.equal(coverage(seam), "Mediterranean detail");
   const rings = await coastline(seam);
   assert.ok(touchesLand([13.99, 37.6], [14.01, 37.6], rings));
   assert.ok(!touchesLand([13.99, 36.5], [14.01, 36.5], rings));

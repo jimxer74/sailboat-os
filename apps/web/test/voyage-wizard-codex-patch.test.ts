@@ -29,7 +29,7 @@ test("engine coverage: short Ionian route is covered, open water inside the deta
   const open = await corridor(P(38.55, 20.3), P(38.75, 20.25));
   assert.equal(open.land.length, 0);
   assert.equal(open.coverage.covered, true);
-  const outside = await corridor(P(42.5, 16.0), P(42.7, 16.2));
+  const outside = await corridor(P(50, -2), P(50, -1.9));
   assert.equal(outside.coverage.covered, false);
   assert.match(outside.coverage.reason!, /does not cover/);
 });
@@ -44,7 +44,7 @@ test("covered open water enables Next and an outside route stays unknown", async
   assert.ok(ui.view.querySelector(".wz-route"));
   assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, false);
   const adriatic = setup();
-  adriatic.view.addPoint(P(42.5, 16.0)); adriatic.view.addPoint(P(42.7, 16.2));
+  adriatic.view.addPoint(P(50, -2)); adriatic.view.addPoint(P(50, -1.9));
   await adriatic.view.createRoute();
   await adriatic.wait(() => !/Checking/.test(adriatic.status()), "answer");
   assert.equal(adriatic.view.route, undefined);

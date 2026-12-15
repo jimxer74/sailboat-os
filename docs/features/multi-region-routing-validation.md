@@ -2,7 +2,7 @@
 
 **Planning decision · 14 December 2026**
 
-Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Baltic and eastern Atlantic land data are bundled. The first ocean engine covers eastern Atlantic crossings. [Rolling replanning](voyage-rolling.md) is available in the engine with synthetic weather regression tests.
+Use the Mediterranean, Baltic and Atlantic as permanent test regions. Keep the Ionian Sea as the primary development area. Run the same engine against contrasting environments to expose assumptions that work only in one geography. The first offline runner is available. Detailed Mediterranean, Baltic and eastern Atlantic land data are bundled. The first ocean engine covers eastern Atlantic crossings. [Rolling replanning](voyage-rolling.md) is available in the engine with synthetic weather regression tests.
 
 ## Starting point
 
@@ -22,15 +22,17 @@ Run `node --import tsx scripts/voyage-geography.ts` at the repository root. Add 
 | Synthetic | 4 | 8 | 0 | 8 | 0 |
 | Total | 25 | 50 | 24 | 16 | 10 |
 
-### Regional snapshot · 14 December 2026
+### Regional snapshot · 15 December 2026
 
 | Region | Cases | Directions | Routed | Expected rejection | Unsupported |
 |---|---:|---:|---:|---:|---:|
-| Mediterranean | 16 | 32 | 24 | 8 | 0 |
+| Mediterranean | 28 | 56 | 44 | 12 | 0 |
 | Baltic | 8 | 16 | 14 | 2 | 0 |
 | Atlantic | 12 | 24 | 20 | 2 | 2 |
 | Synthetic | 4 | 8 | 0 | 8 | 0 |
-| Total | 40 | 80 | 58 | 20 | 2 |
+| Total | 52 | 104 | 78 | 24 | 2 |
+
+The Mediterranean expansion adds ten offshore passages and two inland controls in both directions. The Ibiza–Mallorca probe uses 38.92° N, 1.52° E to 39.51° N, 2.63° E. Its shortest tested option is 62.58 NM. Other probes cover Barcelona–Ibiza, Sardinia–Sicily, Corsica–Sardinia, Split–Hvar, the former Adriatic coverage gap, Mykonos–Naxos, Cyprus–Levant, Alexandria and Gibraltar. The Sardinia crossing allows 72 hours from UTC midnight. Inland endpoints on Ibiza and Cyprus must fail in both directions. [Tile tests](../../apps/web/test/voyage-regions.test.ts) exercise local loading, missing data, boundaries and the Gibraltar overlap. The [coverage map and rebuild instructions](../voyage-demo.md#offline-land-screening) describe the offline dataset.
 
 The original Turku–Nauvo probe at 60.2° N, 21.9° E intersects mapped land. Retain both refusals and exercise a separate offshore endpoint at 60.18° N, 21.92° E. Madeira also has a deliberate inland control. Madeira–Canaries uses a longer arrival window. See [coverage and rebuild instructions](../voyage-demo.md#offline-land-screening).
 

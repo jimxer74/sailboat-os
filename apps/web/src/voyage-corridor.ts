@@ -50,6 +50,25 @@ function contains(area: Box, box: Box) {
   return box.west <= box.east && box.south <= box.north && box.west > area.west &&
     box.east < area.east && box.south > area.south && box.north < area.north;
 }
+// Adjacent packs may overlap (Gibraltar). Require uninterrupted coverage
+// across every latitude band, including the outer edges of the route box.
+function detailed(box: Box) {
+  if (box.west > box.east || box.south > box.north) return false;
+  const local = regions.filter(area => intersects(area, box)).sort((a, b) => a.west - b.west);
+  if (local.some(area => contains(area, box))) return true;
+  const cuts = local.flatMap(a => [a.south, a.north])
+    .filter(y => y > box.south && y < box.north).sort((a, b) => a - b);
+  let south = box.south;
+  for (const north of [...cuts, box.north]) {
+    let east = box.west;
+    for (const a of local) {
+      if (a.south < south && a.north > north && a.west < east) east = Math.max(east, a.east);
+    }
+    if (east <= box.east) return false;
+    south = north;
+  }
+  return true;
+}
 function bounds({ mid, radius, scale }: View) {
   return { west: mid.longitude - radius / scale, east: mid.longitude + radius / scale,
     south: mid.latitude - radius, north: mid.latitude + radius };
@@ -60,16 +79,19 @@ export function coverage(view?: View) {
   const box = bounds(view);
   const local = regions.filter(area => intersects(area, box));
   if (!local.length) return "Natural Earth";
-  return local.map(area => area.name + " detail").join(" + ") +
-    (local.some(area => contains(area, box)) ? "" : " + Natural Earth");
+  const single = local.find(area => contains(area, box));
+  if (single) return single.name + " detail";
+  return local.map(area => area.name + " detail").join(" + ") + (detailed(box) ? "" : " + Natural Earth");
 }
 
-function extract(database: string, precision: number, box: typeof region) {
+function extract(database: string, precision: number, box: Box, seen?: Set<string>) {
   const { west, east, south, north } = box;
   const rings: XY[][] = [];
   for (const line of database.split("\n")) {
     const [w, s, e, n, data] = line.split(",");
     if (+w > east || +s > north || +e < west || +n < south) continue;
+    if (seen?.has(line)) continue;
+    seen?.add(line);
     const decoded = decode(data, precision);
     const ring = +w >= west && +s >= south && +e <= east && +n <= north ? decoded :
       clip(clip(clip(clip(decoded, 0, west, 1), 0, east, -1), 1, south, 1), 1, north, -1);
@@ -81,22 +103,26 @@ function extract(database: string, precision: number, box: typeof region) {
 export async function coastline(view: View) {
   const box = bounds(view);
   const local = regions.filter(area => intersects(area, box));
+  const single = local.find(area => contains(area, box));
+  const complete = detailed(box);
+  const seen = complete && !single ? new Set<string>() : undefined;
   const land: XY[][] = [];
-  for (const area of local) {
+  for (const area of single ? [single] : local) {
     const overlap = {
       west: Math.max(box.west, area.west), east: Math.min(box.east, area.east),
       south: Math.max(box.south, area.south), north: Math.min(box.north, area.north),
     };
     // Empty ocean is represented by the manifest. Missing chunks must reject
     // the whole request instead of being mistaken for an empty coastline.
-    for (const chunk of area.chunks) {
-      if (!intersects(chunk, overlap)) continue;
-      const data = (await chunk.load()).default;
+    const tiles = area.chunks.filter(chunk => intersects(chunk, overlap));
+    const modules = await Promise.all(tiles.map(tile => tile.load()));
+    for (const { default: data } of modules) {
       if (!data) throw Error("Missing detailed coastline for " + area.name);
-      for (const ring of extract(data, 100000, overlap)) land.push(ring);
+      // Across packs clip once to the view, never along the internal join.
+      for (const ring of extract(data, 100000, complete ? box : overlap, seen)) land.push(ring);
     }
-    if (contains(area, box)) return land;
   }
+  if (complete) return land;
   const world = await import("./voyage-world");
   let coarse = extract(world.default, 10000, box);
   // Remove each detailed rectangle from the fallback. Retain both boundaries.
@@ -166,7 +192,7 @@ export type CoastCoverage = { covered: boolean; reason?: string };
 // A map's source label describes the viewport. This checks only the actual
 // route envelope and the evidence loaded for this calculation.
 export function routeCoverage(box: Box, loaded: boolean): CoastCoverage {
-  if (!regions.some(area => contains(area, box)))
+  if (!detailed(box))
     return { covered: false, reason: "Detailed coastline does not cover the entire route. Land clearance is unknown." };
   if (!loaded) return { covered: false, reason: "Coastline data unavailable. Land clearance is unknown." };
   return { covered: true };
@@ -383,8 +409,18 @@ export async function corridor(start: Point, end: Point, via: Point[] = [], clea
   const lat = route.map(v => v.position.latitude), lon = route.map(v => v.position.longitude);
   const bbox = { west: Math.min(...lon), east: Math.max(...lon), north: Math.max(...lat), south: Math.min(...lat) };
   const legs = route.slice(1).map(({ position, nm }, i) => ({ from: route[i].position, to: position, nm }));
+  const coverage = routeCoverage(bbox, true);
+  // A covered preview near the outer boundary can still have off-centre
+  // weather lanes in coarse water. Exclude those edges, including tacks.
+  if (coverage.covered && !detailed(bounds({ mid, radius, scale }))) {
+    const landBlocked = blocked;
+    blocked = (a, b) => !detailed({
+      west: Math.min(a.longitude, b.longitude), east: Math.max(a.longitude, b.longitude),
+      south: Math.min(a.latitude, b.latitude), north: Math.max(a.latitude, b.latitude),
+    }) || landBlocked(a, b);
+  }
   return { ...grid, ocean, land, scale, mid, radius, miles, blocked, clearance, route, legs, bbox,
-    routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage: routeCoverage(bbox, true) };
+    routeNm: legs.reduce((total, leg) => total + leg.nm, 0), coverage };
 }
 
 // A* always starts in water. Testing every crossing is sufficient for its

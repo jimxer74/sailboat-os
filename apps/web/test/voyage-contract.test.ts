@@ -48,7 +48,7 @@ test("missing and partial detailed coastline evidence stay unknown", async () =>
   const grid = await corridor(p(50, -2), p(50, -1.9));
   assert.equal(grid.coverage.covered, false);
   assert.match(grid.coverage.reason!, /unknown/);
-  assert.equal(routeCoverage({ west: 13, east: 16, south: 36, north: 38 }, true).covered, false);
+  assert.equal(routeCoverage({ west: 36, east: 38, south: 36, north: 38 }, true).covered, false);
 });
 
 test("typed refusals retain point conflict compatibility and distance limits", async () => {

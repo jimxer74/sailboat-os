@@ -1,0 +1,6 @@
+// © OpenStreetMap contributors · ODbL 1.0 · https://www.openstreetmap.org/copyright
+// Modified land extract. See scripts/voyage-ionian.mjs and docs/voyage-demo.md.
+export default `-5.00068,41.9995,-3.99932,43.0005,3jtYkxumIAnwjGvyjGAAowjGwyjGA
+-4.00067,40.9995,-2.99933,42.0005,lstY82n6HAowjGotyCAklxDAAnwjGjlxDAntyCA
+-4.00068,41.9995,-2.99932,43.0005,nstY8grgIAowjGqtyCAmlxDAAnwjGllxDAptyCA
+-5.00067,40.9995,-3.99933,42.0005,5jtYknrgIAnwjGryjGAAowjGsyjGA`;

@@ -184,11 +184,13 @@ Custom passages use the [regional index](../apps/web/src/voyage-coast-index.ts) 
 
 | Region | Longitude | Latitude | Land rings | Chunks |
 |---|---|---|---:|---:|
-| Ionian | 14–24° E | 35–41.5° N | 6,734 | 1 |
+| Mediterranean | 6° W–37° E | 29–47° N | 26,455 | 222 |
 | Baltic | 9–31° E | 53–66.5° N | 195,980 | 20 |
 | Eastern Atlantic | 27.5–5° W | 14–44° N | 3,895 | 1 |
 
-Natural Earth fills areas outside these rectangles. Sources can disagree near joins. Coverage stays unknown at boundaries and outside detailed regions. An empty sea area within a loaded region counts as covered. Missing required chunks stop calculation. The web build precaches about 42 MiB including all regions. Wide Baltic views can require substantial memory when decoded. The local passage limit is 300 NM outside the eastern Atlantic extension.
+The Mediterranean includes the existing Ionian pack plus 221 tiles. The generator groups new rings by the southwest corner of their source polygon's bounding box on a two-degree grid. Each chunk indexes the actual bounds of its complete rings, including overhang into neighbouring cells. Only intersecting chunks are imported for the search window. The offline installation precaches the full set. Overlapping Mediterranean and eastern Atlantic packs can jointly cover a route across Gibraltar. The loader removes duplicate rings and clips to the view instead of cutting them at the join.
+
+Natural Earth fills areas outside these rectangles. Sources can disagree near joins. Coverage stays unknown at the outer boundary and outside detailed regions. An empty sea area within a loaded region counts as covered. Missing required chunks stop calculation. The web build precaches about 50 MiB including all regions. Wide Baltic views can require substantial memory when decoded. The local passage limit is 300 NM outside the eastern Atlantic extension.
 
 The [Ionian extract](../apps/web/src/voyage-ionian-land.ts) and [regional chunks](../apps/web/src/voyage-coasts) form a modified database © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep the credit, license and access to the modified database with any redistribution. The [generator](../scripts/voyage-ionian.mjs) uses the split WGS84 [OSM land polygons](https://osmdata.openstreetmap.de/data/land-polygons.html) from 13 December 2026 at 15:00 UTC. Run `node scripts/voyage-ionian.mjs data/land-polygons-split-4326-20261214.zip` with that snapshot and a ZIP-capable tar. The generator verifies SHA-256 `59d3c0484ce5d5efae805d4b79a50076634e7858f77e351d2cec0c6ee1a63d52`. The upstream download changes over time. The bundled database retains exterior land rings from polygons whose bounds intersect the coverage area, rounded to five decimal places and delta encoded. The planner clips them locally and works without the source archive.
 
