@@ -1,3 +1,4 @@
+import { explainStage } from "../src/voyage-recommendation.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { forecastSources, hour, type Point } from "../src/ionian-forecast.ts";
@@ -32,6 +33,12 @@ test("a weather front at an arc junction allows an offset crossing, then a fresh
   const raw = forecast(points, now, row);
   const out = await routeStage(stage, raw, controls, now);
   assert.equal(out.status, "partial");
+  const advice = explainStage(out, "crew", now);
+  assert.ok(advice.status === "recommended");
+  assert.match(advice.headline, /stage arrival/);
+  assert.match(advice.warnings.join(" "), /remaining passage are unknown/);
+  assert.equal(advice.reviewByUtc, out.reviewByUtc);
+  assert.equal(explainStage(out, "crew", now + 6 * hour).status, "refresh");
   assert.equal(out.reviewByUtc, new Date(now + 6 * hour).toISOString());
   assert.equal(out.remainder?.weather, "unknown");
   assert.deepEqual(out.remainder?.preview.at(-1), destination);

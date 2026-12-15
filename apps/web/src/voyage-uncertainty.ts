@@ -13,7 +13,7 @@ function report(runs: Run[], plan: Plan, midnight: number, hardDeadline: boolean
   const summary = summariseReplays(checked, plan.arrivalCutoff, !!plan.replay.comfort);
   const { failures, arrival, ...counts } = summary;
   const issues = checked.flatMap(run => run.status === "met" ? [] : [{
-    label: run.label, status: run.status, reason: !hardDeadline && run.reason === "deadline" ? "horizon" : run.reason,
+    label: run.label, status: run.status, reason: !hardDeadline && run.reason === "deadline" ? "horizon" as const : run.reason,
     segment: run.segment, segmentStartUtc: utc(run.start),
   }]);
   const completed = checked.flatMap(run => run.status === "met" ? [{

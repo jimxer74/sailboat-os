@@ -10,6 +10,10 @@ After a successful `planPassage` call with `result.weatherUsed === true`, call `
 
 See [rolling uncertainty fields](voyage-rolling.md#forecast-uncertainty-and-route-robustness) for counts, segment indices, scenario labels and missing data. For scheduled routes use `grid.position(0, 4)` followed by each leg endpoint mapped through `grid.position(row, lane)`. Convert option arrival hours relative to `result.midnightUtc`. A missed explicit arrival deadline counts as a failure. A run beyond forecast coverage without a binding deadline stays unknown. The comparison does not search for a different departure or change the original schedule.
 
+## Skipper recommendation
+
+Use the [integrated recommendation](voyage-recommendation.md) to explain a departure comparison or rolling stage. It returns the selected geometry, timing, alternatives relative to the selected route, forecast checks and review triggers.
+
 ## Comparing departure windows
 
 Use [compareDepartures](../../apps/web/src/voyage-window.ts) when the crew asks whether waiting would help. The existing `planPassage` searches for a single feasible minute. This separate engine API compares multiple departures using one matching forecast batch. It performs no downloads. The wizard still needs to connect the comparison controls.

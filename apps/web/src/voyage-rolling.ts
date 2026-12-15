@@ -90,6 +90,9 @@ export async function routeStage(stage: Stage, serialized: string, controls: Con
   const review = Math.min(retrieved + cacheAge, Date.parse(result.horizonUtc),
     ...options.map(o => midnight + Math.round(o.route.arrival * hour)));
   return { status: remainder ? "partial" as const : "complete" as const,
+    windLimit: controls.windLimit, waveLimit: controls.waveLimit, currents: !!controls.currents,
+    comfort: controls.comfort, propulsion: controls.propulsion.kind,
+    cutoffUtc: new Date(Math.min(Date.parse(result.horizonUtc), midnight + Math.round(result.plan.arrivalCutoff * hour))).toISOString(),
     reviewByUtc: new Date(review).toISOString(), retrievedUtc: new Date(retrieved).toISOString(),
     stageArrivalUtc: result.arrivalUtc, horizonUtc: result.horizonUtc, departureUtc: result.departureUtc,
     midnightUtc: result.midnightUtc, coverageGap: result.plan.coverageGap,

@@ -80,7 +80,8 @@ export async function compareDepartures(grid: Corridor, request: Request) {
     onProgress?.(i + 1, total);
   }
   request.signal?.throwIfAborted();
-  const metadata = { slots, retrievedUtc: iso(batch[0].retrieved), horizonUtc: iso(horizon), stepMinutes: step, expiresUtc: iso(batch[0].retrieved + cacheAge) };
+  const metadata = { slots, windLimit: request.windLimit, waveLimit: request.waveLimit,
+    currents: !!request.currents, comfort: request.comfort, propulsion: request.propulsion.kind, retrievedUtc: iso(batch[0].retrieved), horizonUtc: iso(horizon), stepMinutes: step, expiresUtc: iso(batch[0].retrieved + cacheAge) };
   if (!candidates.length) return { ...metadata, status: "unavailable" as const, options: [] };
   const arrival = (c: Candidate) => Date.parse(c.arrivalUtc);
   const departure = (c: Candidate) => Date.parse(c.departureUtc);
@@ -88,7 +89,8 @@ export async function compareDepartures(grid: Corridor, request: Request) {
   const earliest = candidates.reduce((a, b) => arrival(a) <= arrival(b) ? a : b);
   const cutoff = Math.min(deadline ?? horizon, arrival(earliest) + (request.extraMinutes ?? 0) * minute);
   const options = candidates.map(c => ({
-    ...c, uncertainty: evidenceAt(c, cutoff), withinAllowance: arrival(c) <= cutoff,
+    ...c, positions: [grid.position(0, 4), ...c.route.legs.map(l => grid.position(l.endPoint.row, l.endPoint.lane))],
+    uncertainty: evidenceAt(c, cutoff), withinAllowance: arrival(c) <= cutoff,
     waitMinutes: (departure(c) - first) / minute,
     delta: { arrivalMinutes: (arrival(c) - arrival(baseline)) / minute,
       underwayMinutes: c.durationMinutes - baseline.durationMinutes,

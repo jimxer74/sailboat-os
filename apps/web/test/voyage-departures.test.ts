@@ -1,3 +1,4 @@
+import { explainWindow } from "../src/voyage-recommendation.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hour } from "../src/ionian-forecast.ts";
@@ -88,4 +89,49 @@ test("the default sweep compares later days and retains the exact end of a parti
   assert.equal(out.slots.at(-1)?.departureUtc, time(3612).utc);
   assert.ok(out.baseline.waitMinutes > 46 * 60);
   assert.equal(out.baseline.delta.arrivalMinutes, 0);
+});
+
+test("the brief explains the wait, maps the chosen track and groups equivalent alternatives", async () => {
+  const result = await compareDepartures(await grid, { ...await fixture(), extraMinutes: 65 });
+  const advice = explainWindow(result, "crew", now);
+  assert.ok(advice.status === "recommended");
+  assert.equal(advice.pick.departureUtc, time(60).utc);
+  assert.equal(advice.pick.positions.length, advice.pick.route.legs.length + 1);
+  assert.deepEqual(advice.pick.positions.at(-1), (await grid).route.at(-1)?.position);
+  assert.match(advice.why.join(" "), /leaves 60 min later/);
+  const first = advice.alternatives.find(a => a.roles.includes("Crew choice at first feasible departure"))!;
+  const earliest = advice.alternatives.find(a => a.roles.includes("Earliest arrival"))!;
+  assert.ok(earliest.roles.includes("Shortest time underway"));
+  assert.equal(first.departureUtc, earliest.departureUtc);
+  assert.notDeepEqual(first.positions, earliest.positions);
+  assert.equal(first.delta.departureMinutes, -60);
+  assert.ok(first.delta.longestOutsideMinutes! > 0);
+  assert.ok(advice.replan.some(s => s.includes("25 kn") && s.includes("2 m")));
+  assert.equal(explainWindow(result, "crew", now + 6 * hour).status, "refresh");
+  const strict = explainWindow(await compareDepartures(await grid, await fixture()), "crew", now);
+  assert.ok(strict.status === "recommended");
+  assert.ok(strict.alternatives.some(o => o.roles.includes("Gentlest") && !o.withinAllowance));
+  assert.match(strict.why.join(" "), /gentlest option arrives after/);
+});
+
+test("robustness is an explicit choice and does not change the original ranking", async () => {
+  const input = await fixture([.4,.4,.4,.4,.4], [23,10,10,10,10]);
+  const result = await compareDepartures(await grid, { ...input, extraMinutes: 65 });
+  const robust = explainWindow(result, "robust", now);
+  const crew = explainWindow(result, "crew", now);
+  assert.ok(robust.status === "recommended" && crew.status === "recommended");
+  assert.equal(robust.pick.departureUtc, time(60).utc);
+  assert.equal(crew.pick.departureUtc, time(0).utc);
+  assert.match(crew.warnings.join(" "), /Wind limit on leg/);
+  assert.match(robust.why.join(" "), /5 of 6/);
+  assert.match(robust.checks.join(" "), /6 of 6/);
+});
+
+test("no advice when all departures lack weather or exceed limits", async () => {
+  const input = await fixture();
+  for (const f of input.batch) f.wind.values.delete(now + hour);
+  const result = await compareDepartures(await grid, { ...input, waveLimit: .1 });
+  const none = explainWindow(result, "crew", now);
+  assert.equal(none.status, "unavailable");
+  assert.ok(!("pick" in none));
 });

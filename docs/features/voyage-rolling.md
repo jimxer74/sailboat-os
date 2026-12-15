@@ -4,6 +4,8 @@ Engine handover for the voyage wizard · 14 December 2026
 
 The [rolling planner](../../apps/web/src/voyage-rolling.ts) is an advisory engine API. The wizard still needs controls, freshness indicators and map rendering. No service starts a timer or fetches position or weather in the background.
 
+Use [explainStage](voyage-recommendation.md) for a skipper brief that keeps any remaining weather-unknown passage separate from the assessed track.
+
 ## What the skipper sees
 
 1. Confirm the current fix, destination, outstanding waypoints, shore margin and crew settings. The map can show a coastline-screened preview of the entire remaining passage.
