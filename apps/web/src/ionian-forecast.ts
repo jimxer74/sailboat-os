@@ -125,7 +125,7 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2) {
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2, allowPartial = false) {
   const urls = forecastSources(points, directional, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
@@ -133,13 +133,47 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
     if (!response.ok) throw new Error("Forecast request failed");
     return response.json();
   }
-  const [wind, waves, currents, ensemble] = await Promise.all([get(urls.wind), get(urls.waves),
-    includeCurrents ? get(urls.currents) : undefined, includeEnsemble ? get(urls.ensemble) : undefined]);
+  const load = (url: string) => allowPartial ? get(url).catch(() => undefined) : get(url);
+  const [wind, waves, currents, ensemble] = await Promise.all([load(urls.wind), load(urls.waves),
+    includeCurrents ? load(urls.currents) : undefined, includeEnsemble ? load(urls.ensemble) : undefined]);
   const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves,
     ensembleSource: includeEnsemble ? urls.ensemble : undefined, ensemble,
     currentSource: includeCurrents ? urls.currents : undefined, currents };
-  const forecasts = parseBatch(raw, points, directional, days);
-  if (includeCurrents && !forecasts.some(f => f.current && Array.from(f.current.values).some(([t, v]) =>
+  let forecasts: Forecast[];
+  try {
+    forecasts = parseBatch(raw, points, directional, days);
+  } catch (error) {
+    if (!allowPartial) throw error;
+    // Keep independently validated columns from this live request. Empty
+    // series carry no readings. Never save a partial response as a valid cache.
+    const index = (payload: unknown) => {
+      const byId = new Map<number, unknown>();
+      for (const cell of Array.isArray(payload) ? payload : [payload]) {
+        if (!cell || typeof cell !== "object") continue;
+        const id = cell.location_id ?? 0;
+        if (Number.isInteger(id) && id >= 0 && id < points.length)
+          byId.set(id, byId.has(id) ? undefined : cell);
+      }
+      return byId;
+    };
+    const air = index(wind), sea = index(waves), flow = index(currents);
+    forecasts = points.map((point, i) => {
+      function read(cell: unknown, key: string, unit: string): Series {
+        try { return readSeries(cell, key, unit, point, days); }
+        catch { return { ...point, values: new Map() }; }
+      }
+      const wind = read(air.get(i), "wind_speed_10m", "kn");
+      const waves = read(sea.get(i), "wave_height", "m");
+      wind.direction = read(air.get(i), "wind_direction_10m", "°").values;
+      waves.direction = read(sea.get(i), "wave_direction", "°").values;
+      waves.period = read(sea.get(i), "wave_period", "s").values;
+      const current = includeCurrents ? read(flow.get(i), "ocean_current_velocity", "kn") : undefined;
+      if (current) current.direction = read(flow.get(i), "ocean_current_direction", "°").values;
+      return { retrieved: raw.retrieved, wind, waves, current };
+    });
+    return { forecasts, serialized: "" };
+  }
+  if (!allowPartial && includeCurrents && !forecasts.some(f => f.current && Array.from(f.current.values).some(([t, v]) =>
     v !== null && (v === 0 || f.current?.direction?.get(t) != null) && f.wind.values.get(t) != null && f.waves.values.get(t) != null)))
     throw new Error("No matching ocean current data");
   return { forecasts, serialized: JSON.stringify(raw) };

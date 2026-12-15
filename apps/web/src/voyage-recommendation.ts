@@ -122,7 +122,9 @@ export function explainWindow(result: WindowResult, priority: Priority = "crew",
     sampled: result.slots.length, feasible: result.slots.filter(s => s.status === "available").length };
   if (result.status === "unavailable") {
     const gaps = result.slots.some(s => s.status === "forecast-gap" || s.status === "beyond-forecast");
-    return { status: "unavailable" as const, sampling, explanation: gaps ?
+    const current = now >= Date.parse(result.retrievedUtc) && now < Date.parse(result.expiresUtc) &&
+      result.preview && now < Date.parse(result.preview.departureUtc) + 60000;
+    return { status: "unavailable" as const, sampling, preview: current ? result.preview : undefined, explanation: gaps ?
       "No sampled departure could be confirmed. Refresh missing weather or compare a shorter stage." :
       "No sampled departure met the limits. Review the constraints and try another window or a finer interval." };
   }

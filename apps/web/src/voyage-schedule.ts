@@ -63,6 +63,12 @@ const validSpeed = (n: number) => Number.isFinite(n) && n >= 2 && n <= 10;
 // Search departure instants independently. Weather feasibility need not be monotonic.
 // The original planTrip API remains available for explicitly simulated bench runs.
 export async function planPassage(grid: Corridor, request: ScheduleRequest) {
+  return searchPassage(grid, request);
+}
+
+// Interactive advisory searches can bound expensive reverse scans. Strict
+// schedule callers retain the original one-minute search.
+export async function searchPassage(grid: Corridor, request: ScheduleRequest, bounded = false) {
   const now = request.now ?? Date.now();
   const afterNow = Math.ceil(now / minute) * minute;
   const exact = request.departure && instant(request.departure);
@@ -129,7 +135,11 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
     if (deadline === undefined) throw beyond();
     throw noPassage();
   }
-  for (let t = reverse ? latestPossible : first; t >= first && t <= latestPossible; t += reverse ? -minute : minute) {
+  const steps = Math.round((latestPossible - first) / minute);
+  const stride = bounded ? Math.max(1, Math.ceil(steps / 8)) : 1;
+  for (let i = 0; i <= Math.ceil(steps / stride); i++) {
+    const offset = Math.min(steps, i * stride) * minute;
+    const t = reverse ? latestPossible - offset : first + offset;
     if (t >= end) { exhausted ||= t >= horizon; continue; }
     if (performance.now() >= nextYield) {
       await new Promise(resolve => setTimeout(resolve, 0));

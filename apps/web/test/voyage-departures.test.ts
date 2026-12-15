@@ -133,5 +133,6 @@ test("no advice when all departures lack weather or exceed limits", async () => 
   const result = await compareDepartures(await grid, { ...input, waveLimit: .1 });
   const none = explainWindow(result, "crew", now);
   assert.equal(none.status, "unavailable");
+  assert.ok(none.preview);
   assert.ok(!("pick" in none));
 });

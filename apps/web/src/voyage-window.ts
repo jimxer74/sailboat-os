@@ -1,3 +1,4 @@
+import { planWithAdvisories } from "./voyage-advisory";
 import { cacheAge, hour } from "./ionian-forecast";
 import type { Corridor } from "./voyage-corridor";
 import { forecastHorizon, instant, planPassage, ScheduleError, type ScheduleRequest } from "./voyage-schedule";
@@ -82,7 +83,13 @@ export async function compareDepartures(grid: Corridor, request: Request) {
   request.signal?.throwIfAborted();
   const metadata = { slots, windLimit: request.windLimit, waveLimit: request.waveLimit,
     currents: !!request.currents, comfort: request.comfort, propulsion: request.propulsion.kind, retrievedUtc: iso(batch[0].retrieved), horizonUtc: iso(horizon), stepMinutes: step, expiresUtc: iso(batch[0].retrieved + cacheAge) };
-  if (!candidates.length) return { ...metadata, status: "unavailable" as const, options: [] };
+  if (!candidates.length) {
+    // Preserve a separate review track without entering relaxed results in
+    // the within-limit recommendations or claiming the whole window failed.
+    const preview = await planWithAdvisories(grid, { ...settings, now, departure: window.earliest });
+    return { ...metadata, status: "unavailable" as const, options: [],
+      preview: "advisory" in preview ? preview : undefined };
+  }
   const arrival = (c: Candidate) => Date.parse(c.arrivalUtc);
   const departure = (c: Candidate) => Date.parse(c.departureUtc);
   const baseline = candidates.find(c => c.localPreferred)!;

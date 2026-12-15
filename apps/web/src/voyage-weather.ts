@@ -34,7 +34,10 @@ function validate(batch: Forecast[], midnight: number, now: number, locate: Loca
 }
 
 function nearest(batch: Forecast[], row: number, lane: number, field: "wind" | "waves" | "current", locate: typeof position) {
-  const p = locate(row, lane);
+  return closest(batch, locate(row, lane), field);
+}
+
+function closest(batch: Forecast[], p: ReturnType<typeof position>, field: "wind" | "waves" | "current") {
   let best: Forecast["wind"] | undefined;
   let limit = 12;
   for (const forecast of batch) {
@@ -90,5 +93,20 @@ export function forecastField(batch: Forecast[], midnight: number, now: number, 
     const period = interpolate(pair.waves.period, timestamp, "period");
     return wind === null || wave === null || windFrom === null || waveFrom === null || period === null
       ? null : { wind, wave, windFrom, waveFrom, period };
+  };
+}
+
+// A preview retains known quantities independently. It never feeds partial
+// samples to the polar, comfort model or strict route ranking.
+export function previewWeather(batch: Forecast[], point: ReturnType<typeof position>, time: number, currents: boolean) {
+  const wind = closest(batch, point, "wind"), waves = closest(batch, point, "waves");
+  const current = currents ? closest(batch, point, "current") : undefined;
+  const speed = interpolate(current?.values, time);
+  return {
+    wind: interpolate(wind?.values, time), wave: interpolate(waves?.values, time),
+    windFrom: interpolate(wind?.direction, time, "direction"),
+    waveFrom: interpolate(waves?.direction, time, "direction"),
+    period: interpolate(waves?.period, time, "period"),
+    current: speed, currentToward: interpolate(current?.direction, time, "direction"),
   };
 }

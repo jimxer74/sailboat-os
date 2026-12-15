@@ -10,6 +10,23 @@ After a successful `planPassage` call with `result.weatherUsed === true`, call `
 
 See [rolling uncertainty fields](voyage-rolling.md#forecast-uncertainty-and-route-robustness) for counts, segment indices, scenario labels and missing data. For scheduled routes use `grid.position(0, 4)` followed by each leg endpoint mapped through `grid.position(row, lane)`. Convert option arrival hours relative to `result.midnightUtc`. A missed explicit arrival deadline counts as a failure. A run beyond forecast coverage without a binding deadline stays unknown. The comparison does not search for a different departure or change the original schedule.
 
+## Step 3 weather advisories · 15 December 2026
+
+Use [planWithAdvisories](../../apps/web/src/voyage-advisory.ts) in the interactive wizard. The [card helpers](../../apps/web/src/voyage-advisory-view.ts) render warning text and expandable time and distance intervals. The existing strict scheduler remains the basis of crew recommendations, replays and rolling stage evaluation.
+
+1. Try normal weather routing with the requested vessel, limits, shore margin and timing. Exact departures remain exact. The interactive time search samples up to nine times for a window or reverse search, including both feasible bounds. It can miss intermediate openings. The separate strict scheduler still searches by the minute.
+2. When limits block the search, retry without rejecting wind and wave exceedances. Keep land, current and sailing constraints. Results with `advisory: "exceeded"` contain forecast-based tracks, actual peaks and affected legs against the original limits. Present these for review without a selected route or a robustness score based on loosened limits.
+3. When a complete forecast solution is unavailable, `advisory: "estimate"` retains the full checked preview including turns and waypoints. Timing uses the requested fixed speed or a reference speed for sailing and fallback modes (5 kn by default). This estimate excludes currents and sailing performance. Show missed deadlines. Sample the forecast along that track using segment endpoints and midpoints at intervals of at most 5 NM or one hour per segment. Expose available wind and wave peaks independently. Missing values remain null. Weather checks resume after gaps.
+4. Unknown coastline, invalid inputs and cancellation still stop the calculation. Never invent a straight track across land. The user's departure settings and earlier wizard validation remain separate.
+
+In either advisory, use `positions` for the relevant track and `segments` for warnings. Distances are NM along the track. `missingNm` counts the length of segments with at least one unavailable required sample. The interval boundaries are approximate. They do not predict the exact onset of a condition.
+
+For the wizard only, pass true as the eighth argument of `downloadBatch` for independent recovery of validated columns from incomplete responses. A missing or malformed source cannot become a zero reading. The partial recovery path returns an empty serialized string. Never persist it as a valid forecast cache. Existing strict download and cache readers retain their original validation.
+
+When no departure sample qualifies, `compareDepartures` can include a separate `preview` at the earliest requested time. It stays outside the options eligible for a recommendation. The briefing omits expired previews.
+
+Run `node --import tsx --test apps/web/test/voyage-advisory.test.ts` for excess wind and waves, missing observations, subsequent recovery, missed arrival, abort, data expiry and an eastern Atlantic crossing extending beyond the forecast.
+
 ## Skipper recommendation
 
 Use the [integrated recommendation](voyage-recommendation.md) to explain a departure comparison or rolling stage. It returns the selected geometry, timing, alternatives relative to the selected route, forecast checks and review triggers.
@@ -80,4 +97,4 @@ Supply the validated forecast array for `samplingPoints(grid.position)` from the
 
 ## Failure handling
 
-Catch `ScheduleError`. Codes are `invalid-time`, `invalid-model`, `unknown-coverage`, `missing-forecast`, `forecast-gap`, `beyond-forecast` and `no-passage`. The horizon error includes `horizonUtc`. Cache validation errors and AbortError propagate independently. Never retry with simulation or relaxed limits. See [schedule tests](../../apps/web/test/voyage-schedule.test.ts) for year rollover, missing weather, reverse search, threshold and replay examples.
+Catch `ScheduleError`. Codes are `invalid-time`, `invalid-model`, `unknown-coverage`, `missing-forecast`, `forecast-gap`, `beyond-forecast` and `no-passage`. The horizon error includes `horizonUtc`. Cache validation errors and AbortError propagate independently. Keep strict ranking separate from review-only tracks. Never fill gaps using simulated weather. See [schedule tests](../../apps/web/test/voyage-schedule.test.ts) for year rollover, missing weather, reverse search, threshold and replay examples.
