@@ -63,15 +63,51 @@ type Point2 = { x: number; y: number };
 
 const focusEl = (el: Element | null | undefined) => (el as unknown as { focus?: () => void } | null)?.focus?.();
 
+/** Full-screen toggle for wizard maps. Uses the Fullscreen API when available, with a CSS fallback for mobile browsers that block it. */
+export function bindMapFullscreen(frame: HTMLElement, button: HTMLButtonElement, onChange?: () => void) {
+  const doc = frame.ownerDocument;
+  const isOpen = () => frame.classList.contains("is-fullscreen") || doc.fullscreenElement === frame;
+  const sync = () => {
+    const open = isOpen();
+    button.setAttribute("aria-pressed", String(open));
+    button.textContent = open ? "Exit" : "Full";
+    button.setAttribute("aria-label", open ? "Exit full screen" : "Full screen");
+    onChange?.();
+  };
+  button.addEventListener("click", () => {
+    if (isOpen()) {
+      frame.classList.remove("is-fullscreen");
+      if (doc.fullscreenElement === frame) void doc.exitFullscreen?.().catch(() => undefined);
+    } else {
+      frame.classList.add("is-fullscreen");
+      void frame.requestFullscreen?.().catch(() => undefined);
+    }
+    sync();
+  });
+  doc.addEventListener("fullscreenchange", () => {
+    if (doc.fullscreenElement !== frame) frame.classList.remove("is-fullscreen");
+    else frame.classList.add("is-fullscreen");
+    sync();
+  });
+  frame.addEventListener("keydown", event => {
+    const e = event as KeyboardEvent;
+    if (e.key !== "Escape" || doc.fullscreenElement === frame || !frame.classList.contains("is-fullscreen")) return;
+    e.preventDefault();
+    frame.classList.remove("is-fullscreen");
+    sync();
+  });
+  sync();
+}
+
 export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps: MapDeps) {
   const frame = doc.createElement("div");
   frame.className = "wz-map";
   frame.tabIndex = 0;
   frame.setAttribute("role", "group");
-  frame.setAttribute("aria-label", "Passage map. Press and hold to add a point. With the keyboard, use the arrow keys to move the crosshair and Enter to add a point. Plus and minus zoom.");
+  frame.setAttribute("aria-label", "Passage map. Press and hold to add a point. With the keyboard, use the arrow keys to move the crosshair and Enter to add a point. Plus and minus zoom. Full screen available.");
   frame.innerHTML = '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and your passage points"><g class="wz-pan"></g><g class="wz-ui"></g></svg>' +
     '<p class="wz-hint" aria-hidden="true"></p>' +
-    '<div class="wz-tools"><button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button><button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button><button type="button" class="wz-fit">Fit</button></div>' +
+    '<div class="wz-tools"><button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button><button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button><button type="button" class="wz-fit">Fit</button><button type="button" class="wz-full" aria-pressed="false">Full</button></div>' +
     '<div class="wz-popover" role="dialog" aria-label="Point options" hidden></div>' +
     '<p class="wz-info"></p>';
   const svg = frame.querySelector("svg")!;
@@ -411,6 +447,9 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   frame.querySelector(".wz-zoom-in")!.addEventListener("click", () => zoomAt(.6, view.w / 2, view.h / 2));
   frame.querySelector(".wz-zoom-out")!.addEventListener("click", () => zoomAt(1 / .6, view.w / 2, view.h / 2));
   frame.querySelector(".wz-fit")!.addEventListener("click", fit);
+  bindMapFullscreen(frame, frame.querySelector<HTMLButtonElement>(".wz-full")!, () => {
+    if (measure()) { draw(); void loadLand(); }
+  });
   const ResizeObs = (doc.defaultView as unknown as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver;
   if (ResizeObs) new ResizeObs(() => { if (measure()) { draw(); void loadLand(); } }).observe(svg as unknown as Element);
 

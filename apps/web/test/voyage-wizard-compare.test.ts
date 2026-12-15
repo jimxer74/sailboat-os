@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseHTML } from "linkedom";
+import { buildCompareTable, canCompareOptions } from "../src/voyage-wizard-compare.ts";
+import { renderCompareView } from "../src/voyage-wizard-compare-view.ts";
+import type { ResultCard } from "../src/voyage-wizard-results.ts";
+
+function card(partial: Partial<ResultCard> & Pick<ResultCard, "id" | "label">): ResultCard {
+  return {
+    selected: false,
+    leaveUtc: "2026-12-15T08:00:00.000Z",
+    arriveUtc: "2026-12-15T14:00:00.000Z",
+    miles: 28,
+    hours: 6,
+    weatherUsed: true,
+    ...partial,
+  };
+}
+
+test("compare table columns are options and rows cover card measures with coloured bars", () => {
+  const cards = [
+    card({
+      id: "a", label: "Earliest arrival", selected: true,
+      mix: { closeH: 2, beamH: 2, downwindH: 1, motorH: 1, totalH: 6 },
+      waves: { headH: 1, beamH: 2, quarterH: 2, followH: 1, totalH: 6, peakWaveM: 1.4, minPeriodS: 5 },
+      winds: { lightH: 0, moderateH: 4, strongH: 2, galeH: 0, totalH: 6, peakWindKn: 22 },
+      currents: { headH: 2, tailH: 3, crossH: 1, totalH: 6, maxCurrentKn: 0.8, maxOpposingKn: 0.4 },
+      peakWind: 22, peakWave: 1.4,
+    }),
+    card({
+      id: "b", label: "Lower wave exposure",
+      miles: 30, hours: 7, motorHours: 2,
+      leaveUtc: "2026-12-15T08:00:00.000Z",
+      arriveUtc: "2026-12-15T15:00:00.000Z",
+      mix: { closeH: 1, beamH: 3, downwindH: 2, motorH: 1, totalH: 7 },
+      waves: { headH: 0, beamH: 1, quarterH: 2, followH: 4, totalH: 7, peakWaveM: 0.9, minPeriodS: 7 },
+      winds: { lightH: 2, moderateH: 5, strongH: 0, galeH: 0, totalH: 7, peakWindKn: 16 },
+      currents: { headH: 1, tailH: 4, crossH: 2, totalH: 7, maxCurrentKn: 0.5 },
+      peakWind: 16, peakWave: 0.9,
+    }),
+  ];
+  assert.equal(canCompareOptions(cards), true);
+  assert.equal(canCompareOptions(cards.slice(0, 1)), false);
+
+  const table = buildCompareTable(cards);
+  assert.deepEqual(table.columns.map(c => c.label), ["Earliest arrival", "Lower wave exposure"]);
+  assert.equal(table.columns[0].selected, true);
+
+  const ids = table.rows.map(r => r.id);
+  assert.ok(ids.includes("passage"));
+  assert.ok(ids.includes("underway"));
+  assert.ok(ids.includes("sail"));
+  assert.ok(ids.includes("sail-closeH"));
+  assert.ok(ids.includes("waves"));
+  assert.ok(ids.includes("peak-wave"));
+  assert.ok(ids.includes("wave-period"));
+  assert.ok(ids.includes("wind"));
+  assert.ok(ids.includes("peak-wind"));
+  assert.ok(ids.includes("current"));
+  assert.ok(ids.includes("max-current"));
+  assert.ok(ids.includes("max-oppose"));
+
+  const close = table.rows.find(r => r.kind === "metric" && r.id === "sail-closeH");
+  assert.ok(close && close.kind === "metric");
+  assert.equal(close.cells[0].cls, "wz-mix-red");
+  assert.match(close.cells[0].text!, /%/);
+  assert.equal(close.cells[0].fraction, 1, "higher close hours get full bar");
+  assert.ok((close.cells[1].fraction ?? 0) < 1);
+
+  const peakWave = table.rows.find(r => r.kind === "metric" && r.id === "peak-wave");
+  assert.ok(peakWave && peakWave.kind === "metric");
+  assert.equal(peakWave.cells[0].text, "1.4 m");
+  assert.equal(peakWave.cells[1].text, "0.9 m");
+  assert.equal(peakWave.cells[0].fraction, 1);
+});
+
+test("compare view opens a table and selecting a column notifies listeners", () => {
+  const { document } = parseHTML("<html></html>");
+  const view = renderCompareView(document);
+  document.body.append(view);
+  let selected = "";
+  let closed = 0;
+  view.onSelect(id => { selected = id; });
+  view.onClose(() => { closed++; });
+
+  view.setCards([
+    card({ id: "opt-0", label: "A", selected: true, mix: { closeH: 3, beamH: 1, downwindH: 0, motorH: 0, totalH: 4 } }),
+    card({ id: "opt-1", label: "B", mix: { closeH: 1, beamH: 3, downwindH: 0, motorH: 0, totalH: 4 } }),
+  ]);
+  assert.equal(view.open, false);
+  view.show();
+  assert.equal(view.open, true);
+  assert.equal(view.hidden, false);
+  assert.ok(view.querySelector(".wz-cmp-table"));
+  assert.equal(view.querySelectorAll(".wz-cmp-option").length, 2);
+  assert.ok(view.querySelector(".wz-cmp-bar-fill.wz-mix-red"));
+  assert.ok(view.querySelector("thead .wz-cmp-sticky"));
+  assert.ok(view.querySelectorAll("tbody .wz-cmp-sticky").length >= 2);
+
+  view.querySelectorAll<HTMLButtonElement>(".wz-cmp-option")[1].click();
+  assert.equal(selected, "opt-1");
+
+  view.querySelector<HTMLButtonElement>(".wz-cmp-close")!.click();
+  assert.equal(view.open, false);
+  assert.equal(closed, 1);
+});

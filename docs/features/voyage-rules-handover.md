@@ -1,6 +1,8 @@
 # Wizard handover · passage restrictions and shared options
 
-15 December 2026 · Engine delivery for request 10. Grok owns the wizard connection. No wizard files or wizard tests changed in this delivery.
+15 December 2026 · Engine delivery for request 10. Grok owns the wizard connection.
+
+**Wizard status (same day):** settings mapping and `toScheduleRequest` forward all three fields; step 3 uses `highlights` / `feasibleWindows` and restriction reason labels; support chips mark period and night rules as supported; wizard steps reorganised so date/timing sits on step 1 and step 2 is **Weather and Safety**.
 
 ## Step 2 request mapping
 

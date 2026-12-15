@@ -1,14 +1,14 @@
 # Voyage wizard
 
-Status: Steps 1 and 2 built, prototype. Advisory only. Never use for navigation.
+Status: Steps 1–3 built, prototype. Advisory only. Never use for navigation.
 
 Route: `#voyage/new` (Home tile "Voyage planner (new)", and a link in the bench's jump bar). The bench at `#voyage/demo` is unchanged and stays as the debug and test surface.
 
 ## Concept
 
-The new planner is a wizard: one question per step, each step easy to understand on its own. Step 1 is the passage: where does it start, where does it end. The wizard shell has a step indicator with two steps: "1 Passage" and "2 Date & weather". Next and Back move between them, and all state is kept in one view that is never rebuilt, so nothing is lost on Back. Step 2's Next is a disabled placeholder: the next step (time window, then results) is designed with the skipper when it is its turn.
+The new planner is a wizard: one question per step, each step easy to understand on its own. Step 1 is the passage map plus date and timing. Step 2 is **Weather and Safety** (routing options, travel mode, hard limits). Step 3 downloads weather if needed, runs `planWithAdvisories` / `compareDepartures`, and shows shared highlight cards. The step indicator has three steps. Next and Back move between them, and all state is kept in one view that is never rebuilt, so nothing is lost on Back.
 
-The wizard only consumes the existing engine APIs (`corridor`, `nearbyPoints`, `coastline`, `coverage`). It does not touch routing, forecast, ranking or cache code.
+The wizard only consumes the existing engine APIs (`corridor`, `nearbyPoints`, `coastline`, `coverage`, `downloadBatch`, `planWithAdvisories` / `planPassage`). It does not change routing, forecast, ranking or cache code.
 
 ## Step 1: Passage
 
@@ -39,17 +39,18 @@ Map first. The map fills the width of the page and most of its height on phone, 
 - Tests: `apps/web/test/voyage-wizard-{model,gesture,view}.test.ts`.
 - Additive edits to shared files: `home.ts` (route id), `main.ts` (paint branch, special-page flag, Home tile), `manage-panel.ts` (no Manage button here), `voyage-view.ts` (one link in the bench jump bar).
 
-## Step 2: Date and weather
+## Step 1 (continued): Date and timing
 
-Step 1's **Next** is enabled only after a route was created. Editing the passage on step 1 removes the route, so Next is disabled again until the route is recreated. The settings are kept through that. Step 2 only collects settings. It does not download a forecast, run weather routing or call `planTrip`.
+After the map, step 1 collects **when**. Next needs a created route and a valid time.
 
-### Date
+- **Exact time** or **Leave anytime**. Exact keeps **Depart at** or **Arrive by** with one `datetime-local`. Leave anytime shows earliest and latest leave times (inclusive window).
+- Engine window limit: **at most 5 days**, at most 49 sampled departures (`compareDepartures`). The wizard uses hourly samples for windows up to two days, otherwise the engine default (~12 intervals).
+- Leave anytime turns **weather routing on** (required on step 2). Switching weather off while in window mode returns to Exact time.
+- **Zone**, default next full hour, UTC display, and validation are unchanged from the earlier step 2 date UI.
 
-- **Depart at** or **Arrive by**: a segmented control and one `datetime-local` input. It is never both, and there is no time window (that is a later step). Switching the control keeps the entered time and changes what it means.
-- **Zone.** The input is wall-clock time in a zone that is always stated: the device's zone by default (for example Europe/Helsinki), or UTC. A line below the input always shows the UTC equivalent ("Entered in Europe/Helsinki (UTC+02:00) · that is 2026-12-14 17:00 UTC. The engine works in UTC."). Changing the zone keeps the same instant and converts the time shown. The stored value is the local string plus the IANA zone, and the instant is derived from them. A local time skipped by a daylight-saving change is rejected, not guessed.
-- **Default.** Depart at the next full hour after now, in the device zone, labelled "Suggested". An untouched suggestion moves forward when the step is shown again, so it is never in the past. A time the user typed is never changed.
-- **Rounding.** The engine works in whole UTC hours. A departure is rounded up and an arrival is rounded down, and the change is listed in `adjustments` and shown, never silent.
-- **Validation.** A time that has already passed is an error. With weather routing on, a time beyond the 4-day forecast horizon (`WEATHER_HORIZON_DAYS`) is an error.
+## Step 2: Weather and Safety
+
+Step 1's **Next** opens weather, travel mode and hard safety limits. Step 2 does not download a forecast or run the planner.
 
 ### Weather
 
@@ -58,30 +59,42 @@ Step 1's **Next** is enabled only after a route was created. Editing the passage
 
 ### How you travel
 
-- **Motoring** (default), **Sailing**, **Sailing with motoring fallback**. Motoring is the default because it is the engine's own default (`propulsion "fixed"`), so nothing is invented and no threshold is needed at start.
-- **Minimum sailing speed (kn)** appears only for the fallback mode. It is required, with no default, and must be 0.5 to 10 kn (10 kn is the engine's top fixed speed). Sailing only never uses the engine and motoring only never sails, so neither has a speed at which to switch, and the field is hidden for them. The value is kept when hidden. The HR38's motoring speed is not asked here and is not assumed.
+- **Motoring** (default), **Sailing**, **Sailing with motoring fallback**. Motoring is the default because it matches the engine's fixed-speed path. Motoring speed itself is collected in a later step and is never invented here.
+- **Minimum sailing speed (kn)** appears only for the fallback mode. It is required, with no default, and must be 0.5 to 10 kn. It is passed as `minSailingKn` on the `planPassage` draft. Sailing only and motoring only hide the field; the value is kept when hidden.
 - Include tacks and gybes has no effect when motoring; the mapping lists it as ignored.
+
+### Hard safety limits
+
+- **Maximum wind (kn)** and **Maximum waves (m)** — hard crew limits, defaults 25 kn and 2 m. Applied when weather routing is on (`windLimit` / `waveLimit`).
+- **Minimum wave period (s)** — default 4. Passed as `minWavePeriodS`; applied at maximum wave height (see [voyage-rules-handover](voyage-rules-handover.md)).
+- **No night sailing** / **No night arrival** — passed as `noNightSailing` / `noNightArrival`. Daylight uses the NOAA solar model; advisory only.
 
 ### Engine support
 
-Controls the engine cannot honour are still shown, with a visible "Needs engine support (requested)" or "Partly supported" note. They are never dropped silently. The same table is in the page under "What the engine supports today" and in `engineSupport`.
+Audited against `planPassage` / `ScheduleRequest` ([scheduling contract](voyage-schedule-contract.md)). Remaining partial rows keep a "Partly supported" chip. Nothing is dropped silently. The same table is under "What the engine supports today" and in `engineSupport`.
 
 | Option | Status | Engine name |
 | --- | --- | --- |
-| Departure time | partial | `Trip.earliest`/`latest`: whole UTC hours 0 to 23 of one UTC date |
-| Arrival time | partial | `Trip.arriveBy` (hours after 00:00 UTC of the departure date, under 120, `deadlineHour`). A deadline, not planning backwards |
-| Weather routing on/off | missing | no switch in `planTrip`; without a forecast it falls back to bench simulation, which the wizard never uses |
-| Wind ensemble | supported | `downloadBatch(..., includeEnsemble)`, `ensembleFields()`, `rankEnsemble()` |
-| Ocean currents | supported | `downloadBatch(..., includeCurrents)`, `currentField()` passed as `planTrip(currents)` |
-| Tacks and gybes | supported | `planTrip(..., allowTurns)` |
-| Motoring only | supported | propulsion `"fixed"` with `Trip.speed` (2 to 10 kn) |
-| Sailing only | partial | propulsion `"sail"`, bench polar (example data, not HR38) |
-| Sailing with motoring fallback | partial | propulsion `"fallback"`: motors only where the example polar gives zero speed |
-| Minimum sailing speed | missing | no threshold parameter; stored, not passed |
+| Departure time | supported | `planPassage` `departure: { utc }` — exact UTC minutes |
+| Leave anytime (window) | supported | `compareDepartures` window up to five days, sampled departures |
+| Arrival time | supported | `planPassage` `arrival: { utc }` — searches backwards for the latest feasible departure |
+| Weather routing on/off | supported | `weather: "off" \| "forecast"` (no simulation fallback) |
+| Wind ensemble | supported | `downloadBatch(..., includeEnsemble)`, `ensembleFields()`, `rankEnsemble()` (separate from `planPassage`) |
+| Ocean currents | supported | `planPassage` `currents` with a matching forecast batch |
+| Tacks and gybes | supported | `planPassage` `allowTurns` |
+| Motoring only | supported | weather `"off"` `speed`, or `{ kind: "fixed", motorKn }` (2–10 kn; speed from a later step) |
+| Sailing only | partial | `{ kind: "sail", polar? }` — example polar unless a boat polar is supplied |
+| Sailing with motoring fallback | partial | `{ kind: "fallback", motorKn, minSailingKn, polar? }` — threshold supported; polar still example; `motorKn` from a later step |
+| Minimum sailing speed | supported | `minSailingKn` on fallback (0.5–10 kn STW) |
+| Maximum wind | supported | `windLimit` (kn) |
+| Maximum waves | supported | `waveLimit` (m) |
+| Minimum wave period | supported | `minWavePeriodS` — at maximum wave height |
+| No night sailing | supported | `noNightSailing` — daylight for whole underway passage |
+| No night arrival | supported | `noNightArrival` — daylight at destination ETA |
 
 ### Mapping to the engine
 
-`toEngineOptions(settings, {now, departure?})` in `voyage-wizard-settings.ts` is a pure function. It returns errors, or options shaped for the engine's existing types: `date` (UTC midnight), `trip` (a `Partial<Trip>` with `earliest`, `latest` or `arriveBy`), `propulsion`, `allowTurns`, and `forecast` (`needed`, `directional`, `includeCurrents`, `includeEnsemble`, `days`), plus `minSailingKn`, `adjustments`, `ignored` and `gaps`. Arrive-by needs the departure date, so it takes `departure` from a later step and reports a gap until then. It does not fetch anything. A test checks that the result compiles against `Trip` and `Propulsion` and that `planTrip` accepts it on bench weather. Requests to Codex for the missing and partial rows are in `docs/features/voyage-wizard-codex-requests.md`.
+`toEngineOptions(settings, {now, motorKn?, windLimit?, waveLimit?})` in `voyage-wizard-settings.ts` is a pure function. It returns errors, or a `planPassage` draft: `request` (`weather`, `departure` or `arrival`, optional `propulsion` / `currents` / `allowTurns` / `speed`), `forecast` download flags, `needed` (later-step inputs such as `speed`, `motorKn`, `windLimit`, `waveLimit`, `batch`), plus `adjustments`, `ignored` and `gaps`. It does not fetch or call `planPassage`. `toScheduleRequest(options, extras)` completes the draft into a `ScheduleRequest` when every later-step value is present. Do not use the legacy `planTrip` options for the wizard.
 
 ### Step 2 files
 
@@ -105,22 +118,40 @@ Controls the engine cannot honour are still shown, with a visible "Needs engine 
 3. **Structured coverage.** Screen: the map footer and the Create route result. `coverage(view)` returns text only. Please return `{ covered: boolean; reason?: string }` for the route's bounding box so the UI can say "outside coastline data, the land check is not valid here". Example input: a passage near 36.0, 15.0. Unit: boolean. Missing-data behaviour: not covered means unknown, never "clear".
 4. **Typed engine errors.** Screen: error line next to Create route. Only `PointConflict` is typed; the waypoint-limit, 300 NM, and "No continuous passage" errors are plain strings. Please add a `code` field (for example `too-many-waypoints`, `too-long`, `no-passage`, `too-close`) and, for `too-long`, the limit and the actual NM, so the UI can show a precise hint. The UI keeps showing the message text.
 
-- Step 2 time is limited by the engine to whole UTC hours, one date and, for arrival, a deadline. The minimum sailing speed is collected but not yet used by the engine. The sailing polar is an example, not HR38 data.
+- Step 2 maps onto `planPassage`. Motoring speed, wind/wave limits and the forecast batch are later-step inputs (`needed` on the draft). The sailing polar is still an example unless a boat polar is supplied.
 
-- Coverage check (engine, `routeCoverage`): inside the detailed area, a route whose search area contains no coastline polygons is reported as coverage unknown, so the wizard refuses it. This hits open-water passages, for example 38.55, 20.3 to 38.75, 20.25. It is reported to Codex; see `voyage-wizard-codex-requests.md`.
+- Coverage check (engine, `routeCoverage`): open water inside a detailed region can be `covered: true` with zero polygons (Codex, after the earlier open-water follow-up). Outside a detailed region, or on load failure, coverage stays unknown. The wizard still refuses any route with `covered: false`.
 
-## Step 3 integration notes (from Codex, 2026-12-14; step 3 not started)
+## Step 3: Route options (first pass, updated 2026-12-15)
 
-Step 3 is not designed yet. Jani defines it. When it is built:
+Step 2's **Next** is enabled when the settings validate. It opens step 3, which keeps the step 1 corridor and:
 
-- Use `planPassage(grid, request)` from `apps/web/src/voyage-schedule.ts`. Do not use the old `planTrip` options.
-- The new API supports:
-  - exact UTC minutes
-  - planning backwards from an arrival time
-  - explicit weather modes
-- Remove the provisional whole-hour rounding in step 2 (departure rounded up, arrival rounded down) and its UI notes when integrating. Switch `toEngineOptions()` in `voyage-wizard-settings.ts` to build a `planPassage` request.
-- Contracts:
-  - [Scheduling contract](voyage-schedule-contract.md)
-  - [Corridor contract](voyage-corridor-contract.md)
-- Step 2's "Needs engine support (requested)" and "Partly supported" labels should then be rechecked against the new API and removed where they no longer apply.
-- Engine code stays Codex's. Any gaps found go into `voyage-wizard-codex-requests.md`.
+1. Completes the schedule draft with a **prototype motoring speed** of 5 kn and the skipper's **maximum wind / maximum waves** from step 2 (defaults 25 kn / 2 m). Peaks are still shown on each option for review.
+2. If weather routing is on: downloads a forecast for `samplingPoints(grid.position)` via `downloadBatch(..., allowPartial: true)` so incomplete provider columns can still feed advisories. Never falls back to simulation; never caches a partial download.
+3. Timing path:
+   - **Leave anytime** → `compareDepartures(grid, request)` over the window (hourly samples up to two days, else engine default). Cards for Preferred / Earliest / Fastest / Gentlest (duplicates merged).
+   - **Exact time** → `planWithAdvisories(grid, request)`: strict search first; if limits block, `advisory: "exceeded"`; if no complete forecast solution, `advisory: "estimate"`. Leaving the step cancels the search.
+4. Shows a full options map plus one details card for the map selection:
+   - Weather off → one timing estimate with the corridor track on the map.
+   - Leave anytime → sampled window winners with a note that not every minute was tried. If none work, step 3 shows a diagnostic: how many samples failed by class (limits / forecast gap / beyond forecast / deadline), aggregated engine constraint codes (e.g. waves over 2 m), and a few example leave times.
+   - While weather downloads or routes calculate, step 3 shows a progress bar with **Weather data** / **Route calculation** phases (weather phase omitted when routing is off). Status text names the current work.
+   - Exact weather success → map tracks from `highlights` / `plan.options` `positions`; preferred starts selected. Details show leave/arrive, miles, **Point of sail**, **Waves** (period in the centre is at the peak wave height, not the route-wide minimum), **Wind**, and **Current** (when currents were modelled: head / tail / cross donut with max current and max wind-against-current in the centre). Legend shares use percentages. Colours: close/head red, beam/tail green, downwind yellow, motor/cross/quartering blue, following seas green, beam seas yellow. Each chart has a **Show on map** control that colour-codes the selected track by that chart’s categories; Point of sail also marks tacks (T) and gybes (G); Current map mode draws wind-against-current legs thicker in the warning colour.
+   - **Compare options** (enabled when two or more cards exist) opens a full comparison table: columns are options, rows are the same measures as the details card (passage totals, Point of sail / Waves / Wind / Current subfactors, plus peak/max rows). Horizontal bars use the chart colour scheme and scale across options in each row. Column headers select the option for the map and details card. The header row and Measure column stay sticky while scrolling.
+   - Step 1 and step 3 maps include **Full** screen (Fullscreen API with a CSS fallback) so the chart can fill a phone screen.
+   - Advisories → map tracks from advisory `positions`; details show warnings and affected segments.
+   - Selection is from the map only (numbered tracks). The details card follows that choice.
+5. Ensemble comparison (`result.assess()`) remains a later extension.
+
+### Step 3 files
+
+- `apps/web/src/voyage-wizard-results.ts`: defaults, error text, option cards and track helpers.
+- `apps/web/src/voyage-wizard-results-view.ts`: download, plan, status, list and options map host.
+- `apps/web/src/voyage-wizard-options-map.ts`: read-only multi-option map (selected solid, others dashed).
+- `apps/web/src/voyage-wizard-view.ts`: third step in the shell; keeps the corridor from step 1.
+- Tests: `apps/web/test/voyage-wizard-results.test.ts`, `voyage-wizard-step3.test.ts`.
+
+### Later extensions
+
+- Collect motoring speed and optional wind/wave limits from the skipper instead of the open prototype defaults.
+- Ensemble comparison and `result.assess()` when the skipper asks.
+- Contracts: [Scheduling contract](voyage-schedule-contract.md) (includes weather advisories), [Corridor contract](voyage-corridor-contract.md).

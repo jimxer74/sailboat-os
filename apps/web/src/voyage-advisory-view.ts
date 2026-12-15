@@ -1,4 +1,7 @@
 import type { Advisory } from "./voyage-advisory";
+import {
+  buildRouteMapPaint, passageCurrents, passageMix, passageWaves, passageWinds, passageWeather,
+} from "./voyage-wizard-results";
 
 type Estimate = Extract<Advisory, { advisory: "estimate" }>;
 type Screened = Extract<Advisory, { advisory: "exceeded" }>["options"][number];
@@ -18,6 +21,14 @@ function warnings(result: Advisory, item: Estimate | Screened) {
   if (first) notes.push(`First segment over limits starts ${first.fromNm.toFixed(1)} NM from departure at ${first.startUtc.slice(0, 16).replace("T", " ")} UTC.`);
   if (result.advisory === "estimate" && result.lateMinutes)
     notes.push(`Estimated arrival misses the requested deadline by ${Math.ceil(result.lateMinutes)} min.`);
+  if (result.advisory === "estimate" && result.violations?.length) {
+    const text = {
+      period: "Wave period too short at maximum height",
+      night: "Part of the route falls after dark",
+      "night-arrival": "Arrival falls after dark",
+    } as Record<string, string>;
+    for (const code of result.violations) notes.push(text[code] ?? code);
+  }
   return notes;
 }
 
@@ -30,16 +41,30 @@ export function advisorySummary(result: Advisory) {
         `Timing uses the checked track at a constant ${result.speed} kn. Sailing performance and currents are excluded from this estimate.`,
       cards: [{ id: "estimate", label: "Route estimate", selected: false, weatherUsed: false,
         leaveUtc: result.departureUtc, arriveUtc: result.arrivalUtc, miles: result.miles, hours: result.miles / result.speed,
-        peakWind: result.wind ?? undefined, peakWave: result.wave ?? undefined }] };
+        peakWind: result.wind ?? undefined, peakWave: result.wave ?? undefined,
+        positions: result.positions,
+        mix: passageMix({ motorHours: result.miles / result.speed }, result.miles / result.speed) }] };
   }
   return { weatherUsed: true, defaultsNote, horizonUtc: result.horizonUtc,
     sourceNote: "Forecast routes for comparison only. No option met all limits at the times checked.",
     polarNote: result.polarSource === "example" ? "Sailing speeds use an example polar." : undefined,
-    cards: result.options.map((o, i) => ({
-      id: "review-" + i, label: o.label, selected: false, weatherUsed: true, leaveUtc: result.departureUtc,
-      arriveUtc: o.arrivalUtc, hours: o.route.arrival - o.route.departure, miles: o.route.miles,
-      peakWind: o.route.peakWind, peakWave: o.route.peakWave, motorHours: o.route.motorHours || undefined,
-    })) };
+    cards: result.options.map((o, i) => {
+      const weather = passageWeather(o.route);
+      const hours = o.route.arrival - o.route.departure;
+      return {
+        id: "review-" + i, label: o.label, selected: false, weatherUsed: true, leaveUtc: result.departureUtc,
+        arriveUtc: o.arrivalUtc, hours, miles: o.route.miles,
+        peakWind: weather.peakWind, peakWave: weather.peakWave,
+        peakWindFrom: weather.peakWindFrom, peakWaveFrom: weather.peakWaveFrom,
+        motorHours: o.route.motorHours || undefined,
+        positions: o.positions,
+        mix: passageMix(o.route, hours),
+        waves: passageWaves(o.route),
+        winds: passageWinds(o.route),
+        currents: passageCurrents(o.route),
+        mapPaint: buildRouteMapPaint(o.positions, o.route),
+      };
+    }) };
 }
 
 const labels = {

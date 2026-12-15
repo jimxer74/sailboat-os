@@ -1,0 +1,742 @@
+import { advisorySummary, appendAdvisory } from "./voyage-advisory-view";
+import { coastline } from "./voyage-corridor";
+import { downloadBatch, type Forecast } from "./ionian-forecast";
+import type { Corridor } from "./voyage-corridor";
+import { planWithAdvisories, type Advisory } from "./voyage-advisory";
+import { type ScheduleRequest } from "./voyage-schedule";
+import { compareDepartures } from "./voyage-window";
+import { samplingPoints } from "./voyage-weather";
+import {
+  describeSettings, parseMaxWave, parseMaxWind, toEngineOptions, toScheduleRequest, type Settings,
+} from "./voyage-wizard-settings";
+import {
+  OPEN_WAVE_LIMIT_M, OPEN_WIND_LIMIT_KN, PROTOTYPE_SPEED_KN,
+  cardSummary, cardWeather, corridorReady, formatDurationHours, scheduleErrorText,
+  summarizeDepartureWindow, summarizePassage,
+  type CardMapPaint, type CurrentMix, type MapPaintMode, type PassageMix, type PassageResult, type ResultCard,
+  type ResultsSummary, type WaveMix, type WindMix,
+} from "./voyage-wizard-results";
+import { wizardOptionsMap, type OptionsMapDeps } from "./voyage-wizard-options-map";
+import { canCompareOptions, renderCompareView } from "./voyage-wizard-compare-view";
+
+function ensureSelection(summary: ResultsSummary): ResultsSummary {
+  if (!summary.cards.length || summary.cards.some(c => c.selected)) return summary;
+  return { ...summary, cards: summary.cards.map((c, i) => ({ ...c, selected: i === 0 })) };
+}
+
+type ChartPart = { cls: string; hours: number; label: string };
+
+type MapColorHooks = {
+  mode: MapPaintMode | undefined;
+  toggle: (mode: MapPaintMode) => void;
+  paint: CardMapPaint | undefined;
+};
+
+const MAP_TOGGLE_ICON =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
+  '<path fill="currentColor" d="M3 5.5 9 3l6 2.5L21 3v15.5L15 21l-6-2.5L3 21V5.5zm2 1.2v11.1l4-1.5V5.2L5 6.7zm6-.9v11.1l4 1.7V7.5L11 5.8zm6 1.9v11.2l2-1V5.8l-2 1.1z"/>' +
+  "</svg>";
+
+function mapModeLabel(mode: MapPaintMode) {
+  return mode === "sail" ? "Point of sail" : mode === "waves" ? "Waves" : mode === "wind" ? "Wind" : "Current";
+}
+
+function segmentsForMode(paint: CardMapPaint | undefined, mode: MapPaintMode) {
+  if (!paint) return [];
+  if (mode === "sail") return paint.sail;
+  if (mode === "waves") return paint.waves;
+  if (mode === "wind") return paint.wind;
+  return paint.current;
+}
+
+const SAIL_SEGMENTS: { key: keyof Pick<PassageMix, "closeH" | "beamH" | "downwindH" | "motorH">; label: string; cls: string }[] = [
+  { key: "closeH", label: "Close", cls: "wz-mix-red" },
+  { key: "beamH", label: "Beam", cls: "wz-mix-green" },
+  { key: "downwindH", label: "Downwind", cls: "wz-mix-yellow" },
+  { key: "motorH", label: "Motor", cls: "wz-mix-blue" },
+];
+
+const WAVE_SEGMENTS: { key: keyof Pick<WaveMix, "headH" | "beamH" | "quarterH" | "followH">; label: string; cls: string }[] = [
+  { key: "headH", label: "Head seas", cls: "wz-mix-red" },
+  { key: "beamH", label: "Beam seas", cls: "wz-mix-yellow" },
+  { key: "quarterH", label: "Quartering seas", cls: "wz-mix-blue" },
+  { key: "followH", label: "Following seas", cls: "wz-mix-green" },
+];
+
+const WIND_SEGMENTS: { key: keyof Pick<WindMix, "lightH" | "moderateH" | "strongH" | "galeH">; label: string; cls: string }[] = [
+  { key: "lightH", label: "Light 0–10 kn", cls: "wz-mix-green" },
+  { key: "moderateH", label: "Moderate 10–20 kn", cls: "wz-mix-yellow" },
+  { key: "strongH", label: "Strong 20–30 kn", cls: "wz-mix-blue" },
+  { key: "galeH", label: "Gale 30+ kn", cls: "wz-mix-red" },
+];
+
+const CURRENT_SEGMENTS: { key: keyof Pick<CurrentMix, "headH" | "tailH" | "crossH">; label: string; cls: string }[] = [
+  { key: "headH", label: "Head current", cls: "wz-mix-red" },
+  { key: "tailH", label: "Tail current", cls: "wz-mix-green" },
+  { key: "crossH", label: "Cross current", cls: "wz-mix-blue" },
+];
+
+function formatMixPercent(hours: number, total: number) {
+  if (!(total > 0) || !(hours >= 0) || !Number.isFinite(hours) || !Number.isFinite(total)) return "—";
+  return Math.round((100 * hours) / total) + "%";
+}
+
+const DONUT_R = 34;
+const DONUT_C = 2 * Math.PI * DONUT_R;
+
+function appendDonut(doc: Document, parts: ChartPart[], center: string[]) {
+  const svg = doc.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "wz-mix-donut");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("aria-hidden", "true");
+  const track = doc.createElementNS("http://www.w3.org/2000/svg", "circle");
+  track.setAttribute("class", "wz-mix-donut-track");
+  track.setAttribute("cx", "50");
+  track.setAttribute("cy", "50");
+  track.setAttribute("r", String(DONUT_R));
+  track.setAttribute("fill", "none");
+  track.setAttribute("stroke-width", "14");
+  svg.append(track);
+  const ring = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+  ring.setAttribute("transform", "rotate(-90 50 50)");
+  let offset = 0;
+  const basis = parts.reduce((s, p) => s + p.hours, 0);
+  if (basis > 0) {
+    for (const part of parts) {
+      const len = DONUT_C * (part.hours / basis);
+      const arc = doc.createElementNS("http://www.w3.org/2000/svg", "circle");
+      arc.setAttribute("class", "wz-mix-donut-arc " + part.cls);
+      arc.setAttribute("cx", "50");
+      arc.setAttribute("cy", "50");
+      arc.setAttribute("r", String(DONUT_R));
+      arc.setAttribute("fill", "none");
+      arc.setAttribute("stroke-width", "14");
+      arc.setAttribute("stroke-dasharray", len.toFixed(2) + " " + Math.max(0, DONUT_C - len).toFixed(2));
+      arc.setAttribute("stroke-dashoffset", (-offset).toFixed(2));
+      arc.setAttribute("stroke-linecap", "butt");
+      ring.append(arc);
+      offset += len;
+    }
+  }
+  svg.append(ring);
+  const lines = center.filter(Boolean);
+  const startY = lines.length > 1 ? 46 : 50;
+  lines.forEach((text, i) => {
+    const label = doc.createElementNS("http://www.w3.org/2000/svg", "text");
+    label.setAttribute("class", i === 0 ? "wz-mix-donut-total" : "wz-mix-donut-sub");
+    label.setAttribute("x", "50");
+    label.setAttribute("y", String(startY + i * 12));
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("dominant-baseline", "central");
+    label.textContent = text;
+    svg.append(label);
+  });
+  return svg;
+}
+
+function appendChart(doc: Document, host: HTMLElement, opts: {
+  title: string;
+  aria: string;
+  parts: ChartPart[];
+  center: string[];
+  emptyLegend?: string;
+  mapMode?: MapPaintMode;
+  mapHooks?: MapColorHooks;
+}) {
+  const section = doc.createElement("section");
+  section.className = "wz-chart-block";
+  const heading = doc.createElement("div");
+  heading.className = "wz-chart-heading";
+  const title = doc.createElement("h4");
+  title.className = "wz-chart-title";
+  title.textContent = opts.title;
+  heading.append(title);
+  if (opts.mapMode && opts.mapHooks) {
+    const available = segmentsForMode(opts.mapHooks.paint, opts.mapMode).length > 0;
+    const on = opts.mapHooks.mode === opts.mapMode;
+    const toggle = doc.createElement("button");
+    toggle.type = "button";
+    toggle.className = "wz-map-toggle" + (on ? " wz-map-toggle-on" : "");
+    toggle.disabled = !available;
+    toggle.setAttribute("aria-pressed", String(on));
+    toggle.setAttribute("aria-label", (on ? "Hide " : "Show ") + opts.title + " on map");
+    toggle.title = available ? (on ? "Hide on map" : "Show on map") : "No map segments for this chart";
+    toggle.innerHTML = MAP_TOGGLE_ICON;
+    toggle.addEventListener("click", () => opts.mapHooks!.toggle(opts.mapMode!));
+    heading.append(toggle);
+  }
+  const wrap = doc.createElement("div");
+  wrap.className = "wz-mix";
+  wrap.setAttribute("role", "img");
+  wrap.setAttribute("aria-label", opts.aria);
+
+  const legend = doc.createElement("ul");
+  legend.className = "wz-mix-legend";
+  const partTotal = opts.parts.reduce((s, p) => s + p.hours, 0);
+  for (const seg of opts.parts) {
+    const li = doc.createElement("li");
+    const swatch = doc.createElement("span");
+    swatch.className = "wz-mix-swatch " + seg.cls;
+    swatch.setAttribute("aria-hidden", "true");
+    const text = doc.createElement("span");
+    text.className = "wz-mix-legend-text";
+    text.textContent = seg.label + " " + formatMixPercent(seg.hours, partTotal);
+    li.append(swatch, text);
+    legend.append(li);
+  }
+  if (!opts.parts.length && opts.emptyLegend) {
+    const li = doc.createElement("li");
+    const text = doc.createElement("span");
+    text.className = "wz-mix-legend-text";
+    text.textContent = opts.emptyLegend;
+    li.append(text);
+    legend.append(li);
+  }
+
+  const chart = doc.createElement("div");
+  chart.className = "wz-mix-chart";
+  chart.append(appendDonut(doc, opts.parts, opts.center));
+  wrap.append(legend, chart);
+  section.append(heading, wrap);
+  host.append(section);
+}
+
+function appendSailChart(doc: Document, host: HTMLElement, mix: PassageMix, mapHooks?: MapColorHooks) {
+  const total = mix.totalH > 0 ? mix.totalH : SAIL_SEGMENTS.reduce((s, seg) => s + mix[seg.key], 0);
+  const parts = SAIL_SEGMENTS
+    .map(seg => ({ ...seg, hours: mix[seg.key] }))
+    .filter(seg => seg.hours > 1e-6);
+  const basis = parts.reduce((s, p) => s + p.hours, 0) || total;
+  appendChart(doc, host, {
+    title: "Point of sail",
+    aria: "Point of sail · " + formatDurationHours(total) +
+      ". Close " + formatMixPercent(mix.closeH, basis) + ", beam " + formatMixPercent(mix.beamH, basis) +
+      ", downwind " + formatMixPercent(mix.downwindH, basis) + ", motor " + formatMixPercent(mix.motorH, basis) + ".",
+    parts,
+    center: [formatDurationHours(total)],
+    emptyLegend: "Underway " + formatDurationHours(total),
+    mapMode: "sail",
+    mapHooks,
+  });
+}
+
+function appendWaveChart(doc: Document, host: HTMLElement, waves: WaveMix, mapHooks?: MapColorHooks) {
+  const parts = WAVE_SEGMENTS
+    .map(seg => ({ ...seg, hours: waves[seg.key] }))
+    .filter(seg => seg.hours > 1e-6);
+  const basis = parts.reduce((s, p) => s + p.hours, 0);
+  const peak = waves.peakWaveM !== undefined ? waves.peakWaveM.toFixed(1) + " m" : "";
+  const period = waves.minPeriodS !== undefined ? "min " + Math.round(waves.minPeriodS) + " s" : "";
+  const center = [peak, period].filter(Boolean);
+  if (!center.length && basis > 0) center.push("100%");
+  appendChart(doc, host, {
+    title: "Waves",
+    aria: "Waves · peak " + (peak || "unknown") + ", " + (period || "period unknown") +
+      ". Head " + formatMixPercent(waves.headH, basis) + ", beam " + formatMixPercent(waves.beamH, basis) +
+      ", quartering " + formatMixPercent(waves.quarterH, basis) + ", following " + formatMixPercent(waves.followH, basis) + ".",
+    parts,
+    center,
+    emptyLegend: parts.length ? undefined : (peak ? "Peak " + peak : "Wave direction unavailable"),
+    mapMode: "waves",
+    mapHooks,
+  });
+}
+
+function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHooks?: MapColorHooks) {
+  const parts = WIND_SEGMENTS
+    .map(seg => ({ ...seg, hours: winds[seg.key] }))
+    .filter(seg => seg.hours > 1e-6);
+  const basis = parts.reduce((s, p) => s + p.hours, 0);
+  const peak = winds.peakWindKn !== undefined ? Math.round(winds.peakWindKn) + " kn" : "";
+  const gust = winds.peakGustKn !== undefined ? "gust " + Math.round(winds.peakGustKn) + " kn" : "";
+  const center = [peak, gust].filter(Boolean);
+  if (!center.length && basis > 0) center.push("100%");
+  appendChart(doc, host, {
+    title: "Wind",
+    aria: "Wind · max " + (peak || "unknown") + (gust ? ", " + gust : ", gust unavailable") +
+      ". Light " + formatMixPercent(winds.lightH, basis) + ", moderate " + formatMixPercent(winds.moderateH, basis) +
+      ", strong " + formatMixPercent(winds.strongH, basis) + ", gale " + formatMixPercent(winds.galeH, basis) + ".",
+    parts,
+    center,
+    emptyLegend: parts.length ? undefined : (peak ? "Max " + peak : "Wind samples unavailable"),
+    mapMode: "wind",
+    mapHooks,
+  });
+}
+
+function appendCurrentChart(doc: Document, host: HTMLElement, currents: CurrentMix, mapHooks?: MapColorHooks) {
+  const parts = CURRENT_SEGMENTS
+    .map(seg => ({ ...seg, hours: currents[seg.key] }))
+    .filter(seg => seg.hours > 1e-6);
+  const basis = parts.reduce((s, p) => s + p.hours, 0);
+  const max = currents.maxCurrentKn !== undefined && currents.maxCurrentKn > 0
+    ? currents.maxCurrentKn.toFixed(1) + " kn"
+    : "";
+  const oppose = currents.maxOpposingKn !== undefined && currents.maxOpposingKn > 0
+    ? currents.maxOpposingKn.toFixed(1) + " kn vs wind"
+    : "";
+  const center: string[] = [];
+  if (max) {
+    center.push(max);
+    center.push(oppose || "max");
+  } else if (oppose) {
+    center.push(oppose.replace(" vs wind", ""), "against wind");
+  } else if (basis > 0) {
+    center.push("100%");
+  }
+  appendChart(doc, host, {
+    title: "Current",
+    aria: "Current · " + (max ? "max " + max : "max unknown") +
+      (oppose ? ", " + oppose : ", no wind-against-current sample") +
+      ". Head " + formatMixPercent(currents.headH, basis) + ", tail " + formatMixPercent(currents.tailH, basis) +
+      ", cross " + formatMixPercent(currents.crossH, basis) + ".",
+    parts,
+    center,
+    emptyLegend: parts.length ? undefined : (max || oppose || "Current samples unavailable"),
+    mapMode: "current",
+    mapHooks,
+  });
+}
+
+function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks) {
+  const article = doc.createElement("article");
+  article.className = "wz-option wz-selected";
+  article.setAttribute("data-option", card.id);
+  const title = doc.createElement("h3");
+  title.textContent = card.label;
+  const body = doc.createElement("p");
+  body.textContent = cardSummary(card);
+  article.append(title, body);
+  if (card.mix) appendSailChart(doc, article, card.mix, mapHooks);
+  if (card.waves) appendWaveChart(doc, article, card.waves, mapHooks);
+  if (card.winds) appendWindChart(doc, article, card.winds, mapHooks);
+  if (card.currents) appendCurrentChart(doc, article, card.currents, mapHooks);
+  const weatherLine = cardWeather(card);
+  if (weatherLine) {
+    const weather = doc.createElement("p");
+    weather.className = "wz-pass-weather";
+    weather.textContent = weatherLine;
+    article.append(weather);
+  }
+  if (advisory) {
+    const index = advisory.advisory === "exceeded"
+      ? Math.max(0, advisory.options.findIndex((_, i) => card.id === "review-" + i))
+      : 0;
+    appendAdvisory(doc, article, advisory, index);
+  }
+  host.append(article);
+}
+
+export type ResultsDeps = OptionsMapDeps & {
+  now: () => number;
+  fetch: typeof fetch;
+  download: typeof downloadBatch;
+  plan: typeof planWithAdvisories;
+  compare: typeof compareDepartures;
+};
+
+export const defaultResultsDeps = (): ResultsDeps => ({
+  now: () => Date.now(),
+  fetch: globalThis.fetch.bind(globalThis),
+  download: downloadBatch,
+  plan: planWithAdvisories,
+  compare: compareDepartures,
+  loadLand: view => coastline(view),
+});
+
+export type RunArgs = {
+  grid: Corridor;
+  settings: Settings;
+};
+
+type ProgressPhase = "idle" | "weather" | "route";
+
+/** Step 3: download forecast if needed, call planWithAdvisories, show option cards + options map. */
+export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps()) {
+  let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
+  let statusText = "";
+  let busy = false;
+  let progressPhase: ProgressPhase = "idle";
+  let needsWeather = false;
+  let abort: AbortController | undefined;
+  let token = 0;
+  let mapColorMode: MapPaintMode | undefined;
+  const listeners: (() => void)[] = [];
+
+  const root = doc.createElement("section");
+  root.className = "wz-step wz-step3";
+  root.setAttribute("data-step", "3");
+  root.setAttribute("aria-labelledby", "wz-s3-title");
+  root.innerHTML =
+    '<h2 id="wz-s3-title" class="wz-step-title" tabindex="-1">Route options</h2>' +
+    '<p class="wz-recap"></p>' +
+    '<p class="wz-defaults"></p>' +
+    '<p class="wz-source"></p>' +
+    '<div class="wz-progress" hidden>' +
+    '<div class="wz-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Working">' +
+    '<div class="wz-progress-pulse"></div></div>' +
+    '<ol class="wz-progress-phases">' +
+    '<li data-phase="weather">Weather data</li>' +
+    '<li data-phase="route">Route calculation</li>' +
+    "</ol></div>" +
+    '<p class="wz-status wz-s3-status" role="status"></p>' +
+    '<div class="wz-s3-tools">' +
+    '<button type="button" class="wz-compare-open" disabled>Compare options</button>' +
+    "</div>" +
+    '<div class="wz-s3-main">' +
+    '<div class="wz-s3-body">' +
+    '<div class="wz-s3-map-host" hidden></div>' +
+    '<div class="wz-s3-list">' +
+    '<div class="wz-options"></div>' +
+    '<p class="wz-empty" hidden></p>' +
+    '<p class="wz-diag" hidden></p>' +
+    '<p class="wz-polar" hidden></p>' +
+    '<p class="wz-horizon" hidden></p>' +
+    '<p class="wz-note">Advisory only · Never use for navigation. Depths and restrictions are unavailable.</p>' +
+    "</div></div></div>";
+
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+  const options = $(".wz-options");
+  const empty = $(".wz-empty");
+  const status = $(".wz-s3-status");
+  const progress = $(".wz-progress");
+  const progressBar = $(".wz-progress-bar");
+  const mapHost = $(".wz-s3-map-host");
+  const main = $(".wz-s3-main");
+  const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
+  const optionsMap = wizardOptionsMap(doc, deps);
+  mapHost.append(optionsMap.element);
+  const compare = renderCompareView(doc);
+  root.append(compare);
+
+  function selectCard(id: string) {
+    if (!summary?.cards.some(c => c.id === id)) return;
+    if (summary.cards.find(c => c.selected)?.id === id) return;
+    summary = {
+      ...summary,
+      cards: summary.cards.map(c => ({ ...c, selected: c.id === id })),
+    };
+    const next = summary.cards.find(c => c.id === id);
+    if (mapColorMode && !segmentsForMode(next?.mapPaint, mapColorMode).length) mapColorMode = undefined;
+    compare.setCards(summary.cards);
+    paint();
+    listeners.forEach(l => l());
+  }
+
+  function closeCompare() {
+    compare.hide();
+    paint();
+  }
+
+  function openCompare() {
+    if (!canCompareOptions(summary?.cards)) return;
+    compare.setCards(summary!.cards);
+    compare.show();
+    paint();
+  }
+
+  compare.onSelect(selectCard);
+  compare.onClose(closeCompare);
+  compareOpen.addEventListener("click", openCompare);
+
+  function toggleMapColor(mode: MapPaintMode) {
+    mapColorMode = mapColorMode === mode ? undefined : mode;
+    paint();
+    listeners.forEach(l => l());
+  }
+
+  function applyMapColoring(card: ResultCard | undefined) {
+    if (!card?.mapPaint || !mapColorMode) {
+      optionsMap.setColoring(undefined);
+      return;
+    }
+    const segments = segmentsForMode(card.mapPaint, mapColorMode);
+    if (!segments.length) {
+      optionsMap.setColoring(undefined);
+      return;
+    }
+    optionsMap.setColoring({
+      label: mapModeLabel(mapColorMode),
+      segments,
+      manoeuvres: mapColorMode === "sail" ? card.mapPaint.manoeuvres : undefined,
+    });
+  }
+
+  optionsMap.onSelect(selectCard);
+
+  function paintProgress() {
+    progress.hidden = !busy;
+    root.setAttribute("aria-busy", String(busy));
+    progressBar.setAttribute("aria-valuetext", statusText || (busy ? "Working" : "Idle"));
+    progress.classList.toggle("wz-progress-weather", needsWeather);
+    for (const li of progress.querySelectorAll<HTMLElement>("[data-phase]")) {
+      const phase = li.dataset.phase as "weather" | "route";
+      const skipWeather = phase === "weather" && !needsWeather;
+      li.hidden = skipWeather;
+      let state: "pending" | "current" | "done" = "pending";
+      if (skipWeather || progressPhase === "idle") state = "pending";
+      else if (progressPhase === phase) state = "current";
+      else if (phase === "weather" && progressPhase === "route") state = "done";
+      li.dataset.state = state;
+      if (state === "current") li.setAttribute("aria-current", "step");
+      else li.removeAttribute("aria-current");
+    }
+  }
+
+  function paint() {
+    status.textContent = statusText;
+    status.hidden = !statusText;
+    status.classList.toggle("wz-bad", !!statusText && !busy && !summary?.cards.length);
+    status.classList.toggle("wz-working", busy);
+    paintProgress();
+    $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
+    $(".wz-source").textContent = summary?.sourceNote ?? "";
+    const polar = $(".wz-polar");
+    polar.hidden = !summary?.polarNote;
+    polar.textContent = summary?.polarNote ?? "";
+    const horizon = $(".wz-horizon");
+    horizon.hidden = !summary?.horizonUtc;
+    horizon.textContent = summary?.horizonUtc ? "Forecast usable until " + summary.horizonUtc.slice(0, 16).replace("T", " ") + " UTC." : "";
+    empty.hidden = !summary?.emptyReason;
+    empty.textContent = summary?.emptyReason ?? "";
+    const diag = $(".wz-diag");
+    diag.hidden = !summary?.diagNote;
+    diag.textContent = summary?.diagNote ?? "";
+    options.replaceChildren();
+    const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
+    if (selected) {
+      appendDetails(doc, options, selected, summary?.advisory, {
+        mode: mapColorMode,
+        toggle: toggleMapColor,
+        paint: selected.mapPaint,
+      });
+    }
+
+    const tracks = (summary?.cards ?? [])
+      .filter(c => (c.positions?.length ?? 0) >= 2)
+      .map(c => ({
+        id: c.id,
+        label: c.label,
+        positions: c.positions!,
+        selected: c.selected,
+      }));
+    const showMap = tracks.length > 0;
+    mapHost.hidden = !showMap;
+    if (showMap) {
+      optionsMap.setTracks(tracks);
+      optionsMap.remeasure();
+      applyMapColoring(selected);
+    } else {
+      optionsMap.setTracks([]);
+      optionsMap.setColoring(undefined);
+    }
+
+    const comparable = canCompareOptions(summary?.cards);
+    compareOpen.disabled = !comparable || busy;
+    compareOpen.title = comparable
+      ? "Open a side-by-side comparison of all route options"
+      : "Need at least two route options to compare";
+    if (summary?.cards) compare.setCards(summary.cards);
+    if (!comparable && compare.open) {
+      compare.hide();
+    }
+    main.hidden = compare.open;
+    compareOpen.hidden = compare.open;
+  }
+
+  function setStatus(text: string) {
+    statusText = text;
+    paint();
+    listeners.forEach(l => l());
+  }
+
+  function setPhase(phase: ProgressPhase, text: string) {
+    progressPhase = phase;
+    setStatus(text);
+  }
+
+  async function run(args: RunArgs) {
+    if (!corridorReady(args.grid)) {
+      summary = undefined;
+      setStatus("Create a covered route on step 1 before calculating options.");
+      return;
+    }
+    abort?.abort();
+    abort = new AbortController();
+    const signal = abort.signal;
+    const mine = ++token;
+    busy = true;
+    summary = undefined;
+    mapColorMode = undefined;
+    needsWeather = !!args.settings.weather;
+    progressPhase = "idle";
+    if (compare.open) closeCompare();
+    setStatus("Preparing…");
+
+    const windLimit = parseMaxWind(args.settings.maxWindKn) ?? OPEN_WIND_LIMIT_KN;
+    const waveLimit = parseMaxWave(args.settings.maxWaveM) ?? OPEN_WAVE_LIMIT_M;
+    const mapped = toEngineOptions(args.settings, {
+      now: deps.now(),
+      motorKn: PROTOTYPE_SPEED_KN,
+      windLimit,
+      waveLimit,
+    });
+    if (!mapped.ok) {
+      busy = false;
+      progressPhase = "idle";
+      setStatus([
+        mapped.errors.time, mapped.errors.minSailingKn,
+        mapped.errors.maxWindKn, mapped.errors.maxWaveM, mapped.errors.minWavePeriodS,
+      ].filter(Boolean).join(" "));
+      return;
+    }
+
+    needsWeather = mapped.options.request.weather === "forecast";
+    let batch: Forecast[] | undefined;
+    try {
+      if (needsWeather) {
+        setPhase("weather", args.settings.currents
+          ? "Downloading wind, waves and currents…"
+          : "Downloading wind and waves…" + (args.settings.ensemble ? " Including ensemble members…" : ""));
+        const points = samplingPoints(args.grid.position);
+        try {
+          const downloaded = await deps.download(
+            points, deps.fetch, deps.now, true,
+            mapped.options.forecast.includeCurrents,
+            mapped.options.forecast.includeEnsemble,
+            mapped.options.forecast.days, true,
+          );
+          if (mine !== token || signal.aborted) return;
+          batch = downloaded.forecasts;
+        } catch {
+          if (mine !== token || signal.aborted) return;
+          // Preserve the checked track even when the network or provider fails.
+          batch = undefined;
+        }
+        setPhase("route", "Calculating route options…");
+      } else {
+        setPhase("route", "Calculating timing…");
+      }
+
+      const draft = mapped.options.request;
+      const request: ScheduleRequest | undefined = draft.weather === "forecast" && !batch?.length ? {
+        weather: "forecast",
+        departure: draft.departure, arrival: draft.arrival, window: draft.window,
+        windLimit, waveLimit,
+        propulsion: { kind: "fixed", motorKn: PROTOTYPE_SPEED_KN },
+        ...(draft.minWavePeriodS !== undefined ? { minWavePeriodS: draft.minWavePeriodS } : {}),
+        ...(draft.noNightSailing ? { noNightSailing: true } : {}),
+        ...(draft.noNightArrival ? { noNightArrival: true } : {}),
+      } : toScheduleRequest(mapped.options, {
+        speed: PROTOTYPE_SPEED_KN,
+        motorKn: PROTOTYPE_SPEED_KN,
+        windLimit,
+        waveLimit,
+        batch,
+      });
+      if (!request) {
+        busy = false;
+        progressPhase = "idle";
+        setStatus("Missing speed for the schedule draft. This prototype should supply it automatically.");
+        return;
+      }
+      const withSignal: ScheduleRequest = { ...request, signal, now: deps.now() };
+      const limitsExtras = {
+        speedKn: PROTOTYPE_SPEED_KN,
+        windLimitKn: windLimit,
+        waveLimitM: waveLimit,
+        limitsOpen: false as const,
+        includeCurrents: args.settings.currents,
+        grid: args.grid,
+      };
+
+      if (mapped.options.search === "window" && withSignal.weather === "forecast" && withSignal.window && batch?.length) {
+        setPhase("route", "Comparing leave times in the window…");
+        const compared = await deps.compare(args.grid, {
+          ...withSignal,
+          window: withSignal.window,
+          stepMinutes: draft.stepMinutes,
+          signal,
+          now: deps.now(),
+        });
+        if (mine !== token || signal.aborted) return;
+        summary = ensureSelection(summarizeDepartureWindow(compared, limitsExtras));
+        busy = false;
+        progressPhase = "idle";
+        setStatus(summary.cards.length
+          ? "Compared leave window · " + summary.cards.length + " highlighted option" + (summary.cards.length === 1 ? "" : "s") + "."
+          : (summary.emptyReason ?? "No options in this window."));
+        return;
+      }
+
+      const result = await deps.plan(args.grid, withSignal) as PassageResult | Advisory;
+      if (mine !== token || signal.aborted) return;
+      if ("advisory" in result) {
+        summary = { ...ensureSelection(advisorySummary(result)), advisory: result };
+        busy = false;
+        progressPhase = "idle";
+        setStatus(result.advisory === "estimate" ? "Route estimate only · review gaps and limits" :
+          "Weather limits exceeded · review each option");
+        return;
+      }
+      const highlightRows = result.weatherUsed && typeof result.highlights === "function"
+        ? result.highlights(signal)
+        : undefined;
+      summary = ensureSelection(summarizePassage(result, {
+        ...limitsExtras,
+        includeEnsemble: args.settings.ensemble && !!batch?.[0]?.members,
+        highlights: highlightRows,
+      }));
+      if (result.weatherUsed && args.settings.ensemble && !batch?.[0]?.members)
+        summary.sourceNote += " Wind ensemble unavailable.";
+      busy = false;
+      progressPhase = "idle";
+      setStatus(summary.cards.length
+        ? (summary.weatherUsed ? summary.cards.length + " route option" + (summary.cards.length === 1 ? "" : "s") + "." : "Timing estimate ready.")
+        : (summary.emptyReason ?? "No options."));
+    } catch (error) {
+      if (mine !== token) return;
+      if (signal.aborted || (error instanceof Error && error.name === "AbortError")) {
+        busy = false;
+        progressPhase = "idle";
+        setStatus("Calculation cancelled.");
+        return;
+      }
+      busy = false;
+      progressPhase = "idle";
+      summary = undefined;
+      setStatus(scheduleErrorText(error));
+    }
+  }
+
+  function cancel() {
+    abort?.abort();
+    abort = undefined;
+    token++;
+    busy = false;
+    progressPhase = "idle";
+    if (compare.open) closeCompare();
+    paintProgress();
+  }
+
+  paint();
+  return Object.defineProperties(Object.assign(root, {
+    enter(args: RunArgs) {
+      $(".wz-recap").textContent = describeSettings(args.settings);
+      void run(args);
+    },
+    cancel,
+    onChange(listener: () => void) { listeners.push(listener); },
+  }), {
+    summary: { get: () => summary },
+    status: { get: () => statusText },
+    busy: { get: () => busy },
+  }) as HTMLElement & {
+    summary: ResultsSummary | undefined;
+    status: string;
+    busy: boolean;
+    enter(args: RunArgs): void;
+    cancel(): void;
+    onChange(l: () => void): void;
+  };
+}

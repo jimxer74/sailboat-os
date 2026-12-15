@@ -90,7 +90,7 @@ The wizard collects `minSailingKn` and cannot pass it.
 ## 9. An HR38 polar, and a typed forecast-horizon error
 
 - Ask: let the caller pass the boat's own polar (`PolarTable`) instead of the bench polar. Until it exists the wizard says the polar is an example. It does not invent one.
-- Ask: when the chosen time is beyond the downloaded forecast, return `{code: 'beyond-forecast', horizonUtc: string}`. Right now the UI enforces a 4-day limit (`WEATHER_HORIZON_DAYS`) of its own.
+- Ask: when the chosen time is beyond the downloaded forecast, return `{code: 'beyond-forecast', horizonUtc: string}`. **Done in the engine.** The wizard's provisional four-day UI block was removed so longer planning windows can reach `planWithAdvisories` best-effort results.
 
 ---
 
@@ -120,3 +120,24 @@ Until then the wizard shows "Route not shown: coastline coverage is unknown, so 
 ## Status update (2026-12-14): requests #1 to #9 implemented by Codex
 
 Codex reports that requests #1 to #9 are all implemented: #1 to #4 in `355620a`, and #5 to #9 in `0591d02` and the commits after it. The open-water coverage follow-up above is still open until Codex confirms it.
+
+## Status update (2026-12-14): wizard step 2 remapped to `planPassage`
+
+Grok Build updated step 2 mapping and support labels to the [scheduling contract](voyage-schedule-contract.md):
+
+- `toEngineOptions()` now builds a `planPassage` draft (exact UTC minutes, arrive-by reverse search, `weather: "off" | "forecast"`, fallback `minSailingKn`).
+- Whole-hour rounding and "Needs engine support" chips for weather / depart / arrive / min sailing speed are removed.
+- Still later-step (not Codex): motoring speed, wind/wave limits, forecast batch. Still partial: example polar (no HR38 table bundled).
+
+## Status update (2026-12-15): step 3 advisories + four-day UI block removed
+
+Codex added `planWithAdvisories` and partial `downloadBatch` recovery (`e4ccb9d`). Grok Build:
+
+- Step 3 calls `planWithAdvisories` with `allowPartial` downloads.
+- Removed the provisional step 2 four-day weather date error so longer planning windows can reach best-effort estimate / exceeded-limits review.
+
+## 10. Minimum wave period + night sailing / night arrival rules
+
+**Status: engine delivered (see [voyage-rules-handover](voyage-rules-handover.md)). Wizard wired.**
+
+Grok Build now forwards `minWavePeriodS`, `noNightSailing` and `noNightArrival` on exact and window schedule drafts, uses shared `highlights` / `feasibleWindows` on step 3, and no longer marks these controls as missing engine support.

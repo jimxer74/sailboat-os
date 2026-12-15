@@ -25,16 +25,20 @@ function setup(clock = { now: NOW }) {
   return { document, Event, view, $, fire, check, radio, type, toStep2, clock, s2: () => view.settingsStep };
 }
 
-test("the wizard has two real steps: Next needs a created route, Back and Next keep the points, route and settings", async () => {
+test("the wizard has three steps: Next needs a created route, Back and Next keep the points, route and settings", async () => {
   const ui = setup();
-  assert.equal(wizardSteps.length, 2);
+  assert.equal(wizardSteps.length, 3);
   const items = () => Array.from(ui.view.querySelectorAll(".wz-steps li"));
   assert.match(items()[0].textContent!, /Passage/);
-  assert.match(items()[1].textContent!, /Date & weather/);
+  assert.match(items()[1].textContent!, /Weather and Safety/);
+  assert.match(items()[2].textContent!, /Route options/);
   assert.equal(items()[0].getAttribute("aria-current"), "step");
   assert.equal(items()[1].getAttribute("aria-disabled"), "true");
+  assert.equal(items()[2].getAttribute("aria-disabled"), "true");
   assert.equal(ui.view.step, 1);
   assert.equal(ui.$(".wz-step2").hidden, true);
+  assert.equal(ui.$(".wz-step3").hidden, true);
+  assert.equal(ui.$(".wz-timing").hidden, false, "date and timing sit on step 1 after the map");
   assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, true, "no points");
   ui.view.addPoint(start); ui.view.addPoint(sea);
   assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, true, "points but no route yet");
@@ -43,22 +47,25 @@ test("the wizard has two real steps: Next needs a created route, Back and Next k
   await ui.view.createRoute();
   assert.ok(ui.view.route);
   assert.equal(ui.$<HTMLButtonElement>(".wz-next").disabled, false);
-  assert.match(ui.$(".wz-prompt").textContent!, /Press Next/);
+  assert.match(ui.$(".wz-prompt").textContent!, /Set date and timing|Next for weather/i);
   const route = ui.view.route;
   ui.$<HTMLButtonElement>(".wz-next").click();
   assert.equal(ui.view.step, 2);
   assert.equal(ui.$(".wz-step1").hidden, true);
+  assert.equal(ui.$(".wz-timing").hidden, true);
   assert.equal(ui.$(".wz-step2").hidden, false);
   assert.equal(items()[1].getAttribute("aria-current"), "step");
   assert.equal(items()[0].className, "done");
   assert.match(ui.$(".wz-recap").textContent!, /NM · /);
-  assert.match(ui.$(".wz-live").textContent!, /Step 2 of 2: Date & weather/);
+  assert.match(ui.$(".wz-live").textContent!, /Step 2 of 3: Weather and Safety/);
+  assert.match(ui.$("#wz-s2-title").textContent!, /Weather and Safety/);
   // Change settings, go back, and come forward again.
   ui.radio("wz-kind", "arrive"); ui.check("wz-weather", true); ui.check("wz-currents", true); ui.radio("wz-mode", "fallback"); ui.type("wz-minspeed", "3.5");
   const before = JSON.stringify(ui.view.settings);
   ui.$<HTMLButtonElement>(".wz-back").click();
   assert.equal(ui.view.step, 1);
   assert.equal(ui.$(".wz-step1").hidden, false);
+  assert.equal(ui.$(".wz-timing").hidden, false);
   assert.equal(ui.view.list.points.length, 2);
   assert.equal(ui.view.route, route, "the same route object is still there");
   assert.match(ui.$(".wz-status").textContent!, /Route created/);
@@ -79,25 +86,30 @@ test("the wizard has two real steps: Next needs a created route, Back and Next k
   assert.equal(JSON.stringify(ui.view.settings), before, "settings survive a passage edit");
 });
 
-test("there is one time input and one meaning for it: Depart at or Arrive by, never both", async () => {
+test("exact mode has one meaning: Depart at or Arrive by; leave-anytime is optional", async () => {
   const ui = setup();
-  await ui.toStep2();
-  assert.equal(ui.view.querySelectorAll('input[type="datetime-local"]').length, 1);
-  assert.equal(ui.view.querySelectorAll('input[type="date"], input[type="time"]').length, 0);
+  ui.view.addPoint(start); ui.view.addPoint(sea);
+  await ui.view.createRoute();
+  assert.equal(ui.$(".wz-exact").hidden, false);
+  assert.equal(ui.$(".wz-window").hidden, true);
+  assert.equal(ui.view.settings.timingMode, "exact");
   const radios = Array.from(ui.view.querySelectorAll<HTMLInputElement>('[name="wz-kind"]'));
   assert.deepEqual(radios.map(r => r.value), ["depart", "arrive"]);
   assert.deepEqual(radios.map(r => r.checked), [true, false]);
   assert.match(ui.$(".wz-time-label").textContent!, /Departure date and time/);
-  assert.match(ui.view.querySelector(".wz-seg")!.textContent!, /Depart at.*Arrive by/);
   assert.equal(ui.view.settings.timeKind, "depart");
   ui.type("wz-time", "2026-12-15T16:00");
   ui.radio("wz-kind", "arrive");
   assert.deepEqual(radios.map(r => r.checked), [false, true], "choosing one clears the other");
   assert.equal(ui.view.settings.timeKind, "arrive");
   assert.match(ui.$(".wz-time-label").textContent!, /Arrival date and time/);
-  assert.equal(ui.view.settings.local, "2026-12-15T16:00", "one stored time");
-  assert.deepEqual(Object.keys(ui.view.settings).filter(k => /depart|arriv|window|time/i.test(k)).sort(), ["timeKind"], "no second time and no window in the state");
-  assert.equal(ui.view.querySelector('[name*="window" i]'), null);
+  assert.equal(ui.view.settings.local, "2026-12-15T16:00", "one stored exact time");
+  ui.radio("wz-timing", "window");
+  assert.equal(ui.view.settings.timingMode, "window");
+  assert.equal(ui.view.settings.weather, true, "leave-anytime turns weather routing on");
+  assert.equal(ui.$(".wz-exact").hidden, true);
+  assert.equal(ui.$(".wz-window").hidden, false);
+  assert.match(ui.$(".wz-timing-help").textContent!, /Leave window|sampled/i);
 });
 
 test("the default is the next full hour, the zone is explicit, and changing zone keeps the same instant", async () => {
@@ -105,7 +117,7 @@ test("the default is the next full hour, the zone is explicit, and changing zone
   await ui.toStep2();
   assert.equal(ui.view.settings.local, "2026-12-14T13:00");
   assert.equal(ui.view.settings.zone, "Europe/Helsinki");
-  assert.match(ui.$(".wz-utc").textContent!, /Entered in Europe\/Helsinki \(UTC\+02:00\) · that is 2026-12-14 11:00 UTC\. The engine works in UTC\./);
+  assert.match(ui.$(".wz-utc").textContent!, /Entered in Europe\/Helsinki \(UTC\+02:00\) · that is 2026-12-14 11:00 UTC\. The engine plans in UTC minutes\./);
   assert.match(ui.$(".wz-default-note").textContent!, /next full hour/);
   const zone = ui.$<HTMLSelectElement>('[name="wz-zone"]');
   assert.deepEqual(Array.from(zone.options, o => o.value), ["Europe/Helsinki", "UTC"]);
@@ -176,7 +188,7 @@ test("the minimum speed field exists only for sailing with motoring fallback, is
   assert.equal(input().getAttribute("min"), "0.5");
   assert.equal(input().getAttribute("max"), "10");
   assert.equal(input().getAttribute("inputmode"), "decimal");
-  assert.match(field.textContent!, /Needs engine support \(requested\)/);
+  assert.equal(field.querySelector(".wz-support-chip"), null, "minimum sailing speed is supported by planPassage");
   assert.match(ui.$(".wz-saved").textContent!, /Enter the speed below which the engine is used/, "incomplete until entered");
   ui.$<HTMLInputElement>('[name="wz-minspeed"]').dispatchEvent(new ui.Event("blur"));
   assert.equal(ui.$("#wz-speed-error").hidden, false);
@@ -194,23 +206,48 @@ test("the minimum speed field exists only for sailing with motoring fallback, is
   assert.doesNotMatch(ui.$(".wz-saved").textContent!, /not complete/);
 });
 
-test("controls the engine cannot honour are marked plainly, and the engine table is there", async () => {
+test("only remaining engine gaps are marked, and the support table matches planPassage", async () => {
   const ui = setup();
   await ui.toStep2();
   const chips = () => Array.from(ui.view.querySelectorAll(".wz-support-chip"), c => c.getAttribute("data-key") + ":" + c.getAttribute("data-status"));
-  assert.deepEqual(chips().filter(c => !c.startsWith("minSpeed")), ["depart:partial", "weather:missing"]);
-  assert.equal(ui.$(".wz-minspeed").hidden, true, "the threshold's note is inside the hidden field");
-  assert.match(ui.$('[data-key="weather"]').textContent!, /Needs engine support \(requested\)/);
+  assert.deepEqual(chips(), [], "defaults including period and night rules are supported; only partial modes show chips");
+  assert.equal(ui.view.querySelector('[data-key="weather"]'), null);
   ui.radio("wz-kind", "arrive");
-  assert.ok(chips().includes("arrive:partial"));
-  assert.match(ui.$('[data-key="arrive"]').textContent!, /deadline.*not planning backwards/);
+  assert.ok(!chips().includes("arrive:partial"), "arrive-by plans backwards in planPassage");
   ui.radio("wz-mode", "sail");
   assert.ok(chips().includes("sail:partial"));
+  assert.match(ui.$('[data-key="sail"]').textContent!, /example polar/);
   ui.radio("wz-mode", "fallback");
-  assert.ok(chips().includes("fallback:partial") && chips().includes("minSpeed:missing"));
-  assert.equal(ui.view.querySelectorAll(".wz-support tbody tr").length, 10);
-  assert.match(ui.$(".wz-support").textContent!, /Missing, requested/);
+  assert.ok(chips().includes("fallback:partial"));
+  assert.ok(!chips().some(c => c.startsWith("minSpeed")), "min sailing speed is supported");
+  assert.equal(ui.view.querySelectorAll(".wz-support tbody tr").length, 16);
+  assert.match(ui.$(".wz-support").textContent!, /Partly/);
+  assert.doesNotMatch(ui.$(".wz-support").textContent!, /Missing, requested/);
+  assert.match(ui.$(".wz-support").textContent!, /planPassage/);
+  assert.match(ui.$(".wz-support").textContent!, /Leave anytime|compareDepartures/);
+  assert.match(ui.$(".wz-support").textContent!, /Maximum wind/);
+  assert.match(ui.$(".wz-support").textContent!, /No night sailing/);
+  assert.match(ui.$(".wz-support").textContent!, /minWavePeriodS|Minimum wave period/);
   assert.match(ui.$(".wz-nofetch").textContent!, /Nothing is downloaded here/);
+});
+
+test("hard safety limits are editable and night rules are stored for the engine", async () => {
+  const ui = setup();
+  await ui.toStep2();
+  assert.equal(ui.view.settings.maxWindKn, "25");
+  assert.equal(ui.view.settings.maxWaveM, "2");
+  assert.equal(ui.view.settings.minWavePeriodS, "4");
+  assert.equal(ui.view.settings.noNightSailing, false);
+  ui.type("wz-maxwind", "20");
+  ui.type("wz-maxwave", "1.5");
+  ui.type("wz-minperiod", "5");
+  ui.check("wz-nonightsail", true);
+  ui.check("wz-nonightarrive", true);
+  assert.equal(ui.view.settings.maxWindKn, "20");
+  assert.equal(ui.view.settings.maxWaveM, "1.5");
+  assert.equal(ui.view.settings.minWavePeriodS, "5");
+  assert.equal(ui.view.settings.noNightSailing, true);
+  assert.equal(ui.view.settings.noNightArrival, true);
 });
 
 test("step 2 never downloads anything", async () => {
@@ -226,18 +263,18 @@ test("step 2 never downloads anything", async () => {
   assert.equal(calls, 0);
 });
 
-test("step 2 has a pinned bar with Back and a disabled Next, labelled fields and 44 px style hooks", async () => {
+test("step 2 has a pinned bar with Back and Next to route options, labelled fields and 44 px style hooks", async () => {
   const ui = setup();
   await ui.toStep2();
   const bar = ui.$(".wz-actions2");
   assert.equal(bar.querySelector(".wz-back")!.textContent, "Back");
   const next = bar.querySelector<HTMLButtonElement>(".wz-next2")!;
-  assert.equal(next.disabled, true);
-  assert.match(ui.$("#wz-next2-hint").textContent!, /not been designed yet/);
+  assert.equal(next.disabled, false, "valid defaults enable Next");
+  assert.match(ui.$("#wz-next2-hint").textContent!, /opens route options and runs the calculation/);
   assert.equal(next.getAttribute("aria-describedby"), "wz-next2-hint");
   for (const input of Array.from(ui.view.querySelectorAll<HTMLInputElement>(".wz-step2 input, .wz-step2 select"))) {
     const labelled = input.closest("label") || input.getAttribute("aria-label") || input.getAttribute("aria-labelledby");
     assert.ok(labelled, "unlabelled control " + input.name);
   }
-  assert.equal(ui.view.querySelectorAll("fieldset > legend").length, 3);
+  assert.equal(ui.view.querySelectorAll("fieldset > legend").length, 4);
 });
