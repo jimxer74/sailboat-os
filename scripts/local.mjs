@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { recorderEnabled, runAppliance } from "./supervisor.mjs";
+import { sourceMode } from "./signalk-source.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -16,6 +17,8 @@ const ports = {
   recorder: Number(process.env.RECORDER_PORT ?? 8790),
 };
 const withRecorder = recorderEnabled(process.env.SAILBOAT_RECORDER);
+// Live mode starts no playback feed, so its port does not have to be free.
+const withPlayback = sourceMode(process.env.SAILBOAT_SOURCE) === "simulated";
 
 const tsc = path.join(root, "node_modules", "typescript", "lib", "tsc.js");
 const vite = path.join(root, "node_modules", "vite", "bin", "vite.js");
@@ -40,7 +43,7 @@ async function main() {
     await assertPortFree(ports.signalk);
     await assertPortFree(ports.alarm);
     await assertPortFree(ports.ntfy);
-    await assertPortFree(ports.playback);
+    if (withPlayback) await assertPortFree(ports.playback);
     if (withRecorder) await assertPortFree(ports.recorder);
     runAppliance(root);
   } catch (error) {

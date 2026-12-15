@@ -9,9 +9,18 @@ WorkingDirectory=/home/pi/sailboat-os
 ExecStart=/usr/bin/node /home/pi/sailboat-os/scripts/supervisor.mjs
 Restart=always
 RestartSec=2
-# Runs as the OpenPlotter user. Change User and the paths if the checkout lives elsewhere.
+# Runs as the default Raspberry Pi OS user. Change User and the paths if the checkout lives elsewhere.
 User=pi
 Environment=NODE_ENV=production
+
+# Data source. Without these lines the app replays the simulated fake boat.
+# Real data: remove the # from the next line. Playback stops and Signal K keeps its own connections.
+# Environment=SAILBOAT_SOURCE=live
+# Optional USB serial GPS (only read in live mode). GPS_BAUD has no default: find it first,
+# see docs/raspberry-pi-setup.md. Prefer a /dev/serial/by-id/ path, it does not change between plugs.
+# Environment=GPS_DEVICE=/dev/serial/by-id/usb-REPLACE_ME-if00
+# Environment=GPS_BAUD=9600
+# Prefer a drop-in for local changes: sudo systemctl edit sailboat-os
 
 [Install]
 WantedBy=multi-user.target

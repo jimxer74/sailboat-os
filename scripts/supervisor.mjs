@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { ensureBuild } from "./ensure-build.mjs";
 import { lanAddresses } from "./lan-urls.mjs";
 import { writePlaybackSettings } from "./playback-feed.mjs";
+import { gpsFromEnv, keepLiveConnections, sourceMode, writeLiveSettings } from "./signalk-source.mjs";
 
 const MAX_LOG_BYTES = 1_000_000;
 const LOG_COPIES = 3;
@@ -142,49 +143,65 @@ function defaultSpawn(command, args, options) {
   return spawn(command, args, options);
 }
 
-export function stackSpecs(root) {
+/**
+ * The children of the appliance. `env` is only a test seam; it defaults to the real environment.
+ *
+ * SAILBOAT_SOURCE picks the data source. "simulated" (the default) replays the fake boat. "live" starts
+ * no playback feed, leaves Signal K's own connections alone and tells the alarm engine and the recorder
+ * that the data is not simulated, which is what /api/sensors, /api/health and the UI report.
+ */
+export function stackSpecs(root, env = process.env) {
+  const mode = sourceMode(env.SAILBOAT_SOURCE);
+  const simulated = mode === "simulated";
   const dataDir = path.join(root, "data");
   const signalkHome = path.join(dataDir, "signalk");
   mkdirSync(signalkHome, { recursive: true });
   const ports = {
-    web: Number(process.env.WEB_PORT ?? 8080),
-    signalk: Number(process.env.SIGNALK_PORT ?? 3000),
-    alarm: Number(process.env.ALARM_PORT ?? 8787),
-    ntfy: Number(process.env.NTFY_PORT ?? 8789),
-    playback: Number(process.env.PLAYBACK_PORT ?? 10112),
-    recorder: Number(process.env.RECORDER_PORT ?? 8790),
+    web: Number(env.WEB_PORT ?? 8080),
+    signalk: Number(env.SIGNALK_PORT ?? 3000),
+    alarm: Number(env.ALARM_PORT ?? 8787),
+    ntfy: Number(env.NTFY_PORT ?? 8789),
+    playback: Number(env.PLAYBACK_PORT ?? 10112),
+    recorder: Number(env.RECORDER_PORT ?? 8790),
   };
   const signalkPackage = JSON.parse(readFileSync(path.join(root, "node_modules", "signalk-server", "package.json"), "utf8"));
   const signalkBin = path.join(root, "node_modules", "signalk-server", signalkPackage.bin["signalk-server"]);
   // PLAYBACK_LOG replays another multiplexed log, for example one made by npm run recorder -- replay-log.
-  const logFile = process.env.PLAYBACK_LOG ? path.resolve(root, process.env.PLAYBACK_LOG) : path.join(root, "deploy", "signalk", "hr38.log");
+  const logFile = env.PLAYBACK_LOG ? path.resolve(root, env.PLAYBACK_LOG) : path.join(root, "deploy", "signalk", "hr38.log");
   const boatFile = JSON.parse(readFileSync(path.join(root, "packages", "boat-config", "boats", "hr38.json"), "utf8"));
   const chartsDir = path.resolve(root, boatFile.charts?.directory || "data/charts");
   mkdirSync(chartsDir, { recursive: true });
-  writePlaybackSettings(signalkHome, ports.playback);
+  // Simulated: Signal K reads only the fake boat. Live: the fake boat is removed and every other connection stays.
+  if (simulated) {
+    keepLiveConnections(signalkHome);
+    writePlaybackSettings(signalkHome, ports.playback);
+  } else writeLiveSettings(signalkHome, gpsFromEnv(env));
+  const playbackSpec = {
+    name: "playback",
+    script: path.join(root, "scripts", "playback-serve.mjs"),
+    cwd: root,
+    env: {
+      PLAYBACK_PORT: String(ports.playback),
+      PLAYBACK_LOG: logFile,
+      PLAYBACK_SPEED: env.PLAYBACK_SPEED ?? "1",
+    },
+  };
   const specs = [
     {
       name: "ntfy",
       script: path.join(root, "scripts", "ntfy-serve.mjs"),
       cwd: root,
-      env: { NTFY_PORT: String(ports.ntfy), NTFY_MODE: process.env.NTFY_MODE || "auto" },
+      env: { NTFY_PORT: String(ports.ntfy), NTFY_MODE: env.NTFY_MODE || "auto" },
     },
-    {
-      name: "playback",
-      script: path.join(root, "scripts", "playback-serve.mjs"),
-      cwd: root,
-      env: {
-        PLAYBACK_PORT: String(ports.playback),
-        PLAYBACK_LOG: logFile,
-        PLAYBACK_SPEED: process.env.PLAYBACK_SPEED ?? "1",
-      },
-    },
+    ...(simulated ? [playbackSpec] : []),
     {
       name: "signalk",
       script: signalkBin,
       cwd: root,
       env: { PORT: String(ports.signalk), SIGNALK_NODE_CONFIG_DIR: signalkHome },
-      args: ["--override-timestamps"],
+      // --override-timestamps exists to replay old log files as if they were now. Live data keeps the timestamps
+      // the source gives it, so `npm run sensors` can show a Pi clock that disagrees with the GPS.
+      args: simulated ? ["--override-timestamps"] : [],
     },
     {
       name: "alarm",
@@ -196,13 +213,15 @@ export function stackSpecs(root) {
         SIGNALK_HTTP: `http://127.0.0.1:${ports.signalk}`,
         SIGNALK_WS: `ws://127.0.0.1:${ports.signalk}/signalk/v1/stream?subscribe=self`,
         NTFY_URL: `http://127.0.0.1:${ports.ntfy}/sailboat-hr38`,
-        AUTO_ANCHOR_FILE: path.join(root, "deploy", "signalk", "anchor.json"),
+        // The demo anchor watch arms on the fake boat's drop point. An empty value keeps it off in live mode,
+        // even if the unit file or the shell sets AUTO_ANCHOR_FILE.
+        AUTO_ANCHOR_FILE: simulated ? path.join(root, "deploy", "signalk", "anchor.json") : "",
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
         AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
         AUTOPILOT_OVERLOAD_CONFIG_FILE: path.join(dataDir, "autopilot-overload.json"),
-        SIMULATED: "1",
+        SIMULATED: simulated ? "1" : "0",
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),
-        QUEUE_MAX_AGE_MS: process.env.QUEUE_MAX_AGE_MS || "120000",
+        QUEUE_MAX_AGE_MS: env.QUEUE_MAX_AGE_MS || "120000",
         LAYOUT_DIR: path.join(dataDir, "layouts"),
         LOGBOOK_PATH: path.join(dataDir, "logbook", "entries.jsonl"),
       },
@@ -219,7 +238,7 @@ export function stackSpecs(root) {
         SUPERVISOR_STATUS: path.join(dataDir, "supervisor-status.json"),
         SIGNALK_PORT: String(ports.signalk),
         CHARTS_DIR: chartsDir,
-        WEB_HOST: process.env.WEB_HOST || "::",
+        WEB_HOST: env.WEB_HOST || "::",
         ...tlsEnv(root),
       },
     },
@@ -227,7 +246,7 @@ export function stackSpecs(root) {
   // The recorder is its own child. The alarm engine has no setting that points at it, so a recorder
   // crash or a recorder that is switched off leaves the alarms as they are. SAILBOAT_RECORDER=off
   // leaves it out entirely; PUT /api/recorder/config with enabled false pauses it but keeps the API.
-  if (recorderEnabled(process.env.SAILBOAT_RECORDER)) {
+  if (recorderEnabled(env.SAILBOAT_RECORDER)) {
     specs.push({
       name: "recorder",
       script: path.join(root, "services", "recorder", "dist", "index.js"),
@@ -239,7 +258,7 @@ export function stackSpecs(root) {
         SIGNALK_WS: `ws://127.0.0.1:${ports.signalk}/signalk/v1/stream?subscribe=none`,
         RECORDER_DB: path.join(dataDir, "history", "recorder.sqlite"),
         RECORDER_CONFIG_FILE: path.join(dataDir, "recorder.json"),
-        SIMULATED: "1",
+        SIMULATED: simulated ? "1" : "0",
       },
     });
   }
@@ -266,6 +285,11 @@ export function runAppliance(root) {
   supervisor.startAll();
   const webPort = Number(process.env.WEB_PORT ?? 8080);
   console.log("Sailboat OS appliance is up. Logs are in logs/. Ctrl+C stops it.");
+  console.log(
+    sourceMode(process.env.SAILBOAT_SOURCE) === "live"
+      ? "Data source: LIVE. No playback feed. Signal K keeps its own connections."
+      : "Data source: SIMULATED (fake boat replay). Set SAILBOAT_SOURCE=live for real data.",
+  );
   console.log(`This computer: http://127.0.0.1:${webPort}`);
   const phones = lanAddresses();
   if (phones.length === 0) console.log("No LAN address yet. The phone URL is printed again by the web server.");

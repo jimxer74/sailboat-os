@@ -31,6 +31,10 @@ The phone URL, the firewall rule, and ntfy are in [phone.md](phone.md).
 
 ## Raspberry Pi (OpenPlotter / Debian)
 
+The step-by-step guide for the bench kit (Pi 4, microSD, USB GPS), from flashing the card to a live GPS, is [raspberry-pi-setup.md](raspberry-pi-setup.md). The notes below are the short form.
+
+By default every start runs the simulated fake boat. `SAILBOAT_SOURCE=live` turns that off: no playback feed, Signal K keeps its own connections, and the app reports the data as not simulated. `GPS_DEVICE` and `GPS_BAUD` (live mode only) add a serial NMEA 0183 GPS as the Signal K connection `usb-gps`. Commented examples are in `deploy/sailboat-os.service`. `npm run local` honours the same variables.
+
 Build once:
 
 ```bash

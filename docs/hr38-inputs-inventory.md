@@ -15,7 +15,7 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
 - **Missing is never zero.** The software shows an input that is not arriving as missing, stale or invalid. It does not fill a value in.
 - **System health.** The read-only [System health page](features/data-quality-and-health.md) groups these inputs into subsystems (position, heading, wind, depth, speed through water, AIS, steering and autopilot, house electrical, starter, solar, pressure) and shows each one's state from the fitted status in the boat file and the quality of its paths.
 - **Survey window.** The HR38 is ashore in Greece. Boat checks wait for the spring 2027 survey and commissioning (see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)).
-- **Bench kit** (README): a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card and a USB GPS are ordered. The MacArthur HAT and sensors are deferred. The plan of 13 December lists the Pi as in transit.
+- **Bench kit** (README): a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card and a USB GPS are ordered. The MacArthur HAT and sensors are deferred. The plan of 13 December listed the Pi as in transit. It has since arrived (owner, 15 December), together with the microSD card and the USB GPS. Setup is in [raspberry-pi-setup.md](raspberry-pi-setup.md).
 
 ## Top unknowns
 
@@ -105,7 +105,7 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Raspberry Pi 4, microSD, USB GPS | planned (ordered; Pi in transit) | Bench kit. |
+| Raspberry Pi 4, microSD, USB GPS | planned (kit has arrived, 15 December; not yet running on the Pi) | Bench kit. See [raspberry-pi-setup.md](raspberry-pi-setup.md). |
 | MacArthur HAT and SeaTalk NG link | planned | Deferred. The HAT's CAN port is not isolated: connect ground first. A Raymarine A06045 adapter and a drop cable are noted in [autopilot-control.md](autopilot-control.md). |
 | Starlink Mini uplink | confirmed (gear), n/a (signal) | Carries alerts outward only. |
 | Forward-deck PoE camera | planned | Not installed. |
