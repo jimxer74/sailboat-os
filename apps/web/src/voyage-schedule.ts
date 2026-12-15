@@ -1,3 +1,5 @@
+import { highlights } from "./voyage-options";
+import { daylight, daylightLeg, type Restrictions } from "./voyage-restrictions";
 import { assessStage } from "./voyage-uncertainty";
 import { ensembleFields } from "./voyage-ensemble";
 import type { Comfort } from "./voyage-comfort";
@@ -8,7 +10,7 @@ import { currentField, forecastField } from "./voyage-weather";
 import { polar, validPolar, type PolarTable } from "./voyage-polar";
 
 type Instant = { utc: string };
-type Timing = {
+type Timing = Restrictions & {
   departure?: Instant;
   arrival?: Instant;
   window?: { earliest: Instant; latest: Instant };
@@ -68,7 +70,9 @@ export async function planPassage(grid: Corridor, request: ScheduleRequest) {
 
 // Interactive advisory searches can bound expensive reverse scans. Strict
 // schedule callers retain the original one-minute search.
-export async function searchPassage(grid: Corridor, request: ScheduleRequest, bounded = false) {
+export async function searchPassage(grid: Corridor, request: ScheduleRequest, bounded = false, originalHeight?: number) {
+  if (request.minWavePeriodS !== undefined && !(Number.isFinite(request.minWavePeriodS) && request.minWavePeriodS > 0))
+    throw new ScheduleError("invalid-model", "Minimum wave period must be positive.");
   const now = request.now ?? Date.now();
   const afterNow = Math.ceil(now / minute) * minute;
   const exact = request.departure && instant(request.departure);
@@ -88,8 +92,27 @@ export async function searchPassage(grid: Corridor, request: ScheduleRequest, bo
   if (request.weather === "off") {
     if (!validSpeed(request.speed)) throw new ScheduleError("invalid-model", "Enter a fixed speed of 2–10 kn.");
     const duration = Math.round(grid.routeNm / request.speed * hour);
-    const depart = reverse ? Math.min(last, Math.floor((deadline! - duration) / minute) * minute) : first;
-    if (depart < first || (deadline !== undefined && depart + duration > deadline)) throw noPassage();
+    let depart = reverse ? Math.min(last, Math.floor((deadline! - duration) / minute) * minute) : first;
+    if (request.noNightArrival || request.noNightSailing) {
+      for (; depart >= first && depart <= last; depart += reverse ? -minute : minute) {
+        if (deadline !== undefined && depart + duration > deadline) break;
+        if (request.noNightArrival && !daylight(grid.route.at(-1)!.position, depart + duration)) {
+          reasons = ["night-arrival"];
+          continue;
+        }
+        let at = depart;
+        if (request.noNightSailing && grid.legs.some(l => {
+          const start = at;
+          at += l.nm / request.speed * hour;
+          return !daylightLeg(l.from, l.to, start, at);
+        })) {
+          reasons = ["night"];
+          continue;
+        }
+        break;
+      }
+    }
+    if (depart > last || depart < first || (deadline !== undefined && depart + duration > deadline)) throw noPassage();
     return { weatherUsed: false as const, ...timing(depart, depart + duration, deadline), miles: grid.routeNm,
       legs: grid.legs.map(leg => ({ ...leg, hours: leg.nm / request.speed })) };
   }
@@ -154,19 +177,33 @@ export async function searchPassage(grid: Corridor, request: ScheduleRequest, bo
     const { weather, flow } = fields.get(midnight)!;
     const earliest = (t - midnight) / hour;
     const arriveBy = Math.min((end - midnight) / hour, 120 - 1 / 3600);
-    const plan = planTrip({ earliest, latest: earliest, speed, arriveBy, windLimit, waveLimit },
+    const rules = { midnight, referenceHeight: originalHeight ?? waveLimit, minWavePeriodS: request.minWavePeriodS,
+      noNightSailing: request.noNightSailing, noNightArrival: request.noNightArrival };
+    if (rules.noNightSailing && !daylight(grid.position(0, 4), t)) {
+      reasons = ["night"];
+      continue;
+    }
+    const plan = planTrip({ rules, earliest, latest: earliest, speed, arriveBy, windLimit, waveLimit },
       request.extraMinutes ?? 0, weather, drive.kind, request.allowTurns, flow, request.comfort, grid, model);
     const route = plan.preferred;
-    if (route) return { weatherUsed: true as const, ...timing(t, midnight + route.arrival * hour, deadline),
-      assess: (signal?: AbortSignal) => {
+    if (route) {
+      const assess = (signal?: AbortSignal) => {
         signal?.throwIfAborted();
         const members = batch[0].members ? ensembleFields(batch, midnight, now, grid.position) : undefined;
         const hardDeadline = deadline !== undefined && midnight + Math.round(arriveBy * hour) === deadline;
         return assessStage(plan, midnight, members, signal, hardDeadline);
-      },
-      miles: route.miles, route, plan, midnightUtc: iso(midnight), horizonUtc: iso(horizon),
-      polarSource: drive.kind === "fixed" ? undefined : drive.polar ? "provided" : "example" };
-    if (exact !== undefined) reasons = plan.failure?.reasons;
+      };
+      return { weatherUsed: true as const, ...timing(t, midnight + route.arrival * hour, deadline), assess,
+        highlights(signal?: AbortSignal) {
+          const rows = assess(signal).map(o => ({ ...o, departureUtc: iso(t), arrivalUtc: iso(midnight + o.route.arrival * hour),
+            positions: [grid.position(0, 4), ...o.route.legs.map(l => grid.position(l.endPoint.row, l.endPoint.lane))] }));
+          return highlights(rows, rows.find(o => o.route === route)!, rows.find(o => o.robustAlternative),
+            drive.kind === "fallback", iso(Math.min(end, midnight + plan.arrivalCutoff * hour)));
+        },
+        miles: route.miles, route, plan, midnightUtc: iso(midnight), horizonUtc: iso(horizon),
+        polarSource: drive.kind === "fixed" ? undefined : drive.polar ? "provided" : "example" };
+    }
+    reasons = plan.failure && [...plan.failure.reasons, ...plan.failure.restrictions];
     gap ||= !!plan.failure?.reasons.includes("gap");
     exhausted ||= end === horizon && !!plan.failure?.reasons.includes("deadline");
   }

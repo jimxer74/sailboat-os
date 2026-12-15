@@ -1,3 +1,5 @@
+import { daylight } from "./voyage-restrictions";
+import { highlights } from "./voyage-options";
 import { planWithAdvisories } from "./voyage-advisory";
 import { cacheAge, hour } from "./ionian-forecast";
 import type { Corridor } from "./voyage-corridor";
@@ -51,11 +53,32 @@ export async function compareDepartures(grid: Corridor, request: Request) {
   if (deadline !== undefined && deadline > horizon)
     throw new ScheduleError("beyond-forecast", "Arrival deadline exceeds forecast coverage.", iso(horizon));
   const slots: Slot[] = [], candidates: Candidate[] = [];
-  const total = Math.ceil(span / step) + 1;
+  const times = Array.from({ length: Math.ceil(span / step) + 1 }, (_, i) => Math.min(first + i * step * minute, last));
+  // Coarse intervals can skip an entire daylight opportunity. A rough
+  // transit time only proposes additional samples. The full search always
+  // checks actual progress and solar position along each selected route.
+  if ((request.noNightArrival || request.noNightSailing) && step > 5 && times.length < 49) {
+    const speed = request.propulsion.kind === "sail" ? 5 : request.propulsion.motorKn;
+    const duration = grid.routeNm / speed * hour;
+    const start = grid.route[0].position, finish = grid.route.at(-1)!.position;
+    let begin: number | undefined;
+    for (let t = first; t <= last + 5 * minute && times.length < 49; t += 5 * minute) {
+      if (t <= last && (!request.noNightSailing || daylight(start, t)) && daylight(finish, t + duration)) {
+        begin ??= t;
+      } else if (begin !== undefined) {
+        const lo = begin, hi = t - 5 * minute;
+        if (!times.some(time => time >= lo && time <= hi))
+          times.push(lo + Math.floor((hi - lo) / (2 * minute)) * minute);
+        begin = undefined;
+      }
+    }
+    times.sort((a, b) => a - b);
+  }
+  const total = times.length;
   for (let i = 0; i < total; i++) {
     if (i) await new Promise(resolve => setTimeout(resolve, 0));
     request.signal?.throwIfAborted();
-    const t = Math.min(first + i * step * minute, last);
+    const t = times[i];
     const departureUtc = iso(t);
     if (deadline !== undefined && t >= deadline) {
       slots.push({ departureUtc, status: "deadline" });
@@ -81,7 +104,17 @@ export async function compareDepartures(grid: Corridor, request: Request) {
     onProgress?.(i + 1, total);
   }
   request.signal?.throwIfAborted();
-  const metadata = { slots, windLimit: request.windLimit, waveLimit: request.waveLimit,
+  // Consecutive successful samples are evidence at those instants only.
+  const feasibleWindows: { firstUtc: string; lastUtc: string; samples: number }[] = [];
+  slots.forEach((slot, i) => {
+    if (slot.status !== "available") return;
+    if (slots[i - 1]?.status !== "available")
+      feasibleWindows.push({ firstUtc: slot.departureUtc, lastUtc: slot.departureUtc, samples: 0 });
+    const group = feasibleWindows.at(-1)!;
+    group.lastUtc = slot.departureUtc;
+    group.samples++;
+  });
+  const metadata = { slots, feasibleWindows, windLimit: request.windLimit, waveLimit: request.waveLimit,
     currents: !!request.currents, comfort: request.comfort, propulsion: request.propulsion.kind, retrievedUtc: iso(batch[0].retrieved), horizonUtc: iso(horizon), stepMinutes: step, expiresUtc: iso(batch[0].retrieved + cacheAge) };
   if (!candidates.length) {
     // Preserve a separate review track without entering relaxed results in
@@ -112,8 +145,10 @@ export async function compareDepartures(grid: Corridor, request: Request) {
   const preferred = eligible[0];
   const robust = eligible.reduce((best, o) => moreRobust(o.uncertainty, best.uncertainty) ? o : best);
   const fastest = options.reduce((a, b) => a.durationMinutes <= b.durationMinutes ? a : b);
-  return { ...metadata, status: "compared" as const, options, cutoffUtc: iso(cutoff),
+  const robustAlternative = robust === preferred ? undefined : robust;
+  return { ...metadata, highlights: highlights(options, preferred, robustAlternative, request.propulsion.kind === "fallback", iso(cutoff)),
+    status: "compared" as const, options, cutoffUtc: iso(cutoff),
     baseline: options[candidates.indexOf(baseline)], earliest: options[candidates.indexOf(earliest)],
     fastest, gentlest: [...options].sort(comfort)[0], preferred,
-    robustAlternative: robust === preferred ? undefined : robust };
+    robustAlternative };
 }

@@ -1,3 +1,4 @@
+import { daylight, daylightLeg, periodConflict, type Restrictions } from "./voyage-restrictions";
 import { oceanDeadlineHours, oceanDistance } from "./voyage-ocean";
 import type { Corridor } from "./voyage-corridor";
 import { touchesLand } from "./voyage-coast";
@@ -7,6 +8,7 @@ import { polar, validPolar, type PerformanceModel, type Propulsion } from "./voy
 import { opposingFlow, progress, type Current, type CurrentField } from "./voyage-current";
 import { accumulate, checkComfort, emptyStretch, seaState, type Comfort, type Stretch } from "./voyage-comfort";
 /** Synthetic exclusions apply only to the original demo. */
+type SearchTrip = Trip & { rules?: Restrictions & { midnight: number; referenceHeight: number } };
 export type Trip = { earliest: number; latest: number; speed: number; windLimit: number; waveLimit: number; arriveBy: number };
 type Directions = { windFrom: number; waveFrom: number; period: number };
 type Conditions = ReturnType<typeof weather> & Directions;
@@ -93,9 +95,11 @@ function directional(s: ReturnType<typeof weather>): s is Conditions { return "w
 
 const still = { speed: 0, toward: 0 };
 export type PassageField = (row: number, lane: number, time: number) => ReturnType<typeof weather> | Conditions | null;
-export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: Trip,
+export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number, trip: SearchTrip,
     field: PassageField, propulsion: Propulsion, stretch: Stretch, limits?: Comfort,
     currents?: CurrentField, previous?: Route["legs"][number], grid?: Corridor, model?: PerformanceModel) {
+  const { rules } = trip;
+  const initialTime = start;
   const comfort = limits ? { steepness: 0, frequency: 0, reasons: [] as string[], outside: 0 } : undefined;
   function record(s: Conditions, heading: number, speed: number, flow: Current, time: number, hours: number) {
     if (!comfort || !limits) return;
@@ -127,6 +131,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     if (next && !next.motor) {
       manoeuvre = crossing(previous.finalHeading, next.heading, at.windFrom);
       if (manoeuvre) {
+        if (rules && periodConflict(at.wave, at.period, rules.referenceHeight, rules.minWavePeriodS)) return "period";
         const delay = minutes[manoeuvre] / 60;
         record(at, course, 0, flow, start, delay);
         const effect = exposure(at, course);
@@ -148,6 +153,10 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     wave = Math.max(wave, s.wave);
     if (wind > trip.windLimit) return "wind";
     if (wave > trip.waveLimit) return "waves";
+    if (rules?.minWavePeriodS !== undefined && s.wave >= rules.referenceHeight) {
+      if (!directional(s) || !Number.isFinite(s.period) || s.period <= 0) return "gap";
+      if (periodConflict(s.wave, s.period, rules.referenceHeight, rules.minWavePeriodS)) return "period";
+    }
     if (i === steps / 2 && directional(s)) midpoint = s;
     const effect = directional(s) ? exposure(s, course) : { dose: s.wave ** 2, headwind: 0 };
     if (!sailing) {
@@ -184,7 +193,19 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     waterMiles += elapsed * track.through;
     endsUnderSail = sailing && !track.motor;
     if (track.motor) motorHours += elapsed;
+    if (rules?.noNightSailing && grid && !daylightLeg(grid.position(r, l),
+      grid.position(row + (i + 1) / steps * (endRow - row), lane + (i + 1) / steps * (to - lane)),
+      rules.midnight + time * 3600000, rules.midnight + (time + elapsed) * 3600000)) return "night";
     duration += elapsed;
+  }
+  if (grid && rules) {
+    const end = rules.midnight + (start + duration) * 3600000;
+    if (rules.noNightArrival && endRow === grid.levels && !daylight(grid.position(endRow, to), end)) return "night-arrival";
+    if (rules.noNightSailing && (!variable || start > initialTime)) {
+      const a = grid.position(row, lane);
+      if (!daylightLeg(a, variable ? a : grid.position(endRow, to), rules.midnight + initialTime * 3600000,
+          variable ? rules.midnight + start * 3600000 : end)) return "night";
+    }
   }
   if (!sailing) { dose *= duration; headwind *= duration; }
   return { miles, dose, headwind, stretch, leg: { propulsion, comfort, start, end: start + duration, wave, wind, course, endPoint, endsUnderSail, manoeuvre,
@@ -192,7 +213,7 @@ export function evaluateLeg({ row, lane }: Point, endPoint: Point, start: number
     midpoint, speed: miles / duration, motorHours } };
 }
 
-export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor, model?: PerformanceModel) {
+export function planTrip(trip: SearchTrip, extraMinutes = 120, forecast?: WeatherField, propulsion: Propulsion = "fixed", allowTurns = false, currents?: CurrentField, comfort?: Comfort, grid?: Corridor, model?: PerformanceModel) {
   const table = model?.polar ?? polar;
   if (model && (!validPolar(table) || (propulsion === "fallback" &&
       !(model.motorKn! >= 2 && model.motorKn! <= 10 && model.minSailingKn! >= .5 && model.minSailingKn! <= 10))))
@@ -221,7 +242,7 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
   const simulated = sailing ? simulatedSailing : comfort ? fixedExample : weather;
   const field: PassageField = forecast ?? ((r, l, t) => simulated(r * levels / rowCount, l, t));
   if (!Number.isFinite(extraMinutes) || extraMinutes < 0) throw new Error("Check the crew's arrival flexibility.");
-  if (!Object.values(trip).every(Number.isFinite) || trip.earliest < 0 || trip.latest >= 24 ||
+  if (![trip.earliest, trip.latest, trip.speed, trip.arriveBy, trip.windLimit, trip.waveLimit].every(Number.isFinite) || trip.earliest < 0 || trip.latest >= 24 ||
       trip.latest < trip.earliest || trip.speed < 2 || trip.speed > 10 || trip.arriveBy >= (grid?.ocean ? oceanDeadlineHours : 120) ||
       trip.arriveBy <= trip.earliest || trip.windLimit <= 0 || trip.waveLimit <= 0)
     throw new Error("Check the departure window, speed, limits and arrival deadline.");
@@ -329,7 +350,10 @@ export function planTrip(trip: Trip, extraMinutes = 120, forecast?: WeatherField
     options.splice(2, 0, { label: "Crew compromise", route: preferred });
   }
   const replay = { grid, model, trip, field, forecast, propulsion, manoeuvres, currents, comfort, directional: !!forecast || sailing || !!comfort };
-  const failure = options.length ? undefined : { step: furthest + 1, rowCount, reasons: [...reasons],
+  const restriction = (r: Reason) => r === "night" || r === "night-arrival" || r === "period";
+  const failure = options.length ? undefined : { step: furthest + 1, rowCount,
+    reasons: [...reasons].filter(r => r !== "night" && r !== "night-arrival" && r !== "period"),
+    restrictions: [...reasons].filter(restriction),
     waypoint: grid?.stops.findIndex(stop => stop > furthest) ?? -1 };
   return { options, preferred, baseline, failure, evaluated: unique.length, frontier: frontier.length, coverageGap, polarBlocked, trackBlocked, replay,
     arrivalCutoff, ensembleCandidates: unique.filter(withinAllowance).sort(comfort ? byComfort : lowestExposure) };

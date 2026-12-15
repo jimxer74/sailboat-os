@@ -1,3 +1,4 @@
+import { daylight, daylightLeg, periodConflict } from "./voyage-restrictions";
 import { cacheAge, hour, type Forecast } from "./ionian-forecast";
 import type { Corridor } from "./voyage-corridor";
 import { instant, ScheduleError, searchPassage, type ScheduleRequest } from "./voyage-schedule";
@@ -44,8 +45,12 @@ function estimate(grid: Corridor, request: Request, speed: number, batch: Foreca
       Math.floor((deadline - duration) / minute) * minute));
   const arrival = departure + duration;
   const segments: Segment[] = [];
+  const violations = new Set<string>();
+  if (request.noNightArrival && !daylight(grid.route.at(-1)!.position, arrival)) violations.add("night-arrival");
   let distance = 0;
   for (const { from, to, nm } of grid.legs) {
+    if (request.noNightSailing && !daylightLeg(from, to, departure + distance / speed * hour,
+      departure + (distance + nm) / speed * hour)) violations.add("night");
     const count = Math.max(1, Math.ceil(nm / Math.min(5, speed)));
     for (let i = 0; i < count; i++) {
       const fromNm = distance + nm * i / count, toNm = distance + nm * (i + 1) / count;
@@ -56,6 +61,8 @@ function estimate(grid: Corridor, request: Request, speed: number, batch: Foreca
           longitude: from.longitude + f * (to.longitude - from.longitude),
         }, Math.round(departure + (distance + nm * f) / speed * hour), !!request.currents);
       });
+      if (samples.some(s => s.wave !== null && s.period !== null &&
+        periodConflict(s.wave, s.period, request.waveLimit, request.minWavePeriodS))) violations.add("period");
       const issues = new Set(samples.flatMap(s => breaches(s.wind, s.wave, request)));
       if (samples.some(s => s.windFrom === null || s.waveFrom === null || s.period === null)) issues.add("direction-gap");
       if (request.currents && samples.some(s => s.current === null || (s.current !== 0 && s.currentToward === null)))
@@ -66,7 +73,7 @@ function estimate(grid: Corridor, request: Request, speed: number, batch: Foreca
     }
     distance += nm;
   }
-  return { advisory: "estimate" as const, speed, cause, windLimit: request.windLimit, waveLimit: request.waveLimit,
+  return { advisory: "estimate" as const, violations: [...violations], speed, cause, windLimit: request.windLimit, waveLimit: request.waveLimit,
     departureUtc: iso(departure), arrivalUtc: iso(arrival), miles: grid.routeNm,
     lateMinutes: deadline === undefined ? undefined : Math.max(0, (arrival - deadline) / minute),
     positions: grid.route.map(v => v.position), ...summary(segments) };
@@ -94,7 +101,7 @@ export async function planWithAdvisories(grid: Corridor, request: ScheduleReques
     if (error.code === "no-passage" || error.code === "forecast-gap") {
       try {
         const retry = await searchPassage(grid, { ...original, windLimit: Number.MAX_VALUE,
-          waveLimit: Number.MAX_VALUE }, true);
+          waveLimit: Number.MAX_VALUE }, true, request.waveLimit);
         if (retry.weatherUsed) {
           const midnight = Date.parse(retry.midnightUtc);
           const options = retry.plan.options.map(({ route, label }) => {

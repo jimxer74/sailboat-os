@@ -4,6 +4,8 @@ Requests 5–9 are implemented in [voyage-schedule.ts](../../apps/web/src/voyage
 
 For underway updates see [rolling ocean weather routing](voyage-rolling.md). Forecast requests can also include optional `comfort` preferences and nonnegative `extraMinutes` for the preferred option within each departure search. The default allowance is zero.
 
+See [request 10 and shared option labels](voyage-rules-handover.md) for the minimum period at maximum wave height, daylight constraints and the common exact-time and window highlight lists.
+
 ## Step 3 uncertainty comparison
 
 After a successful `planPassage` call with `result.weatherUsed === true`, call `const options = result.assess(signal)` once if the skipper wants a robustness comparison. Use this list for rendering the comparison. It retains the scheduled options and may append one additional choice. Find the primary by `option.route === result.route` and the optional alternative by `option.robustAlternative`. The comparison is synchronous and uses the original batch and departure. Discard it when inputs change or the forecast expires. Timing-only results have no assessment.
@@ -45,7 +47,7 @@ const result = await compareDepartures(grid, {
 });
 ```
 
-Use an inclusive future window of up to five days. Keep both UTC endpoints at whole minutes. Do not send an exact departure as well. Optional `arrival` is a hard deadline inside forecast coverage. Currents, turns, polar and crew settings follow the forecast scheduling contract. The default step divides the span into twelve intervals rounded up to whole minutes, giving at most thirteen samples. An explicit positive whole-minute step may produce at most 49 samples including both endpoints. For a 24-hour window an hourly step gives 25 samples. For smaller gaps between samples, run another comparison on a narrower window. The engine can miss short weather openings between samples.
+Use an inclusive future window of up to five days. Keep both UTC endpoints at whole minutes. Do not send an exact departure as well. Optional `arrival` is a hard deadline inside forecast coverage. Currents, turns, polar and crew settings follow the forecast scheduling contract. The default step divides the span into twelve intervals rounded up to whole minutes, giving at most thirteen regular samples. Daylight rules can add probes for otherwise missed daylight intervals within the 49-sample budget. An explicit positive whole-minute step may produce at most 49 samples including both endpoints. For a 24-hour window an hourly step gives 25 samples. For smaller gaps between samples, run another comparison on a narrower window. The engine can miss short weather openings between samples.
 
 - Show the actual `stepMinutes` and sampled times. Describe the picks as best among those evaluated. The engine yields between departures, supports `onProgress(done, total)` and accepts an abort signal. Changing inputs invalidates the comparison. Show `retrievedUtc` and `horizonUtc` separately. Discard results at `expiresUtc`.
 - Render `slots` even for `status: "unavailable"`. Each sample is available, no-passage, forecast-gap, beyond-forecast or deadline. Optional `reasons` describe the furthest search step. A gap or a missing horizon leaves conditions unknown. No sample establishes that every intermediate time is infeasible.

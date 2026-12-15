@@ -13,7 +13,7 @@ type Voyage = {
 type Update = { position: Point; fixMs: number; passed: number };
 type Progress = { voyage: Voyage; fixMs: number; passed: number };
 type Controls = Pick<Extract<ScheduleRequest, { weather: "forecast" }>,
-  "propulsion" | "windLimit" | "waveLimit" | "allowTurns" | "currents" | "signal" | "comfort" | "extraMinutes">;
+  "propulsion" | "windLimit" | "waveLimit" | "allowTurns" | "currents" | "signal" | "comfort" | "extraMinutes" | "noNightSailing" | "noNightArrival" | "minWavePeriodS">;
 
 // Cut only on a checked preview segment. Rebuild and recheck the shorter
 // corridor so it receives its own forecast stations and approach search.
@@ -83,7 +83,7 @@ export async function routeStage(stage: Stage, serialized: string, controls: Con
   if (retrieved > now || now - retrieved >= cacheAge)
     throw new ScheduleError("missing-forecast", "Refresh the expired or future-dated forecast.");
   const departure = { utc: new Date(Math.ceil(now / 60000) * 60000).toISOString() };
-  const result = await planPassage(grid, { ...controls, weather: "forecast", batch, now, departure });
+  const result = await planPassage(grid, { ...controls, noNightArrival: remainder ? false : controls.noNightArrival, weather: "forecast", batch, now, departure });
   if (!result.weatherUsed) throw new Error("Weather evaluation required.");
   const midnight = Date.parse(result.midnightUtc);
   const options = result.assess(controls.signal);

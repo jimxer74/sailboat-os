@@ -14,6 +14,7 @@ const cases: Scenario[] = [
 ];
 
 export const reasons = {
+  night: "Underway after dark", "night-arrival": "Arrival after dark", period: "Wave period below minimum",
   gap: "Missing coverage", deadline: "Arrival deadline", wind: "Wind limit", waves: "Wave limit",
   track: "Track or speed model infeasible", polar: "Outside sailing model",
 };
