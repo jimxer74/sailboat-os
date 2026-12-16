@@ -1,6 +1,6 @@
 import type { Advisory } from "./voyage-advisory";
 import {
-  buildRouteMapPaint, passageCurrents, passageMix, passageWaves, passageWinds, passageWeather,
+  buildRouteMapPaint, passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather,
 } from "./voyage-wizard-results";
 
 type Estimate = Extract<Advisory, { advisory: "estimate" }>;
@@ -60,6 +60,7 @@ export function advisorySummary(result: Advisory) {
         positions: o.positions,
         mix: passageMix(o.route, hours),
         waves: passageWaves(o.route),
+        waveHeights: passageWaveHeights(o.route),
         winds: passageWinds(o.route),
         currents: passageCurrents(o.route),
         mapPaint: buildRouteMapPaint(o.positions, o.route),

@@ -54,6 +54,23 @@ export type WaveMix = {
 };
 
 /**
+ * Hours by significant wave height band, plus peak height and max steepness.
+ * Bands (m): calm &lt; 0.5, slight 0.5–1, moderate 1–1.5, rough 1.5–2, high ≥ 2.
+ * Steepness uses the same deep-water H/L% approximation as the comfort model.
+ */
+export type WaveHeightMix = {
+  calmH: number;
+  slightH: number;
+  moderateH: number;
+  roughH: number;
+  highH: number;
+  totalH: number;
+  peakWaveM?: number;
+  /** Peak wave steepness (%) when height and period samples exist. */
+  maxSteepnessPct?: number;
+};
+
+/**
  * Hours by mean wind-speed band on each leg, plus peak sustained wind.
  * Bands: light &lt; 10 kn, moderate 10–20, strong 20–30, gale ≥ 30.
  * `peakGustKn` is only set when the route carries a gust sample (not invented).
@@ -87,13 +104,15 @@ export type ResultCard = {
   positions?: Point[];
   /** Point-of-sail / motor mix for the details card chart. */
   mix?: PassageMix;
-  /** Relative wave-direction mix for the Waves chart. */
+  /** Relative wave-direction mix for the Wave direction chart. */
   waves?: WaveMix;
+  /** Significant-wave-height band mix for the Wave height chart. */
+  waveHeights?: WaveHeightMix;
   /** Wind-speed band mix for the Wind chart. */
   winds?: WindMix;
   /** Current direction mix for the Current chart (when currents were modelled). */
   currents?: CurrentMix;
-  /** Per-leg map colouring for the selected track (sail / waves / wind / current). */
+  /** Per-leg map colouring for the selected track. */
   mapPaint?: CardMapPaint;
 };
 
@@ -112,7 +131,7 @@ export type CurrentMix = {
   maxOpposingKn?: number;
 };
 
-export type MapPaintMode = "sail" | "waves" | "wind" | "current";
+export type MapPaintMode = "sail" | "waves" | "waveHeight" | "wind" | "current";
 
 export type PaintedSegment = {
   from: Point;
@@ -132,6 +151,7 @@ export type ManoeuvreMark = {
 export type CardMapPaint = {
   sail: PaintedSegment[];
   waves: PaintedSegment[];
+  waveHeight: PaintedSegment[];
   wind: PaintedSegment[];
   current: PaintedSegment[];
   manoeuvres: ManoeuvreMark[];
@@ -228,6 +248,61 @@ export function passageWaves(route: Pick<Route, "legs" | "peakWave" | "departure
   };
 }
 
+/** Deep-water steepness (%) · same H/L approximation as voyage-comfort seaState. */
+export function waveSteepnessPercent(waveM: number, periodS: number): number | undefined {
+  if (!(waveM > 0) || !(periodS > 0) || !Number.isFinite(waveM) || !Number.isFinite(periodS)) return undefined;
+  const length = 9.81 * periodS * periodS / (2 * Math.PI);
+  if (!(length > 0)) return undefined;
+  return 100 * waveM / length;
+}
+
+function waveHeightBand(m: number): "calm" | "slight" | "moderate" | "rough" | "high" {
+  if (m < 0.5) return "calm";
+  if (m < 1) return "slight";
+  if (m < 1.5) return "moderate";
+  if (m < 2) return "rough";
+  return "high";
+}
+
+/**
+ * Split underway time by significant wave height. Returns undefined when there is no wave sample.
+ */
+export function passageWaveHeights(route: Pick<Route, "legs" | "peakWave" | "departure" | "arrival">): WaveHeightMix | undefined {
+  let calmH = 0, slightH = 0, moderateH = 0, roughH = 0, highH = 0;
+  let anyWave = false;
+  let maxSteepnessPct: number | undefined;
+  for (const leg of route.legs ?? []) {
+    const hours = Math.max(0, (leg.end ?? 0) - (leg.start ?? 0));
+    const wave = Number.isFinite(leg.wave) ? leg.wave : leg.midpoint?.wave;
+    if (wave === undefined || !Number.isFinite(wave)) continue;
+    anyWave = true;
+    const period = leg.midpoint?.period;
+    if (period !== undefined && Number.isFinite(period)) {
+      const steep = waveSteepnessPercent(wave, period);
+      if (steep !== undefined)
+        maxSteepnessPct = maxSteepnessPct === undefined ? steep : Math.max(maxSteepnessPct, steep);
+    }
+    if (!hours) continue;
+    const band = waveHeightBand(wave);
+    if (band === "calm") calmH += hours;
+    else if (band === "slight") slightH += hours;
+    else if (band === "moderate") moderateH += hours;
+    else if (band === "rough") roughH += hours;
+    else highH += hours;
+  }
+  const peakWaveM = route.peakWave !== undefined && Number.isFinite(route.peakWave) ? route.peakWave : undefined;
+  const parts = calmH + slightH + moderateH + roughH + highH;
+  if (!anyWave && peakWaveM === undefined && maxSteepnessPct === undefined) return undefined;
+  const span = route.arrival !== undefined && route.departure !== undefined
+    ? Math.max(0, route.arrival - route.departure) : undefined;
+  return {
+    calmH, slightH, moderateH, roughH, highH,
+    totalH: span !== undefined ? Math.max(parts, span) : parts,
+    peakWaveM,
+    maxSteepnessPct,
+  };
+}
+
 function windBand(kn: number): "light" | "moderate" | "strong" | "gale" {
   if (kn < 10) return "light";
   if (kn < 20) return "moderate";
@@ -256,6 +331,17 @@ function waveClass(leg: Route["legs"][number]): { cls: string; label: string } |
   if (rwa < 90) return { cls: "wz-mix-yellow", label: "Beam seas" };
   if (rwa < 135) return { cls: "wz-mix-blue", label: "Quartering seas" };
   return { cls: "wz-mix-green", label: "Following seas" };
+}
+
+function waveHeightClass(leg: Route["legs"][number]): { cls: string; label: string } | undefined {
+  const wave = Number.isFinite(leg.wave) ? leg.wave : leg.midpoint?.wave;
+  if (wave === undefined || !Number.isFinite(wave)) return undefined;
+  const band = waveHeightBand(wave);
+  if (band === "calm") return { cls: "wz-mix-green", label: "0–0.5 m" };
+  if (band === "slight") return { cls: "wz-mix-blue", label: "0.5–1 m" };
+  if (band === "moderate") return { cls: "wz-mix-yellow", label: "1–1.5 m" };
+  if (band === "rough") return { cls: "wz-mix-orange", label: "1.5–2 m" };
+  return { cls: "wz-mix-red", label: "2+ m" };
 }
 
 function windClass(leg: Route["legs"][number]): { cls: string; label: string } | undefined {
@@ -339,6 +425,7 @@ export function buildRouteMapPaint(
   if (!positions || positions.length < 2 || !legs.length) return undefined;
   const sail: PaintedSegment[] = [];
   const waves: PaintedSegment[] = [];
+  const waveHeight: PaintedSegment[] = [];
   const wind: PaintedSegment[] = [];
   const current: PaintedSegment[] = [];
   const manoeuvres: ManoeuvreMark[] = [];
@@ -350,6 +437,8 @@ export function buildRouteMapPaint(
     sail.push({ from, to, cls: sailPaint.cls, label: sailPaint.label });
     const wavePaint = waveClass(leg);
     if (wavePaint) waves.push({ from, to, cls: wavePaint.cls, label: wavePaint.label });
+    const heightPaint = waveHeightClass(leg);
+    if (heightPaint) waveHeight.push({ from, to, cls: heightPaint.cls, label: heightPaint.label });
     const windPaint = windClass(leg);
     if (windPaint) wind.push({ from, to, cls: windPaint.cls, label: windPaint.label });
     const currentPaint = currentClass(leg);
@@ -364,8 +453,8 @@ export function buildRouteMapPaint(
     if (leg.manoeuvre === "Tack" || leg.manoeuvre === "Gybe")
       manoeuvres.push({ at: from, kind: leg.manoeuvre });
   }
-  if (!sail.length && !waves.length && !wind.length && !current.length) return undefined;
-  return { sail, waves, wind, current, manoeuvres };
+  if (!sail.length && !waves.length && !waveHeight.length && !wind.length && !current.length) return undefined;
+  return { sail, waves, waveHeight, wind, current, manoeuvres };
 }
 
 /**
@@ -688,6 +777,7 @@ export function summarizePassage(result: PassageResult, extras: {
       positions,
       mix: passageMix(route),
       waves: passageWaves(route),
+      waveHeights: passageWaveHeights(route),
       winds: passageWinds(route),
       currents: passageCurrents(route),
       mapPaint: buildRouteMapPaint(positions, route),
@@ -837,6 +927,7 @@ export function summarizeDepartureWindow(result: {
         positions,
         mix: passageMix(row.option.route, hours),
         waves: passageWaves(row.option.route),
+        waveHeights: passageWaveHeights(row.option.route),
         winds: passageWinds(row.option.route),
         currents: passageCurrents(row.option.route),
         mapPaint: buildRouteMapPaint(positions, row.option.route),
@@ -873,6 +964,7 @@ export function summarizeDepartureWindow(result: {
         positions,
         mix: passageMix(row.route, row.durationMinutes / 60),
         waves: passageWaves(row.route),
+        waveHeights: passageWaveHeights(row.route),
         winds: passageWinds(row.route),
         currents: passageCurrents(row.route),
         mapPaint: buildRouteMapPaint(positions, row.route),

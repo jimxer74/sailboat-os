@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { ScheduleError } from "../src/voyage-schedule.ts";
 import {
   PROTOTYPE_SPEED_KN, buildRouteMapPaint, cardSummary, cardWeather, corridorTrack, currentRelative, describeWindowSlots, formatDurationHours,
-  passageCurrents, passageMix, passageWaves, passageWinds, passageWeather, routeTrack, scheduleErrorText, summarizeDepartureWindow, summarizePassage, type PassageResult,
+  passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather, routeTrack, scheduleErrorText, summarizeDepartureWindow, summarizePassage, waveSteepnessPercent, type PassageResult,
 } from "../src/voyage-wizard-results.ts";
 import { corridor } from "../src/voyage-corridor.ts";
 
@@ -173,6 +173,34 @@ test("passage waves splits relative wave angle and takes period at peak height",
   assert.equal(waves!.minPeriodS, 7, "period at max wave, not the route-wide minimum");
 });
 
+test("passage wave heights band by significant height and report max steepness", () => {
+  assert.equal(waveSteepnessPercent(1.8, 7)?.toFixed(2), (100 * 1.8 / (9.81 * 49 / (2 * Math.PI))).toFixed(2));
+  assert.equal(waveSteepnessPercent(0, 7), undefined);
+  const heights = passageWaveHeights({
+    departure: 0, arrival: 10, peakWave: 2.1,
+    legs: [
+      { start: 0, end: 2, course: 0, wind: 10, wave: 0.3,
+        midpoint: { wind: 10, wave: 0.3, period: 5 } },
+      { start: 2, end: 4, course: 0, wind: 10, wave: 0.8,
+        midpoint: { wind: 10, wave: 0.8, period: 6 } },
+      { start: 4, end: 6, course: 0, wind: 12, wave: 1.2,
+        midpoint: { wind: 12, wave: 1.2, period: 5 } },
+      { start: 6, end: 8, course: 0, wind: 14, wave: 1.7,
+        midpoint: { wind: 14, wave: 1.7, period: 6 } },
+      { start: 8, end: 10, course: 0, wind: 16, wave: 2.1,
+        midpoint: { wind: 16, wave: 2.1, period: 7 } },
+    ] as never,
+  });
+  assert.ok(heights);
+  assert.equal(heights!.calmH, 2);
+  assert.equal(heights!.slightH, 2);
+  assert.equal(heights!.moderateH, 2);
+  assert.equal(heights!.roughH, 2);
+  assert.equal(heights!.highH, 2);
+  assert.equal(heights!.peakWaveM, 2.1);
+  assert.equal(heights!.maxSteepnessPct, waveSteepnessPercent(1.2, 5));
+});
+
 test("route map paint colours legs and marks tacks and gybes", () => {
   const positions = [
     { latitude: 38.9, longitude: 20.7 },
@@ -197,6 +225,10 @@ test("route map paint colours legs and marks tacks and gybes", () => {
   assert.equal(paint!.sail[2].label, "Motor");
   assert.equal(paint!.waves[0].label, "Head seas");
   assert.equal(paint!.waves[1].label, "Following seas");
+  assert.equal(paint!.waveHeight[0].label, "0.5–1 m");
+  assert.equal(paint!.waveHeight[0].cls, "wz-mix-blue");
+  assert.equal(paint!.waveHeight[1].label, "1–1.5 m");
+  assert.equal(paint!.waveHeight[1].cls, "wz-mix-yellow");
   assert.equal(paint!.wind[0].label, "Light 0–10 kn");
   assert.equal(paint!.wind[1].label, "Strong 20–30 kn");
   assert.deepEqual(paint!.manoeuvres.map(m => m.kind), ["Tack", "Gybe"]);

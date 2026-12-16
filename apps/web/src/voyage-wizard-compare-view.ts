@@ -26,7 +26,7 @@ function renderTable(doc: Document, table: CompareTable, onSelect: (id: string) 
   const el = doc.createElement("table");
   el.className = "wz-cmp-table";
   const caption = doc.createElement("caption");
-  caption.textContent = "Compare route options. Columns are options; rows are the same measures as the details card. Bars scale across options in each row.";
+  caption.textContent = "Compare route options. Columns are options; rows are the same measures as the details card. Mix bars match each option’s share; totals and peaks scale across options.";
   el.append(caption);
 
   const thead = doc.createElement("thead");

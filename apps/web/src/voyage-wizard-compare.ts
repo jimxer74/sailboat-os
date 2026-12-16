@@ -40,6 +40,14 @@ const WAVES = [
   { key: "followH" as const, label: "Following seas", cls: "wz-mix-green" },
 ];
 
+const WAVE_HEIGHTS = [
+  { key: "calmH" as const, label: "0–0.5 m", cls: "wz-mix-green" },
+  { key: "slightH" as const, label: "0.5–1 m", cls: "wz-mix-blue" },
+  { key: "moderateH" as const, label: "1–1.5 m", cls: "wz-mix-yellow" },
+  { key: "roughH" as const, label: "1.5–2 m", cls: "wz-mix-orange" },
+  { key: "highH" as const, label: "2+ m", cls: "wz-mix-red" },
+];
+
 const WINDS = [
   { key: "lightH" as const, label: "Light 0–10 kn", cls: "wz-mix-green" },
   { key: "moderateH" as const, label: "Moderate 10–20 kn", cls: "wz-mix-yellow" },
@@ -92,6 +100,25 @@ function valueRow(
   };
 }
 
+/** Mix/share rows: bar length matches the displayed percentage of that option. */
+function shareRow(
+  id: string,
+  label: string,
+  cells: { text: string; share?: number; cls?: string }[],
+): CompareRow {
+  return {
+    kind: "metric", id, label,
+    cells: cells.map(c => ({
+      text: c.text,
+      value: c.share,
+      fraction: c.share !== undefined && Number.isFinite(c.share) && c.share > 0
+        ? Math.min(1, Math.max(0, c.share))
+        : undefined,
+      cls: c.cls,
+    })),
+  };
+}
+
 function mixRows<T extends Record<string, number>>(
   sectionId: string,
   sectionLabel: string,
@@ -103,7 +130,7 @@ function mixRows<T extends Record<string, number>>(
   if (!cards.some(c => pick(c))) return [];
   const rows: CompareRow[] = [{ kind: "section", id: sectionId, label: sectionLabel }];
   for (const seg of segments) {
-    rows.push(valueRow(
+    rows.push(shareRow(
       sectionId + "-" + seg.key,
       seg.label,
       cards.map(card => {
@@ -111,7 +138,8 @@ function mixRows<T extends Record<string, number>>(
         if (!mix) return { text: "—" };
         const hours = Number(mix[seg.key]) || 0;
         const basis = mixBasis(segments.map(s => Number(mix[s.key]) || 0), Number(mix[totalKey]) || 0);
-        return { text: pct(hours, basis), value: hours, cls: seg.cls };
+        const share = basis > 0 ? hours / basis : undefined;
+        return { text: pct(hours, basis), share, cls: seg.cls };
       }),
     ));
   }
@@ -120,7 +148,7 @@ function mixRows<T extends Record<string, number>>(
 
 /**
  * Build a column-per-option comparison table from step 3 result cards.
- * Mix subfactor bars use the chart colour scheme; totals/peaks scale across options.
+ * Mix subfactor bars match each option’s own share; totals/peaks scale across options.
  */
 export function buildCompareTable(cards: ResultCard[]): CompareTable {
   const columns: CompareColumn[] = cards.map(c => ({
@@ -146,22 +174,33 @@ export function buildCompareTable(cards: ResultCard[]): CompareTable {
 
   rows.push(...mixRows("sail", "Point of sail", cards, c => c.mix, SAIL, "totalH"));
 
-  rows.push(...mixRows("waves", "Waves", cards, c => c.waves, WAVES, "totalH"));
-  if (cards.some(c => c.waves?.peakWaveM !== undefined || c.peakWave !== undefined)) {
-    rows.push(valueRow("peak-wave", "Peak wave", cards.map(c => {
-      const m = c.waves?.peakWaveM ?? c.peakWave;
-      return {
-        text: m !== undefined && Number.isFinite(m) ? m.toFixed(1) + " m" : "—",
-        value: m !== undefined && Number.isFinite(m) ? m : undefined,
-      };
-    })));
-  }
+  rows.push(...mixRows("waves", "Wave direction", cards, c => c.waves, WAVES, "totalH"));
   if (cards.some(c => c.waves?.minPeriodS !== undefined)) {
     rows.push(valueRow("wave-period", "Period at peak", cards.map(c => {
       const s = c.waves?.minPeriodS;
       return {
         text: s !== undefined && Number.isFinite(s) ? Math.round(s) + " s" : "—",
         value: s !== undefined && Number.isFinite(s) ? s : undefined,
+      };
+    })));
+  }
+
+  rows.push(...mixRows("waveHeight", "Wave height", cards, c => c.waveHeights, WAVE_HEIGHTS, "totalH"));
+  if (cards.some(c => c.waveHeights?.peakWaveM !== undefined || c.waves?.peakWaveM !== undefined || c.peakWave !== undefined)) {
+    rows.push(valueRow("peak-wave", "Peak wave", cards.map(c => {
+      const m = c.waveHeights?.peakWaveM ?? c.waves?.peakWaveM ?? c.peakWave;
+      return {
+        text: m !== undefined && Number.isFinite(m) ? m.toFixed(1) + " m" : "—",
+        value: m !== undefined && Number.isFinite(m) ? m : undefined,
+      };
+    })));
+  }
+  if (cards.some(c => c.waveHeights?.maxSteepnessPct !== undefined)) {
+    rows.push(valueRow("max-steep", "Max steepness", cards.map(c => {
+      const pctVal = c.waveHeights?.maxSteepnessPct;
+      return {
+        text: pctVal !== undefined && Number.isFinite(pctVal) ? pctVal.toFixed(1) + "%" : "—",
+        value: pctVal !== undefined && Number.isFinite(pctVal) ? pctVal : undefined,
       };
     })));
   }

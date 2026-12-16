@@ -23,6 +23,7 @@ test("compare table columns are options and rows cover card measures with colour
       id: "a", label: "Earliest arrival", selected: true,
       mix: { closeH: 2, beamH: 2, downwindH: 1, motorH: 1, totalH: 6 },
       waves: { headH: 1, beamH: 2, quarterH: 2, followH: 1, totalH: 6, peakWaveM: 1.4, minPeriodS: 5 },
+      waveHeights: { calmH: 0, slightH: 2, moderateH: 3, roughH: 1, highH: 0, totalH: 6, peakWaveM: 1.4, maxSteepnessPct: 2.1 },
       winds: { lightH: 0, moderateH: 4, strongH: 2, galeH: 0, totalH: 6, peakWindKn: 22 },
       currents: { headH: 2, tailH: 3, crossH: 1, totalH: 6, maxCurrentKn: 0.8, maxOpposingKn: 0.4 },
       peakWind: 22, peakWave: 1.4,
@@ -34,6 +35,7 @@ test("compare table columns are options and rows cover card measures with colour
       arriveUtc: "2026-12-15T15:00:00.000Z",
       mix: { closeH: 1, beamH: 3, downwindH: 2, motorH: 1, totalH: 7 },
       waves: { headH: 0, beamH: 1, quarterH: 2, followH: 4, totalH: 7, peakWaveM: 0.9, minPeriodS: 7 },
+      waveHeights: { calmH: 1, slightH: 4, moderateH: 2, roughH: 0, highH: 0, totalH: 7, peakWaveM: 0.9, maxSteepnessPct: 1.2 },
       winds: { lightH: 2, moderateH: 5, strongH: 0, galeH: 0, totalH: 7, peakWindKn: 16 },
       currents: { headH: 1, tailH: 4, crossH: 2, totalH: 7, maxCurrentKn: 0.5 },
       peakWind: 16, peakWave: 0.9,
@@ -52,8 +54,12 @@ test("compare table columns are options and rows cover card measures with colour
   assert.ok(ids.includes("sail"));
   assert.ok(ids.includes("sail-closeH"));
   assert.ok(ids.includes("waves"));
-  assert.ok(ids.includes("peak-wave"));
+  assert.equal(table.rows.find(r => r.id === "waves")?.label, "Wave direction");
   assert.ok(ids.includes("wave-period"));
+  assert.ok(ids.includes("waveHeight"));
+  assert.equal(table.rows.find(r => r.id === "waveHeight")?.label, "Wave height");
+  assert.ok(ids.includes("peak-wave"));
+  assert.ok(ids.includes("max-steep"));
   assert.ok(ids.includes("wind"));
   assert.ok(ids.includes("peak-wind"));
   assert.ok(ids.includes("current"));
@@ -63,15 +69,27 @@ test("compare table columns are options and rows cover card measures with colour
   const close = table.rows.find(r => r.kind === "metric" && r.id === "sail-closeH");
   assert.ok(close && close.kind === "metric");
   assert.equal(close.cells[0].cls, "wz-mix-red");
-  assert.match(close.cells[0].text!, /%/);
-  assert.equal(close.cells[0].fraction, 1, "higher close hours get full bar");
-  assert.ok((close.cells[1].fraction ?? 0) < 1);
+  assert.equal(close.cells[0].text, "33%");
+  assert.equal(close.cells[0].fraction, 2 / 6, "bar matches that option’s share, not the cross-option max");
+  assert.equal(close.cells[1].text, "14%");
+  assert.equal(close.cells[1].fraction, 1 / 7);
 
   const peakWave = table.rows.find(r => r.kind === "metric" && r.id === "peak-wave");
   assert.ok(peakWave && peakWave.kind === "metric");
   assert.equal(peakWave.cells[0].text, "1.4 m");
   assert.equal(peakWave.cells[1].text, "0.9 m");
   assert.equal(peakWave.cells[0].fraction, 1);
+
+  const slight = table.rows.find(r => r.kind === "metric" && r.id === "waveHeight-slightH");
+  assert.ok(slight && slight.kind === "metric");
+  assert.equal(slight.cells[0].cls, "wz-mix-blue");
+  assert.equal(slight.cells[0].text, "33%");
+  assert.equal(slight.cells[0].fraction, 2 / 6);
+
+  const steep = table.rows.find(r => r.kind === "metric" && r.id === "max-steep");
+  assert.ok(steep && steep.kind === "metric");
+  assert.equal(steep.cells[0].text, "2.1%");
+  assert.equal(steep.cells[1].text, "1.2%");
 });
 
 test("compare view opens a table and selecting a column notifies listeners", () => {

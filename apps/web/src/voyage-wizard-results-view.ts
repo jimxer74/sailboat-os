@@ -14,7 +14,7 @@ import {
   cardSummary, cardWeather, corridorReady, formatDurationHours, scheduleErrorText,
   summarizeDepartureWindow, summarizePassage,
   type CardMapPaint, type CurrentMix, type MapPaintMode, type PassageMix, type PassageResult, type ResultCard,
-  type ResultsSummary, type WaveMix, type WindMix,
+  type ResultsSummary, type WaveHeightMix, type WaveMix, type WindMix,
 } from "./voyage-wizard-results";
 import { wizardOptionsMap, type OptionsMapDeps } from "./voyage-wizard-options-map";
 import { canCompareOptions, renderCompareView } from "./voyage-wizard-compare-view";
@@ -38,13 +38,18 @@ const MAP_TOGGLE_ICON =
   "</svg>";
 
 function mapModeLabel(mode: MapPaintMode) {
-  return mode === "sail" ? "Point of sail" : mode === "waves" ? "Waves" : mode === "wind" ? "Wind" : "Current";
+  if (mode === "sail") return "Point of sail";
+  if (mode === "waves") return "Wave direction";
+  if (mode === "waveHeight") return "Wave height";
+  if (mode === "wind") return "Wind";
+  return "Current";
 }
 
 function segmentsForMode(paint: CardMapPaint | undefined, mode: MapPaintMode) {
   if (!paint) return [];
   if (mode === "sail") return paint.sail;
   if (mode === "waves") return paint.waves;
+  if (mode === "waveHeight") return paint.waveHeight;
   if (mode === "wind") return paint.wind;
   return paint.current;
 }
@@ -61,6 +66,14 @@ const WAVE_SEGMENTS: { key: keyof Pick<WaveMix, "headH" | "beamH" | "quarterH" |
   { key: "beamH", label: "Beam seas", cls: "wz-mix-yellow" },
   { key: "quarterH", label: "Quartering seas", cls: "wz-mix-blue" },
   { key: "followH", label: "Following seas", cls: "wz-mix-green" },
+];
+
+const WAVE_HEIGHT_SEGMENTS: { key: keyof Pick<WaveHeightMix, "calmH" | "slightH" | "moderateH" | "roughH" | "highH">; label: string; cls: string }[] = [
+  { key: "calmH", label: "0–0.5 m", cls: "wz-mix-green" },
+  { key: "slightH", label: "0.5–1 m", cls: "wz-mix-blue" },
+  { key: "moderateH", label: "1–1.5 m", cls: "wz-mix-yellow" },
+  { key: "roughH", label: "1.5–2 m", cls: "wz-mix-orange" },
+  { key: "highH", label: "2+ m", cls: "wz-mix-red" },
 ];
 
 const WIND_SEGMENTS: { key: keyof Pick<WindMix, "lightH" | "moderateH" | "strongH" | "galeH">; label: string; cls: string }[] = [
@@ -230,14 +243,49 @@ function appendWaveChart(doc: Document, host: HTMLElement, waves: WaveMix, mapHo
   const center = [peak, period].filter(Boolean);
   if (!center.length && basis > 0) center.push("100%");
   appendChart(doc, host, {
-    title: "Waves",
-    aria: "Waves · peak " + (peak || "unknown") + ", " + (period || "period unknown") +
+    title: "Wave direction",
+    aria: "Wave direction · peak " + (peak || "unknown") + ", " + (period || "period unknown") +
       ". Head " + formatMixPercent(waves.headH, basis) + ", beam " + formatMixPercent(waves.beamH, basis) +
       ", quartering " + formatMixPercent(waves.quarterH, basis) + ", following " + formatMixPercent(waves.followH, basis) + ".",
     parts,
     center,
     emptyLegend: parts.length ? undefined : (peak ? "Peak " + peak : "Wave direction unavailable"),
     mapMode: "waves",
+    mapHooks,
+  });
+}
+
+function appendWaveHeightChart(doc: Document, host: HTMLElement, heights: WaveHeightMix, mapHooks?: MapColorHooks) {
+  const parts = WAVE_HEIGHT_SEGMENTS
+    .map(seg => ({ ...seg, hours: heights[seg.key] }))
+    .filter(seg => seg.hours > 1e-6);
+  const basis = parts.reduce((s, p) => s + p.hours, 0);
+  const steep = heights.maxSteepnessPct !== undefined && heights.maxSteepnessPct > 0
+    ? heights.maxSteepnessPct.toFixed(1) + "%"
+    : "";
+  const peak = heights.peakWaveM !== undefined ? heights.peakWaveM.toFixed(1) + " m" : "";
+  const center: string[] = [];
+  if (steep) {
+    center.push(steep);
+    center.push(peak ? "steep · max " + peak : "steep");
+  } else if (peak) {
+    center.push(peak, "max");
+  } else if (basis > 0) {
+    center.push("100%");
+  }
+  appendChart(doc, host, {
+    title: "Wave height",
+    aria: "Wave height · " + (steep ? "max steepness " + steep : "steepness unavailable") +
+      (peak ? ", peak " + peak : "") +
+      ". 0–0.5 m " + formatMixPercent(heights.calmH, basis) +
+      ", 0.5–1 m " + formatMixPercent(heights.slightH, basis) +
+      ", 1–1.5 m " + formatMixPercent(heights.moderateH, basis) +
+      ", 1.5–2 m " + formatMixPercent(heights.roughH, basis) +
+      ", 2+ m " + formatMixPercent(heights.highH, basis) + ".",
+    parts,
+    center,
+    emptyLegend: parts.length ? undefined : (steep || peak || "Wave height unavailable"),
+    mapMode: "waveHeight",
     mapHooks,
   });
 }
@@ -309,6 +357,7 @@ function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advis
   article.append(title, body);
   if (card.mix) appendSailChart(doc, article, card.mix, mapHooks);
   if (card.waves) appendWaveChart(doc, article, card.waves, mapHooks);
+  if (card.waveHeights) appendWaveHeightChart(doc, article, card.waveHeights, mapHooks);
   if (card.winds) appendWindChart(doc, article, card.winds, mapHooks);
   if (card.currents) appendCurrentChart(doc, article, card.currents, mapHooks);
   const weatherLine = cardWeather(card);
