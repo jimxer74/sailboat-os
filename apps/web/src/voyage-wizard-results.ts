@@ -151,6 +151,48 @@ export type ManoeuvreMark = {
   kind: "Tack" | "Gybe";
 };
 
+/**
+ * Wind sample for the step-3 wind-arrow overlay (own map toggle).
+ * Tip points where the wind blows (`towardDeg`); `fromDeg` is meteorological wind-from
+ * (used to place the arrow on the windward side of the track).
+ * `color` is a fine-grained strength ramp (light green → red). Fixed arrow size.
+ */
+export type WindBarbMark = {
+  at: Point;
+  /** Degrees true, direction the wind comes from. */
+  fromDeg: number;
+  /** Degrees true, direction the wind blows (arrow tip). */
+  towardDeg: number;
+  /** Leg course degrees true — used to offset the arrow off the track. */
+  courseDeg: number;
+  kn: number;
+  /** Gust speed when available; omitted until forecast gusts ship. */
+  gustKn?: number;
+  /** CSS colour from `windArrowColor(kn)`. */
+  color: string;
+  label: string;
+};
+
+/**
+ * Wave-height sample for the step-3 wave-arrow overlay (own map toggle).
+ * Open chevron arrow (not the filled wind triangle); tip = wave travel direction.
+ * `color` follows the wave-height ramp (green → violet). Fixed size.
+ */
+export type WaveHeightMark = {
+  at: Point;
+  /** Leg course degrees true — used to offset the mark off the track. */
+  courseDeg: number;
+  /** Wave-from when known; places the mark on the waveward side. */
+  fromDeg?: number;
+  /** Degrees true, direction waves travel (arrow tip). Falls back to course when unknown. */
+  towardDeg: number;
+  meters: number;
+  periodS?: number;
+  /** CSS colour from `waveHeightColor(meters)`. */
+  color: string;
+  label: string;
+};
+
 export type CardMapPaint = {
   sail: PaintedSegment[];
   waves: PaintedSegment[];
@@ -158,6 +200,10 @@ export type CardMapPaint = {
   wind: PaintedSegment[];
   current: PaintedSegment[];
   manoeuvres: ManoeuvreMark[];
+  /** Along-track wind samples for the optional wind-arrow overlay. */
+  windBarbs: WindBarbMark[];
+  /** Along-track wave-height samples for the optional wave-arrow overlay. */
+  waveMarks: WaveHeightMark[];
 };
 
 /**
@@ -341,10 +387,10 @@ function waveHeightClass(leg: Route["legs"][number]): { cls: string; label: stri
   if (wave === undefined || !Number.isFinite(wave)) return undefined;
   const band = waveHeightBand(wave);
   if (band === "calm") return { cls: "wz-mix-green", label: "0–0.5 m" };
-  if (band === "slight") return { cls: "wz-mix-blue", label: "0.5–1 m" };
-  if (band === "moderate") return { cls: "wz-mix-yellow", label: "1–1.5 m" };
-  if (band === "rough") return { cls: "wz-mix-orange", label: "1.5–2 m" };
-  return { cls: "wz-mix-red", label: "2+ m" };
+  if (band === "slight") return { cls: "wz-mix-yellow", label: "0.5–1 m" };
+  if (band === "moderate") return { cls: "wz-mix-orange", label: "1–1.5 m" };
+  if (band === "rough") return { cls: "wz-mix-red", label: "1.5–2 m" };
+  return { cls: "wz-mix-violet", label: "2+ m" };
 }
 
 function windClass(leg: Route["legs"][number]): { cls: string; label: string } | undefined {
@@ -419,6 +465,7 @@ export function passageCurrents(route: Pick<Route, "legs" | "departure" | "arriv
 /**
  * Build colourable track segments from corridor positions and route legs.
  * `positions[i]→positions[i+1]` matches leg i. Manoeuvres are marked at the leg start.
+ * Wind and wave arrows (optional map overlays) sit at sampled leg midpoints.
  */
 export function buildRouteMapPaint(
   positions: Point[] | undefined,
@@ -432,7 +479,11 @@ export function buildRouteMapPaint(
   const wind: PaintedSegment[] = [];
   const current: PaintedSegment[] = [];
   const manoeuvres: ManoeuvreMark[] = [];
+  const windBarbs: WindBarbMark[] = [];
+  const waveMarks: WaveHeightMark[] = [];
   const n = Math.min(legs.length, positions.length - 1);
+  // Cap overlays so long passages stay readable (~one every few legs when dense).
+  const step = Math.max(1, Math.ceil(n / 20));
   for (let i = 0; i < n; i++) {
     const from = positions[i], to = positions[i + 1];
     const leg = legs[i];
@@ -455,9 +506,138 @@ export function buildRouteMapPaint(
     }
     if (leg.manoeuvre === "Tack" || leg.manoeuvre === "Gybe")
       manoeuvres.push({ at: from, kind: leg.manoeuvre });
+    if (i % step === 0) {
+      const barb = windBarbForLeg(from, to, leg);
+      if (barb) windBarbs.push(barb);
+      const mark = waveHeightMarkForLeg(from, to, leg);
+      if (mark) waveMarks.push(mark);
+    }
   }
   if (!sail.length && !waves.length && !waveHeight.length && !wind.length && !current.length) return undefined;
-  return { sail, waves, waveHeight, wind, current, manoeuvres };
+  return { sail, waves, waveHeight, wind, current, manoeuvres, windBarbs, waveMarks };
+}
+
+function windBarbForLeg(
+  from: Point,
+  to: Point,
+  leg: Route["legs"][number],
+): WindBarbMark | undefined {
+  const windFrom = leg.midpoint?.windFrom;
+  const kn = Number.isFinite(leg.wind) ? leg.wind : leg.midpoint?.wind;
+  if (windFrom === undefined || !Number.isFinite(windFrom) || kn === undefined || !Number.isFinite(kn))
+    return undefined;
+  const fromDeg = ((windFrom % 360) + 360) % 360;
+  const paint = windClass(leg);
+  return {
+    at: {
+      latitude: (from.latitude + to.latitude) / 2,
+      longitude: (from.longitude + to.longitude) / 2,
+    },
+    fromDeg,
+    towardDeg: (fromDeg + 180) % 360,
+    courseDeg: legCourseDeg(from, to, leg),
+    kn,
+    color: windArrowColor(kn),
+    label: (paint?.label ?? (Math.round(kn) + " kn")) + " · from " + Math.round(windFrom) + "°",
+  };
+}
+
+function legCourseDeg(from: Point, to: Point, leg: Route["legs"][number]): number {
+  const dLat = to.latitude - from.latitude;
+  const dLon = to.longitude - from.longitude;
+  if (Number.isFinite(leg.course)) return ((leg.course % 360) + 360) % 360;
+  return ((Math.atan2(dLon * Math.cos(((from.latitude + to.latitude) / 2) * Math.PI / 180), dLat) * 180 / Math.PI) + 360) % 360;
+}
+
+function waveHeightMarkForLeg(
+  from: Point,
+  to: Point,
+  leg: Route["legs"][number],
+): WaveHeightMark | undefined {
+  const meters = Number.isFinite(leg.wave) ? leg.wave : leg.midpoint?.wave;
+  if (meters === undefined || !Number.isFinite(meters)) return undefined;
+  const paint = waveHeightClass(leg);
+  const waveFrom = leg.midpoint?.waveFrom;
+  const periodS = Number.isFinite(leg.midpoint?.period) ? leg.midpoint!.period : undefined;
+  const courseDeg = legCourseDeg(from, to, leg);
+  const fromDeg = waveFrom !== undefined && Number.isFinite(waveFrom)
+    ? ((waveFrom % 360) + 360) % 360
+    : undefined;
+  return {
+    at: {
+      latitude: (from.latitude + to.latitude) / 2,
+      longitude: (from.longitude + to.longitude) / 2,
+    },
+    courseDeg,
+    fromDeg,
+    towardDeg: fromDeg !== undefined ? (fromDeg + 180) % 360 : courseDeg,
+    meters,
+    periodS,
+    color: waveHeightColor(meters),
+    label: (paint?.label ?? (meters.toFixed(1) + " m")) +
+      (fromDeg !== undefined ? " · from " + Math.round(fromDeg) + "°" : "") +
+      (periodS !== undefined ? " · " + Math.round(periodS) + " s" : ""),
+  };
+}
+
+/** Fine wind-strength ramp: very light green → green → yellow → orange → red. */
+const WIND_ARROW_COLOR_STOPS: { kn: number; rgb: [number, number, number] }[] = [
+  { kn: 0, rgb: [198, 236, 208] },
+  { kn: 7, rgb: [110, 196, 130] },
+  { kn: 12, rgb: [42, 143, 92] },
+  { kn: 18, rgb: [212, 160, 23] },
+  { kn: 25, rgb: [217, 119, 6] },
+  { kn: 34, rgb: [194, 59, 46] },
+];
+
+/** Wave-height ramp aligned with chart bands: green → yellow → orange → red → violet. */
+const WAVE_HEIGHT_COLOR_STOPS: { m: number; rgb: [number, number, number] }[] = [
+  { m: 0, rgb: [198, 236, 208] },
+  { m: 0.5, rgb: [42, 143, 92] },
+  { m: 1, rgb: [212, 160, 23] },
+  { m: 1.5, rgb: [217, 119, 6] },
+  { m: 2, rgb: [194, 59, 46] },
+  { m: 2.8, rgb: [91, 44, 111] },
+];
+
+/** Continuous CSS colour for wind arrows from true-wind speed (kn). */
+export function windArrowColor(kn: number): string {
+  return rampColor(Math.max(0, Number.isFinite(kn) ? kn : 0), WIND_ARROW_COLOR_STOPS.map(s => ({ at: s.kn, rgb: s.rgb })));
+}
+
+/** Continuous CSS colour for wave-height ripples from significant height (m). */
+export function waveHeightColor(meters: number): string {
+  return rampColor(Math.max(0, Number.isFinite(meters) ? meters : 0), WAVE_HEIGHT_COLOR_STOPS.map(s => ({ at: s.m, rgb: s.rgb })));
+}
+
+function rampColor(v: number, stops: { at: number; rgb: [number, number, number] }[]): string {
+  if (v <= stops[0].at) return rgbCss(stops[0].rgb);
+  const last = stops[stops.length - 1];
+  if (v >= last.at) return rgbCss(last.rgb);
+  for (let i = 1; i < stops.length; i++) {
+    const a = stops[i - 1], b = stops[i];
+    if (v > b.at) continue;
+    const t = (v - a.at) / (b.at - a.at);
+    return rgbCss([
+      Math.round(a.rgb[0] + (b.rgb[0] - a.rgb[0]) * t),
+      Math.round(a.rgb[1] + (b.rgb[1] - a.rgb[1]) * t),
+      Math.round(a.rgb[2] + (b.rgb[2] - a.rgb[2]) * t),
+    ]);
+  }
+  return rgbCss(last.rgb);
+}
+
+function rgbCss(rgb: [number, number, number]) {
+  return "rgb(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ")";
+}
+
+/**
+ * Which side of the track the wind approaches from (+1 starboard, −1 port).
+ * Relative wind-from in (0°, 180°) is starboard; otherwise port (incl. dead ahead / astern).
+ */
+export function windBarbSide(courseDeg: number, fromDeg: number): 1 | -1 {
+  const rel = (((fromDeg - courseDeg) % 360) + 360) % 360;
+  return rel > 0 && rel < 180 ? 1 : -1;
 }
 
 /**

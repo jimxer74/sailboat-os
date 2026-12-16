@@ -33,12 +33,28 @@ type MapColorHooks = {
   mode: MapPaintMode | undefined;
   toggle: (mode: MapPaintMode) => void;
   paint: CardMapPaint | undefined;
+  showWindBarbs: boolean;
+  toggleWindBarbs: () => void;
+  showWaveMarks: boolean;
+  toggleWaveMarks: () => void;
 };
 
 const MAP_TOGGLE_ICON =
   '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
   '<path fill="currentColor" d="M3 5.5 9 3l6 2.5L21 3v15.5L15 21l-6-2.5L3 21V5.5zm2 1.2v11.1l4-1.5V5.2L5 6.7zm6-.9v11.1l4 1.7V7.5L11 5.8zm6 1.9v11.2l2-1V5.8l-2 1.1z"/>' +
   "</svg>";
+
+const WIND_BARB_TOGGLE_ICON =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
+  '<path fill="currentColor" d="M12 3 18 17l-6-2.5L6 17z"/>' +
+  "</svg>";
+
+const WAVE_MARK_TOGGLE_ICON =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">' +
+  '<g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M6 16 12 6l6 10"/>' +
+  '<path d="M6 20 12 10l6 10"/>' +
+  "</g></svg>";
 
 function mapModeLabel(mode: MapPaintMode) {
   if (mode === "sail") return "Point of sail";
@@ -73,10 +89,10 @@ const WAVE_SEGMENTS: { key: keyof Pick<WaveMix, "headH" | "beamH" | "quarterH" |
 
 const WAVE_HEIGHT_SEGMENTS: { key: keyof Pick<WaveHeightMix, "calmH" | "slightH" | "moderateH" | "roughH" | "highH">; label: string; cls: string }[] = [
   { key: "calmH", label: "0–0.5 m", cls: "wz-mix-green" },
-  { key: "slightH", label: "0.5–1 m", cls: "wz-mix-blue" },
-  { key: "moderateH", label: "1–1.5 m", cls: "wz-mix-yellow" },
-  { key: "roughH", label: "1.5–2 m", cls: "wz-mix-orange" },
-  { key: "highH", label: "2+ m", cls: "wz-mix-red" },
+  { key: "slightH", label: "0.5–1 m", cls: "wz-mix-yellow" },
+  { key: "moderateH", label: "1–1.5 m", cls: "wz-mix-orange" },
+  { key: "roughH", label: "1.5–2 m", cls: "wz-mix-red" },
+  { key: "highH", label: "2+ m", cls: "wz-mix-violet" },
 ];
 
 const WIND_SEGMENTS: { key: keyof Pick<WindMix, "lightH" | "moderateH" | "strongH" | "galeH">; label: string; cls: string }[] = [
@@ -291,6 +307,24 @@ function appendWaveHeightChart(doc: Document, host: HTMLElement, heights: WaveHe
     mapMode: "waveHeight",
     mapHooks,
   });
+  if (!mapHooks) return;
+  const section = host.lastElementChild;
+  const heading = section?.querySelector(".wz-chart-heading");
+  if (!heading) return;
+  const available = (mapHooks.paint?.waveMarks.length ?? 0) > 0;
+  const on = mapHooks.showWaveMarks;
+  const toggle = doc.createElement("button");
+  toggle.type = "button";
+  toggle.className = "wz-map-toggle wz-wave-mark-toggle" + (on ? " wz-map-toggle-on" : "");
+  toggle.disabled = !available;
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.setAttribute("aria-label", on ? "Hide wave height marks on map" : "Show wave height marks on map");
+  toggle.title = available
+    ? (on ? "Hide wave arrows" : "Show wave arrows · tip = travel · colour = height")
+    : "No wave samples for marks";
+  toggle.innerHTML = WAVE_MARK_TOGGLE_ICON;
+  toggle.addEventListener("click", () => mapHooks.toggleWaveMarks());
+  heading.append(toggle);
 }
 
 function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHooks?: MapColorHooks) {
@@ -313,6 +347,24 @@ function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHo
     mapMode: "wind",
     mapHooks,
   });
+  if (!mapHooks) return;
+  const section = host.lastElementChild;
+  const heading = section?.querySelector(".wz-chart-heading");
+  if (!heading) return;
+  const available = (mapHooks.paint?.windBarbs.length ?? 0) > 0;
+  const on = mapHooks.showWindBarbs;
+  const toggle = doc.createElement("button");
+  toggle.type = "button";
+  toggle.className = "wz-map-toggle wz-wind-barb-toggle" + (on ? " wz-map-toggle-on" : "");
+  toggle.disabled = !available;
+  toggle.setAttribute("aria-pressed", String(on));
+  toggle.setAttribute("aria-label", on ? "Hide wind arrows on map" : "Show wind arrows on map");
+  toggle.title = available
+    ? (on ? "Hide wind arrows" : "Show wind arrows · tip = blow · colour = strength")
+    : "No wind samples for arrows";
+  toggle.innerHTML = WIND_BARB_TOGGLE_ICON;
+  toggle.addEventListener("click", () => mapHooks.toggleWindBarbs());
+  heading.append(toggle);
 }
 
 function appendCurrentChart(doc: Document, host: HTMLElement, currents: CurrentMix, mapHooks?: MapColorHooks) {
@@ -452,6 +504,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   let abort: AbortController | undefined;
   let token = 0;
   let mapColorMode: MapPaintMode | undefined;
+  let showWindBarbs = false;
+  let showWaveMarks = false;
   const listeners: (() => void)[] = [];
 
   const root = doc.createElement("section");
@@ -497,6 +551,11 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
   const optionsMap = (deps.createOptionsMap ?? wizardOptionsMap)(doc, deps);
   mapHost.append(optionsMap.element);
+  const overlayBar = doc.createElement("div");
+  overlayBar.className = "wz-map-overlays";
+  overlayBar.setAttribute("role", "toolbar");
+  overlayBar.setAttribute("aria-label", "Map colour and wind overlays");
+  optionsMap.element.append(overlayBar);
   const compare = renderCompareView(doc);
   root.append(compare);
 
@@ -509,6 +568,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     };
     const next = summary.cards.find(c => c.id === id);
     if (mapColorMode && !segmentsForMode(next?.mapPaint, mapColorMode).length) mapColorMode = undefined;
+    if (showWindBarbs && !(next?.mapPaint?.windBarbs.length)) showWindBarbs = false;
+    if (showWaveMarks && !(next?.mapPaint?.waveMarks.length)) showWaveMarks = false;
     compare.setCards(summary.cards);
     paint();
     listeners.forEach(l => l());
@@ -536,21 +597,87 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     listeners.forEach(l => l());
   }
 
-  function applyMapColoring(card: ResultCard | undefined) {
+  function toggleWindBarbs() {
+    showWindBarbs = !showWindBarbs;
+    paint();
+    listeners.forEach(l => l());
+  }
+
+  function toggleWaveMarks() {
+    showWaveMarks = !showWaveMarks;
+    paint();
+    listeners.forEach(l => l());
+  }
+
+  function applyMapOverlays(card: ResultCard | undefined) {
     if (!card?.mapPaint || !mapColorMode) {
       optionsMap.setColoring(undefined);
-      return;
+    } else {
+      const segments = segmentsForMode(card.mapPaint, mapColorMode);
+      if (!segments.length) {
+        optionsMap.setColoring(undefined);
+      } else {
+        optionsMap.setColoring({
+          label: mapModeLabel(mapColorMode),
+          segments,
+          manoeuvres: mapColorMode === "sail" ? card.mapPaint.manoeuvres : undefined,
+        });
+      }
     }
-    const segments = segmentsForMode(card.mapPaint, mapColorMode);
-    if (!segments.length) {
-      optionsMap.setColoring(undefined);
-      return;
+    const barbs = showWindBarbs && card?.mapPaint?.windBarbs.length
+      ? card.mapPaint.windBarbs
+      : undefined;
+    optionsMap.setWindBarbs(barbs);
+    const ripples = showWaveMarks && card?.mapPaint?.waveMarks.length
+      ? card.mapPaint.waveMarks
+      : undefined;
+    optionsMap.setWaveMarks(ripples);
+  }
+
+  const OVERLAY_MODES: { mode: MapPaintMode; label: string }[] = [
+    { mode: "sail", label: "Point of sail" },
+    { mode: "waves", label: "Wave dir" },
+    { mode: "waveHeight", label: "Wave height" },
+    { mode: "wind", label: "Wind" },
+    { mode: "current", label: "Current" },
+  ];
+
+  function syncOverlayBar(card: ResultCard | undefined) {
+    overlayBar.replaceChildren();
+    const paint = card?.mapPaint;
+    for (const item of OVERLAY_MODES) {
+      const available = segmentsForMode(paint, item.mode).length > 0;
+      const on = mapColorMode === item.mode;
+      const btn = doc.createElement("button");
+      btn.type = "button";
+      btn.className = "wz-overlay-toggle" + (on ? " wz-overlay-toggle-on" : "");
+      btn.disabled = !available;
+      btn.setAttribute("aria-pressed", String(on));
+      btn.setAttribute("aria-label", (on ? "Hide " : "Show ") + mapModeLabel(item.mode) + " on map");
+      btn.textContent = item.label;
+      btn.addEventListener("click", () => toggleMapColor(item.mode));
+      overlayBar.append(btn);
     }
-    optionsMap.setColoring({
-      label: mapModeLabel(mapColorMode),
-      segments,
-      manoeuvres: mapColorMode === "sail" ? card.mapPaint.manoeuvres : undefined,
-    });
+    const barbsAvailable = (paint?.windBarbs.length ?? 0) > 0;
+    const barbBtn = doc.createElement("button");
+    barbBtn.type = "button";
+    barbBtn.className = "wz-overlay-toggle wz-overlay-barbs" + (showWindBarbs ? " wz-overlay-toggle-on" : "");
+    barbBtn.disabled = !barbsAvailable;
+    barbBtn.setAttribute("aria-pressed", String(showWindBarbs));
+    barbBtn.setAttribute("aria-label", showWindBarbs ? "Hide wind arrows on map" : "Show wind arrows on map");
+    barbBtn.textContent = "Wind arrows";
+    barbBtn.addEventListener("click", () => toggleWindBarbs());
+    overlayBar.append(barbBtn);
+    const wavesAvailable = (paint?.waveMarks.length ?? 0) > 0;
+    const waveBtn = doc.createElement("button");
+    waveBtn.type = "button";
+    waveBtn.className = "wz-overlay-toggle wz-overlay-waves" + (showWaveMarks ? " wz-overlay-toggle-on" : "");
+    waveBtn.disabled = !wavesAvailable;
+    waveBtn.setAttribute("aria-pressed", String(showWaveMarks));
+    waveBtn.setAttribute("aria-label", showWaveMarks ? "Hide wave height marks on map" : "Show wave height marks on map");
+    waveBtn.textContent = "Wave arrows";
+    waveBtn.addEventListener("click", () => toggleWaveMarks());
+    overlayBar.append(waveBtn);
   }
 
   optionsMap.onSelect(selectCard);
@@ -600,6 +727,10 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         mode: mapColorMode,
         toggle: toggleMapColor,
         paint: selected.mapPaint,
+        showWindBarbs,
+        toggleWindBarbs,
+        showWaveMarks,
+        toggleWaveMarks,
       });
     }
 
@@ -617,10 +748,14 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       // setTracks remounts MapLibre hosts when geometry arrives (not during weather download).
       optionsMap.setTracks(tracks);
       optionsMap.remeasure();
-      applyMapColoring(selected);
+      applyMapOverlays(selected);
+      syncOverlayBar(selected);
     } else {
       optionsMap.setTracks([]);
       optionsMap.setColoring(undefined);
+      optionsMap.setWindBarbs(undefined);
+      optionsMap.setWaveMarks(undefined);
+      overlayBar.replaceChildren();
     }
 
     const comparable = canCompareOptions(summary?.cards);
@@ -660,6 +795,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     busy = true;
     summary = undefined;
     mapColorMode = undefined;
+    showWindBarbs = false;
+    showWaveMarks = false;
     needsWeather = !!args.settings.weather;
     progressPhase = "idle";
     if (compare.open) closeCompare();

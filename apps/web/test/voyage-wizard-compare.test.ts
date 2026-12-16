@@ -91,7 +91,7 @@ test("compare table columns are options and rows cover card measures with colour
 
   const slight = table.rows.find(r => r.kind === "metric" && r.id === "waveHeight-slightH");
   assert.ok(slight && slight.kind === "metric");
-  assert.equal(slight.cells[0].cls, "wz-mix-blue");
+  assert.equal(slight.cells[0].cls, "wz-mix-yellow");
   assert.equal(slight.cells[0].text, "33%");
   assert.equal(slight.cells[0].fraction, 2 / 6);
 

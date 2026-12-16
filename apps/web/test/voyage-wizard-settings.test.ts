@@ -52,7 +52,7 @@ test("a wall-clock time in a zone names one instant, and the engine side is alwa
   assert.equal(zoneLabel("UTC", NOW), "UTC");
 });
 
-test("the default is departing at the next full hour, with weather off and the engine's own speed model", () => {
+test("the default is departing at the next full hour, with weather routing and sailing fallback on", () => {
   const s = defaultSettings(NOW, "Europe/Helsinki");
   assert.equal(s.timingMode, "exact");
   assert.equal(s.timeKind, "depart");
@@ -60,7 +60,7 @@ test("the default is departing at the next full hour, with weather off and the e
   assert.equal(s.localEnd, "2026-12-15T13:00", "suggested leave window end is +24 h");
   assert.equal(localToInstant(s.local, s.zone), Date.UTC(2026, 11, 14, 11));
   assert.equal(defaultSettings(Date.UTC(2026, 11, 14, 11, 0), "UTC").local, "2026-12-14T12:00", "on the hour it still moves to the next hour");
-  assert.deepEqual([s.weather, s.ensemble, s.currents, s.turns, s.mode, s.minSailingKn], [false, false, false, false, "motor", ""]);
+  assert.deepEqual([s.weather, s.ensemble, s.currents, s.turns, s.mode, s.minSailingKn], [true, true, true, true, "fallback", "3"]);
   assert.equal(s.maxWindKn, "25");
   assert.equal(s.maxWaveM, "2");
   assert.equal(s.minWavePeriodS, "4");
@@ -76,7 +76,7 @@ test("time validation: valid, passed and impossible; far dates are allowed so ad
   assert.match(validateSettings(base({ local: "" }), NOW).time!, /Enter the departure/);
   assert.match(validateSettings(base({ local: "2027-03-28T03:30", zone: "Europe/Helsinki" }), NOW).time!, /not a valid time/);
   const far = "2026-12-25T12:00";
-  assert.deepEqual(validateSettings(base({ local: far }), NOW), {}, "weather off has no horizon");
+  assert.deepEqual(validateSettings(base({ local: far, weather: false }), NOW), {}, "weather off has no horizon");
   assert.deepEqual(validateSettings(base({ local: far, weather: true }), NOW), {},
     "no provisional four-day block: planWithAdvisories handles beyond-forecast after download");
 });
@@ -127,7 +127,9 @@ test("mapping: arrive by plans backwards and does not need a departure window", 
 });
 
 test("mapping: weather routing off is an explicit mode and lists kept-but-unused options", () => {
-  const off = toEngineOptions(base({ weather: false, ensemble: true, currents: true, turns: true, mode: "sail" }), { now: NOW });
+  const off = toEngineOptions(base({
+    weather: false, ensemble: true, currents: true, turns: true, mode: "sail", minSailingKn: "",
+  }), { now: NOW });
   assert.ok(off.ok);
   assert.equal(off.options.request.weather, "off");
   assert.deepEqual(off.options.forecast, { needed: false, directional: false, includeCurrents: false, includeEnsemble: false, days: 5 });
@@ -137,14 +139,16 @@ test("mapping: weather routing off is an explicit mode and lists kept-but-unused
     "maximum waves", "maximum wind", "minimum wave period", "ocean currents", "sailing only", "tacks and gybes", "wind ensemble",
   ]);
   assert.ok(!off.options.gaps.some(g => g.kind === "needs-engine"));
-  const withSpeed = toEngineOptions(base({ weather: false }), { now: NOW, motorKn: 5 });
+  const withSpeed = toEngineOptions(base({ weather: false, mode: "motor", minSailingKn: "" }), { now: NOW, motorKn: 5 });
   assert.ok(withSpeed.ok);
   assert.equal(withSpeed.options.request.speed, 5);
   assert.ok(!withSpeed.options.needed.includes("speed"));
 });
 
 test("mapping: weather routing on maps to forecast mode, propulsion draft and download flags", () => {
-  const on = toEngineOptions(base({ weather: true, ensemble: true, currents: true, turns: true, mode: "sail" }), { now: NOW });
+  const on = toEngineOptions(base({
+    weather: true, ensemble: true, currents: true, turns: true, mode: "sail", minSailingKn: "",
+  }), { now: NOW });
   assert.ok(on.ok);
   assert.equal(on.options.request.weather, "forecast");
   assert.deepEqual(on.options.forecast, { needed: true, directional: true, includeCurrents: true, includeEnsemble: true, days: 5 });
@@ -206,7 +210,10 @@ test("mapping never fetches, and a completed draft type-checks as ScheduleReques
   let calls = 0;
   globalThis.fetch = (async () => { calls++; throw new Error("no network in step 2"); }) as typeof fetch;
   try {
-    const m = toEngineOptions(base({ local: "2026-12-15T08:17", weather: true, ensemble: true, currents: true, mode: "fallback", minSailingKn: "3" }), { now: NOW });
+    const m = toEngineOptions(base({
+      local: "2026-12-15T08:17", weather: true, ensemble: true, currents: true, turns: false,
+      mode: "fallback", minSailingKn: "3",
+    }), { now: NOW });
     assert.ok(m.ok);
     assert.deepEqual(m.options.request.departure, { utc: "2026-12-15T08:17:00Z" });
     const batch = [{} as Forecast];
@@ -219,7 +226,7 @@ test("mapping never fetches, and a completed draft type-checks as ScheduleReques
       assert.equal(typed.allowTurns, false);
       assert.equal(typed.currents, true);
     }
-    const off = toEngineOptions(base({ local: "2026-12-15T08:17" }), { now: NOW });
+    const off = toEngineOptions(base({ local: "2026-12-15T08:17", weather: false, mode: "motor" }), { now: NOW });
     assert.ok(off.ok);
     const timed = toScheduleRequest(off.options, { speed: 5 });
     assert.ok(timed);
@@ -244,7 +251,10 @@ test("the support table covers every option once and marks remaining gaps plainl
   assert.equal(engineSupport.weather.status, "supported");
   assert.equal(engineSupport.depart.status, "supported");
   assert.equal(engineSupport.arrive.status, "supported");
-  assert.match(describeSettings(base({ local: "2026-12-15T14:00", zone: "Europe/Helsinki", mode: "fallback", minSailingKn: "3", weather: true, currents: true })),
+  assert.match(describeSettings(base({
+    local: "2026-12-15T14:00", zone: "Europe/Helsinki", mode: "fallback", minSailingKn: "3",
+    weather: true, ensemble: false, currents: true, turns: false,
+  })),
     /Depart 2026-12-15 14:00 Europe\/Helsinki \(UTC\+02:00\) = 2026-12-15 12:00 UTC · Weather routing on, ocean currents · Sailing with motoring fallback below 3 kn · max wind 25 kn, max waves 2 m, min period 4 s/);
 });
 

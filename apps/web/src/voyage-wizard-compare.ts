@@ -42,10 +42,10 @@ const WAVES = [
 
 const WAVE_HEIGHTS = [
   { key: "calmH" as const, label: "0–0.5 m", cls: "wz-mix-green" },
-  { key: "slightH" as const, label: "0.5–1 m", cls: "wz-mix-blue" },
-  { key: "moderateH" as const, label: "1–1.5 m", cls: "wz-mix-yellow" },
-  { key: "roughH" as const, label: "1.5–2 m", cls: "wz-mix-orange" },
-  { key: "highH" as const, label: "2+ m", cls: "wz-mix-red" },
+  { key: "slightH" as const, label: "0.5–1 m", cls: "wz-mix-yellow" },
+  { key: "moderateH" as const, label: "1–1.5 m", cls: "wz-mix-orange" },
+  { key: "roughH" as const, label: "1.5–2 m", cls: "wz-mix-red" },
+  { key: "highH" as const, label: "2+ m", cls: "wz-mix-violet" },
 ];
 
 const WINDS = [

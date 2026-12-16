@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ScheduleError } from "../src/voyage-schedule.ts";
 import {
-  PROTOTYPE_SPEED_KN, buildRouteMapPaint, cardSummary, cardWeather, corridorTrack, currentRelative, describeWindowSlots, formatDurationHours,
+  PROTOTYPE_SPEED_KN, buildRouteMapPaint, cardSummary, cardWeather, corridorTrack, currentRelative, describeWindowSlots, formatDurationHours, waveHeightColor, windArrowColor, windBarbSide,
   passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather, routeTrack, scheduleErrorText, summarizeDepartureWindow, summarizePassage, waveSteepnessPercent, type PassageResult,
 } from "../src/voyage-wizard-results.ts";
 import { corridor } from "../src/voyage-corridor.ts";
@@ -226,14 +226,40 @@ test("route map paint colours legs and marks tacks and gybes", () => {
   assert.equal(paint!.waves[0].label, "Head seas");
   assert.equal(paint!.waves[1].label, "Following seas");
   assert.equal(paint!.waveHeight[0].label, "0.5–1 m");
-  assert.equal(paint!.waveHeight[0].cls, "wz-mix-blue");
+  assert.equal(paint!.waveHeight[0].cls, "wz-mix-yellow");
   assert.equal(paint!.waveHeight[1].label, "1–1.5 m");
-  assert.equal(paint!.waveHeight[1].cls, "wz-mix-yellow");
+  assert.equal(paint!.waveHeight[1].cls, "wz-mix-orange");
   assert.equal(paint!.wind[0].label, "Light 0–10 kn");
   assert.equal(paint!.wind[1].label, "Strong 20–30 kn");
   assert.deepEqual(paint!.manoeuvres.map(m => m.kind), ["Tack", "Gybe"]);
   assert.deepEqual(paint!.manoeuvres[0].at, positions[0]);
   assert.deepEqual(paint!.manoeuvres[1].at, positions[1]);
+  assert.equal(paint!.windBarbs.length, 3);
+  assert.equal(paint!.windBarbs[0].fromDeg, 0);
+  assert.equal(paint!.windBarbs[0].towardDeg, 180);
+  assert.equal(paint!.windBarbs[0].courseDeg, 0);
+  assert.equal(paint!.windBarbs[0].color, windArrowColor(8));
+  assert.equal(paint!.windBarbs[1].fromDeg, 180);
+  assert.equal(paint!.windBarbs[1].towardDeg, 0);
+  assert.equal(paint!.windBarbs[1].color, windArrowColor(22));
+  assert.equal(paint!.windBarbs[2].courseDeg, 90);
+  assert.equal(paint!.waveMarks.length, 3);
+  assert.equal(paint!.waveMarks[0].meters, 0.5);
+  assert.equal(paint!.waveMarks[0].color, waveHeightColor(0.5));
+  assert.equal(paint!.waveMarks[0].periodS, 5);
+  assert.equal(paint!.waveMarks[0].fromDeg, 0);
+  assert.equal(paint!.waveMarks[0].towardDeg, 180);
+  assert.equal(paint!.waveMarks[1].meters, 1.2);
+  assert.equal(paint!.waveMarks[1].color, waveHeightColor(1.2));
+  assert.equal(paint!.waveMarks[1].towardDeg, 0);
+  assert.match(windArrowColor(0), /^rgb\(/);
+  assert.match(windArrowColor(40), /^rgb\(/);
+  assert.notEqual(windArrowColor(4), windArrowColor(22));
+  assert.notEqual(windArrowColor(22), windArrowColor(36));
+  assert.notEqual(waveHeightColor(0.3), waveHeightColor(1.8));
+  assert.equal(windBarbSide(0, 90), 1, "wind from starboard → starboard side");
+  assert.equal(windBarbSide(0, 270), -1, "wind from port → port side");
+  assert.equal(windBarbSide(0, 0), -1, "dead ahead defaults to port");
 });
 
 test("passage currents split head/tail/cross and track max opposing flow", () => {

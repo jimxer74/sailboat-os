@@ -45,7 +45,7 @@ export type Settings = {
 };
 
 /** Bounds for the minimum sailing speed. The engine's fixed speed is limited to 2 to 10 kn, so no threshold above 10 can ever apply. */
-export const MIN_SAILING_BOUNDS = { min: 0.5, max: 10 };
+export const MIN_SAILING_BOUNDS = { min: 0.5, max: 10, default: 3 };
 /** Hard max wind (kn) passed to planPassage / compareDepartures. */
 export const MAX_WIND_BOUNDS = { min: 1, max: 60, default: 25 };
 /** Hard max waves (m) passed to planPassage / compareDepartures. */
@@ -127,8 +127,8 @@ export function utcMinute(ms: number) {
 // --- Defaults and validation ---------------------------------------------------------------------------------
 
 /**
- * Defaults: exact depart at the next full hour (so it is never already in the past), weather routing off,
- * all weather options off, motoring (engine default), no threshold.
+ * Defaults: exact depart at the next full hour (so it is never already in the past), weather routing on
+ * with ensemble / currents / tacks-and-gybes, sailing with motoring fallback below 3 kn.
  */
 export function defaultSettings(now: number, zone: string): Settings {
   const start = nextFullHour(now);
@@ -136,7 +136,8 @@ export function defaultSettings(now: number, zone: string): Settings {
     timingMode: "exact", timeKind: "depart", zone,
     local: instantToLocal(start, zone),
     localEnd: instantToLocal(start + 24 * HOUR, zone),
-    weather: false, ensemble: false, currents: false, turns: false, mode: "motor", minSailingKn: "",
+    weather: true, ensemble: true, currents: true, turns: true,
+    mode: "fallback", minSailingKn: String(MIN_SAILING_BOUNDS.default),
     maxWindKn: String(MAX_WIND_BOUNDS.default),
     maxWaveM: String(MAX_WAVE_BOUNDS.default),
     minWavePeriodS: String(MIN_WAVE_PERIOD_BOUNDS.default),
@@ -214,7 +215,7 @@ export function validateSettings(s: Settings, now: number): Errors {
   }
   if (s.mode === "fallback") {
     const raw = s.minSailingKn.trim();
-    if (!raw) errors.minSailingKn = "Enter the speed below which the engine is used, from " + MIN_SAILING_BOUNDS.min + " to " + MIN_SAILING_BOUNDS.max + " kn. There is no default.";
+    if (!raw) errors.minSailingKn = "Enter the speed below which the engine is used, from " + MIN_SAILING_BOUNDS.min + " to " + MIN_SAILING_BOUNDS.max + " kn.";
     else if (!Number.isFinite(Number(raw))) errors.minSailingKn = "Enter a number of knots.";
     else if (parseMinSailing(raw) === undefined) errors.minSailingKn = "Use a speed from " + MIN_SAILING_BOUNDS.min + " to " + MIN_SAILING_BOUNDS.max + " kn.";
   }

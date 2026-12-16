@@ -15,6 +15,7 @@ import { boundsFromPoints } from "./voyage-wizard-ml-map";
 import type {
   OptionTrack, OptionsMapDeps, OptionsMapHandle, TrackColoring,
 } from "./voyage-wizard-options-map";
+import type { WaveHeightMark, WindBarbMark } from "./voyage-wizard-results";
 
 const TRACKS_SOURCE = "wz-ml-opt-tracks";
 const SEGS_SOURCE = "wz-ml-opt-segs";
@@ -28,6 +29,7 @@ const MIX_COLORS: Record<string, string> = {
   "wz-mix-yellow": "#d4a017",
   "wz-mix-blue": "#2a6cb0",
   "wz-mix-orange": "#d97706",
+  "wz-mix-violet": "#5b2c6f",
   "wz-mix-gray": "#6b7280",
 };
 
@@ -122,6 +124,8 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
   let host: SailMapHost | undefined;
   let tracks: OptionTrack[] = [];
   let coloring: TrackColoring | undefined;
+  let windBarbs: WindBarbMark[] | undefined;
+  let waveMarks: WaveHeightMark[] | undefined;
   let selectListener: ((id: string) => void) | undefined;
   let packNote = "Chart";
   const overlayMarkers: maplibregl.Marker[] = [];
@@ -275,13 +279,15 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
     const drawable = tracks.filter(t => t.positions.length >= 2);
     const selected = tracks.find(t => t.selected);
     const colorSelected = !!(coloring?.segments.length && selected);
+    const barbNote = windBarbs?.length ? " · wind arrows (SVG host only)" : "";
+    const waveNote = waveMarks?.length ? " · wave arrows (SVG host only)" : "";
     hint.textContent = !drawable.length
       ? "No route geometry to show yet"
       : colorSelected
         ? selected!.label + " · " + coloring!.label + " on map" +
-          (coloring!.manoeuvres?.length ? " · T tack · G gybe" : "")
+          (coloring!.manoeuvres?.length ? " · T tack · G gybe" : "") + barbNote + waveNote
         : selected
-          ? selected.label + " · tap another number to compare"
+          ? selected.label + barbNote + waveNote + " · tap another number to compare"
           : drawable.length + " options · tap a numbered track to choose";
     info.textContent = "North up · " + packNote + " · Never use for navigation";
   }
@@ -428,6 +434,30 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
         : undefined;
       draw();
     },
+    setWindBarbs(next) {
+      // Step 3 production path uses the SVG options map; overlays stored for API parity.
+      windBarbs = next?.map(b => ({
+        ...b,
+        at: { ...b.at },
+        courseDeg: b.courseDeg,
+        fromDeg: b.fromDeg,
+        towardDeg: b.towardDeg,
+        color: b.color,
+      }));
+      syncChrome();
+    },
+    setWaveMarks(next) {
+      waveMarks = next?.map(m => ({
+        ...m,
+        at: { ...m.at },
+        courseDeg: m.courseDeg,
+        fromDeg: m.fromDeg,
+        towardDeg: m.towardDeg,
+        color: m.color,
+        periodS: m.periodS,
+      }));
+      syncChrome();
+    },
     onSelect(listener) { selectListener = listener; },
     remeasure() {
       if (tracks.some(t => t.positions.length >= 2)) remount();
@@ -436,5 +466,7 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
     fit,
     get tracks() { return tracks; },
     get coloring() { return coloring; },
+    get windBarbs() { return windBarbs; },
+    get waveMarks() { return waveMarks; },
   };
 }

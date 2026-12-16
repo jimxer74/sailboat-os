@@ -4,7 +4,8 @@ import {
   bindMapFullscreen, clampMapMid, fitView, landPathD, LAND_RELOAD_MS, projector,
   type MapDeps, type MapView,
 } from "./voyage-wizard-map";
-import type { ManoeuvreMark, PaintedSegment } from "./voyage-wizard-results";
+import type { ManoeuvreMark, PaintedSegment, WaveHeightMark, WindBarbMark } from "./voyage-wizard-results";
+import { windBarbSide } from "./voyage-wizard-results";
 
 const MIN_SPAN = 0.006;
 const MAX_SPAN = 8;
@@ -29,6 +30,10 @@ export type OptionsMapHandle = {
   element: HTMLElement;
   setTracks(next: OptionTrack[], refit?: boolean): void;
   setColoring(next: TrackColoring | undefined): void;
+  /** Independent of colour mode — wind arrows along the selected track. */
+  setWindBarbs(next: WindBarbMark[] | undefined): void;
+  /** Independent of colour mode — wave-height ripples along the selected track. */
+  setWaveMarks(next: WaveHeightMark[] | undefined): void;
   onSelect(listener: (id: string) => void): void;
   remeasure(): void;
   fit(): void;
@@ -36,6 +41,8 @@ export type OptionsMapHandle = {
   remount?(): void;
   readonly tracks: OptionTrack[];
   readonly coloring: TrackColoring | undefined;
+  readonly windBarbs: WindBarbMark[] | undefined;
+  readonly waveMarks: WaveHeightMark[] | undefined;
 };
 
 type Point2 = { x: number; y: number };
@@ -72,6 +79,10 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
   let landResidual: Point2 = { x: 0, y: 0 };
   let tracks: OptionTrack[] = [];
   let coloring: TrackColoring | undefined;
+  let windBarbs: WindBarbMark[] | undefined;
+  let waveMarks: WaveHeightMark[] | undefined;
+  let selectedWindArrow: number | undefined;
+  let selectedWaveMark: number | undefined;
   let panDrag: { id: number; start: Point2; mid: Point } | undefined;
   const pointers = new Map<number, Point2>();
   let selectListener: ((id: string) => void) | undefined;
@@ -219,6 +230,12 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
           "<title>" + m.kind + "</title></g>";
       }).join("")
       : "";
+    const barbs = windBarbs?.length
+      ? windBarbs.map((b, i) => windBarbSvg(pr, b, i, selectedWindArrow === i)).join("")
+      : "";
+    const ripples = waveMarks?.length
+      ? waveMarks.map((m, i) => waveMarkSvg(pr, m, i, selectedWaveMark === i)).join("")
+      : "";
     const labels = drawable.map((t, i) => {
       const idx = Math.min(t.positions.length - 1, Math.floor((i + 1) * t.positions.length / (drawable.length + 1)));
       const p = t.positions[idx];
@@ -236,7 +253,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const markers = ends && ends.length >= 2
       ? endMarker(pr, ends[0], "A") + endMarker(pr, ends[ends.length - 1], "B")
       : "";
-    features.innerHTML = lines + colored + turns + markers + labels;
+    features.innerHTML = lines + colored + barbs + ripples + turns + markers + labels;
   }
 
   function syncChrome() {
@@ -244,14 +261,17 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const drawable = tracks.filter(t => t.positions.length >= 2);
     const selected = tracks.find(t => t.selected);
     const colorSelected = !!(coloring?.segments.length && selected);
+    const barbNote = windBarbs?.length ? " · wind arrows (toward route · tip = blow · tap for speed)" : "";
+    const waveNote = waveMarks?.length ? " · wave arrows (open chevron · tip = travel · tap for metres)" : "";
     hint.textContent = !drawable.length
       ? "No route geometry to show yet"
       : colorSelected
         ? selected!.label + " · " + coloring!.label + " on map" +
           (coloring!.manoeuvres?.length ? " · T tack · G gybe" : "") +
+          barbNote + waveNote +
           (coloring!.segments.some(s => s.emphasis) ? " · strong lines: wind against current" : "")
         : selected
-          ? selected.label + " · tap another number to compare"
+          ? selected.label + barbNote + waveNote + " · tap another number to compare"
           : drawable.length + " options · tap a numbered track to choose";
     const cover = coverage({ mid: view.mid, radius: view.span / 2, scale: pr.cos });
     info.textContent = "North up · " + (view.span * 60).toFixed(view.span * 60 < 10 ? 1 : 0) +
@@ -305,6 +325,22 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     if (e.pointerType === "mouse" && e.button) return;
     const p = local(e);
     pointers.set(e.pointerId, p);
+    const arrowEl = (e.target as Element | null)?.closest?.("[data-wind-arrow]");
+    if (arrowEl) {
+      const idx = Number(arrowEl.getAttribute("data-wind-arrow"));
+      selectedWindArrow = selectedWindArrow === idx ? undefined : idx;
+      selectedWaveMark = undefined;
+      draw();
+      return;
+    }
+    const waveEl = (e.target as Element | null)?.closest?.("[data-wave-mark]");
+    if (waveEl) {
+      const idx = Number(waveEl.getAttribute("data-wave-mark"));
+      selectedWaveMark = selectedWaveMark === idx ? undefined : idx;
+      selectedWindArrow = undefined;
+      draw();
+      return;
+    }
     const fromAttr = (e.target as Element | null)?.closest?.("[data-option]")?.getAttribute("data-option");
     const hit = fromAttr || pickAt(p.x, p.y);
     if (hit) {
@@ -345,6 +381,24 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
   svg.addEventListener("pointercancel", event => endPan(event, true));
   svg.addEventListener("keydown", event => {
     const e = event as KeyboardEvent;
+    const arrow = (e.target as Element | null)?.closest?.("[data-wind-arrow]");
+    if ((e.key === "Enter" || e.key === " ") && arrow) {
+      e.preventDefault();
+      const idx = Number(arrow.getAttribute("data-wind-arrow"));
+      selectedWindArrow = selectedWindArrow === idx ? undefined : idx;
+      selectedWaveMark = undefined;
+      draw();
+      return;
+    }
+    const wave = (e.target as Element | null)?.closest?.("[data-wave-mark]");
+    if ((e.key === "Enter" || e.key === " ") && wave) {
+      e.preventDefault();
+      const idx = Number(wave.getAttribute("data-wave-mark"));
+      selectedWaveMark = selectedWaveMark === idx ? undefined : idx;
+      selectedWindArrow = undefined;
+      draw();
+      return;
+    }
     const target = (e.target as Element | null)?.closest?.("[data-option]");
     if ((e.key === "Enter" || e.key === " ") && target) {
       e.preventDefault();
@@ -385,11 +439,41 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
         : undefined;
       draw();
     },
+    setWindBarbs(next: WindBarbMark[] | undefined) {
+      windBarbs = next?.map(b => ({
+        ...b,
+        at: { ...b.at },
+        courseDeg: b.courseDeg,
+        fromDeg: b.fromDeg,
+        towardDeg: b.towardDeg,
+        color: b.color,
+        gustKn: b.gustKn,
+      }));
+      if (selectedWindArrow !== undefined && !(windBarbs && selectedWindArrow < windBarbs.length))
+        selectedWindArrow = undefined;
+      draw();
+    },
+    setWaveMarks(next: WaveHeightMark[] | undefined) {
+      waveMarks = next?.map(m => ({
+        ...m,
+        at: { ...m.at },
+        courseDeg: m.courseDeg,
+        fromDeg: m.fromDeg,
+        towardDeg: m.towardDeg,
+        color: m.color,
+        periodS: m.periodS,
+      }));
+      if (selectedWaveMark !== undefined && !(waveMarks && selectedWaveMark < waveMarks.length))
+        selectedWaveMark = undefined;
+      draw();
+    },
     onSelect(listener: (id: string) => void) { selectListener = listener; },
     remeasure() { if (measure()) { draw(); scheduleLand(); } },
     fit,
     get tracks() { return tracks; },
     get coloring() { return coloring; },
+    get windBarbs() { return windBarbs; },
+    get waveMarks() { return waveMarks; },
   };
 }
 
@@ -398,6 +482,99 @@ export type WizardOptionsMap = ReturnType<typeof wizardOptionsMap>;
 function endMarker(pr: ReturnType<typeof projector>, p: Point, letter: string) {
   return '<g class="wz-opt-end" transform="translate(' + pr.x(p.longitude).toFixed(1) + " " + pr.y(p.latitude).toFixed(1) +
     ')"><circle r="6" fill="var(--text)"/><text y="18" text-anchor="middle">' + letter + "</text></g>";
+}
+
+/** Screen-space offset (px) on the windward side so the tip points toward the route. */
+const WIND_ARROW_OFFSET_PX = 22;
+
+/**
+ * Fixed-size wind arrow. Tip points where the wind blows (towardDeg).
+ * Placed on the windward side of the leg so the wind blows toward the route.
+ */
+function windBarbSvg(
+  pr: ReturnType<typeof projector>,
+  barb: WindBarbMark,
+  index: number,
+  selected: boolean,
+) {
+  const s = 14;
+  const rad = (barb.courseDeg * Math.PI) / 180;
+  // North-up SVG: 0° → −Y, 90° → +X. Starboard-of-course looking forward = (−alongY, alongX).
+  const alongX = Math.sin(rad);
+  const alongY = -Math.cos(rad);
+  const side = windBarbSide(barb.courseDeg, barb.fromDeg);
+  const x = (pr.x(barb.at.longitude) + side * (-alongY) * WIND_ARROW_OFFSET_PX).toFixed(1);
+  const y = (pr.y(barb.at.latitude) + side * alongX * WIND_ARROW_OFFSET_PX).toFixed(1);
+  const tip = (-s).toFixed(1);
+  const base = (s * 0.45).toFixed(1);
+  const half = (s * 0.4).toFixed(1);
+  const notch = (s * 0.12).toFixed(1);
+  const speed = Math.round(barb.kn) + " kn";
+  const gust = barb.gustKn !== undefined && Number.isFinite(barb.gustKn)
+    ? Math.round(barb.gustKn) + " kn gust"
+    : "gusts —";
+  const calloutText = speed + " · " + gust;
+  const callout = selected
+    ? '<g class="wz-wind-callout" transform="translate(16 -6)">' +
+      '<rect x="-4" y="-11" width="' + Math.max(72, calloutText.length * 6.2 + 8).toFixed(0) +
+      '" height="18" rx="4"/>' +
+      '<text x="4" y="2">' + escapeText(calloutText) + "</text></g>"
+    : "";
+  return '<g class="wz-wind-arrow-wrap" data-wind-arrow="' + index +
+    '" tabindex="0" role="button" aria-pressed="' + String(selected) +
+    '" aria-label="Wind ' + escapeAttr(speed) + (selected ? ", details shown" : ", show speed") +
+    '" transform="translate(' + x + " " + y + ')">' +
+    '<g class="wz-wind-arrow" transform="rotate(' + barb.towardDeg.toFixed(1) +
+    ')" style="color:' + escapeAttr(barb.color) + '">' +
+    '<circle class="hit" r="16" fill="transparent"/>' +
+    '<path d="M0,' + tip + " L" + half + "," + base + " L0," + notch + " L-" + half + "," + base + ' Z"/>' +
+    "</g>" + callout +
+    "<title>" + escapeText(barb.label) + " · " + escapeText(calloutText) + "</title></g>";
+}
+
+/** Screen-space offset for wave arrows (further out than wind arrows). */
+const WAVE_MARK_OFFSET_PX = 30;
+
+/**
+ * Open double-chevron wave arrow — tip points where waves travel (towardDeg).
+ * Hollow outline (not the filled wind triangle) so the two overlays stay distinct.
+ */
+function waveMarkSvg(
+  pr: ReturnType<typeof projector>,
+  mark: WaveHeightMark,
+  index: number,
+  selected: boolean,
+) {
+  const rad = (mark.courseDeg * Math.PI) / 180;
+  const alongX = Math.sin(rad);
+  const alongY = -Math.cos(rad);
+  // Waveward when known; otherwise port (−1) so they tend to sit opposite typical windward arrows.
+  const side = mark.fromDeg !== undefined ? windBarbSide(mark.courseDeg, mark.fromDeg) : -1;
+  const x = (pr.x(mark.at.longitude) + side * (-alongY) * WAVE_MARK_OFFSET_PX).toFixed(1);
+  const y = (pr.y(mark.at.latitude) + side * alongX * WAVE_MARK_OFFSET_PX).toFixed(1);
+  const height = mark.meters.toFixed(1) + " m";
+  const period = mark.periodS !== undefined && Number.isFinite(mark.periodS)
+    ? Math.round(mark.periodS) + " s"
+    : "period —";
+  const calloutText = height + " · " + period;
+  const callout = selected
+    ? '<g class="wz-wave-callout" transform="translate(16 -6)">' +
+      '<rect x="-4" y="-11" width="' + Math.max(78, calloutText.length * 6.2 + 8).toFixed(0) +
+      '" height="18" rx="4"/>' +
+      '<text x="4" y="2">' + escapeText(calloutText) + "</text></g>"
+    : "";
+  // Two open chevrons stacked along the travel axis (tip toward −Y before rotate).
+  const chevrons =
+    '<path d="M-8,6 L0,-10 L8,6"/>' +
+    '<path d="M-8,12 L0,-4 L8,12"/>';
+  return '<g class="wz-wave-mark-wrap" data-wave-mark="' + index +
+    '" tabindex="0" role="button" aria-pressed="' + String(selected) +
+    '" aria-label="Wave height ' + escapeAttr(height) + (selected ? ", details shown" : ", show height") +
+    '" transform="translate(' + x + " " + y + ')">' +
+    '<g class="wz-wave-mark" transform="rotate(' + mark.towardDeg.toFixed(1) +
+    ')" style="color:' + escapeAttr(mark.color) + '">' +
+    '<circle class="hit" r="16" fill="transparent"/>' + chevrons + "</g>" + callout +
+    "<title>" + escapeText(mark.label) + " · " + escapeText(calloutText) + "</title></g>";
 }
 
 function escapeAttr(value: string) {

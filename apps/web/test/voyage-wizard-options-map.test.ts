@@ -48,3 +48,110 @@ test("options map draws numbered tracks and updates the selected solid line", ()
   assert.doesNotMatch(map.element.querySelector(".wz-hint")!.textContent!, /selected|solid track/i);
   assert.equal(map.element.querySelector('.wz-opt-label[data-option="opt-1"]')?.getAttribute("aria-pressed"), "true");
 });
+
+test("Wind arrows overlay is independent of colour mode and sits off the track", () => {
+  const { document } = parseHTML("<html></html>");
+  const map = wizardOptionsMap(document, { loadLand: async () => [] });
+  document.body.append(map.element);
+  map.setTracks([{
+    id: "opt-0",
+    label: "Preferred",
+    selected: true,
+    positions: [
+      { latitude: 38.93, longitude: 20.68 },
+      { latitude: 39.43, longitude: 20.2 },
+    ],
+  }], true);
+  map.setColoring({
+    label: "Point of sail",
+    segments: [{
+      from: { latitude: 38.93, longitude: 20.68 },
+      to: { latitude: 39.43, longitude: 20.2 },
+      cls: "wz-mix-green",
+      label: "Beam",
+    }],
+  });
+  map.setWindBarbs([
+    {
+      at: { latitude: 39.1, longitude: 20.4 },
+      fromDeg: 45,
+      towardDeg: 225,
+      courseDeg: 315,
+      kn: 8,
+      color: "rgb(110, 196, 130)",
+      label: "Light 0–10 kn · from 45°",
+    },
+    {
+      at: { latitude: 39.25, longitude: 20.3 },
+      fromDeg: 20,
+      towardDeg: 200,
+      courseDeg: 330,
+      kn: 24,
+      color: "rgb(217, 119, 6)",
+      label: "Strong 20–30 kn · from 20°",
+    },
+  ]);
+  const wraps = map.element.querySelectorAll(".wz-wind-arrow-wrap");
+  assert.equal(wraps.length, 2);
+  assert.ok(wraps[0].querySelector("path"));
+  assert.match(wraps[0].querySelector(".wz-wind-arrow")!.getAttribute("style")!, /rgb\(110, 196, 130\)/);
+  assert.match(wraps[1].querySelector(".wz-wind-arrow")!.getAttribute("style")!, /rgb\(217, 119, 6\)/);
+  assert.match(wraps[0].querySelector(".wz-wind-arrow")!.getAttribute("transform")!, /rotate\(225/);
+  assert.match(wraps[0].getAttribute("transform")!, /translate\(/);
+  assert.match(map.element.querySelector(".wz-hint")!.textContent!, /wind arrows/);
+  assert.equal(map.element.querySelector(".wz-wind-callout"), null);
+  const enter = new map.element.ownerDocument.defaultView!.Event("keydown", { bubbles: true });
+  Object.defineProperty(enter, "key", { value: "Enter" });
+  wraps[0].dispatchEvent(enter);
+  assert.ok(map.element.querySelector(".wz-wind-callout"));
+  assert.match(map.element.querySelector(".wz-wind-callout")!.textContent!, /8 kn · gusts —/);
+  map.setColoring(undefined);
+  assert.equal(map.element.querySelectorAll(".wz-wind-arrow-wrap").length, 2);
+});
+
+test("Wave height arrows are open chevrons and show metres on activate", () => {
+  const { document } = parseHTML("<html></html>");
+  const map = wizardOptionsMap(document, { loadLand: async () => [] });
+  document.body.append(map.element);
+  map.setTracks([{
+    id: "opt-0",
+    label: "Preferred",
+    selected: true,
+    positions: [
+      { latitude: 38.93, longitude: 20.68 },
+      { latitude: 39.43, longitude: 20.2 },
+    ],
+  }], true);
+  map.setWaveMarks([
+    {
+      at: { latitude: 39.1, longitude: 20.4 },
+      courseDeg: 315,
+      fromDeg: 90,
+      towardDeg: 270,
+      meters: 0.8,
+      periodS: 5,
+      color: "rgb(212, 160, 23)",
+      label: "0.5–1 m · from 90° · 5 s",
+    },
+    {
+      at: { latitude: 39.25, longitude: 20.3 },
+      courseDeg: 330,
+      towardDeg: 330,
+      meters: 2.1,
+      color: "rgb(91, 44, 111)",
+      label: "2+ m",
+    },
+  ]);
+  const wraps = map.element.querySelectorAll(".wz-wave-mark-wrap");
+  assert.equal(wraps.length, 2);
+  assert.equal(wraps[0].querySelectorAll(".wz-wave-mark path").length, 2, "double open chevron");
+  assert.match(wraps[0].querySelector(".wz-wave-mark")!.getAttribute("transform")!, /rotate\(270/);
+  assert.match(wraps[0].querySelector(".wz-wave-mark")!.getAttribute("style")!, /rgb\(212, 160, 23\)/);
+  assert.equal(map.element.querySelector(".wz-wind-arrow-wrap"), null);
+  assert.match(map.element.querySelector(".wz-hint")!.textContent!, /wave arrows/);
+  const enter = new map.element.ownerDocument.defaultView!.Event("keydown", { bubbles: true });
+  Object.defineProperty(enter, "key", { value: "Enter" });
+  wraps[0].dispatchEvent(enter);
+  assert.ok(map.element.querySelector(".wz-wave-callout"));
+  assert.match(map.element.querySelector(".wz-wave-callout")!.textContent!, /0\.8 m · 5 s/);
+});
