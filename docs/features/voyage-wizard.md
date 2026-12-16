@@ -33,7 +33,7 @@ Map first. The map fills the width of the page and most of its height on phone, 
 ### Files
 
 - `apps/web/src/voyage-wizard-model.ts`: roles, the point list with undo, route geometry and summary.
-- `apps/web/src/voyage-wizard-map.ts`: the map and the long-press, pan, pinch and keyboard handling. Injectable timers, vibration, reduced-motion and land loading so tests are deterministic.
+- `apps/web/src/voyage-wizard-map.ts`: the map and the long-press, pan, pinch and keyboard handling. Injectable timers, vibration, reduced-motion and land loading so tests are deterministic. This is a **custom SVG map** (coast polygons + markers), not the Map page’s MapLibre/PMTiles chart. Pan commits reuse the coastline DOM with a residual translate and only rebuild land after a debounced reload. **Controlled MapLibre migration** (parallel route, freeze this SVG map, shared theme with the realtime Map page): [voyage-wizard-maplibre-migration.md](voyage-wizard-maplibre-migration.md).
 - `apps/web/src/voyage-wizard-view.ts`: the wizard shell and panel.
 - `apps/web/src/voyage-wizard.css`.
 - Tests: `apps/web/test/voyage-wizard-{model,gesture,view}.test.ts`.
@@ -135,8 +135,8 @@ Step 2's **Next** is enabled when the settings validate. It opens step 3, which 
    - Weather off → one timing estimate with the corridor track on the map.
    - Leave anytime → sampled window winners with a note that not every minute was tried. If none work, step 3 shows a diagnostic: how many samples failed by class (limits / forecast gap / beyond forecast / deadline), aggregated engine constraint codes (e.g. waves over 2 m), and a few example leave times.
    - While weather downloads or routes calculate, step 3 shows a progress bar with **Weather data** / **Route calculation** phases (weather phase omitted when routing is off). Status text names the current work.
-   - Exact weather success → map tracks from `highlights` / `plan.options` `positions`; preferred starts selected. Details show leave/arrive, miles, **Point of sail**, **Wave direction** (period in the centre is at the peak wave height, not the route-wide minimum), **Wave height** (bands 0–0.5 green, 0.5–1 blue, 1–1.5 yellow, 1.5–2 orange, 2+ red; max steepness in the donut centre), **Wind**, and **Current** (when currents were modelled: head / tail / cross donut with max current and max wind-against-current in the centre). Legend shares use percentages. Colours: close/head red, beam/tail green, downwind yellow, motor/cross/quartering blue, following seas green, beam seas yellow. Each chart has a **Show on map** control that colour-codes the selected track by that chart’s categories; Point of sail also marks tacks (T) and gybes (G); Current map mode draws wind-against-current legs thicker in the warning colour.
-   - **Compare options** (enabled when two or more cards exist) opens a full comparison table: columns are options, rows are the same measures as the details card (passage totals, Point of sail / Wave direction / Wave height / Wind / Current subfactors, plus peak/max/steepness rows). Horizontal bars use the chart colour scheme and scale to each option’s own share for mix rows. Column headers select the option for the map and details card. The header row and Measure column stay sticky while scrolling.
+   - Exact weather success → map tracks from `highlights` / `plan.options` `positions`; preferred starts selected. Details show leave/arrive, miles, an HR38 **Comfort** score (1–5 or “insufficient data”, with coverage and top drivers; advisory only — see [comfort-score](../comfort-score.md)), **Point of sail**, **Wave direction** (period in the centre is at the peak wave height, not the route-wide minimum), **Wave height** (bands 0–0.5 green, 0.5–1 blue, 1–1.5 yellow, 1.5–2 orange, 2+ red; max steepness in the donut centre), **Wind**, and **Current** (when currents were modelled: head / tail / cross donut with max current and max wind-against-current in the centre). Legend shares use percentages. Colours: close/head red, beam/tail green, downwind blue, motor gray, cross/quartering blue, following seas green, beam seas yellow; wind strong orange, gale red. Each chart has a **Show on map** control that colour-codes the selected track by that chart’s categories; Point of sail also marks tacks (T) and gybes (G); Current map mode draws wind-against-current legs thicker in the warning colour.
+   - **Compare options** (enabled when two or more cards exist) opens a full comparison table: columns are options, rows are the same measures as the details card (passage totals, Comfort score (number only), Point of sail / Wave direction / Wave height / Wind / Current subfactors, plus peak/max/steepness rows). Horizontal bars use the chart colour scheme and scale to each option’s own share for mix rows. Column headers select the option for the map and details card. The header row and Measure column stay sticky while scrolling.
    - Step 1 and step 3 maps include **Full** screen (Fullscreen API with a CSS fallback) so the chart can fill a phone screen.
    - Advisories → map tracks from advisory `positions`; details show warnings and affected segments.
    - Selection is from the map only (numbered tracks). The details card follows that choice.
@@ -147,8 +147,9 @@ Step 2's **Next** is enabled when the settings validate. It opens step 3, which 
 - `apps/web/src/voyage-wizard-results.ts`: defaults, error text, option cards and track helpers.
 - `apps/web/src/voyage-wizard-results-view.ts`: download, plan, status, list and options map host.
 - `apps/web/src/voyage-wizard-options-map.ts`: read-only multi-option map (selected solid, others dashed).
+- `apps/web/src/voyage-comfort-score.ts` + `voyage-comfort-profile-hr38.ts`: deterministic HR38 comfort score for cards and Compare.
 - `apps/web/src/voyage-wizard-view.ts`: third step in the shell; keeps the corridor from step 1.
-- Tests: `apps/web/test/voyage-wizard-results.test.ts`, `voyage-wizard-step3.test.ts`.
+- Tests: `apps/web/test/voyage-wizard-results.test.ts`, `voyage-wizard-step3.test.ts`, `voyage-comfort-score.test.ts`.
 
 ### Later extensions
 

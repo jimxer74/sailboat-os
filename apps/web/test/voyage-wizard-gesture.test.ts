@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { HOLD_MS, MOVE_TOLERANCE } from "../src/voyage-wizard-map.ts";
+import { HOLD_MS, HOLD_RING_DELAY_MS, MOVE_TOLERANCE } from "../src/voyage-wizard-map.ts";
 import { renderVoyageWizard } from "../src/voyage-wizard-view.ts";
 
 class FakeTimers {
@@ -36,10 +36,12 @@ test("a completed hold adds a point where it was pressed, with an indicator that
   const ui = setup();
   assert.equal(HOLD_MS, 900);
   ui.pointer("pointerdown", 1, 300, 200);
-  assert.ok(ui.indicator(), "the dotted ring appears at once");
+  assert.equal(ui.indicator(), null, "ring is deferred so pans do not flash it");
+  ui.timers.advance(HOLD_RING_DELAY_MS);
+  assert.ok(ui.indicator(), "the dotted ring appears after a short delay");
   assert.equal(ui.indicator()!.querySelectorAll(".wz-dot").length, 16);
   assert.match(ui.indicator()!.getAttribute("transform")!, /translate\(300\.0 200\.0\)/);
-  ui.timers.advance(HOLD_MS - 1);
+  ui.timers.advance(HOLD_MS - HOLD_RING_DELAY_MS - 1);
   assert.equal(ui.points().length, 0);
   assert.ok(ui.indicator());
   ui.timers.advance(1);
@@ -132,6 +134,7 @@ test("pen input works, the context menu and text selection are suppressed", () =
 test("reduced motion fills the ring in four steps instead of animating it", () => {
   const ui = setup({ reduced: true });
   ui.pointer("pointerdown", 1, 100, 100);
+  ui.timers.advance(HOLD_RING_DELAY_MS);
   assert.equal(ui.indicator()!.getAttribute("data-stage"), "0");
   ui.timers.advance(HOLD_MS / 4 + 1);
   assert.equal(ui.indicator()!.getAttribute("data-stage"), "1");

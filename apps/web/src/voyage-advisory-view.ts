@@ -1,4 +1,5 @@
 import type { Advisory } from "./voyage-advisory";
+import { scorePassageComfort } from "./voyage-comfort-score";
 import {
   buildRouteMapPaint, passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather,
 } from "./voyage-wizard-results";
@@ -64,6 +65,10 @@ export function advisorySummary(result: Advisory) {
         winds: passageWinds(o.route),
         currents: passageCurrents(o.route),
         mapPaint: buildRouteMapPaint(o.positions, o.route),
+        comfort: scorePassageComfort({
+          route: o.route,
+          positions: o.positions,
+        }),
       };
     }) };
 }

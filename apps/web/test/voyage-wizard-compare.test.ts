@@ -26,6 +26,7 @@ test("compare table columns are options and rows cover card measures with colour
       waveHeights: { calmH: 0, slightH: 2, moderateH: 3, roughH: 1, highH: 0, totalH: 6, peakWaveM: 1.4, maxSteepnessPct: 2.1 },
       winds: { lightH: 0, moderateH: 4, strongH: 2, galeH: 0, totalH: 6, peakWindKn: 22 },
       currents: { headH: 2, tailH: 3, crossH: 1, totalH: 6, maxCurrentKn: 0.8, maxOpposingKn: 0.4 },
+      comfort: { status: "scored", score: 3, coverage: 0.92, penalty: 3.1, drivers: ["2 h steep head seas"], missing: { gusts: true } },
       peakWind: 22, peakWave: 1.4,
     }),
     card({
@@ -38,6 +39,7 @@ test("compare table columns are options and rows cover card measures with colour
       waveHeights: { calmH: 1, slightH: 4, moderateH: 2, roughH: 0, highH: 0, totalH: 7, peakWaveM: 0.9, maxSteepnessPct: 1.2 },
       winds: { lightH: 2, moderateH: 5, strongH: 0, galeH: 0, totalH: 7, peakWindKn: 16 },
       currents: { headH: 1, tailH: 4, crossH: 2, totalH: 7, maxCurrentKn: 0.5 },
+      comfort: { status: "scored", score: 4, coverage: 0.95, penalty: 1.8, drivers: ["4 h following seas"], missing: { gusts: true } },
       peakWind: 16, peakWave: 0.9,
     }),
   ];
@@ -51,10 +53,17 @@ test("compare table columns are options and rows cover card measures with colour
   const ids = table.rows.map(r => r.id);
   assert.ok(ids.includes("passage"));
   assert.ok(ids.includes("underway"));
+  assert.ok(ids.includes("comfort"));
+  assert.ok(ids.includes("comfort-score"));
   assert.ok(ids.includes("sail"));
   assert.ok(ids.includes("sail-closeH"));
   assert.ok(ids.includes("waves"));
   assert.equal(table.rows.find(r => r.id === "waves")?.label, "Wave direction");
+  const comfortScore = table.rows.find(r => r.kind === "metric" && r.id === "comfort-score");
+  assert.ok(comfortScore && comfortScore.kind === "metric");
+  assert.equal(comfortScore.cells[0].text, "3");
+  assert.equal(comfortScore.cells[1].text, "4");
+  assert.equal(comfortScore.cells[1].fraction, 1);
   assert.ok(ids.includes("wave-period"));
   assert.ok(ids.includes("waveHeight"));
   assert.equal(table.rows.find(r => r.id === "waveHeight")?.label, "Wave height");

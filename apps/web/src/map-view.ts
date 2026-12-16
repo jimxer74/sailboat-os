@@ -1,8 +1,6 @@
 import * as maplibregl from "maplibre-gl";
-import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { Feature, FeatureCollection, GeoJsonProperties } from "geojson";
-import { Protocol } from "pmtiles";
 import "maplibre-gl/dist/maplibre-gl.css";
+import type { Feature, FeatureCollection, GeoJsonProperties } from "geojson";
 import {
   formatBearing,
   formatKnots,
@@ -26,16 +24,12 @@ import {
 import { readMapSettings, writeMapSettings } from "./map-settings";
 import type { ScreenModel } from "./screen";
 import { deviceClassForWidth } from "@sailboat/layout";
+import {
+  applyChartTheme, emptyFeatureCollection, emptyMapStyle, ensureMapProtocol, type ChartPack,
+} from "./sail-map-host";
+import { sailMapTheme } from "./sail-map-theme";
 
-type Pack = {
-  id: string;
-  name: string;
-  bbox: number[];
-  maxzoom: number;
-  layers: string[];
-  attribution: string;
-  files: Record<string, string>;
-};
+type Pack = ChartPack;
 
 type Handle = {
   map: maplibregl.Map;
@@ -59,18 +53,9 @@ type Handle = {
 };
 
 const handles = new WeakMap<HTMLElement, Handle>();
-let protocolReady = false;
-
-function ensureProtocol(): void {
-  if (protocolReady) return;
-  maplibregl.setWorkerUrl(workerUrl);
-  const protocol = new Protocol();
-  maplibregl.addProtocol("pmtiles", protocol.tile);
-  protocolReady = true;
-}
 
 export function mountMap(host: HTMLElement, model: ScreenModel): void {
-  ensureProtocol();
+  ensureMapProtocol();
   host.classList.add("sail-map");
   if (mapUsesFullRow(model.width)) host.dataset.fullRow = "true";
   host.replaceChildren();
@@ -117,7 +102,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
   const night = model.appNight;
   const map = new maplibregl.Map({
     container: canvas,
-    style: baseStyle(night, []),
+    style: emptyMapStyle(night),
     center: [20.74, 38.933],
     zoom: 13,
     attributionControl: {},
@@ -243,7 +228,7 @@ export function updateMap(host: HTMLElement, model: ScreenModel): void {
   }
   if (handle.night !== model.appNight && handle.map.isStyleLoaded()) {
     handle.night = model.appNight;
-    paintTheme(handle.map, model.appNight);
+    applyChartTheme(handle.map, model.appNight);
   }
   const now = model.now;
   if (!gesturing && shouldReturnToFollow(handle.following, handle.lastGestureAt, now, handle.prefs.idleReturnS)) {
@@ -526,13 +511,14 @@ async function loadPacks(host: HTMLElement, handle: Handle, night: boolean): Pro
     return;
   }
   const before = "own-heading";
+  const theme = sailMapTheme(night);
   if (pack.files.base) {
-    handle.map.addLayer(fill("land", "base", "earth", night ? "#3a1818" : "#efe6d2"), before);
-    handle.map.addLayer(fill("water", "base", "water", night ? "#240a0a" : "#b7d0dc"), before);
-    handle.map.addLayer(lineLayer("roads", "base", "roads", night ? "#6a3030" : "#c4b49a", 1), before);
+    // Ocean = style background. Skip OMT water fill (low-zoom triangle tears).
+    handle.map.addLayer(fill("land", "base", "earth", theme.land), before);
+    handle.map.addLayer(lineLayer("roads", "base", "roads", theme.roads, 1), before);
   }
   if (pack.files.contours) {
-    handle.map.addLayer(lineLayer("contours", "contours", "contours", night ? "#c46a62" : "#2f6d86", 1.2), before);
+    handle.map.addLayer(lineLayer("contours", "contours", "contours", theme.contours, 1.2), before);
     handle.map.addLayer(
       {
         id: "contour-labels",
@@ -540,7 +526,7 @@ async function loadPacks(host: HTMLElement, handle: Handle, night: boolean): Pro
         source: "contours",
         "source-layer": "contours",
         layout: { "symbol-placement": "line", "text-field": ["to-string", ["get", "elevation"]], "text-size": 11 },
-        paint: { "text-color": night ? "#e7b2aa" : "#1d4e66" },
+        paint: { "text-color": theme.contourLabels },
       },
       before,
     );
@@ -657,15 +643,7 @@ function lightImage(): ImageData {
 }
 
 function paintTheme(map: maplibregl.Map, night: boolean): void {
-  map.setPaintProperty("background", "background-color", night ? "#1a0808" : "#d5e4ec");
-  const set = (id: string, prop: "fill-color" | "line-color" | "text-color", value: string) => {
-    if (map.getLayer(id)) map.setPaintProperty(id, prop, value);
-  };
-  set("land", "fill-color", night ? "#3a1818" : "#efe6d2");
-  set("water", "fill-color", night ? "#240a0a" : "#b7d0dc");
-  set("roads", "line-color", night ? "#6a3030" : "#c4b49a");
-  set("contours", "line-color", night ? "#c46a62" : "#2f6d86");
-  set("contour-labels", "text-color", night ? "#e7b2aa" : "#1d4e66");
+  applyChartTheme(map, night);
 }
 
 function addOverlayLayers(map: maplibregl.Map, night: boolean): void {
@@ -729,14 +707,6 @@ function addOverlayLayers(map: maplibregl.Map, night: boolean): void {
   });
 }
 
-function baseStyle(night: boolean, _packs: Pack[]): maplibregl.StyleSpecification {
-  return {
-    version: 8,
-    sources: {},
-    layers: [{ id: "background", type: "background", paint: { "background-color": night ? "#1a0808" : "#d5e4ec" } }],
-  };
-}
-
 function fill(id: string, source: string, sourceLayer: string, color: string): maplibregl.LayerSpecification {
   return { id, type: "fill", source, "source-layer": sourceLayer, paint: { "fill-color": color } };
 }
@@ -746,7 +716,7 @@ function lineLayer(id: string, source: string, sourceLayer: string, color: strin
 }
 
 function empty(): FeatureCollection {
-  return { type: "FeatureCollection", features: [] };
+  return emptyFeatureCollection();
 }
 
 function line(from: [number, number], to: [number, number], properties: GeoJsonProperties): Feature {

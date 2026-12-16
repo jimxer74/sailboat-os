@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { HOLD_MS } from "../src/voyage-wizard-map.ts";
+import { HOLD_MS, HOLD_RING_DELAY_MS } from "../src/voyage-wizard-map.ts";
 import { renderVoyageWizard } from "../src/voyage-wizard-view.ts";
 
 class FakeTimers {
@@ -71,8 +71,9 @@ test("after a lost pointer a new press and hold still adds a point", () => {
   ui.pointer("pointerdown", 2, 200, 300, { isPrimary: true });
   ui.pointer("pointermove", 2, 210, 260, { isPrimary: true });
   ui.pointer("pointerdown", 4, 180, 250, { isPrimary: true });
+  ui.timers.advance(HOLD_RING_DELAY_MS);
   assert.ok(ui.indicator(), "the ring shows for the new press");
-  ui.timers.advance(HOLD_MS);
+  ui.timers.advance(HOLD_MS - HOLD_RING_DELAY_MS);
   assert.equal(ui.points().length, 1);
   ui.pointer("pointerup", 4, 180, 250);
 });
@@ -114,10 +115,10 @@ test("a pan after a finished pinch pans without zoom, and a hold after that pan 
 test("lostpointercapture while the finger is still down does not end the hold", () => {
   const ui = setup();
   ui.pointer("pointerdown", 2, 200, 300);
-  ui.timers.advance(300);
+  ui.timers.advance(HOLD_RING_DELAY_MS + 160);
   ui.pointer("lostpointercapture", 2, 200, 300);
   assert.ok(ui.indicator(), "the ring stays");
-  ui.timers.advance(HOLD_MS);
+  ui.timers.advance(HOLD_MS - HOLD_RING_DELAY_MS - 160);
   assert.equal(ui.points().length, 1);
   ui.pointer("pointerup", 2, 200, 300);
   // and the next drag pans without zoom

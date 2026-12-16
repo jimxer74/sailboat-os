@@ -1,6 +1,6 @@
 # Passage comfort score (step 3 route options)
 
-Status: **design only, not implemented.** Date: 2026-12-16. Implementation waits until Jani defines wizard step 3. This document records the research and Jani's input so the design survives if work is interrupted.
+Status: **implemented (v1).** Date: 2026-12-16. Deterministic HR38 scorer lives in `apps/web/src/voyage-comfort-score.ts` with editable weights in `voyage-comfort-profile-hr38.ts`. Shown on step 3 option cards and in Compare. Calibration and gusts remain open (sections 6.8 and 8).
 
 ## 1. Goal
 
@@ -200,10 +200,11 @@ Example rows from Jani's observations (relative penalties, to be set during impl
 
 ## 7. Placement and ownership
 
-- New scoring module, for example \`apps/web/src/voyage-comfort-score.ts\`, with its own tests.
-- The HR38 comfort profile as a separate editable configuration file.
-- Presentation in the step 3 results card and compare table.
-- The module **consumes** Codex outputs (\`Route\`, \`ResultCard\` data, \`midnightUtc\`, corridor positions, settings) and reusable exported helpers (\`seaState\`, \`accumulate\`, \`daylightLeg\`, \`relativeAngle\`). It does not edit Codex-owned files.
+- Scoring module: \`apps/web/src/voyage-comfort-score.ts\` (tests in \`apps/web/test/voyage-comfort-score.test.ts\`).
+- Editable HR38 profile: \`apps/web/src/voyage-comfort-profile-hr38.ts\`.
+- Presentation: step 3 details card (\`wz-comfort\`) and Compare **Comfort** section (score + coverage).
+- The module **consumes** Codex outputs (\`Route\`, \`ResultCard\` data, \`midnightUtc\`, corridor positions, settings) and reusable exported helpers (\`accumulate\`, \`daylight\`, \`relativeAngle\`). It does not edit Codex-owned files. Steepness uses the same deep-water H/L formula as \`seaState()\`, computed locally so Codex files stay untouched.
+- Night hours sample the optional lon/lat \`positions\` track (route \`endPoint\` is a grid row/lane, not geographic).
 - **Codex-owned, do not modify:** \`voyage-corridor.ts\`, \`voyage-schedule.ts\`, \`voyage-detour.ts\`, \`ionian-forecast.ts\`, \`forecast-view.ts\`, and the corridor, \`planTrip\`, \`planPassage\`, routing and forecast logic. AGENTS.md also gives Codex the other engine \`voyage-*.ts\` files, including \`voyage-planner.ts\`, \`voyage-comfort.ts\` and \`voyage-polar.ts\`.
 
 ## 8. Gaps and open items

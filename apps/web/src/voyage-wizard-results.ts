@@ -2,6 +2,7 @@ import { hour, type Forecast, type Point } from "./ionian-forecast";
 import { ScheduleError } from "./voyage-schedule";
 import { relativeAngle, type Route } from "./voyage-planner";
 import type { Corridor } from "./voyage-corridor";
+import { scorePassageComfort, type ComfortScoreResult } from "./voyage-comfort-score";
 
 /** Prototype defaults for the first step 3 pass. Shown on screen; never presented as the boat's known speed. */
 export const PROTOTYPE_SPEED_KN = 5;
@@ -114,6 +115,8 @@ export type ResultCard = {
   currents?: CurrentMix;
   /** Per-leg map colouring for the selected track. */
   mapPaint?: CardMapPaint;
+  /** HR38 passage comfort score (1–5) or insufficient-data. Advisory only. */
+  comfort?: ComfortScoreResult;
 };
 
 /**
@@ -313,14 +316,14 @@ function windBand(kn: number): "light" | "moderate" | "strong" | "gale" {
 function sailClass(leg: Route["legs"][number]): { cls: string; label: string } {
   const hours = Math.max(0, (leg.end ?? 0) - (leg.start ?? 0));
   const motor = Math.min(hours, Math.max(0, leg.motorHours ?? 0));
-  if (hours > 0 && motor >= hours / 2) return { cls: "wz-mix-blue", label: "Motor" };
+  if (hours > 0 && motor >= hours / 2) return { cls: "wz-mix-gray", label: "Motor" };
   const windFrom = leg.midpoint?.windFrom;
   if (windFrom === undefined || !Number.isFinite(windFrom) || !Number.isFinite(leg.course))
     return { cls: "wz-mix-green", label: "Beam" };
   const twa = relativeAngle(windFrom, leg.course);
   if (twa < 60) return { cls: "wz-mix-red", label: "Close" };
   if (twa < 120) return { cls: "wz-mix-green", label: "Beam" };
-  return { cls: "wz-mix-yellow", label: "Downwind" };
+  return { cls: "wz-mix-blue", label: "Downwind" };
 }
 
 function waveClass(leg: Route["legs"][number]): { cls: string; label: string } | undefined {
@@ -350,7 +353,7 @@ function windClass(leg: Route["legs"][number]): { cls: string; label: string } |
   const band = windBand(wind);
   if (band === "light") return { cls: "wz-mix-green", label: "Light 0–10 kn" };
   if (band === "moderate") return { cls: "wz-mix-yellow", label: "Moderate 10–20 kn" };
-  if (band === "strong") return { cls: "wz-mix-blue", label: "Strong 20–30 kn" };
+  if (band === "strong") return { cls: "wz-mix-orange", label: "Strong 20–30 kn" };
   return { cls: "wz-mix-red", label: "Gale 30+ kn" };
 }
 
@@ -781,6 +784,7 @@ export function summarizePassage(result: PassageResult, extras: {
       winds: passageWinds(route),
       currents: passageCurrents(route),
       mapPaint: buildRouteMapPaint(positions, route),
+      comfort: comfortFor(route, { midnightUtc: result.midnightUtc, positions }),
     } satisfies ResultCard;
   });
 
@@ -821,6 +825,17 @@ export function passageWeather(route: Pick<Route, "peakWind" | "peakWave" | "leg
     peakWindFrom: atPeak("wind"),
     peakWaveFrom: atPeak("wave"),
   };
+}
+
+function comfortFor(
+  route: Route,
+  extras: { midnightUtc?: string; positions?: Point[] },
+): ComfortScoreResult {
+  return scorePassageComfort({
+    route,
+    midnightUtc: extras.midnightUtc,
+    positions: extras.positions,
+  });
 }
 
 function weatherFields(route: Pick<Route, "peakWind" | "peakWave" | "legs">) {
@@ -931,6 +946,7 @@ export function summarizeDepartureWindow(result: {
         winds: passageWinds(row.option.route),
         currents: passageCurrents(row.option.route),
         mapPaint: buildRouteMapPaint(positions, row.option.route),
+        comfort: comfortFor(row.option.route, { midnightUtc: undefined, positions }),
       } satisfies ResultCard;
     });
   } else {
@@ -968,6 +984,7 @@ export function summarizeDepartureWindow(result: {
         winds: passageWinds(row.route),
         currents: passageCurrents(row.route),
         mapPaint: buildRouteMapPaint(positions, row.route),
+        comfort: comfortFor(row.route, { positions }),
       } satisfies ResultCard;
     });
   }

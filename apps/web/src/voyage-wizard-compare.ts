@@ -29,8 +29,8 @@ export type CompareTable = {
 const SAIL = [
   { key: "closeH" as const, label: "Close", cls: "wz-mix-red" },
   { key: "beamH" as const, label: "Beam", cls: "wz-mix-green" },
-  { key: "downwindH" as const, label: "Downwind", cls: "wz-mix-yellow" },
-  { key: "motorH" as const, label: "Motor", cls: "wz-mix-blue" },
+  { key: "downwindH" as const, label: "Downwind", cls: "wz-mix-blue" },
+  { key: "motorH" as const, label: "Motor", cls: "wz-mix-gray" },
 ];
 
 const WAVES = [
@@ -51,7 +51,7 @@ const WAVE_HEIGHTS = [
 const WINDS = [
   { key: "lightH" as const, label: "Light 0–10 kn", cls: "wz-mix-green" },
   { key: "moderateH" as const, label: "Moderate 10–20 kn", cls: "wz-mix-yellow" },
-  { key: "strongH" as const, label: "Strong 20–30 kn", cls: "wz-mix-blue" },
+  { key: "strongH" as const, label: "Strong 20–30 kn", cls: "wz-mix-orange" },
   { key: "galeH" as const, label: "Gale 30+ kn", cls: "wz-mix-red" },
 ];
 
@@ -170,6 +170,15 @@ export function buildCompareTable(cards: ResultCard[]): CompareTable {
       text: c.motorHours !== undefined && c.motorHours > 0 ? formatDurationHours(c.motorHours) : "—",
       value: c.motorHours !== undefined && c.motorHours > 0 ? c.motorHours : undefined,
     }))));
+  }
+
+  if (cards.some(c => c.comfort)) {
+    rows.push({ kind: "section", id: "comfort", label: "Comfort" });
+    rows.push(valueRow("comfort-score", "Score", cards.map(c => {
+      const result = c.comfort;
+      if (!result || result.status !== "scored") return { text: "—" };
+      return { text: String(result.score), value: result.score };
+    })));
   }
 
   rows.push(...mixRows("sail", "Point of sail", cards, c => c.mix, SAIL, "totalH"));

@@ -197,6 +197,8 @@ test("weather routing on downloads a forecast then shows plan options, never sim
   assert.match(ui.$(".wz-source").textContent!, /downloaded forecast with currents/);
   assert.match(ui.$(".wz-horizon").textContent!, /2026-12-19 12:00 UTC/);
   assert.equal(ui.view.querySelector(".wz-pass-weather"), null);
+  assert.match(ui.$(".wz-comfort-value").textContent!, /\d\s*\/\s*5|Insufficient data/);
+  assert.match(ui.$(".wz-comfort").textContent!, /HR38|coverage|Insufficient/i);
   const titles = Array.from(ui.view.querySelectorAll(".wz-chart-title"), el => el.textContent);
   assert.deepEqual(titles, ["Point of sail", "Wave direction", "Wave height", "Wind", "Current"]);
   assert.match(ui.view.querySelectorAll(".wz-chart-block")[1].textContent!, /Head seas|Beam seas|Quartering seas|Following seas/);

@@ -1,6 +1,9 @@
 import type { Point } from "./ionian-forecast";
 import { coverage } from "./voyage-corridor";
-import { bindMapFullscreen, fitView, projector, type MapDeps, type MapView } from "./voyage-wizard-map";
+import {
+  bindMapFullscreen, clampMapMid, fitView, landPathD, LAND_RELOAD_MS, projector,
+  type MapDeps, type MapView,
+} from "./voyage-wizard-map";
 import type { ManoeuvreMark, PaintedSegment } from "./voyage-wizard-results";
 
 const MIN_SPAN = 0.006;
@@ -21,17 +24,32 @@ export type TrackColoring = {
 
 export type OptionsMapDeps = Pick<MapDeps, "loadLand">;
 
+/** Shared handle used by step 3 (SVG or MapLibre). */
+export type OptionsMapHandle = {
+  element: HTMLElement;
+  setTracks(next: OptionTrack[], refit?: boolean): void;
+  setColoring(next: TrackColoring | undefined): void;
+  onSelect(listener: (id: string) => void): void;
+  remeasure(): void;
+  fit(): void;
+  /** Optional: MapLibre hosts remount when the step becomes visible. */
+  remount?(): void;
+  readonly tracks: OptionTrack[];
+  readonly coloring: TrackColoring | undefined;
+};
+
 type Point2 = { x: number; y: number };
 
 /** Read-only north-up map for step 3: all option tracks, selected solid, click to select. */
-export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
+export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMapHandle {
   const frame = doc.createElement("div");
   frame.className = "wz-map wz-options-map";
   frame.tabIndex = 0;
   frame.setAttribute("role", "group");
   frame.setAttribute("aria-label", "Route options map. Click a numbered track to select it. Plus and minus zoom. Full screen available.");
   frame.innerHTML =
-    '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and route options"><g class="wz-pan"></g></svg>' +
+    '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and route options">' +
+    '<g class="wz-pan"><g class="wz-land-layer"></g><g class="wz-features"></g></g></svg>' +
     '<p class="wz-hint" aria-hidden="true"></p>' +
     '<div class="wz-tools"><button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button>' +
     '<button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button>' +
@@ -40,6 +58,8 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
     '<p class="wz-info"></p>';
   const svg = frame.querySelector("svg")!;
   const pan = svg.querySelector(".wz-pan")!;
+  const landLayer = svg.querySelector(".wz-land-layer")!;
+  const features = svg.querySelector(".wz-features")!;
   const info = frame.querySelector(".wz-info")!;
   const hint = frame.querySelector(".wz-hint")!;
 
@@ -47,11 +67,15 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
   let rings: [number, number][][] = [];
   let loading = 0;
   let loadFailed = false;
+  let landTimer: ReturnType<typeof setTimeout> | undefined;
+  let landDirty = false;
+  let landResidual: Point2 = { x: 0, y: 0 };
   let tracks: OptionTrack[] = [];
   let coloring: TrackColoring | undefined;
   let panDrag: { id: number; start: Point2; mid: Point } | undefined;
   const pointers = new Map<number, Point2>();
   let selectListener: ((id: string) => void) | undefined;
+  const win = doc.defaultView;
 
   function measure() {
     const box = svg.getBoundingClientRect?.();
@@ -69,6 +93,10 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
   };
   const toPoint = (x: number, y: number) => project().inverse(x, y);
 
+  function interacting() {
+    return pointers.size > 0 || !!panDrag;
+  }
+
   async function loadLand() {
     const token = ++loading;
     const pr = project();
@@ -82,13 +110,54 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
       if (token !== loading) return;
       loadFailed = true;
     }
-    draw();
+    if (interacting()) {
+      landDirty = true;
+      return;
+    }
+    landDirty = false;
+    drawLand();
+    drawFeatures();
+    syncChrome();
   }
 
-  function setView(next: { mid: Point; span: number }, reload = true) {
-    view = { ...view, mid: next.mid, span: Math.min(MAX_SPAN, Math.max(MIN_SPAN, next.span)) };
-    draw();
-    if (reload) void loadLand();
+  function scheduleLand() {
+    if (landTimer !== undefined) (win?.clearTimeout ?? clearTimeout)(landTimer);
+    landTimer = (win?.setTimeout ?? setTimeout)(() => {
+      landTimer = undefined;
+      void loadLand();
+    }, LAND_RELOAD_MS);
+  }
+
+  function flushLandDraw() {
+    if (!landDirty || interacting()) return;
+    landDirty = false;
+    drawLand();
+    syncChrome();
+  }
+
+  function setLandResidual(offset: Point2) {
+    landResidual = offset;
+    landLayer.setAttribute("transform",
+      landResidual.x || landResidual.y
+        ? "translate(" + landResidual.x.toFixed(1) + " " + landResidual.y.toFixed(1) + ")"
+        : "");
+  }
+
+  function setView(next: { mid: Point; span: number }, reload = true, mode: "pan" | "full" = "full") {
+    const spanChanged = Math.abs(next.span - view.span) > 1e-12;
+    view = {
+      ...view,
+      mid: clampMapMid(next.mid),
+      span: Math.min(MAX_SPAN, Math.max(MIN_SPAN, next.span)),
+    };
+    pan.setAttribute("transform", "");
+    if (mode === "full" || spanChanged) {
+      setLandResidual({ x: 0, y: 0 });
+      drawLand();
+    }
+    drawFeatures();
+    syncChrome();
+    if (reload) scheduleLand();
   }
 
   function zoomAt(factor: number, x: number, y: number) {
@@ -101,21 +170,24 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
         latitude: anchor.latitude + (y - view.h / 2) / k,
         longitude: anchor.longitude - (x - view.w / 2) / (k * cos),
       },
-    });
+    }, true, "full");
   }
 
   function fit() {
     const points = tracks.flatMap(t => t.positions);
     const next = fitView(points, view.w, view.h);
-    if (next) setView(next);
+    if (next) setView(next, true, "full");
     else draw();
   }
 
-  function draw() {
+  function drawLand() {
+    landLayer.innerHTML = '<path class="wz-land" d="' + landPathD(rings, project()) + '"/>';
+    setLandResidual({ x: 0, y: 0 });
+  }
+
+  function drawFeatures() {
     const pr = project();
     const at = (p: Point) => pr.x(p.longitude).toFixed(1) + "," + pr.y(p.latitude).toFixed(1);
-    const land = rings.map(ring =>
-      "M" + ring.map(([lon, lat]) => pr.x(lon).toFixed(1) + "," + pr.y(lat).toFixed(1)).join(" ") + "Z").join("");
     const drawable = tracks.filter(t => t.positions.length >= 2);
     const selected = tracks.find(t => t.selected);
     const colorSelected = !!(coloring?.segments.length && selected);
@@ -124,7 +196,6 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
       const t = drawable[i];
       const sel = t.selected;
       if (sel && colorSelected) {
-        // Underlay so gaps between category strokes still read as one track.
         return '<polyline data-option="' + escapeAttr(t.id) + '" class="wz-opt-track wz-opt-selected wz-opt-underlay" points="' +
           t.positions.map(at).join(" ") + '" fill="none"/>';
       }
@@ -165,8 +236,14 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
     const markers = ends && ends.length >= 2
       ? endMarker(pr, ends[0], "A") + endMarker(pr, ends[ends.length - 1], "B")
       : "";
-    pan.setAttribute("transform", "");
-    pan.innerHTML = '<path class="wz-land" d="' + land + '"/>' + lines + colored + turns + markers + labels;
+    features.innerHTML = lines + colored + turns + markers + labels;
+  }
+
+  function syncChrome() {
+    const pr = project();
+    const drawable = tracks.filter(t => t.positions.length >= 2);
+    const selected = tracks.find(t => t.selected);
+    const colorSelected = !!(coloring?.segments.length && selected);
     hint.textContent = !drawable.length
       ? "No route geometry to show yet"
       : colorSelected
@@ -181,6 +258,14 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
       " NM top to bottom · " + cover +
       (loadFailed ? " · Could not load the coastline, land may be missing" : "") +
       " · Never use for navigation";
+  }
+
+  function draw() {
+    const keepPan = panDrag ? pan.getAttribute("transform") || "" : "";
+    drawLand();
+    drawFeatures();
+    syncChrome();
+    pan.setAttribute("transform", keepPan);
   }
 
   function pickAt(x: number, y: number): string | undefined {
@@ -245,13 +330,16 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
     panDrag = undefined;
     if (cancelled) {
       pan.setAttribute("transform", "");
+      flushLandDraw();
       return;
     }
     const p = local(e);
     const dx = p.x - start.x, dy = p.y - start.y;
     const pr = project();
+    setLandResidual({ x: landResidual.x + dx, y: landResidual.y + dy });
     // Same convention as wizardMap.commitPan: finger drag moves the chart with the pointer.
-    setView({ mid: pr.inverse(view.w / 2 - dx, view.h / 2 - dy), span: view.span });
+    setView({ mid: pr.inverse(view.w / 2 - dx, view.h / 2 - dy), span: view.span }, true, "pan");
+    flushLandDraw();
   };
   svg.addEventListener("pointerup", event => endPan(event, false));
   svg.addEventListener("pointercancel", event => endPan(event, true));
@@ -268,10 +356,10 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
   frame.querySelector(".wz-zoom-out")!.addEventListener("click", () => zoomAt(1 / .6, view.w / 2, view.h / 2));
   frame.querySelector(".wz-fit")!.addEventListener("click", fit);
   bindMapFullscreen(frame, frame.querySelector<HTMLButtonElement>(".wz-full")!, () => {
-    if (measure()) { draw(); void loadLand(); }
+    if (measure()) { draw(); scheduleLand(); }
   });
   const ResizeObs = (doc.defaultView as unknown as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver;
-  if (ResizeObs) new ResizeObs(() => { if (measure()) { draw(); void loadLand(); } }).observe(svg as unknown as Element);
+  if (ResizeObs) new ResizeObs(() => { if (measure()) { draw(); scheduleLand(); } }).observe(svg as unknown as Element);
 
   measure();
   draw();
@@ -284,7 +372,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
       if (!sameIds || refit) {
         measure();
         fit();
-        void loadLand();
+        scheduleLand();
       } else draw();
     },
     setColoring(next: TrackColoring | undefined) {
@@ -298,7 +386,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps) {
       draw();
     },
     onSelect(listener: (id: string) => void) { selectListener = listener; },
-    remeasure() { if (measure()) { draw(); void loadLand(); } },
+    remeasure() { if (measure()) { draw(); scheduleLand(); } },
     fit,
     get tracks() { return tracks; },
     get coloring() { return coloring; },

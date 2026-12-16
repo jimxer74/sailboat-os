@@ -4,9 +4,14 @@ import { roleOf } from "./voyage-wizard-model";
 
 export const HOLD_MS = 900;
 export const MOVE_TOLERANCE = 10;
+/** Delay before reloading coastline after pan/zoom so rapid drags do not stack heavy work. */
+export const LAND_RELOAD_MS = 160;
 const DOTS = 16;
 const MIN_SPAN = 0.006;
 const MAX_SPAN = 8;
+/** Floor on cos(latitude) so longitude projection never blows up near the poles. */
+const MIN_COS = 0.2;
+const MAX_LAT = 80;
 
 export type Timers = { set(fn: () => void, ms: number): unknown; clear(id: unknown): void };
 export type MapDeps = {
@@ -25,14 +30,48 @@ export const defaultMapDeps = (doc: Document): MapDeps => ({
 });
 
 export type MapView = { mid: Point; span: number; w: number; h: number };
+
+/** Keep the view centre in a numerically safe latitude band. */
+export function clampMapMid(mid: Point): Point {
+  return {
+    latitude: Math.max(-MAX_LAT, Math.min(MAX_LAT, mid.latitude)),
+    longitude: mid.longitude,
+  };
+}
+
 /** Equirectangular around the view centre: span is degrees of latitude from top to bottom, one SVG unit is one pixel. */
 export function projector(v: MapView) {
-  const cos = Math.cos(v.mid.latitude * Math.PI / 180);
+  const cos = Math.max(MIN_COS, Math.abs(Math.cos(v.mid.latitude * Math.PI / 180)));
   const k = v.h / v.span;
   return { k, cos,
     x: (lon: number) => v.w / 2 + (lon - v.mid.longitude) * cos * k,
     y: (lat: number) => v.h / 2 - (lat - v.mid.latitude) * k,
     inverse: (x: number, y: number): Point => ({ latitude: v.mid.latitude - (y - v.h / 2) / k, longitude: v.mid.longitude + (x - v.w / 2) / (k * cos) }) };
+}
+
+/**
+ * Build an SVG path for coastline rings, collapsing consecutive samples that fall on the same pixel.
+ * Keeps pan/zoom responsive when detailed packs or Natural Earth produce dense rings.
+ */
+export function landPathD(rings: [number, number][][], pr: { x(lon: number): number; y(lat: number): number }) {
+  let out = "";
+  for (const ring of rings) {
+    let d = "";
+    let prevX = Infinity;
+    let prevY = Infinity;
+    let n = 0;
+    for (const [lon, lat] of ring) {
+      const x = pr.x(lon);
+      const y = pr.y(lat);
+      if (n && Math.abs(x - prevX) < 0.8 && Math.abs(y - prevY) < 0.8) continue;
+      prevX = x;
+      prevY = y;
+      n++;
+      d += (d ? " " : "M") + x.toFixed(1) + "," + y.toFixed(1);
+    }
+    if (n > 1) out += d + "Z";
+  }
+  return out;
 }
 
 export function fitView(points: Point[], w: number, h: number) {
@@ -55,10 +94,13 @@ export type MapState = {
 export type MapHooks = { add(point: Point, how: "hold" | "keyboard"): void; remove(index: number): void; announce(text: string): void };
 
 type Gesture =
-  | { kind: "hold"; id: number; start: Point2; timer: unknown; stage?: unknown[] }
+  | { kind: "hold"; id: number; start: Point2; timer: unknown; ringTimer?: unknown; stage?: unknown[] }
   | { kind: "marker"; id: number; start: Point2; index: number }
   | { kind: "pan"; id: number; start: Point2 }
   | { kind: "done"; id: number };
+
+/** Delay before the hold ring appears so a normal pan does not flash the add-point UI. */
+export const HOLD_RING_DELAY_MS = 140;
 type Point2 = { x: number; y: number };
 
 const focusEl = (el: Element | null | undefined) => (el as unknown as { focus?: () => void } | null)?.focus?.();
@@ -105,13 +147,16 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   frame.tabIndex = 0;
   frame.setAttribute("role", "group");
   frame.setAttribute("aria-label", "Passage map. Press and hold to add a point. With the keyboard, use the arrow keys to move the crosshair and Enter to add a point. Plus and minus zoom. Full screen available.");
-  frame.innerHTML = '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and your passage points"><g class="wz-pan"></g><g class="wz-ui"></g></svg>' +
+  frame.innerHTML = '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and your passage points">' +
+    '<g class="wz-pan"><g class="wz-land-layer"></g><g class="wz-features"></g></g><g class="wz-ui"></g></svg>' +
     '<p class="wz-hint" aria-hidden="true"></p>' +
     '<div class="wz-tools"><button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button><button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button><button type="button" class="wz-fit">Fit</button><button type="button" class="wz-full" aria-pressed="false">Full</button></div>' +
     '<div class="wz-popover" role="dialog" aria-label="Point options" hidden></div>' +
     '<p class="wz-info"></p>';
   const svg = frame.querySelector("svg")!;
   const pan = svg.querySelector(".wz-pan")!;
+  const landLayer = svg.querySelector(".wz-land-layer")!;
+  const features = svg.querySelector(".wz-features")!;
   const ui = svg.querySelector(".wz-ui")!;
   const info = frame.querySelector(".wz-info")!;
   const hint = frame.querySelector(".wz-hint")!;
@@ -121,6 +166,11 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   let rings: [number, number][][] = [];
   let loading = 0;
   let loadFailed = false;
+  let landTimer: unknown;
+  let landDirty = false;
+  /** Land path was projected for a previous mid; keep a residual translate until the next coast reload. */
+  let landResidual: Point2 = { x: 0, y: 0 };
+  let dragOffset: Point2 | undefined;
   let crosshair: Point2 | undefined;
   let keyboard = false;
   let gesture: Gesture | undefined;
@@ -145,6 +195,10 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   const toScreen = (p: Point): Point2 => { const pr = project(); return { x: pr.x(p.longitude), y: pr.y(p.latitude) }; };
   const toPoint = (x: number, y: number) => project().inverse(x, y);
 
+  function interacting() {
+    return pointers.size > 0 || !!pinch || gesture?.kind === "pan" || gesture?.kind === "hold" || gesture?.kind === "marker";
+  }
+
   async function loadLand() {
     const token = ++loading;
     const pr = project();
@@ -158,32 +212,85 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
       if (token !== loading) return;
       loadFailed = true;
     }
-    draw();
+    // Never rebuild SVG mid-gesture: clearing the pan transform makes the map feel stuck.
+    if (interacting()) {
+      landDirty = true;
+      return;
+    }
+    landDirty = false;
+    drawLand();
+    drawFeatures();
+    syncChrome();
   }
 
-  function setView(next: { mid: Point; span: number }, reload = true) {
-    view = { ...view, mid: next.mid, span: Math.min(MAX_SPAN, Math.max(MIN_SPAN, next.span)) };
-    draw();
-    if (reload) void loadLand();
+  function flushLandDraw() {
+    if (!landDirty || interacting()) return;
+    landDirty = false;
+    drawLand();
+    syncChrome();
+  }
+
+  function scheduleLand() {
+    deps.timers.clear(landTimer);
+    landTimer = deps.timers.set(() => { void loadLand(); }, LAND_RELOAD_MS);
+  }
+
+  function setLandResidual(offset: Point2) {
+    landResidual = offset;
+    if (landResidual.x || landResidual.y) {
+      landLayer.setAttribute("transform",
+        "translate(" + landResidual.x.toFixed(1) + " " + landResidual.y.toFixed(1) + ")");
+    } else {
+      landLayer.setAttribute("transform", "");
+    }
+  }
+
+  /**
+   * @param mode `pan` updates the camera without rebuilding coastline SVG (Map-page-like feel).
+   * `full` rebuilds land + features (zoom / fit / first paint).
+   */
+  function setView(next: { mid: Point; span: number }, reload = true, mode: "pan" | "full" = "full") {
+    const spanChanged = Math.abs(next.span - view.span) > 1e-12;
+    view = {
+      ...view,
+      mid: clampMapMid(next.mid),
+      span: Math.min(MAX_SPAN, Math.max(MIN_SPAN, next.span)),
+    };
+    dragOffset = undefined;
+    pan.setAttribute("transform", "");
+    if (mode === "full" || spanChanged) {
+      setLandResidual({ x: 0, y: 0 });
+      drawLand();
+    }
+    drawFeatures();
+    syncChrome();
+    if (reload) scheduleLand();
   }
 
   function zoomAt(factor: number, x: number, y: number) {
     const anchor = toPoint(x, y);
     const span = Math.min(MAX_SPAN, Math.max(MIN_SPAN, view.span * factor));
     const k = view.h / span, cos = project().cos;
-    setView({ span, mid: { latitude: anchor.latitude + (y - view.h / 2) / k, longitude: anchor.longitude - (x - view.w / 2) / (k * cos) } });
+    setView({ span, mid: { latitude: anchor.latitude + (y - view.h / 2) / k, longitude: anchor.longitude - (x - view.w / 2) / (k * cos) } }, true, "full");
   }
 
   function fit() {
     const route = state.route();
     const next = fitView([...state.points(), ...(route?.geometry ?? [])], view.w, view.h);
-    if (next) setView(next);
+    if (next) setView(next, true, "full");
   }
 
-  function draw() {
+  function drawLand() {
     const pr = project();
-    const keep = doc.activeElement && pan.contains(doc.activeElement) ? (doc.activeElement as Element).closest?.(".wz-marker")?.getAttribute("data-index") : null;
-    const land = rings.map(ring => "M" + ring.map(([lon, lat]) => pr.x(lon).toFixed(1) + "," + pr.y(lat).toFixed(1)).join(" ") + "Z").join("");
+    landLayer.innerHTML = '<path class="wz-land" d="' + landPathD(rings, pr) + '"/>';
+    setLandResidual({ x: 0, y: 0 });
+  }
+
+  function drawFeatures() {
+    const pr = project();
+    const keep = doc.activeElement && features.contains(doc.activeElement)
+      ? (doc.activeElement as Element).closest?.(".wz-marker")?.getAttribute("data-index")
+      : null;
     const points = state.points();
     const at = (p: Point) => pr.x(p.longitude).toFixed(1) + "," + pr.y(p.latitude).toFixed(1);
     const route = state.route();
@@ -199,9 +306,12 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
       return '<g class="wz-marker wz-' + role.kind + '" data-index="' + i + '" tabindex="0" role="button" aria-label="' + role.label + (conflict?.index === i ? ", needs a new position" : "") + '. Press Enter for options." transform="translate(' + at(p).replace(",", " ") + ')">' +
         '<circle class="hit" r="22" fill="transparent"/>' + issue + shape + '<text y="5" text-anchor="middle">' + role.letter + "</text><title>" + role.label + "</title></g>";
     }).join("");
-    pan.setAttribute("transform", "");
-    pan.innerHTML = '<path class="wz-land" d="' + land + '"/>' + preview + solid + choices + markers;
-    if (keep != null) focusEl(pan.querySelector('.wz-marker[data-index="' + keep + '"]'));
+    features.innerHTML = preview + solid + choices + markers;
+    if (keep != null) focusEl(features.querySelector('.wz-marker[data-index="' + keep + '"]'));
+  }
+
+  function syncChrome() {
+    const pr = project();
     ui.querySelector(".wz-cross")?.remove();
     if (keyboard && crosshair) {
       const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
@@ -213,7 +323,20 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     const cover = coverage({ mid: view.mid, radius: view.span / 2, scale: pr.cos });
     info.textContent = "North up · " + (view.span * 60).toFixed(view.span * 60 < 10 ? 1 : 0) + " NM top to bottom · " + cover + (loadFailed ? " · Could not load the coastline, land may be missing" : "");
     const done = state.route();
-  hint.textContent = done?.miles != null ? "Route created · " + done.miles.toFixed(1) + " NM. Details below the map" : points.length === 0 ? "Press and hold on the map to place the departure" : points.length === 1 ? "Press and hold to place the arrival" : "Press and hold to add another point. The last one is the arrival";
+    const points = state.points();
+    hint.textContent = done?.miles != null ? "Route created · " + done.miles.toFixed(1) + " NM. Details below the map" : points.length === 0 ? "Press and hold on the map to place the departure" : points.length === 1 ? "Press and hold to place the arrival" : "Press and hold to add another point. The last one is the arrival";
+  }
+
+  function draw() {
+    drawLand();
+    drawFeatures();
+    syncChrome();
+    if (dragOffset) {
+      pan.setAttribute("transform",
+        "translate(" + dragOffset.x.toFixed(1) + " " + dragOffset.y.toFixed(1) + ")");
+    } else {
+      pan.setAttribute("transform", "");
+    }
   }
 
   // Hold indicator: a ring of dots that fills clockwise. Reduced motion steps through four stages instead.
@@ -235,13 +358,20 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   function cancelHold() {
     if (gesture?.kind === "hold") {
       deps.timers.clear(gesture.timer);
+      if (gesture.ringTimer !== undefined) deps.timers.clear(gesture.ringTimer);
       gesture.stage?.forEach(t => deps.timers.clear(t));
     }
     hideHold();
   }
   function startHold(id: number, p: Point2): Gesture {
-    const g = showHold(p);
-    const stage = deps.reducedMotion() ? [1, 2, 3].map(n => deps.timers.set(() => g.setAttribute("data-stage", String(n)), deps.holdMs * n / 4)) : undefined;
+    // Defer the ring so a normal pan does not flash the add-point UI (Map page has no such conflict).
+    const ringTimer = deps.timers.set(() => {
+      if (gesture?.kind !== "hold" || gesture.id !== id) return;
+      const g = showHold(p);
+      if (deps.reducedMotion()) {
+        gesture.stage = [1, 2, 3].map(n => deps.timers.set(() => g.setAttribute("data-stage", String(n)), deps.holdMs * n / 4));
+      }
+    }, HOLD_RING_DELAY_MS);
     const timer = deps.timers.set(() => {
       if (gesture?.kind !== "hold" || gesture.id !== id) return;
       gesture = { kind: "done", id };
@@ -249,13 +379,23 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
       hooks.add(toPoint(p.x, p.y), "hold");
       deps.vibrate?.(15);
     }, deps.holdMs);
-    return { kind: "hold", id, start: p, timer, stage };
+    return { kind: "hold", id, start: p, timer, ringTimer };
   }
 
-  function transform(t: string) { pan.setAttribute("transform", t); }
+  function transform(t: string) {
+    if (t.startsWith("translate(") && !t.includes("scale(")) {
+      const m = /^translate\(([-\d.]+)\s+([-\d.]+)\)$/.exec(t);
+      dragOffset = m ? { x: Number(m[1]), y: Number(m[2]) } : undefined;
+    } else if (!t) {
+      dragOffset = undefined;
+    }
+    pan.setAttribute("transform", t);
+  }
   function commitPan(dx: number, dy: number) {
     const pr = project();
-    setView({ mid: pr.inverse(view.w / 2 - dx, view.h / 2 - dy), span: view.span });
+    // Keep coastline DOM; residual translate matches the camera move until coast reloads (avoids main-thread path rebuild).
+    setLandResidual({ x: landResidual.x + dx, y: landResidual.y + dy });
+    setView({ mid: pr.inverse(view.w / 2 - dx, view.h / 2 - dy), span: view.span }, true, "pan");
   }
   /** Drop every contact and any gesture in progress, and undo an unfinished visual pan or pinch. */
   function resetGesture() {
@@ -264,6 +404,7 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     pinch = undefined;
     gesture = undefined;
     transform("");
+    flushLandDraw();
   }
   /** After a pinch ends with one finger still down, that finger carries on as a pan from where it is. */
   function continueWithRemaining() {
@@ -346,6 +487,7 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
     gesture = undefined;
     if (g.kind === "pan") { if (cancelled) transform(""); else commitPan(p.x - g.start.x, p.y - g.start.y); }
     else if (g.kind === "marker" && !cancelled && Math.hypot(p.x - g.start.x, p.y - g.start.y) <= MOVE_TOLERANCE) openPopover(g.index);
+    flushLandDraw();
   }
   // Ends are watched on the window as well, so a finger lifted outside the map, or an end delivered to another
   // element, still clears the contact. The second delivery of the same end finds nothing and does nothing.
@@ -448,16 +590,16 @@ export function wizardMap(doc: Document, state: MapState, hooks: MapHooks, deps:
   frame.querySelector(".wz-zoom-out")!.addEventListener("click", () => zoomAt(1 / .6, view.w / 2, view.h / 2));
   frame.querySelector(".wz-fit")!.addEventListener("click", fit);
   bindMapFullscreen(frame, frame.querySelector<HTMLButtonElement>(".wz-full")!, () => {
-    if (measure()) { draw(); void loadLand(); }
+    if (measure()) { draw(); scheduleLand(); }
   });
   const ResizeObs = (doc.defaultView as unknown as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver;
-  if (ResizeObs) new ResizeObs(() => { if (measure()) { draw(); void loadLand(); } }).observe(svg as unknown as Element);
+  if (ResizeObs) new ResizeObs(() => { if (measure()) { draw(); scheduleLand(); } }).observe(svg as unknown as Element);
 
   measure();
   draw();
   void loadLand();
-  return { element: frame, svg, redraw() { closePopover(); draw(); }, remeasure() { if (measure()) { draw(); void loadLand(); } }, fit, toScreen, toPoint,
-    closePopover, get view() { return view; }, get crosshair() { return crosshair; }, ready: () => loading === 0 };
+  return { element: frame, svg, redraw() { closePopover(); draw(); }, remeasure() { if (measure()) { draw(); scheduleLand(); } }, fit, toScreen, toPoint,
+    closePopover, get view() { return view; }, get crosshair() { return crosshair; }, ready: () => loading === 0 && !landTimer };
 }
 export type WizardMap = ReturnType<typeof wizardMap>;
 

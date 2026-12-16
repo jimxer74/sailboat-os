@@ -16,7 +16,10 @@ import {
   type CardMapPaint, type CurrentMix, type MapPaintMode, type PassageMix, type PassageResult, type ResultCard,
   type ResultsSummary, type WaveHeightMix, type WaveMix, type WindMix,
 } from "./voyage-wizard-results";
-import { wizardOptionsMap, type OptionsMapDeps } from "./voyage-wizard-options-map";
+import { type ComfortScoreResult } from "./voyage-comfort-score";
+import {
+  wizardOptionsMap, type OptionsMapDeps, type OptionsMapHandle,
+} from "./voyage-wizard-options-map";
 import { canCompareOptions, renderCompareView } from "./voyage-wizard-compare-view";
 
 function ensureSelection(summary: ResultsSummary): ResultsSummary {
@@ -57,8 +60,8 @@ function segmentsForMode(paint: CardMapPaint | undefined, mode: MapPaintMode) {
 const SAIL_SEGMENTS: { key: keyof Pick<PassageMix, "closeH" | "beamH" | "downwindH" | "motorH">; label: string; cls: string }[] = [
   { key: "closeH", label: "Close", cls: "wz-mix-red" },
   { key: "beamH", label: "Beam", cls: "wz-mix-green" },
-  { key: "downwindH", label: "Downwind", cls: "wz-mix-yellow" },
-  { key: "motorH", label: "Motor", cls: "wz-mix-blue" },
+  { key: "downwindH", label: "Downwind", cls: "wz-mix-blue" },
+  { key: "motorH", label: "Motor", cls: "wz-mix-gray" },
 ];
 
 const WAVE_SEGMENTS: { key: keyof Pick<WaveMix, "headH" | "beamH" | "quarterH" | "followH">; label: string; cls: string }[] = [
@@ -79,7 +82,7 @@ const WAVE_HEIGHT_SEGMENTS: { key: keyof Pick<WaveHeightMix, "calmH" | "slightH"
 const WIND_SEGMENTS: { key: keyof Pick<WindMix, "lightH" | "moderateH" | "strongH" | "galeH">; label: string; cls: string }[] = [
   { key: "lightH", label: "Light 0–10 kn", cls: "wz-mix-green" },
   { key: "moderateH", label: "Moderate 10–20 kn", cls: "wz-mix-yellow" },
-  { key: "strongH", label: "Strong 20–30 kn", cls: "wz-mix-blue" },
+  { key: "strongH", label: "Strong 20–30 kn", cls: "wz-mix-orange" },
   { key: "galeH", label: "Gale 30+ kn", cls: "wz-mix-red" },
 ];
 
@@ -346,6 +349,42 @@ function appendCurrentChart(doc: Document, host: HTMLElement, currents: CurrentM
   });
 }
 
+function appendComfort(doc: Document, host: HTMLElement, comfort: ComfortScoreResult) {
+  const block = doc.createElement("div");
+  block.className = "wz-comfort";
+  const label = doc.createElement("p");
+  label.className = "wz-comfort-label";
+  label.textContent = "Comfort";
+  const value = doc.createElement("p");
+  value.className = "wz-comfort-value";
+  if (comfort.status === "scored") {
+    value.setAttribute("data-score", String(comfort.score));
+    value.textContent = comfort.score + " / 5";
+    const meta = doc.createElement("p");
+    meta.className = "wz-comfort-meta";
+    meta.textContent = Math.round(comfort.coverage * 100) + "% coverage · HR38 profile";
+    block.append(label, value, meta);
+    if (comfort.drivers.length) {
+      const drivers = doc.createElement("p");
+      drivers.className = "wz-comfort-drivers";
+      drivers.textContent = comfort.drivers.join(" · ");
+      block.append(drivers);
+    }
+  } else {
+    value.classList.add("wz-comfort-insufficient");
+    value.textContent = "Insufficient data";
+    const meta = doc.createElement("p");
+    meta.className = "wz-comfort-meta";
+    meta.textContent = comfort.reason;
+    block.append(label, value, meta);
+  }
+  const note = doc.createElement("p");
+  note.className = "wz-comfort-note";
+  note.textContent = "Advisory only · gusts not in forecast yet";
+  block.append(note);
+  host.append(block);
+}
+
 function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks) {
   const article = doc.createElement("article");
   article.className = "wz-option wz-selected";
@@ -355,6 +394,7 @@ function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advis
   const body = doc.createElement("p");
   body.textContent = cardSummary(card);
   article.append(title, body);
+  if (card.comfort) appendComfort(doc, article, card.comfort);
   if (card.mix) appendSailChart(doc, article, card.mix, mapHooks);
   if (card.waves) appendWaveChart(doc, article, card.waves, mapHooks);
   if (card.waveHeights) appendWaveHeightChart(doc, article, card.waveHeights, mapHooks);
@@ -382,6 +422,8 @@ export type ResultsDeps = OptionsMapDeps & {
   download: typeof downloadBatch;
   plan: typeof planWithAdvisories;
   compare: typeof compareDepartures;
+  /** Override step-3 map (MapLibre parallel planner). Default: SVG `wizardOptionsMap`. */
+  createOptionsMap?: (doc: Document, deps: OptionsMapDeps) => OptionsMapHandle;
 };
 
 export const defaultResultsDeps = (): ResultsDeps => ({
@@ -453,7 +495,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const mapHost = $(".wz-s3-map-host");
   const main = $(".wz-s3-main");
   const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
-  const optionsMap = wizardOptionsMap(doc, deps);
+  const optionsMap = (deps.createOptionsMap ?? wizardOptionsMap)(doc, deps);
   mapHost.append(optionsMap.element);
   const compare = renderCompareView(doc);
   root.append(compare);
@@ -572,6 +614,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     const showMap = tracks.length > 0;
     mapHost.hidden = !showMap;
     if (showMap) {
+      // setTracks remounts MapLibre hosts when geometry arrives (not during weather download).
       optionsMap.setTracks(tracks);
       optionsMap.remeasure();
       applyMapColoring(selected);

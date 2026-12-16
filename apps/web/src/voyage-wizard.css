@@ -16,6 +16,48 @@
 .wz-flag { margin: .5rem 0 0; color: var(--warn); font-size: .85rem; line-height: 1.4; }
 .wz-stage { min-width: 0; }
 .wz-map { position: relative; height: clamp(20rem, calc(100dvh - 25rem), 50rem); border: 1px solid var(--line); border-radius: .75rem; overflow: hidden; background: color-mix(in srgb, var(--sail) 6%, var(--bg)); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+/* MapLibre parallel shell — canvas fills the frame; tools/hint stay above. */
+.wz-map-ml .wz-ml-canvas { position: absolute; inset: 0; z-index: 0; }
+.wz-map-ml .wz-hint,
+.wz-map-ml .wz-tools,
+.wz-map-ml .wz-info,
+.wz-map-ml .wz-popover { z-index: 3; }
+/* Markers must sit above the WebGL canvas. */
+.wz-map-ml .maplibregl-marker { z-index: 2; }
+.wz-ml-marker {
+  width: 28px; height: 28px; margin: 0; padding: 0; border-radius: 50%;
+  border: 2px solid var(--sail); background: var(--bg); color: var(--text);
+  font: 800 12px/1 system-ui, sans-serif; cursor: pointer;
+  display: grid; place-items: center; box-shadow: 0 1px 4px color-mix(in srgb, #000 35%, transparent);
+}
+.wz-ml-marker.wz-departure, .wz-ml-marker.wz-arrival { background: var(--sail); color: var(--bg); }
+.wz-ml-marker.wz-arrival { border-color: var(--bg); outline: 2px solid var(--sail); }
+.wz-ml-marker.wz-conflict { box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 80%, transparent); }
+.wz-ml-marker:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.wz-ml-choice {
+  width: 26px; height: 26px; margin: 0; padding: 0; border-radius: 50%;
+  border: none; background: var(--warn); color: var(--bg);
+  font: 800 12px/1 system-ui, sans-serif; cursor: pointer;
+  display: grid; place-items: center;
+}
+.wz-ml-opt-label {
+  width: 28px; height: 28px; margin: 0; padding: 0; border-radius: .35rem;
+  border: 2px solid var(--sail); background: var(--bg); color: var(--text);
+  font: 800 12px/1 system-ui, sans-serif; cursor: pointer;
+  display: grid; place-items: center;
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 40%, transparent);
+  pointer-events: auto;
+}
+.wz-ml-opt-label.wz-selected { background: var(--sail); color: var(--bg); border-width: 2.5px; }
+.wz-ml-opt-end {
+  width: 1.15rem; height: 1.15rem; border-radius: 50%; background: var(--text); color: var(--bg);
+  font: 700 10px/1.15rem system-ui, sans-serif; text-align: center; pointer-events: none;
+}
+.wz-ml-opt-turn {
+  width: 1.35rem; height: 1.35rem; border-radius: 50%; background: var(--bg); color: var(--text);
+  border: 1.5px solid var(--text); font: 800 10px/1.2rem system-ui, sans-serif;
+  text-align: center; pointer-events: none;
+}
 .wz-map:focus-visible { outline: 3px solid var(--sail); outline-offset: 2px; }
 .wz-map:fullscreen, .wz-map.is-fullscreen {
   position: fixed; inset: 0; z-index: 40;
@@ -224,6 +266,39 @@
 .wz-option h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .wz-option p { margin: 0; color: var(--text); font-size: .9rem; line-height: 1.4; }
 .wz-option .wz-pass-weather { margin-top: .35rem; color: var(--muted); font-size: .88rem; }
+.wz-comfort {
+  margin: .55rem 0 .35rem;
+  padding: .45rem .55rem;
+  border-left: 3px solid var(--sail);
+  background: color-mix(in srgb, var(--bg) 70%, var(--bg-raise));
+}
+.wz-comfort-label {
+  margin: 0;
+  font-size: .72rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wz-comfort-value {
+  margin: .1rem 0 0;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.wz-comfort-value[data-score="5"] { color: var(--mix-green, #2a8f5c); }
+.wz-comfort-value[data-score="4"] { color: var(--mix-blue, #2a6cb0); }
+.wz-comfort-value[data-score="3"] { color: var(--mix-yellow, #d4a017); }
+.wz-comfort-value[data-score="2"] { color: var(--mix-orange, #d97706); }
+.wz-comfort-value[data-score="1"],
+.wz-comfort-insufficient { color: var(--mix-red, #c23b2e); }
+.wz-comfort-meta,
+.wz-comfort-drivers,
+.wz-comfort-note {
+  margin: .15rem 0 0;
+  font-size: .8rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
 .wz-chart-block { margin-top: .75rem; display: grid; gap: .4rem; }
 .wz-chart-heading { display: flex; align-items: center; gap: .4rem; min-width: 0; }
 .wz-chart-title { margin: 0; font-size: .95rem; font-weight: 700; color: var(--text); }
@@ -242,6 +317,7 @@
 .wz-opt-seg.wz-mix-yellow { stroke: var(--mix-yellow, #d4a017); }
 .wz-opt-seg.wz-mix-blue { stroke: var(--mix-blue, #2a6cb0); }
 .wz-opt-seg.wz-mix-orange { stroke: var(--mix-orange, #d97706); }
+.wz-opt-seg.wz-mix-gray { stroke: var(--mix-gray, #6b7280); }
 .wz-opt-seg.wz-opt-seg-emphasis { stroke-width: 7; stroke: var(--warn); }
 .wz-opt-turn text { font-size: 10px; font-weight: 800; fill: var(--text); pointer-events: none; }
 .wz-options-map, .wz-mix {
@@ -250,6 +326,7 @@
   --mix-yellow: #d4a017;
   --mix-blue: #2a6cb0;
   --mix-orange: #d97706;
+  --mix-gray: #6b7280;
 }
 .wz-mix {
   display: grid;
@@ -265,6 +342,7 @@
 .wz-mix-swatch.wz-mix-yellow, .wz-mix-donut-arc.wz-mix-yellow { background: var(--mix-yellow); stroke: var(--mix-yellow); }
 .wz-mix-swatch.wz-mix-blue, .wz-mix-donut-arc.wz-mix-blue { background: var(--mix-blue); stroke: var(--mix-blue); }
 .wz-mix-swatch.wz-mix-orange, .wz-mix-donut-arc.wz-mix-orange { background: var(--mix-orange); stroke: var(--mix-orange); }
+.wz-mix-swatch.wz-mix-gray, .wz-mix-donut-arc.wz-mix-gray { background: var(--mix-gray); stroke: var(--mix-gray); }
 .wz-mix-legend-text { min-width: 0; font-weight: 400; }
 .wz-mix-chart { width: 6.75rem; height: 6.75rem; }
 .wz-mix-donut { width: 100%; height: 100%; display: block; }
@@ -292,7 +370,7 @@
   border: 1px solid var(--line); border-radius: .6rem; background: var(--bg-raise);
 }
 .wz-cmp-table {
-  --mix-red: #c23b2e; --mix-green: #2a8f5c; --mix-yellow: #d4a017; --mix-blue: #2a6cb0; --mix-orange: #d97706;
+  --mix-red: #c23b2e; --mix-green: #2a8f5c; --mix-yellow: #d4a017; --mix-blue: #2a6cb0; --mix-orange: #d97706; --mix-gray: #6b7280;
   border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%;
   font-size: .88rem;
 }
@@ -346,6 +424,7 @@
 .wz-cmp-bar-fill.wz-mix-yellow { background: var(--mix-yellow); }
 .wz-cmp-bar-fill.wz-mix-blue { background: var(--mix-blue); }
 .wz-cmp-bar-fill.wz-mix-orange { background: var(--mix-orange); }
+.wz-cmp-bar-fill.wz-mix-gray { background: var(--mix-gray); }
 .wz-cmp-value { font-variant-numeric: tabular-nums; color: var(--text); }
 @media (min-width: 60rem) {
   .wz-s3-body { grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 24rem); align-items: start; }
