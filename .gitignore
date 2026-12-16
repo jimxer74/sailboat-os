@@ -9,6 +9,7 @@ data/charts/
 coverage/
 logs/
 tools/ntfy/
+tools/regions/out/
 npm-debug.log*
 local-run*.log
 logs-backup-*/

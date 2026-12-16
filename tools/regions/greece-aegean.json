@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "id": "greece-aegean",
+  "name": "Greece, Peloponnese, Crete and Aegean",
+  "bbox": [19.2, 34.5, 30.0, 41.5],
+  "osmGeofabrik": "https://download.geofabrik.de/europe/greece-latest.osm.pbf",
+  "maxzoom": 14,
+  "coast": {
+    "status": "covered",
+    "region": "Mediterranean",
+    "notes": "Detailed Mediterranean coast in voyage-coast-index already covers this bbox. No new chunks required for routing."
+  },
+  "weather": {
+    "mode": "probe",
+    "samples": [
+      { "name": "Athens roads", "latitude": 37.9, "longitude": 23.6 },
+      { "name": "Heraklion roads", "latitude": 35.35, "longitude": 25.15 },
+      { "name": "Naxos channel", "latitude": 37.05, "longitude": 25.4 },
+      { "name": "Navarino", "latitude": 36.92, "longitude": 21.68 }
+    ]
+  },
+  "packs": [
+    {
+      "id": "ionian",
+      "name": "Ionian Sea (trial)",
+      "bbox": [19.2, 37.8, 21.6, 40.2],
+      "notes": "Existing pack. Keep for western Greece."
+    },
+    {
+      "id": "peloponnese",
+      "name": "Peloponnese and Saronic approaches",
+      "bbox": [21.0, 36.2, 23.8, 38.5],
+      "notes": "Peloponnese through western Attica approaches."
+    },
+    {
+      "id": "crete",
+      "name": "Crete",
+      "bbox": [23.3, 34.7, 26.5, 35.85],
+      "notes": "Crete and close islets."
+    },
+    {
+      "id": "aegean-cyclades",
+      "name": "Cyclades",
+      "bbox": [24.0, 36.0, 26.6, 38.2],
+      "notes": "Central Aegean island group."
+    },
+    {
+      "id": "aegean-north",
+      "name": "Northern Aegean",
+      "bbox": [22.8, 38.5, 27.2, 41.2],
+      "notes": "Sporades to Lesvos approaches."
+    },
+    {
+      "id": "dodecanese",
+      "name": "Dodecanese",
+      "bbox": [26.0, 35.3, 29.8, 37.6],
+      "notes": "Rhodes, Kos and eastern chain."
+    }
+  ],
+  "smoke": [
+    {
+      "name": "Pylos–Kalamata offshore",
+      "from": { "longitude": 21.7, "latitude": 36.92 },
+      "to": { "longitude": 22.1, "latitude": 36.95 }
+    },
+    {
+      "name": "Naxos–Paros gap",
+      "from": { "longitude": 25.35, "latitude": 37.08 },
+      "to": { "longitude": 25.25, "latitude": 37.05 }
+    },
+    {
+      "name": "Heraklion roads",
+      "from": { "longitude": 25.1, "latitude": 35.4 },
+      "to": { "longitude": 25.2, "latitude": 35.42 }
+    }
+  ]
+}

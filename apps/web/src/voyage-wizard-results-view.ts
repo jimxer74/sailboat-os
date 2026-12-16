@@ -554,7 +554,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const overlayBar = doc.createElement("div");
   overlayBar.className = "wz-map-overlays";
   overlayBar.setAttribute("role", "toolbar");
-  overlayBar.setAttribute("aria-label", "Map colour and wind overlays");
+  overlayBar.setAttribute("aria-label", "Map colour, wind and wave overlays");
   optionsMap.element.append(overlayBar);
   const compare = renderCompareView(doc);
   root.append(compare);
@@ -607,6 +607,15 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     showWaveMarks = !showWaveMarks;
     paint();
     listeners.forEach(l => l());
+  }
+
+  /** When weather map paint first arrives, turn wind + wave arrows on (user can still hide). */
+  function enableDefaultWeatherOverlays() {
+    const card = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
+    const paint = card?.mapPaint;
+    if (!paint) return;
+    if (paint.windBarbs.length) showWindBarbs = true;
+    if (paint.waveMarks.length) showWaveMarks = true;
   }
 
   function applyMapOverlays(card: ResultCard | undefined) {
@@ -890,6 +899,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         });
         if (mine !== token || signal.aborted) return;
         summary = ensureSelection(summarizeDepartureWindow(compared, limitsExtras));
+        enableDefaultWeatherOverlays();
         busy = false;
         progressPhase = "idle";
         setStatus(summary.cards.length
@@ -902,6 +912,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       if (mine !== token || signal.aborted) return;
       if ("advisory" in result) {
         summary = { ...ensureSelection(advisorySummary(result)), advisory: result };
+        enableDefaultWeatherOverlays();
         busy = false;
         progressPhase = "idle";
         setStatus(result.advisory === "estimate" ? "Route estimate only · review gaps and limits" :
@@ -918,6 +929,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       }));
       if (result.weatherUsed && args.settings.ensemble && !batch?.[0]?.members)
         summary.sourceNote += " Wind ensemble unavailable.";
+      enableDefaultWeatherOverlays();
       busy = false;
       progressPhase = "idle";
       setStatus(summary.cards.length

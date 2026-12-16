@@ -108,13 +108,20 @@ PY
 tippecanoe -f -o "$out/contours.pmtiles" -l contours --maximum-zoom="$maxzoom" --no-tile-size-limit "$work/contours.geojson"
 
 python3 - "$out/manifest.json" "$name" "$minlon" "$minlat" "$maxlon" "$maxlat" "$maxzoom" <<'PY'
-import json, os, sys
+import hashlib, json, os, sys
 out, name, minlon, minlat, maxlon, maxlat, maxzoom = sys.argv[1:]
 folder = os.path.dirname(out)
 files = {}
+sha256 = {}
 for key, filename in (("base", "base.pmtiles"), ("seamarks", "seamarks.pmtiles"), ("contours", "contours.pmtiles")):
-    if os.path.exists(os.path.join(folder, filename)):
+    path = os.path.join(folder, filename)
+    if os.path.exists(path):
         files[key] = filename
+        h = hashlib.sha256()
+        with open(path, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                h.update(chunk)
+        sha256[key] = h.hexdigest()
 json.dump({
     "name": name[:1].upper() + name[1:],
     "bbox": [float(minlon), float(minlat), float(maxlon), float(maxlat)],
@@ -124,8 +131,10 @@ json.dump({
     "licence": "OpenStreetMap ODbL; EMODnet Bathymetry CC BY 4.0",
     "built": __import__("datetime").date.today().isoformat(),
     "files": files,
+    "sha256": sha256,
 }, open(out, "w"), indent=2)
 print(open(out).read())
 PY
 
 echo "Pack written to $out"
+echo "To publish: node tools/charts/package-pack.mjs \"$out\" --out dist/chart-publish"

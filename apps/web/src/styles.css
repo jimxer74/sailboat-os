@@ -999,7 +999,35 @@ dialog { border-radius: 1rem; max-width: 28rem; width: calc(100% - 2rem); }
 }
 .catalog-item:disabled { opacity: 0.55; }
 #catalog-results { max-height: 50vh; overflow: auto; margin: 0.5rem 0; }
-.dialog-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; }
+.dialog-actions { display: flex; gap: 0.5rem; margin-top: 0.8rem; flex-wrap: wrap; }
+dialog.chart-packs-panel { max-width: 32rem; padding: 1rem 1.1rem 1.1rem; }
+dialog.chart-packs-panel h2 { margin: 0 0 0.35rem; font-size: 1.15rem; }
+dialog.chart-packs-panel h3 { margin: 0.7rem 0 0.25rem; font-size: 0.85rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.chart-packs-lead, .chart-packs-hint, .chart-packs-status, .chart-packs-offline {
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.chart-packs-offline {
+  color: var(--warn);
+  padding: 0.35rem 0.5rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+.chart-packs-offline[hidden] { display: none; }
+.chart-packs-status:empty { display: none; }
+.chart-packs-section ul { list-style: none; margin: 0; padding: 0; max-height: 9rem; overflow: auto; }
+.chart-packs-section li {
+  display: grid;
+  gap: 0.15rem;
+  margin: 0.35rem 0;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+}
+.chart-packs-title { font-weight: 600; font-size: 0.92rem; }
+.chart-packs-meta, .chart-packs-note { font-size: 0.78rem; color: var(--muted); }
+.chart-packs-section li button { justify-self: start; margin-top: 0.25rem; }
 #binding-path, #catalog-search { width: 100%; }
 /* The map card stretches to its grid row (beside the tall wind card); the map fills it. */
 article.widget[data-type="miniMap"] { display: flex; flex-direction: column; }

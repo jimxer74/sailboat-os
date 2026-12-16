@@ -8,8 +8,11 @@ import { corridor, CorridorError, maxWaypoints, nearbyPoints, PointConflict, typ
 import type { Point } from "./ionian-forecast";
 import { bindMapFullscreen } from "./voyage-wizard-map";
 import {
-  attachChartPacks, createSailMap, type SailMapHost,
+  attachChartPacks, coverageNoteWithCatalog, createSailMap, fetchChartCatalog,
+  mapViewportBbox, missingCatalogForBbox, setAttachedPackVisibility,
+  type ChartPackCatalogEntry, type ChartPackInfo, type SailMapHost,
 } from "./sail-map-host";
+import { openChartPacksPanel } from "./sail-map-packs-ui";
 import { attachWizardMlMap, type MlConflict, type WizardMlMap } from "./voyage-wizard-ml-map";
 import { defaultSettingsDeps, renderSettingsStep, type SettingsDeps } from "./voyage-wizard-settings-view";
 import { defaultResultsDeps, renderResultsStep, type ResultsDeps } from "./voyage-wizard-results-view";
@@ -31,8 +34,8 @@ export type WizardMlDeps = SettingsDeps & ResultsDeps & {
 
 /**
  * Full planner with MapLibre on step 1.
- * Step 3 keeps the SVG options map (numbers, colour modes, selection) — responsiveness
- * matters less there than weather/option UX. `createOptionsMap` can still override.
+ * Step 3 always uses the SVG options map (`wizardOptionsMap`): colour modes, wind arrows,
+ * wave chevrons, numbered tracks. Override via `createOptionsMap` only for experiments.
  */
 export function renderVoyageWizardMapLibre(doc: Document = document, overrides: Partial<WizardMlDeps> = {}) {
   const deps: WizardMlDeps = {
@@ -76,6 +79,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     '<button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button>' +
     '<button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button>' +
     '<button type="button" class="wz-fit">Fit</button>' +
+    '<button type="button" class="wz-packs">Charts</button>' +
     '<button type="button" class="wz-full" aria-pressed="false">Full</button>' +
     "</div>" +
     '<p class="wz-info"></p>' +
@@ -108,6 +112,17 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
   let planMap: WizardMlMap | undefined;
   let toolsBound = false;
   let packNote = "Loading chart…";
+  let installedPacks: ChartPackInfo[] = [];
+  let catalogEntries: ChartPackCatalogEntry[] = [];
+  let packMoveBound = false;
+
+  function refreshPackCoverage() {
+    if (!host) return;
+    const view = mapViewportBbox(host.map);
+    if (installedPacks.length) setAttachedPackVisibility(host.map, installedPacks, view);
+    packNote = coverageNoteWithCatalog(installedPacks, catalogEntries, view);
+    renderPanel();
+  }
 
   function applyChoice(point: Point, label: string) {
     if (!conflict) return;
@@ -363,9 +378,17 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     map.on("load", () => {
       host?.resize();
       void (async () => {
-        const attached = await attachPacks(map, night());
-        packNote = attached.note;
-        renderPanel();
+        const [attached, catalog] = await Promise.all([
+          attachPacks(map, night()),
+          fetchChartCatalog(),
+        ]);
+        installedPacks = attached.usable;
+        catalogEntries = catalog.packs;
+        refreshPackCoverage();
+        if (!packMoveBound) {
+          packMoveBound = true;
+          map.on("moveend", () => refreshPackCoverage());
+        }
         planMap ??= attachWizardMlMap(map, {
           points: () => list.points,
           route: () => shape,
@@ -402,6 +425,22 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
       root.querySelector(".wz-fit")!.addEventListener("click", () => {
         if (planMap) planMap.fit();
         else host?.map.jumpTo({ center: [20.2, 39.2], zoom: 8 });
+      });
+      root.querySelector(".wz-packs")!.addEventListener("click", () => {
+        openChartPacksPanel(doc, {
+          viewMissing: () => host
+            ? missingCatalogForBbox(catalogEntries, installedPacks, mapViewportBbox(host.map))
+            : [],
+          onInstalled: (packs) => {
+            installedPacks = packs;
+            if (!host) return;
+            void attachPacks(host.map, night()).then(async (attached) => {
+              installedPacks = attached.usable;
+              catalogEntries = (await fetchChartCatalog()).packs;
+              refreshPackCoverage();
+            });
+          },
+        });
       });
       bindMapFullscreen(frame, fullBtn, () => host?.resize());
     }

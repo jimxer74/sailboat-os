@@ -7,11 +7,15 @@ import { isRecorderApi } from "./recorder-route.mjs";
 import { recorderEnabled } from "./supervisor.mjs";
 import { collectSystemHealth } from "./system-health.mjs";
 import { discoverPacks } from "./charts-index.mjs";
+import {
+  artifactsDirFor, downloadPackToInbox, ensureInbox, installFromInbox, listInbox,
+} from "./charts-install.mjs";
 import { lanAddresses } from "./lan-urls.mjs";
 import { staticFile } from "./static-path.mjs";
 
 const dist = process.env.WEB_DIST;
 const chartsDir = process.env.CHARTS_DIR || "";
+const chartsArtifactsDir = process.env.CHARTS_ARTIFACTS || "";
 const port = Number(process.env.WEB_PORT ?? 8080);
 const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
 const host = process.env.WEB_HOST || "::";
@@ -185,18 +189,63 @@ function proxyHttp(request, response, targetPort) {
 
 function serveCharts(request, response, url) {
   const pathname = url.split("?")[0];
+  const method = (request.method || "GET").toUpperCase();
+  if (pathname === "/charts/catalog" || pathname === "/charts/catalog/") {
+    if (method !== "GET") {
+      response.writeHead(405, { allow: "GET" });
+      response.end();
+      return;
+    }
+    serveChartCatalog(response);
+    return;
+  }
   if (!chartsDir) {
+    if (pathname === "/charts/inbox" || pathname === "/charts/install") {
+      jsonCharts(response, 503, { error: "Charts directory is not configured" });
+      return;
+    }
     response.writeHead(404, { "content-type": "application/json; charset=utf-8" });
     response.end("[]");
     return;
   }
-  if (pathname === "/charts" || pathname === "/charts/") {
+  if ((pathname === "/charts" || pathname === "/charts/") && method === "GET") {
     const packs = discoverPacks(chartsDir).map((pack) => ({
       ...pack,
       files: Object.fromEntries(Object.entries(pack.files).map(([key, file]) => [key, file])),
     }));
     response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
     response.end(JSON.stringify(packs));
+    return;
+  }
+  if ((pathname === "/charts/inbox" || pathname === "/charts/inbox/") && method === "GET") {
+    ensureInbox(chartsDir);
+    jsonCharts(response, 200, {
+      directory: "inbox",
+      items: listInbox(chartsDir).map(({ name, kind, id }) => ({ name, kind, id })),
+    });
+    return;
+  }
+  if ((pathname === "/charts/install" || pathname === "/charts/install/") && method === "POST") {
+    void handleChartInstall(request, response);
+    return;
+  }
+  if (method !== "GET" && method !== "HEAD") {
+    response.writeHead(405, { allow: "GET, HEAD" });
+    response.end();
+    return;
+  }
+  if (pathname.startsWith("/charts/artifacts/") || pathname === "/charts/artifacts") {
+    const artifactsRoot = chartsArtifactsDir || artifactsDirFor(chartsDir);
+    const rel = pathname === "/charts/artifacts" ? "/" : pathname.slice("/charts/artifacts".length);
+    const file = staticFile(artifactsRoot, rel);
+    if (!file || !isFile(file)) {
+      response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      response.end("No chart artifact.");
+      return;
+    }
+    sendFile(request, response, file, MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", {
+      "cache-control": "no-cache",
+    });
     return;
   }
   const file = staticFile(chartsDir, pathname.slice("/charts".length));
@@ -208,6 +257,163 @@ function serveCharts(request, response, url) {
   sendFile(request, response, file, MIME[path.extname(file).toLowerCase()] ?? "application/octet-stream", {
     "cache-control": "no-cache",
   });
+}
+
+function jsonCharts(response, status, body) {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+  response.end(JSON.stringify(body));
+}
+
+async function readJsonBody(request, limit = 64_000) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += chunk.length;
+    if (size > limit) {
+      const error = new Error("Body too large");
+      error.code = "BODY_TOO_LARGE";
+      throw error;
+    }
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    const error = new Error("Invalid JSON");
+    error.code = "BAD_JSON";
+    throw error;
+  }
+}
+
+async function handleChartInstall(request, response) {
+  let body;
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    jsonCharts(response, error.code === "BODY_TOO_LARGE" ? 413 : 400, {
+      error: error instanceof Error ? error.message : "Bad request",
+    });
+    return;
+  }
+  const action = typeof body.action === "string" ? body.action : "inbox";
+  const replace = body.replace === true;
+  try {
+    if (action === "inbox") {
+      const result = await installFromInbox(chartsDir, { replace });
+      jsonCharts(response, result.errors.length && !result.installed.length ? 400 : 200, {
+        action: "inbox",
+        ...result,
+        packs: discoverPacks(chartsDir),
+      });
+      return;
+    }
+    if (action === "download") {
+      await handleChartDownload(request, response, body, replace);
+      return;
+    }
+    jsonCharts(response, 400, { error: "Unknown action. Use inbox or download." });
+  } catch (error) {
+    jsonCharts(response, 500, { error: error instanceof Error ? error.message : "Install failed" });
+  }
+}
+
+async function handleChartDownload(request, response, body, replace) {
+  const id = typeof body.id === "string" ? body.id : "";
+  const entry = catalogEntry(id);
+  let url = typeof body.url === "string" ? body.url : "";
+  if (!url) url = entry?.downloadUrl || "";
+  if (!url) {
+    jsonCharts(response, 400, {
+      error: "No download URL for this pack yet. Drop a zip into data/charts/inbox/ instead.",
+      id,
+    });
+    return;
+  }
+  const expectedSha256 = typeof body.sha256 === "string" && body.sha256
+    ? body.sha256
+    : (entry?.sha256 || "");
+  const abort = new AbortController();
+  const onClose = () => abort.abort();
+  request.on("close", onClose);
+
+  response.writeHead(200, {
+    "content-type": "application/x-ndjson; charset=utf-8",
+    "cache-control": "no-cache",
+  });
+  const send = (obj) => {
+    if (response.writableEnded) return;
+    response.write(`${JSON.stringify(obj)}\n`);
+  };
+  send({ type: "start", id, approxMb: entry?.approxMb ?? null });
+
+  try {
+    const downloaded = await downloadPackToInbox(chartsDir, id, url, {
+      signal: abort.signal,
+      expectedSha256,
+      onProgress: ({ received, total }) => send({ type: "progress", received, total }),
+      baseOrigin: `http://127.0.0.1:${port}`,
+      artifactsDir: chartsArtifactsDir || artifactsDirFor(chartsDir),
+    });
+    if (!downloaded.ok) {
+      send({ type: "error", error: downloaded.error, id });
+      response.end();
+      return;
+    }
+    if (expectedSha256) send({ type: "verified", sha256: expectedSha256 });
+    send({ type: "installing", id });
+    const result = await installFromInbox(chartsDir, { replace });
+    send({
+      type: "done",
+      action: "download",
+      id,
+      ...result,
+      packs: discoverPacks(chartsDir),
+      error: result.errors.length && !result.installed.length
+        ? (result.errors[0]?.error || "Install failed")
+        : undefined,
+    });
+    response.end();
+  } catch (error) {
+    send({ type: "error", error: error instanceof Error ? error.message : "Download failed", id });
+    response.end();
+  } finally {
+    request.off("close", onClose);
+  }
+}
+
+function catalogEntry(id) {
+  const catalogPath = process.env.CHARTS_CATALOG
+    || path.resolve(dist, "..", "..", "..", "tools", "charts", "catalog.json");
+  try {
+    const catalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+    const entry = Array.isArray(catalog?.packs)
+      ? catalog.packs.find((pack) => pack && pack.id === id)
+      : null;
+    if (!entry) return null;
+    return {
+      downloadUrl: typeof entry.downloadUrl === "string" ? entry.downloadUrl : "",
+      sha256: typeof entry.sha256 === "string" ? entry.sha256 : "",
+      approxMb: typeof entry.approxMb === "number" ? entry.approxMb : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Shore catalog of downloadable region packs (git-tracked; not boat data/). */
+function serveChartCatalog(response) {
+  const catalogPath = process.env.CHARTS_CATALOG
+    || path.resolve(dist, "..", "..", "..", "tools", "charts", "catalog.json");
+  try {
+    const raw = readFileSync(catalogPath, "utf8");
+    JSON.parse(raw);
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+    response.end(raw);
+  } catch {
+    response.writeHead(200, { "content-type": "application/json; charset=utf-8", "cache-control": "no-cache" });
+    response.end(JSON.stringify({ version: 1, updated: "", packs: [] }));
+  }
 }
 
 function serveStatic(request, url, response) {

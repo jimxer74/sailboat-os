@@ -238,6 +238,7 @@ export function stackSpecs(root, env = process.env) {
         SUPERVISOR_STATUS: path.join(dataDir, "supervisor-status.json"),
         SIGNALK_PORT: String(ports.signalk),
         CHARTS_DIR: chartsDir,
+        CHARTS_ARTIFACTS: path.join(chartsDir, "artifacts"),
         WEB_HOST: env.WEB_HOST || "::",
         ...tlsEnv(root),
       },

@@ -25,9 +25,12 @@ import { readMapSettings, writeMapSettings } from "./map-settings";
 import type { ScreenModel } from "./screen";
 import { deviceClassForWidth } from "@sailboat/layout";
 import {
-  applyChartTheme, emptyFeatureCollection, emptyMapStyle, ensureMapProtocol, type ChartPack,
+  applyChartTheme, attachChartPacks, coverageNoteWithCatalog, emptyFeatureCollection,
+  emptyMapStyle, ensureMapProtocol, fetchChartCatalog, mapViewportBbox, missingCatalogForBbox,
+  packLayerIds, packSourceIds, setAttachedPackVisibility,
+  type ChartPack, type ChartPackCatalogEntry,
 } from "./sail-map-host";
-import { sailMapTheme } from "./sail-map-theme";
+import { openChartPacksPanel } from "./sail-map-packs-ui";
 
 type Pack = ChartPack;
 
@@ -38,6 +41,7 @@ type Handle = {
   lastGestureAt: number;
   prefs: MapPrefs;
   packs: Pack[];
+  catalog: ChartPackCatalogEntry[];
   lastBoatAt: number;
   lastAisAt: number;
   track: { longitude: number; latitude: number; at: number }[];
@@ -83,6 +87,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     tool("z2", "2"),
     tool("z8", "8 NM"),
     tool("full", "Full screen"),
+    tool("charts", "Charts"),
     tool("settings", "Settings"),
   );
   const form = document.createElement("form");
@@ -121,6 +126,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
     lastGestureAt: 0,
     prefs,
     packs: [],
+    catalog: [],
     lastBoatAt: 0,
     lastAisAt: 0,
     track: [],
@@ -177,6 +183,7 @@ export function mountMap(host: HTMLElement, model: ScreenModel): void {
       }
     });
     void loadPacks(host, handle, night);
+    map.on("moveend", () => refreshMapPackCoverage(host, handle));
     updateMap(host, model);
   });
   tools.addEventListener("click", (event) => {
@@ -283,6 +290,15 @@ function onTool(host: HTMLElement, handle: Handle, action: string, model: Screen
   if (action === "settings") {
     const form = host.querySelector<HTMLFormElement>(".map-settings");
     if (form) form.hidden = !form.hidden;
+    return;
+  }
+  if (action === "charts") {
+    openChartPacksPanel(document, {
+      viewMissing: () => missingCatalogForBbox(handle.catalog, handle.packs, mapViewportBbox(handle.map)),
+      onInstalled: () => {
+        void loadPacks(host, handle, handle.night);
+      },
+    });
   }
 }
 
@@ -482,99 +498,49 @@ function follow(handle: Handle, model: ScreenModel, animate: boolean): void {
 }
 
 async function loadPacks(host: HTMLElement, handle: Handle, night: boolean): Promise<void> {
-  let packs: Pack[] = [];
-  try {
-    const response = await fetch("/charts");
-    if (response.ok) packs = (await response.json()) as Pack[];
-  } catch {
-    packs = [];
-  }
-  handle.packs = Array.isArray(packs) ? packs : [];
   const note = host.querySelector(".map-pack-note");
-  const usable = handle.packs.filter((pack) => pack.files.base || pack.files.contours || pack.files.seamarks);
-  if (note) {
-    note.textContent = usable.length
-      ? usable.map((pack) => pack.attribution || pack.name).join(" · ")
-      : "No chart pack installed";
-  }
-  if (usable.length === 0) return;
-  const pack = usable[0];
-  if (!pack) return;
-  const origin = window.location.origin;
-  const url = (file: string) => `pmtiles://${origin}/charts/${pack.id}/${file}`;
   try {
-    if (pack.files.base) handle.map.addSource("base", { type: "vector", url: url(pack.files.base) });
-    if (pack.files.contours) handle.map.addSource("contours", { type: "vector", url: url(pack.files.contours) });
-    if (pack.files.seamarks) handle.map.addSource("seamarks", { type: "vector", url: url(pack.files.seamarks) });
+    const [attached, catalog] = await Promise.all([
+      attachChartPacks(handle.map, night, { beforeId: "own-heading" }),
+      fetchChartCatalog(),
+    ]);
+    handle.packs = attached.usable;
+    handle.catalog = catalog.packs;
+    for (const pack of attached.attached) addSeamarkLights(handle.map, pack, "own-heading");
+    refreshMapPackCoverage(host, handle);
   } catch (error) {
-    if (note) note.textContent = `Chart pack failed to open. ${error instanceof Error ? error.message : "error"}`;
-    return;
+    handle.packs = [];
+    handle.catalog = [];
+    if (note) {
+      note.textContent = `Chart pack failed to open. ${error instanceof Error ? error.message : "error"}`;
+    }
   }
-  const before = "own-heading";
-  const theme = sailMapTheme(night);
-  if (pack.files.base) {
-    // Ocean = style background. Skip OMT water fill (low-zoom triangle tears).
-    handle.map.addLayer(fill("land", "base", "earth", theme.land), before);
-    handle.map.addLayer(lineLayer("roads", "base", "roads", theme.roads, 1), before);
-  }
-  if (pack.files.contours) {
-    handle.map.addLayer(lineLayer("contours", "contours", "contours", theme.contours, 1.2), before);
-    handle.map.addLayer(
-      {
-        id: "contour-labels",
-        type: "symbol",
-        source: "contours",
-        "source-layer": "contours",
-        layout: { "symbol-placement": "line", "text-field": ["to-string", ["get", "elevation"]], "text-size": 11 },
-        paint: { "text-color": theme.contourLabels },
-      },
-      before,
-    );
-  }
-  if (pack.files.seamarks) {
-    handle.map.addLayer(
-      {
-        id: "seamarks",
-        type: "circle",
-        source: "seamarks",
-        "source-layer": "seamarks",
-        filter: ["!", ["in", ["get", "kind"], ["literal", ["light_minor", "light_major"]]]],
-        paint: {
-          "circle-radius": ["match", ["get", "kind"], "buoy_lateral", 3.2, "beacon_lateral", 3.2, "beacon_special_purpose", 3, 2.2],
-          "circle-color": [
-            "match",
-            ["get", "kind"],
-            "buoy_lateral",
-            "#d64545",
-            "beacon_lateral",
-            "#1f8f4e",
-            "beacon_special_purpose",
-            "#e6c200",
-            "harbour",
-            "#8d7b5a",
-            "anchorage",
-            "#8d7b5a",
-            "#9a8f78",
-          ],
-          "circle-opacity": 0.8,
-          "circle-stroke-width": 0.6,
-          "circle-stroke-color": night ? "#2a0c0c" : "#fff",
-        },
-      },
-      before,
-    );
-    handle.map.addLayer(
-      {
-        id: "seamark-lights",
-        type: "symbol",
-        source: "seamarks",
-        "source-layer": "seamarks",
-        filter: ["in", ["get", "kind"], ["literal", ["light_minor", "light_major"]]],
-        layout: { "icon-image": "seamark-light", "icon-size": 0.7, "icon-allow-overlap": true },
-      },
-      before,
-    );
-  }
+}
+
+function refreshMapPackCoverage(host: HTMLElement, handle: Handle): void {
+  const note = host.querySelector(".map-pack-note");
+  if (!note) return;
+  const view = mapViewportBbox(handle.map);
+  if (handle.packs.length) setAttachedPackVisibility(handle.map, handle.packs, view);
+  note.textContent = coverageNoteWithCatalog(handle.packs, handle.catalog, view);
+}
+
+/** Map-only light symbols; shared attach leaves circles for planners without the icon. */
+function addSeamarkLights(map: maplibregl.Map, pack: Pack, beforeId: string): void {
+  if (!pack.files.seamarks || !map.hasImage("seamark-light")) return;
+  const sourceId = packSourceIds(pack.id).seamarks;
+  const layerId = packLayerIds(pack.id).seamarks + "-lights";
+  if (!map.getSource(sourceId) || map.getLayer(layerId)) return;
+  const layer: maplibregl.LayerSpecification = {
+    id: layerId,
+    type: "symbol",
+    source: sourceId,
+    "source-layer": "seamarks",
+    filter: ["in", ["get", "kind"], ["literal", ["light_minor", "light_major"]]],
+    layout: { "icon-image": "seamark-light", "icon-size": 0.7, "icon-allow-overlap": true },
+  };
+  if (map.getLayer(beforeId)) map.addLayer(layer, beforeId);
+  else map.addLayer(layer);
 }
 
 function syncShips(host: HTMLElement, handle: Handle, features: Feature[]): void {
@@ -705,14 +671,6 @@ function addOverlayLayers(map: maplibregl.Map, night: boolean): void {
     filter: ["==", ["get", "kind"], "cog"],
     paint: { "line-color": night ? "#ff8d78" : "#1d6b4f", "line-width": 3 },
   });
-}
-
-function fill(id: string, source: string, sourceLayer: string, color: string): maplibregl.LayerSpecification {
-  return { id, type: "fill", source, "source-layer": sourceLayer, paint: { "fill-color": color } };
-}
-
-function lineLayer(id: string, source: string, sourceLayer: string, color: string, width: number): maplibregl.LayerSpecification {
-  return { id, type: "line", source, "source-layer": sourceLayer, paint: { "line-color": color, "line-width": width } };
 }
 
 function empty(): FeatureCollection {

@@ -217,8 +217,18 @@ test("weather routing on downloads a forecast then shows plan options, never sim
   assert.match(ui.view.querySelectorAll(".wz-chart-block")[0].textContent!, /\d+%/);
   assert.ok(ui.view.results?.cards[0].mapPaint?.current.some(s => s.emphasis));
   assert.ok(ui.view.results?.cards[0].mapPaint?.waveHeight.length);
-  const toggles = ui.view.querySelectorAll<HTMLButtonElement>(".wz-map-toggle");
-  assert.equal(toggles.length, 7, "five colour modes + wind arrows + wave marks");
+  // Colour-mode toggles only (exclude wind/wave overlay toggles which share wz-map-toggle).
+  const colorToggle = (label: string) =>
+    ui.view.querySelector<HTMLButtonElement>(`.wz-map-toggle[aria-label*="${label}"]` +
+      `:not(.wz-wind-barb-toggle):not(.wz-wave-mark-toggle)`)!;
+  const toggles = ui.view.querySelectorAll<HTMLButtonElement>(
+    ".wz-map-toggle:not(.wz-wind-barb-toggle):not(.wz-wave-mark-toggle)",
+  );
+  assert.equal(toggles.length, 5, "five colour modes");
+  assert.equal(
+    ui.view.querySelectorAll(".wz-map-toggle").length, 7,
+    "five colour modes + wind arrows + wave marks",
+  );
   assert.equal(toggles[0].getAttribute("aria-pressed"), "false");
   assert.ok(ui.view.results?.cards[0].mapPaint?.sail.length);
   assert.ok(ui.view.results?.cards[0].mapPaint?.windBarbs.length);
@@ -231,41 +241,49 @@ test("weather routing on downloads a forecast then shows plan options, never sim
   assert.match(overlayBar.textContent!, /Point of sail/);
   assert.match(overlayBar.textContent!, /Wind arrows/);
   assert.match(overlayBar.textContent!, /Wave arrows/);
+  // Weather results default wind + wave arrows on for the SVG options map.
+  assert.equal(ui.$(".wz-overlay-barbs").getAttribute("aria-pressed"), "true");
+  assert.equal(ui.$(".wz-overlay-waves").getAttribute("aria-pressed"), "true");
+  assert.ok(ui.view.querySelectorAll(".wz-wind-arrow").length >= 1);
+  assert.ok(ui.view.querySelectorAll(".wz-wave-mark-wrap").length >= 1);
+  assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /wind arrows/);
+  assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /wave arrows/);
   toggles[0].click();
-  assert.match(ui.$(".wz-map-toggle-on").getAttribute("aria-label")!, /Hide Point of sail on map/);
+  assert.match(colorToggle("Point of sail").getAttribute("aria-label")!, /Hide Point of sail on map/);
+  assert.equal(colorToggle("Point of sail").getAttribute("aria-pressed"), "true");
   assert.ok(ui.view.querySelectorAll(".wz-opt-seg").length >= 1);
   assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /Point of sail on map/);
-  assert.equal(ui.view.querySelectorAll(".wz-wind-arrow").length, 0, "POS colour mode does not draw arrows");
+  assert.ok(ui.view.querySelectorAll(".wz-wind-arrow").length >= 1, "colour mode keeps default wind arrows");
   toggles[0].click();
-  assert.equal(ui.view.querySelector(".wz-map-toggle-on"), null);
+  assert.equal(colorToggle("Point of sail").getAttribute("aria-pressed"), "false");
   assert.equal(ui.view.querySelectorAll(".wz-opt-seg").length, 0);
   toggles[2].click();
-  assert.match(ui.$(".wz-map-toggle-on").getAttribute("aria-label")!, /Hide Wave height on map/);
+  assert.match(colorToggle("Wave height").getAttribute("aria-label")!, /Hide Wave height on map/);
   assert.ok(ui.view.querySelectorAll(".wz-opt-seg").length >= 1);
   assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /Wave height on map/);
   toggles[2].click();
-  assert.equal(ui.view.querySelector(".wz-map-toggle-on"), null);
+  assert.equal(colorToggle("Wave height").getAttribute("aria-pressed"), "false");
+  ui.$<HTMLButtonElement>(".wz-wave-mark-toggle").click();
+  assert.match(ui.$(".wz-wave-mark-toggle").getAttribute("aria-label")!, /Show wave height marks/);
+  assert.equal(ui.view.querySelectorAll(".wz-wave-mark-wrap").length, 0);
   ui.$<HTMLButtonElement>(".wz-wave-mark-toggle").click();
   assert.match(ui.$(".wz-wave-mark-toggle").getAttribute("aria-label")!, /Hide wave height marks/);
   assert.ok(ui.view.querySelectorAll(".wz-wave-mark-wrap").length >= 1);
-  assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /wave arrows/);
   assert.equal(ui.view.querySelectorAll(".wz-opt-seg").length, 0, "wave marks alone do not colour the track");
-  ui.$<HTMLButtonElement>(".wz-wave-mark-toggle").click();
-  assert.equal(ui.view.querySelectorAll(".wz-wave-mark-wrap").length, 0);
+  ui.$<HTMLButtonElement>(".wz-wind-barb-toggle").click();
+  assert.match(ui.$(".wz-wind-barb-toggle").getAttribute("aria-label")!, /Show wind arrows/);
+  assert.equal(ui.view.querySelectorAll(".wz-wind-arrow").length, 0);
   ui.$<HTMLButtonElement>(".wz-wind-barb-toggle").click();
   assert.match(ui.$(".wz-wind-barb-toggle").getAttribute("aria-label")!, /Hide wind arrows/);
   assert.ok(ui.view.querySelectorAll(".wz-wind-arrow").length >= 1);
-  assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /wind arrows/);
   assert.equal(ui.view.querySelectorAll(".wz-opt-seg").length, 0, "arrows alone do not colour the track");
-  ui.$<HTMLButtonElement>(".wz-wind-barb-toggle").click();
-  assert.equal(ui.view.querySelectorAll(".wz-wind-arrow").length, 0);
-  toggles[6].click();
-  assert.match(ui.$(".wz-map-toggle-on").getAttribute("aria-label")!, /Hide Current on map/);
+  toggles[4].click();
+  assert.match(colorToggle("Current").getAttribute("aria-label")!, /Hide Current on map/);
   assert.ok(ui.view.querySelector(".wz-opt-seg-emphasis"));
   assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /Current on map/);
   assert.match(ui.$(".wz-options-map .wz-hint").textContent!, /wind against current/);
-  toggles[6].click();
-  assert.equal(ui.view.querySelector(".wz-map-toggle-on"), null);
+  toggles[4].click();
+  assert.equal(colorToggle("Current").getAttribute("aria-pressed"), "false");
   assert.equal(ui.$(".wz-s3-map-host").hidden, false);
   assert.equal(ui.view.querySelectorAll(".wz-options-map .wz-opt-track").length, 2);
   assert.equal(ui.view.querySelectorAll(".wz-options-map .wz-opt-label").length, 2);

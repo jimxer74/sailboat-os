@@ -7,8 +7,11 @@ import type { Feature, FeatureCollection, LineString } from "geojson";
 import type { Point } from "./ionian-forecast";
 import { bindMapFullscreen } from "./voyage-wizard-map";
 import {
-  attachChartPacks, createSailMap, type SailMapHost,
+  attachChartPacks, coverageNoteWithCatalog, createSailMap, fetchChartCatalog,
+  mapViewportBbox, missingCatalogForBbox, setAttachedPackVisibility,
+  type ChartPackCatalogEntry, type ChartPackInfo, type SailMapHost,
 } from "./sail-map-host";
+import { openChartPacksPanel } from "./sail-map-packs-ui";
 import { emptyFeatureCollection } from "./sail-map-geo";
 import { sailMapTheme } from "./sail-map-theme";
 import { boundsFromPoints } from "./voyage-wizard-ml-map";
@@ -112,6 +115,7 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
     '<button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button>' +
     '<button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button>' +
     '<button type="button" class="wz-fit">Fit</button>' +
+    '<button type="button" class="wz-packs">Charts</button>' +
     '<button type="button" class="wz-full" aria-pressed="false">Full</button>' +
     "</div>" +
     '<p class="wz-info"></p>';
@@ -128,6 +132,9 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
   let waveMarks: WaveHeightMark[] | undefined;
   let selectListener: ((id: string) => void) | undefined;
   let packNote = "Chart";
+  let installedPacks: ChartPackInfo[] = [];
+  let catalogEntries: ChartPackCatalogEntry[] = [];
+  let packMoveBound = false;
   const overlayMarkers: maplibregl.Marker[] = [];
   let toolsBound = false;
   let pendingFit = false;
@@ -135,6 +142,14 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
   /** Packs finished (or failed) — overlay layers may be added on top. */
   let chartReady = false;
   let clickBound = false;
+
+  function refreshPackCoverage() {
+    if (!host) return;
+    const view = mapViewportBbox(host.map);
+    if (installedPacks.length) setAttachedPackVisibility(host.map, installedPacks, view);
+    packNote = coverageNoteWithCatalog(installedPacks, catalogEntries, view);
+    syncChrome();
+  }
 
   function night() {
     return doc.documentElement.dataset.theme === "night";
@@ -372,8 +387,17 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
     map.once("load", () => {
       void (async () => {
         try {
-          const attached = await attachChartPacks(map, night());
-          packNote = attached.note;
+          const [attached, catalog] = await Promise.all([
+            attachChartPacks(map, night()),
+            fetchChartCatalog(),
+          ]);
+          installedPacks = attached.usable;
+          catalogEntries = catalog.packs;
+          refreshPackCoverage();
+          if (!packMoveBound) {
+            packMoveBound = true;
+            map.on("moveend", () => refreshPackCoverage());
+          }
         } catch {
           packNote = "Chart pack unavailable";
         }
@@ -395,6 +419,22 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
       frame.querySelector(".wz-zoom-in")!.addEventListener("click", () => host?.map.zoomIn());
       frame.querySelector(".wz-zoom-out")!.addEventListener("click", () => host?.map.zoomOut());
       frame.querySelector(".wz-fit")!.addEventListener("click", fit);
+      frame.querySelector(".wz-packs")!.addEventListener("click", () => {
+        openChartPacksPanel(doc, {
+          viewMissing: () => host
+            ? missingCatalogForBbox(catalogEntries, installedPacks, mapViewportBbox(host.map))
+            : [],
+          onInstalled: (packs) => {
+            installedPacks = packs;
+            if (!host) return;
+            void attachChartPacks(host.map, night()).then(async (attached) => {
+              installedPacks = attached.usable;
+              catalogEntries = (await fetchChartCatalog()).packs;
+              refreshPackCoverage();
+            });
+          },
+        });
+      });
       bindMapFullscreen(frame, fullBtn, () => scheduleResize());
     }
   }

@@ -1,6 +1,6 @@
-# Chart packs — coverage, build, and download (design notes)
+# Chart packs — coverage, build, and download
 
-Status: **design only** (2026-12-16). Owner: Grok Build (planning UX / Map). Not started as implementation.
+Status: **phase 2 — install hardening** (2026-12-16). Owner: Grok Build (planning UX / Map).
 Related: [voyage-wizard-maplibre-migration.md](voyage-wizard-maplibre-migration.md), README “Chart packs”.
 
 ## Today
@@ -8,12 +8,14 @@ Related: [voyage-wizard-maplibre-migration.md](voyage-wizard-maplibre-migration.
 | Piece | Behaviour |
 | --- | --- |
 | Storage | `data/charts/<name>/` (boat `charts.directory`). Not in git. |
+| Inbox | `data/charts/inbox/` — drop a pack folder or `name.zip`, then **Install from inbox** in the Charts panel. |
+| Artifacts | `data/charts/artifacts/<id>.zip` served at `/charts/artifacts/…` (same-origin Download; no external host required). |
 | Build | `tools/charts/build-pack.sh <name> <bbox> <maxzoom>` on a fat machine: Protomaps extract + Geofabrik seamarks + EMODnet contours → `.pmtiles` + `manifest.json`. |
-| Serve | Local server `/charts` (discover) + Range GETs for PMTiles. |
-| Runtime | Map page and `#voyage/maplibre` attach the **first** usable pack. |
+| Serve | `/charts` (installed), `/charts/catalog`, `/charts/inbox`, `POST /charts/install` (inbox or download). |
+| Runtime | Map page and `#voyage/maplibre` attach **all usable installed packs**; viewport toggles visibility; catalog tips name missing regions. |
+| UI | **Charts** button on the Map page and MapLibre planner opens the pack manager. |
+| Catalog | `tools/charts/catalog.json` — region id, bbox, ~MB, licence; `downloadUrl` empty until artifacts are published. |
 | Rights | Not a navigation chart. Attribution / licence on the manifest. |
-
-This is enough for a fixed Ionian sea trial. It does not cover “next week we sail to Sicily.”
 
 ## Goals
 
@@ -29,63 +31,94 @@ This is enough for a fixed Ionian sea trial. It does not cover “next week we s
 - Treating PMTiles as navigationally authoritative.
 - Auto-sync that silently fills the disk.
 
-## Recommended model
+## Install model
 
-### 1. Region packs, not one world file
+### Drop folder (works today)
 
-Keep named bbox packs (`ionian`, `sicily`, …) with manifest `bbox`, `maxzoom`, approximate size, build date, attribution.
+1. On the boat PC, create or use `data/charts/inbox/`.
+2. Copy either:
+   - `inbox/<id>/` with `manifest.json` + `.pmtiles` files, or
+   - `inbox/<id>.zip` whose contents include a `manifest.json` (at root or one level down).
+3. Open **Charts** in the app → **Install from inbox**.
+4. Valid packs are staged, validated, then renamed into `data/charts/<id>/`. Failures do not leave a half-mounted pack. Successful sources move to `inbox/.done/`.
 
-**Runtime change (later):** attach **all packs that intersect the current viewport** (or a union), not only the first pack.
+### Catalog download (when URL is set)
 
-### 2. Split build vs install
+`POST /charts/install` with `{ "action": "download", "id": "sicily" }` looks up `downloadUrl` + `sha256` in the shore catalog, streams NDJSON progress, verifies the zip digest when `sha256` is set, then installs. The UI confirms with the approximate MB before starting. Cancel aborts the fetch when possible.
 
-| Where | What |
+Until `downloadUrl` is published, the panel shows “No URL yet — use inbox drop”.
+
+Publish checklist for a pack zip:
+
+1. Build the region with `tools/charts/build-pack.sh` (manifest now includes per-file `sha256`).
+2. Package onto the boat (local Download):  
+   `npm run charts:package -- data/charts/<id> --out data/charts/artifacts`  
+   Copy `sha256` / `approxMb` from `<id>.catalog.json` into `tools/charts/catalog.json` (downloadUrl is already `/charts/artifacts/<id>.zip`).
+3. Optional remote host: upload the zip elsewhere and set an `https://…` `downloadUrl` instead.
+4. Boat install: Charts → **Download**, or drop the zip into `data/charts/inbox/`.
+
+### Engine land stays separate
+
+Installing PMTiles does **not** extend Codex land / corridor coverage.
+
+## API
+
+| Method | Path | Role |
+| --- | --- | --- |
+| GET | `/charts` | Installed packs (skips `inbox`, `.staging`, `.done`). |
+| GET | `/charts/catalog` | Shore catalog JSON. |
+| GET | `/charts/inbox` | Pending inbox items. |
+| POST | `/charts/install` | `{ action: "inbox" \| "download", id?, replace? }`. |
+
+## Client modules
+
+| Module | Role |
 | --- | --- |
-| Shore / CI | Run `build-pack.sh` (or equivalent) → publish zip/artifact with checksum. |
-| Boat PC | Download → verify → unpack into `data/charts/<id>/` → refresh `/charts`. No GIS toolchain required. |
+| `sail-map-packs.ts` | Bbox math, namespaced ids, coverage notes, catalog fetch. |
+| `sail-map-packs-ui.ts` | Charts manager dialog. |
+| `sail-map-host.ts` | Attach / visibility / theme. |
+| `scripts/charts-install.mjs` | Inbox list, validate, stage-promote, download. |
 
-### 3. Catalog + explicit download
+## Implementation order
 
-- Small catalog (static JSON or `/charts/catalog`): region id, name, bbox, ~MB, licence, URL.
-- UI: “Coverage for this view” → missing packs → **Download** with progress / cancel.
-- Never auto-download on metered links without an explicit confirm.
+1. Multi-pack by bbox — done.
+2. Catalog contract + shore JSON — done.
+3. Coverage chrome with catalog tips — done.
+4. Map page parity — done.
+5. Install from inbox (+ download when URL set) — done.
+6. Pack manager UI — done.
+7. Checksums, offline banner, download progress (NDJSON) — done.
+8. Shore `package-pack` helper (zip + digests + catalog snippet) — done.
+9. Same-origin `/charts/artifacts` Download path — done.
+10. Region prepare pipeline (`tools/regions/`) — first cut for Greece/Aegean; see [region-extend.md](region-extend.md).
+11. Optional remote CDN host for metered shore prep — later.
+12. Shore/CI bbox build automation — later.
 
-### 4. Coverage UX on the map
+## Acceptance sketch
 
-When the view leaves installed bboxes:
-
-- Clear “no chart here” treatment (hatch / note — not a fake coastline).
-- Name the pack that would cover the view and its size.
-- One-tap path to get that pack when online.
-
-Planning / routing can still run; chart is context only.
-
-### 5. Engine land stays separate
-
-New sailing areas need:
-
-1. A **MapLibre chart pack** (look / pan / zoom), and  
-2. Codex **coast / land** coverage for routing checks.
-
-Do not imply that installing PMTiles fixes land conflicts or corridor search.
-
-## Suggested implementation order
-
-1. **Multi-pack by bbox** — discover all packs, add sources/layers for packs intersecting the view (or load all installed; start simple).
-2. **Install from zip/URL** — server endpoint or documented drop folder + “Rescan charts”; checksum in manifest.
-3. **In-app catalog + download UI** — progress, cancel, disk note.
-4. **Shore/CI bbox build** — keep as tooling; optional “request this bbox” later, never required on-boat.
-
-## Acceptance sketch (when built)
-
-- [ ] Two installed packs; map shows the correct one when panning between regions.
-- [ ] Gap outside all bboxes is obvious; download affordance names the right pack and size.
-- [ ] Offline: installed packs still paint; catalog/download disabled or clearly unavailable.
-- [ ] Failed / partial download does not leave a half-mounted broken pack as “installed.”
-- [ ] Attribution visible; “Never use for navigation” unchanged.
+- [x] Helpers: bbox intersect, namespaced source/layer ids, coverage note.
+- [x] Two+ installed packs can mount with distinct layer ids; visibility follows viewport.
+- [x] `/charts/catalog` returns the shore list (empty `downloadUrl` until published).
+- [x] Outside coverage chrome names available catalog packs and ~MB.
+- [x] Map page uses the same multi-pack attach path.
+- [x] Inbox install validates then promotes; failed packs are not left as installed.
+- [x] Explicit Charts UI; download confirms size; no auto-download.
+- [x] Offline: catalog/download clearly unavailable while installed packs still listed when `/charts` works.
+- [x] Checksum verification for catalog zips and optional manifest file digests.
+- [x] Download progress (bytes / %) over NDJSON.
+- [x] Attribution + “Never use for navigation” in Charts panel and map chrome.
+- [x] Shore package helper stamps digests and emits catalog snippet.
+- [x] Catalog uses `/charts/artifacts/<id>.zip`; Download stages local zips with checksum when set.
+- [ ] Fill `sha256` after packaging each region into `data/charts/artifacts/`.
 
 ## Decision log
 
 | Date | Note |
 | --- | --- |
-| 2026-12-16 | Documented after MapLibre packs-only trial. Prefer region packs + shore build + explicit boat download. Route drawing on Ionian proceeds with the **current** installed pack; pack UX is parallel work. |
+| 2026-12-16 | Prefer region packs + shore build + explicit boat download. |
+| 2026-12-16 | Phase 1: multi-pack attach + catalog JSON + coverage helpers. |
+| 2026-12-16 | Catalog tips + map-view multi-pack parity. |
+| 2026-12-16 | Phase 2: inbox install API + Charts manager UI; download gated on catalog URL. |
+| 2026-12-16 | Checksums (`catalog.sha256` + optional manifest file digests), NDJSON progress, offline catalog banner. |
+| 2026-12-16 | `tools/charts/package-pack.mjs` + `npm run charts:package`; build-pack writes file digests; Charts on options map. |
+| 2026-12-16 | Local artifacts dir + relative catalog URLs; Download skips HTTP when the zip is on disk. |

@@ -105,7 +105,7 @@ The map widget draws offline PMTiles packs from `data/charts/` (the boat file's 
 tools/charts/build-pack.sh ionian 19.4 38.0 21.3 39.6 14
 ```
 
-Arguments are name, min longitude, min latitude, max longitude, max latitude, and max zoom. The result is `data/charts/<name>/` with `manifest.json` and the `.pmtiles` files. The local server answers HTTP Range requests, which PMTiles needs. Unzip a published pack so that `sailboat-os/data/charts/<name>/` exists, then restart `npm run local`.
+Arguments are name, min longitude, min latitude, max longitude, max latitude, and max zoom. The result is `data/charts/<name>/` with `manifest.json` and the `.pmtiles` files. The local server answers HTTP Range requests, which PMTiles needs. To install a published pack without rebuilding: drop the folder or `name.zip` into `data/charts/inbox/`, open **Charts** on the Map (or MapLibre planner), and choose **Install from inbox**. To publish for in-app Download: `npm run charts:package -- data/charts/<name> --out data/charts/artifacts`, then copy `sha256` from the catalog snippet into `tools/charts/catalog.json` (URLs are already `/charts/artifacts/<name>.zip`). To extend a whole sailing area (charts + coast check + weather probe): `npm run region:prepare -- tools/regions/greece-aegean.json` and build packs with `tools/regions/build-charts.sh` on a GIS machine. See [docs/features/region-extend.md](docs/features/region-extend.md) and [chart-packs.md](docs/features/chart-packs.md).
 
 ### Docker
 

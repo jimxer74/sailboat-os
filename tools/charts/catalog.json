@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "updated": "2026-12-16",
+  "packs": [
+    {
+      "id": "ionian",
+      "name": "Ionian Sea (trial)",
+      "bbox": [19.2, 37.8, 21.6, 40.2],
+      "approxMb": 20,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/ionian.zip",
+      "sha256": "9939e3e15988c9bfc837729959c5a16d025a259866465f7222c47da086518bc6",
+      "notes": "Western Greece. Packaged 2026-12-16. Part of tools/regions/greece-aegean.json."
+    },
+    {
+      "id": "peloponnese",
+      "name": "Peloponnese and Saronic approaches",
+      "bbox": [21.0, 36.2, 23.8, 38.5],
+      "approxMb": 220,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/peloponnese.zip",
+      "sha256": "",
+      "notes": "Build with tools/regions/build-charts.sh and greece-latest.osm.pbf."
+    },
+    {
+      "id": "crete",
+      "name": "Crete",
+      "bbox": [23.3, 34.7, 26.5, 35.85],
+      "approxMb": 120,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/crete.zip",
+      "sha256": "",
+      "notes": "Crete chart pack for greece-aegean region."
+    },
+    {
+      "id": "aegean-cyclades",
+      "name": "Cyclades",
+      "bbox": [24.0, 36.0, 26.6, 38.2],
+      "approxMb": 200,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/aegean-cyclades.zip",
+      "sha256": "",
+      "notes": "Central Aegean islands."
+    },
+    {
+      "id": "aegean-north",
+      "name": "Northern Aegean",
+      "bbox": [22.8, 38.5, 27.2, 41.2],
+      "approxMb": 210,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/aegean-north.zip",
+      "sha256": "",
+      "notes": "Sporades to Lesvos approaches."
+    },
+    {
+      "id": "dodecanese",
+      "name": "Dodecanese",
+      "bbox": [26.0, 35.3, 29.8, 37.6],
+      "approxMb": 180,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/dodecanese.zip",
+      "sha256": "",
+      "notes": "Rhodes, Kos and eastern chain."
+    },
+    {
+      "id": "sicily",
+      "name": "Sicily and Strait of Messina",
+      "bbox": [12.0, 36.4, 16.0, 38.8],
+      "approxMb": 220,
+      "licence": "Open data — not for navigation",
+      "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
+      "downloadUrl": "/charts/artifacts/sicily.zip",
+      "sha256": "",
+      "notes": "Extended coverage west of Greece (separate from greece-aegean)."
+    }
+  ]
+}

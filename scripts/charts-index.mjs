@@ -1,9 +1,20 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 
+/** Reserved names under the charts directory — never treated as packs. */
+export const CHART_RESERVED = new Set(["inbox", "artifacts", ".staging", ".done", ".tmp"]);
+
+export function isSafePackId(id) {
+  return typeof id === "string"
+    && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id)
+    && !CHART_RESERVED.has(id)
+    && !id.startsWith(".");
+}
+
 /**
  * Read chart packs from a directory. Each subdirectory with a valid
  * manifest.json is one pack. Missing or broken manifests are skipped.
+ * Reserved folders (inbox, .staging, .done) are never packs.
  */
 export function discoverPacks(root, readDir = readdirSync, readText = (file) => readFileSync(file, "utf8"), isDir = (file) => {
   try {
@@ -20,6 +31,7 @@ export function discoverPacks(root, readDir = readdirSync, readText = (file) => 
   }
   const packs = [];
   for (const name of names) {
+    if (CHART_RESERVED.has(name) || !isSafePackId(name)) continue;
     const dir = path.join(root, name);
     if (!isDir(dir)) continue;
     let raw;
@@ -59,5 +71,20 @@ export function parseManifest(raw, id) {
       }
     }
   }
-  return { id, name, bbox, maxzoom, layers, attribution, licence, built, files };
+  /** Optional per-layer file digests: { base: "<64 hex>", ... }. */
+  const sha256 = {};
+  if (json.sha256 && typeof json.sha256 === "object") {
+    for (const [key, value] of Object.entries(json.sha256)) {
+      const hex = normalizeSha256(value);
+      if (hex && files[key]) sha256[key] = hex;
+    }
+  }
+  return { id, name, bbox, maxzoom, layers, attribution, licence, built, files, sha256 };
+}
+
+/** Accept bare 64-hex or `sha256:`-prefixed digests. */
+export function normalizeSha256(value) {
+  if (typeof value !== "string") return "";
+  const hex = value.trim().toLowerCase().replace(/^sha256:/, "");
+  return /^[0-9a-f]{64}$/.test(hex) ? hex : "";
 }
