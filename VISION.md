@@ -32,6 +32,8 @@ These are proposed product experiences, not separate apps or claims of implement
 
 ## Safety boundary (unchanged)
 
+**Cross-cutting Risk, Resilience and Emergency Intelligence:** The [proposed RREI design](docs/features/risk-resilience-emergency-intelligence.md) establishes mission-specific risk review, common-mode capability analysis, verified mitigations, dynamic risk accumulation, reviewed emergency procedures, independent offline preparedness and safety learning across all five pillars. It adds no control or safety certification and must never become a critical dependency itself.
+
 Observe and advise only. No vessel command path is authorized. No steering, autopilot engagement, engine, windlass, bilge pump, seacock or lights control. Current navigation equipment remains independent and authoritative; the HR38 Raymarine Quantum Wi-Fi link must not be joined, bridged or intercepted. The EV-200 remains controlled from Axiom. Local deterministic alarms are independent of UI, planning, watchkeeper, AI and internet. The system does not replace a proper lookout, certified equipment, navigation judgment or distress systems. COLREG Rule 5 applies; no recommendation may imply permission to sleep without a proper lookout. Autonomous control research requires a separate explicit owner decision, safety case and review; existing parked items remain parked. No autonomous distress transmission or remote control is authorized. External sharing is opt-in and limited to owner-approved recipients and content.
 
 ## Lifecycle and stakeholders

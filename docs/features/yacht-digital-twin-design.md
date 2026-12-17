@@ -217,6 +217,8 @@ Actual schema must use discriminated unions and Zod validation, explicit SI unit
 
 ## 10. Capability reasoning and observability contracts
 
+[RREI](risk-resilience-emergency-intelligence.md) consumes Twin dependency and evidence contracts for mission-specific resilience, FMEA/fault-tree/common-cause scenarios and verified recovery endurance. Twin must distinguish equipment redundancy from independent capability paths; incomplete topology never establishes fault tolerance.
+
 Separate axes:
 - presence (installed/planned/absent/unknown);
 - physical/operational state (available/degraded/unavailable/unknown);

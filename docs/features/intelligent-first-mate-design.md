@@ -271,6 +271,8 @@ Rolling averages, robust distributions, regression and event correlation can be 
 
 ## 12. Safety, trust and failure modes
 
+[RREI](risk-resilience-emergency-intelligence.md) adds mission-specific risk review, verified barriers, dynamic risk accumulation, preparedness tasks and an independently accessible reviewed QRH. First Mate consumes risk findings and manages mitigation tasks; it cannot certify barriers, improvise emergency action sequences or delay independent alarms or immediate actions.
+
 Observe and advise only. No vessel command, no autopilot/engine/windlass/bilge/seacock/light control, no automatic distress call, no remote control. Independent alarms must remain operational without First Mate, AI, UI or internet. Existing chartplotter and Quantum radar stay independent; no radar-link joining/bridging/interception. Proper lookout remains mandatory under COLREG Rule 5. No claim that skipper can sleep or leave lookout unattended, no claim of safe water or safe passage. No clinical fatigue diagnosis.
 
 | Failure | Behaviour |
