@@ -1,5 +1,7 @@
 # Operational Intelligence Engine — initial feature design
 
+> **Detailed design:** [Intelligent First Mate — product and architectural design](intelligent-first-mate-design.md) expands this initial specification with use cases, novel opportunities, operational state and intent, task scheduling, data requirements, safety, MVP, version roadmap and test matrix. This initial design remains the starting contract; no implementation or ownership is implied.
+
 Status: proposed, 17 December 2026. First detailed design under the [canonical vision](../../VISION.md). No implementation or ownership assignment is implied.
 
 ## Goal and first release
