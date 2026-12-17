@@ -1,5 +1,7 @@
 # Sailboat OS
 
+**Current product direction:** [SailboatOS vision](VISION.md) · [Strategic roadmap](ROADMAP.md) · [Opportunity analysis](docs/strategic-opportunities.md). SailboatOS is a local-first intelligent operating companion for the entire sailing lifecycle, particularly short-handed and single-handed sailing. The five pillars are Voyage, Operational (First Mate), Watchkeeper, Vessel (Engineer), and Cruising & Shore Intelligence, connected by a vessel-specific digital twin. Existing technical descriptions below are retained; the observe-and-advise safety boundary is unchanged.
+
 See the [development schedule](docs/DEVELOPMENT_PLAN.md) for the full app roadmap, bench milestones through May 2027 and onboard work from June 2027.
 
 Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. The software in this repository still runs at home, on a fake boat. A small bench kit has been ordered; the MacArthur HAT is not part of that kit yet.

@@ -1,5 +1,7 @@
 # AGENTS.md — agent ownership and coordination
 
+**Current product direction (17 December 2026):** Read [VISION.md](VISION.md), [ROADMAP.md](ROADMAP.md), and the [strategic analysis](docs/strategic-opportunities.md). The five-pillar vision supersedes older three-pillar wording below; current ownership, safety boundaries and active Voyage/Watchkeeper work remain unchanged. The Operational Intelligence design is proposed; Jani must assign new implementation ownership.
+
 This file tells coding agents working in SailboatOS which feature area each agent owns, how to avoid stepping on each other, and which safety rules apply to every change. Read it before editing. Jani is the owner and decides any change to these boundaries.
 
 ## Active agent ownership split

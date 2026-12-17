@@ -1,5 +1,44 @@
 # Roadmap
 
+## Canonical strategic roadmap — 17 December 2026
+
+The [new product vision](VISION.md) is the authoritative whole-project direction. The [strategic opportunity analysis](docs/strategic-opportunities.md) records the ten priority concepts, extended backlog, stakeholder/lifecycle gaps and research hypotheses. Existing backlog below is retained for technical continuity; where older prose describes three pillars or a narrower scope, the five-pillar vision supersedes it. No status is promoted by this document.
+
+| Stage | Priority and deliverables | Gate / dependency |
+| --- | --- | --- |
+| 0 — Protect foundation (current) | Keep Signal K, local alarms, recorder, quality, map packs, Voyage and Watchkeeper work stable; finish bench recovery and verification | Existing schedule; no feature rewrite |
+| A — Operational foundation | First Mate manual phase, contextual checklists, tasks, brief and debrief; [initial design](docs/features/operational-intelligence.md) | Owner assigns work; deterministic replay, offline and isolation tests |
+| B — Anticipatory intelligence | Arrival/departure workflow, decision deadlines and alternatives, energy forecast and workload windows | Validated voyage contracts, data freshness, manual assumptions and resource estimates |
+| C — Vessel knowledge | Versioned digital twin, dependency graph, equipment/manuals, maintenance and emergency reference, resource inventory | Verified facts distinguished from estimates; safety procedure review |
+| D — Onboard observation | Survey, commission, record real performance, electrical and steering behaviour; compare predictions | June 2027 at earliest; existing commissioning and rollback gates |
+| E — Integrated companion | Calibrated resource/anchor/workload models, troubleshooting, optional local assistant and voice, approved shore coordination | Useful real-world evidence; privacy and offline tests; measured compute needs |
+| F — Experimental advanced assistance | Camera and acoustic research, expanded sensor fusion; separately scoped control research only if explicitly authorized | Independent safety review; no autonomous steering authorization |
+
+Stages A–C may proceed as small bench-only slices alongside existing work if capacity permits. They do not replace the scheduled bench stabilization through May 2027 or assume new hardware, access, funding or dates. Keep one main feature in progress per existing schedule. Defer optional expansion ahead of core readiness. New implementation ownership is not assigned here; follow AGENTS.md.
+
+### Strategic backlog and sequencing
+
+| Epic | First useful slice | Later / evidence |
+| --- | --- | --- |
+| OPS | Confirmed phase + contextual tasks and preparation brief | Task conflicts, workload, event correlation |
+| ARR | Arrival/departure checklist and ETA review | Supervised manoeuvre memory, verified proximity evidence |
+| TWIN | Equipment identity and capability/dependency model | Condition-dependent performance and behaviour |
+| RES | Manual energy forecast using bank/load/generation assumptions | Real consumption/generation, fuel/water/provisions |
+| ALT | User-selected alternatives and explicit coverage | Dynamic decision deadlines and resource/capability-aware alternatives |
+| HUMAN | Voluntary crew preferences and workload windows | Observed motion/experience proxies, structured handovers |
+| ANCH | Forecast exposure review alongside existing anchor watch | Swing/depth/nearby evidence and resource outlook |
+| EMERG | Verified offline vessel reference and emergency packet | Reviewed novice-crew UX and opt-in sharing |
+| ENG | Manuals, maintenance and observed anomaly history | Diagnostic hypotheses, condition-based service |
+| SHORE | Manual approved status/check-in packet | Opt-in integrations, delivery and privacy controls |
+
+Prioritize OPS and ARR as the first design experiments, then RES and ALT using existing Voyage capabilities. TWIN is a shared incremental foundation, not a large up-front rewrite. Emergency reference and debrief are low-cost parallel design candidates only if core delivery is protected. All ten epics are planned, except overlaps with separately documented existing prototypes.
+
+Success measures: less manual preparation, fewer missed noncritical tasks and unnecessary notices, faster information retrieval and voyage reassessment, lower resource forecast error, useful skipper feedback, preserved offline operation and independent safety equipment. Record concept/specification/prototype/bench/dockside/underway evidence separately. No release or date commitment beyond the existing [development schedule](docs/DEVELOPMENT_PLAN.md).
+
+---
+
+## Retained engineering backlog
+
 The [development schedule](docs/DEVELOPMENT_PLAN.md) sets delivery dates, dependencies and completion criteria for the full vision. Bench and simulated work runs through May 2027. Boat survey and installation start in June 2027 at the earliest. The sections below retain the feature backlog.
 
 v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below that are not already in the app should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
