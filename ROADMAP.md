@@ -2,6 +2,8 @@
 
 ## Canonical strategic roadmap — 17 December 2026
 
+The [Yacht Digital Twin design](docs/features/yacht-digital-twin-design.md) expands TWIN into versioned inventory, observability, live shadow, capability reasoning, resource/behaviour models and scenario milestones, with a bounded 0.1 MVP and explicit First Mate integration. No delivery dates or ownership changes.
+
 The [detailed Intelligent First Mate design](docs/features/intelligent-first-mate-design.md) expands OPS and ARR into use cases, architecture, phased MVP and acceptance scenarios; it does not change delivery dates or assign ownership.
 
 The [new product vision](VISION.md) is the authoritative whole-project direction. The [strategic opportunity analysis](docs/strategic-opportunities.md) records the ten priority concepts, extended backlog, stakeholder/lifecycle gaps and research hypotheses. Existing backlog below is retained for technical continuity; where older prose describes three pillars or a narrower scope, the five-pillar vision supersedes it. No status is promoted by this document.

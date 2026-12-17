@@ -40,6 +40,8 @@ Support seasonal preparation, voyage planning, departure, sailing, arrival, anch
 
 ## Architecture direction
 
+The [Yacht Digital Twin detailed design](docs/features/yacht-digital-twin-design.md) specifies the shared vessel knowledge, capability graph, evidence, predictive models and scenario isolation that support all five pillars. It is proposed and incremental; Signal K and independent alarms remain unchanged.
+
 ```mermaid
 flowchart TD
   SK[Signal K and verified adapters] --> DQ[Data quality and provenance]

@@ -136,6 +136,8 @@ Voice (future): push-to-talk initially, local recognition if practical. Question
 
 ## 7. Technical architecture
 
+The [Yacht Digital Twin specification](yacht-digital-twin-design.md) defines the proposed shared evidence, vessel configuration, capability and model contracts. First Mate consumes read-only snapshots and capability assessments; it owns intent, task scheduling and operational briefs, not the underlying vessel facts or domain calculations.
+
 First Mate is an orchestration layer; existing services remain authoritative for their own calculations. Start with pure TypeScript modules and read-only adapters, not a fleet of microservices.
 
 ```mermaid
