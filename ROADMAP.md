@@ -2,6 +2,8 @@
 
 ## Canonical strategic roadmap — 17 December 2026
 
+**Program governance:** Use the [AI-native SDLC](docs/governance/AI-SDLC.md), [startup plan](docs/governance/program-startup.md) and [work item templates](docs/governance/work-item-templates.md) to track features, dependencies, architecture decisions, risk, verification and releases. Dynamic task-based agent assignments replace the historic fixed tool split. No new feature or delivery date is approved by adoption of the SDLC.
+
 The [simplicity and simulation-led validation approach](docs/features/simulation-and-validation.md) establishes needs-based feature filtering and realistic, repeatable bench scenarios as an enabling priority. Extend existing fake-boat and replay facilities incrementally to test practical usefulness as well as correctness; favor small reversible experiments and retain, simplify or defer based on bench and later onboard evidence. No new delivery dates or ownership; protect core readiness.
 
 The [Proactive Weather Intelligence design](docs/features/proactive-weather-intelligence.md) is a high-value cross-cutting product priority grounded in owner cruising experience: persistent forecast history, meaningful change detection, location watch, continuous weather-window discovery, anchorage exposure and thunderstorm nowcasting research. Start with a small deterministic bench slice reusing Voyage weather contracts; investigate warnings, radar and lightning coverage early. No new delivery dates or ownership; protect core readiness and independent alarms.
