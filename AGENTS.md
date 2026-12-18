@@ -4,6 +4,8 @@
 
 This file tells coding agents working in SailboatOS which feature area each agent owns, how to avoid stepping on each other, and which safety rules apply to every change. Read it before editing. Jani is the owner and decides any change to these boundaries.
 
+**Feature selection:** Apply the [simplicity, relevance and simulation-led validation principles](docs/features/simulation-and-validation.md). A detailed design is not approval to build every feature; prefer the smallest useful slice, reuse existing simulation/replay capabilities, and seek owner feedback before expanding scope. Existing safety, ownership and delivery gates remain in force.
+
 ## Active agent ownership split
 
 | Agent | Area | Owns |
