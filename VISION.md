@@ -18,6 +18,8 @@ The goal is not merely better instruments, weather routing or an intelligent aut
 
 These are proposed product experiences, not separate apps or claims of implementation. The shared Yacht Digital Twin, operational state and evidence layer connect all five. Voyage Intelligence remains the first existing substantial development stream; Operational Intelligence is the recommended next architectural expansion, not a reason to interrupt active work.
 
+**Proactive Weather Intelligence and Weather Watchkeeping:** The [proposed design](docs/features/proactive-weather-intelligence.md) makes persistent weather awareness a cross-cutting product capability, not just an input to routing. Based on owner cruising experience, reduce repeated manual weather checks underway, at anchor, in marinas and ashore through meaningful forecast-change detection, thunderstorm/squall awareness, anchorage exposure, standing weather-window discovery and contextual preparation advisories. Support horizons from immediate threats to strategic cruising outlooks, with explicit uncertainty, freshness, coverage and degraded monitoring. The skipper retains decisions, independent weather awareness and proper lookout; no new control authority or implementation claim.
+
 ## Strategic principles
 
 - Human attention is a scarce resource. Reduce interpretation and task conflicts instead of multiplying displays and notifications.
