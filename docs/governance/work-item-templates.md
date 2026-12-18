@@ -48,6 +48,21 @@ Title: [Feature] <small outcome>
 - Assignee/reviewer, base SHA/branch:
 - Evidence, findings, follow-up:
 
+## Feasibility slice / expansion decision (G0/F)
+
+- Capability and hardest feasibility/usefulness uncertainty:
+- Smallest end-to-end slice (input -> behavior -> observable output -> verification):
+- Reused components, representative fixture/environment and explicit non-goals:
+- Technical, integration, failure and usefulness acceptance criteria:
+- One primary implementer, independent reviewer, branch/base and risk tier:
+- Timebox and token/cost/session or iteration ceiling; stop conditions:
+- Actual revision, checks and results; observed token/cost/effort if available:
+- What remains unproven (live source, scale, hardware, real-world value):
+- Recommendation: proceed with next bounded slice / simplify / targeted follow-up / defer / stop:
+- Remaining work estimate, dependencies, proposed budget and owner expansion decision/date:
+
+A complete design is not evidence; an approved feasibility slice is not approval for the full program. Do not inflate a spike into a feature implementation or omit required safety checks.
+
 ## Agent dispatch packet
 
 ```text
