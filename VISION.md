@@ -69,6 +69,10 @@ flowchart TD
 
 Arrows describe data flow only. Keep TypeScript/Node and Signal K, Raspberry Pi core, separate recorder and independent alarms. Add optional compute only for measured needs. Do not rewrite functioning modules. Extend the existing boat JSON through versioned additive contracts; separate verified equipment facts, observed state, learned models, crew preferences, private records and assumptions. Use a task/workflow engine, event correlation, resource forecasting, contingency planning and local knowledge retrieval as isolated services or pure modules. AI may explain approved results, never bypass deterministic limits.
 
+## Development governance
+
+The [AI-native SDLC and program governance blueprint](docs/governance/AI-SDLC.md) defines needs-based feature selection, dynamic multi-agent assignment, architecture governance, safety and evidence gates, and program oversight. The human owner retains scope, risk and operational release authority. Implementation is guided by practical usefulness and simulation-led learning, not feature count.
+
 ## Evidence and success
 
 Distinguish concept, specified, prototype, bench verified, dockside verified and underway validated. Track usefulness, forgotten noncritical preparations, time to retrieve information or reassess a voyage, task conflicts, nuisance advisories, resource forecast errors, offline resilience and independent alarm operation. Establish baselines through simulated replay and later real use. Do not claim safety improvement or market uniqueness without evidence.
