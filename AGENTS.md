@@ -10,6 +10,8 @@ Logical roles: product analyst/UX, program lead, lead architect, implementer/fea
 
 **Feature selection:** Apply the [simplicity, relevance and simulation-led validation principles](docs/features/simulation-and-validation.md). A detailed design is not approval to build every feature; prefer the smallest useful slice, reuse existing simulation/replay capabilities, and seek owner feedback before expanding scope. Existing safety and delivery gates remain in force.
 
+**Feasibility-first investment:** For new or substantially expanded features, prefer one timeboxed, independently reviewed vertical slice/MVP that proves the key technical and usefulness hypotheses before starting large multi-agent work. Record budget/stop conditions, actual evidence and remaining unknowns; do not expand beyond the agreed slice or consume additional substantial tokens/agent capacity without the owner's evidence-based decision. See the G0/F investment gate in [AI-SDLC](docs/governance/AI-SDLC.md). Mandatory safety checks remain unchanged.
+
 ## Before accepting a task
 
 1. Read the issue/dispatch, relevant specs, contracts, accepted ADRs and safety constraints.
