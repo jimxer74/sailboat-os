@@ -2,6 +2,8 @@
 
 ## Canonical strategic roadmap — 17 December 2026
 
+The [Proactive Weather Intelligence design](docs/features/proactive-weather-intelligence.md) is a high-value cross-cutting product priority grounded in owner cruising experience: persistent forecast history, meaningful change detection, location watch, continuous weather-window discovery, anchorage exposure and thunderstorm nowcasting research. Start with a small deterministic bench slice reusing Voyage weather contracts; investigate warnings, radar and lightning coverage early. No new delivery dates or ownership; protect core readiness and independent alarms.
+
 The [Risk, Resilience and Emergency Intelligence design](docs/features/risk-resilience-emergency-intelligence.md) is a cross-cutting design priority: mission risk register and barriers, Twin common-cause analysis, approved independent QRH, dynamic risk accumulation, drills and learning. Start with manual risk/mitigation and procedure design; no new implementation dates or ownership; protect core readiness.
 
 The [Yacht Digital Twin design](docs/features/yacht-digital-twin-design.md) expands TWIN into versioned inventory, observability, live shadow, capability reasoning, resource/behaviour models and scenario milestones, with a bounded 0.1 MVP and explicit First Mate integration. No delivery dates or ownership changes.
