@@ -42,6 +42,8 @@ Mobilization owner decisions: endorse v1 operating model; identify actual availa
 
 Existing roadmap identifiers (OPS, ARR, TWIN, RES, ALT, HUMAN, ANCH, EMERG, ENG, SHORE) remain valid; map overlaps to a single canonical issue/epic rather than create duplicates. Strategic specs are not an instruction to populate dozens of tickets.
 
+Before opening any major new feature stream, select one bounded end-to-end feasibility slice with a timebox and resource ceiling, one implementer and proportionate independent verification. Require evidence and an explicit owner decision before multiplying agent assignments or token expenditure. Apply the G0/F gate in [AI-SDLC](AI-SDLC.md); do not pre-build a full capability or orchestrator merely to test its feasibility.
+
 ## 4. First two-week cycle proposal
 
 One primary delivery objective: establish a trustworthy integration and verification baseline with a working SDLC pilot. One supporting nonconflicting lane may inventory simulation and architecture. No new major product feature required.
