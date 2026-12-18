@@ -77,6 +77,18 @@ Track capability maturity independently: Concept -> Specified -> Prototype -> Be
 
 Suggested fields: Status, Priority, Epic, Target milestone, Risk tier, Maturity, Assignee/agent, Reviewer, Blocked reason, Evidence link. Suggested labels: type:epic/feature/task/bug/spike/risk/adr, area:core/data/voyage/weather/watchkeeper/first-mate/twin/risk/ux/simulation/release, risk:low/medium/high, priority:P0/P1/P2/P3, blocked. Use one status source; avoid maintaining duplicate label/status fields when a project field suffices. GitHub account assignee may be human; record agent identifier separately.
 
+### Feasibility-first investment gate (G0/F)
+
+**Prove a small vertical slice before scaling.** Prefer implementing and verifying a narrowly scoped end-to-end feature slice or MVP that tests the hardest material uncertainty before committing substantial multi-agent effort, tokens, cost or human review time. A comprehensive specification, horizontal infrastructure work or convincing mockup is not a feasibility result. The smallest experiment should exercise a representative input, core behavior, output/useful interaction and verification in the existing application or an isolated representative harness, using fixtures or manual inputs where justified. A focused technical spike may precede the slice when necessary; label what remains unproven.
+
+For a new or substantially expanded capability, first approve only the bounded feasibility experiment at G0/G1; record the hypothesis, key uncertainties, scope/non-goals, baseline, acceptance tests, practical usefulness measure, budget/timebox and stop conditions. Use one primary implementer and a separate proportionate review/verification rather than a large parallel team by default. Choose a token/session/cost ceiling if measurable; otherwise limit elapsed effort, number of agent passes and scope, and explicitly mark actual usage unavailable. Reuse existing contracts, scenarios and evidence; avoid repeated broad analysis, duplicate implementations, speculative frameworks and large planning artifacts.
+
+Run the slice through applicable G2/G3 review and bench evidence (or clearly scoped equivalent in an isolated spike). Assess technical feasibility, integration and failure behavior, practical value, resource implications and unresolved risks independently. Report the exact revision, actual checks, limitations, observed effort and recommended decision. A passing fixture is not live-provider, hardware or at-sea validation.
+
+**Expansion decision:** the owner may approve the next bounded increment or multi-agent workstream only after reviewing the slice evidence and a credible remaining effort/dependency plan. Outcomes: proceed incrementally, simplify, run one targeted follow-up experiment, defer or stop. Stop at the agreed budget or unresolved blocking uncertainty; no automatic continuation, feature cascade or spending escalation. Reuse already verified feasibility evidence for mature capabilities instead of repeating experiments unnecessarily. Mandatory safety/reliability work still proceeds according to risk and approved scope; prototypes do not waive independent review, required tests, isolation or human release gates.
+
+Example: weather intelligence starts with two time-aligned fixture forecasts, one deterministic significant-change comparison and one evidence-linked advisory in a representative UI, including duplicate/stale-input checks and alarm independence. Only after reviewing that slice consider persistent provider ingestion, broader weather windows, anchorage exposure or thunderstorm research as separate investments. No automatic authorization for a full weather platform.
+
 ## 4. Lifecycle and stage gates
 
 ```mermaid
