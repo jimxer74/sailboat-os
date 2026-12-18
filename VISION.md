@@ -22,6 +22,7 @@ These are proposed product experiences, not separate apps or claims of implement
 
 ## Strategic principles
 
+- **Simplicity and relevance — explore broadly, implement selectively.** Filter feature proposals strictly by demonstrated practical need, expected usefulness, cognitive and maintenance cost, and safety obligations. Prefer the smallest effective solution; specifications are hypotheses, not commitments. Use realistic bench simulations and later onboard trial and error to retain, simplify, combine or defer features based on evidence. See [simulation-led validation](docs/features/simulation-and-validation.md). Never trade away required safety or reliability for simplicity.
 - Human attention is a scarce resource. Reduce interpretation and task conflicts instead of multiplying displays and notifications.
 - Learn the individual boat: measured performance, systems, normal behaviour, dependencies and service history. Never silently change safety limits.
 - Optimize the whole voyage, not just speed or distance: comfort, workload, energy, fuel, water, forecast uncertainty, arrival, contingency and crew preferences.
