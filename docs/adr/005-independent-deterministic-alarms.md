@@ -18,13 +18,15 @@ Centralize alarms with intelligence; use AI for alarm decisions; retain independ
 
 Retain deterministic local alarm process and direct observation feed. No mandatory AI, recorder, planning, internet, UI or shared operational DB dependency for evaluation. Preserve independent equipment and human lookout.
 
+Before enabling heavy optional workloads, independently verify both feed-to-alarm-decision latency and decision-to-local-delivery latency, including missed/late notifications, under representative contention and failure. Apply the [mandatory containment release condition](../runtime-platform-architecture.md#mandatory-optional-workload-containment-release-condition); local delivery availability is not inferred from rule evaluation alone.
+
 ## Consequences and trade-offs
 
 Predictable rule tests; shared hardware and Signal K loss still matter. Notification delivery can fail independently of evaluation. No hard-real-time or certification claim. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Rule regression and timing under CPU/memory/disk stress, disconnect, recorder/intelligence/AI failure, delivery/phone sleep cases. Explicit missing/stale detection and no false all-clear. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Rule regression and timing under CPU/memory/disk stress, disconnect, recorder/intelligence/AI failure, delivery/phone sleep cases. Explicit missing/stale detection and no false all-clear. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

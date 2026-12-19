@@ -24,7 +24,7 @@ Repeatable verification without yacht risk; simulation cannot establish full rea
 
 ## Verification and acceptance
 
-Prove no simulated events to live recipients, deterministic fixtures, startup mode validation, source/time integrity, fault and recovery tests, separate owner-approved onboard plan. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Prove no simulated events to live recipients, deterministic fixtures, startup mode validation, source/time integrity, fault and recovery tests, separate owner-approved onboard plan. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

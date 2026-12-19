@@ -24,7 +24,7 @@ Fewer packages and controlled upgrades; additional marine integration work may b
 
 ## Verification and acceptance
 
-On isolated ARM64 bench verify install, device/serial permissions, boot, Signal K configuration, one listener, GPS and supported HAT/BLE paths when available. Record exact versions and evidence. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+On isolated ARM64 bench verify install, device/serial permissions, boot, Signal K configuration, one listener, GPS and supported HAT/BLE paths when available. Record exact versions and evidence. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

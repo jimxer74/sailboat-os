@@ -61,7 +61,7 @@ Cloud LLM and cloud computation are different capabilities. An LLM can interpret
 ## 4. Weather-refresh intelligence workflow
 
 1. User initiates or previously authorizes a bounded weather refresh. Fetch forecast data from approved provider; validate field units, coverage, model run/retrieval/validity times, attribution and schema. Gusts remain separate from sustained wind; no assumed gust availability.
-2. Commit usable raw forecast to local cache independently of optional augmentation. Preserve previous valid cache during download; old data remain marked stale if expired. Weather refresh succeeds even if subsequent augmentation fails.
+2. Weather Intelligence, the sole logical writer of authoritative forecast snapshots and lifecycle, commits usable raw forecast to local cache independently of optional augmentation. Other modules consume immutable forecast revision IDs; cloud results cannot directly overwrite or supersede them. Preserve previous valid cache during download; old data remain marked stale if expired. Weather refresh succeeds even if subsequent augmentation fails.
 3. Build immutable planning snapshot from permitted minimum data: forecast run IDs, relevant region/route, approved yacht model revision, sail/performance constraints, operational context and preference revisions. Avoid raw sensor history, identities or precise position unless essential and explicitly permitted.
 4. Evaluate connectivity, cost, energy, data rights, consent, deadline, task eligibility and local capacity. If eligible, request optional cloud work; otherwise continue locally. No mandatory provider or API call for offline core.
 5. Cloud deterministic analysis may compare forecast runs, weather windows, adverse scenarios and candidate routes. Cloud LLM may summarize model disagreement, documented synoptic situation, official warnings and implications with sources. Any external research has explicit permitted scope; no claim complete warnings coverage if unavailable.
@@ -83,6 +83,14 @@ These modes are proposed UI policies, not fixed implementation. Data-fetch conse
 
 Evaluate placement in order: (a) reject forbidden/time-critical work; (b) apply user consent, data/license restrictions and approved provider; (c) check network availability and quality, time remaining, data size, incremental energy, resource pressure and cost; (d) choose eligible local or remote engine, or decline optional task; (e) keep bounded timeouts, retries and result acceptance. Never activate optional cloud link or onboard hardware automatically solely because a job wants compute. No mandatory cloud heartbeat, subscription handshake or remote key service for essential functions.
 
+### Authorization revision and revocation semantics
+
+Every remote job request and returned package is bound to the exact authorizing policy revision (including consent scope, provider, task/data categories, retention/display rights and budgets), request ID and snapshot revision. The local policy owner maintains a monotonically versioned policy and revocation state. Recheck authorization against the current policy before dispatch, each retry/resume or additional transfer, before admission to the advisory cache (including atomic commit), and before display/use. A reply is not authorized solely because it matches the original request. If policy changed, require explicit current authorization for that operation and original scope; if revoked, incompatible or uncertain, fail closed. No automatic reauthorization by reconnect, retry or a new policy revision.
+
+On withdrawal, mark affected in-flight jobs revoked, stop new/retry work, cancel remotely where supported and invalidate affected local admission rights. A late reply to a revoked job is rejected even if otherwise valid, with no advisory-cache admission, display or use; discard payload (bounded minimal non-content audit metadata only as permitted). Re-enabling cloud requires a newly authorized job, never resurrects the revoked request. Serialize admission/revocation or recheck policy revision at commit to avoid races. Already admitted packages are rechecked before display/use: retain/display only if current explicit retention/use policy permits, otherwise suppress and remove or quarantine according to applicable policy. Preserve separately authorized raw forecast cache and local deterministic operation. Distinguish local handling from provider-side processing/retention/deletion and charges already incurred: cancellation/deletion requests are best effort under provider terms, record confirmed vs unknown outcomes and costs; never promise remote erasure or refunds.
+
+Mock acceptance: dispatch under policy r1, revoke while in flight (r2), deliver otherwise valid reply, assert no cache admission or display/use, no retry, local forecast and monitoring unchanged; test revocation between validation and atomic commit, cached package display after withdrawal, and re-enable with a new request only. Record provider-side deletion/cost as unknown in mock unless evidenced.
+
 ## 6. Voyage Intelligence Package
 
 Download intelligence as well as raw data, subject to licensing. A self-contained, locally usable package may hold forecast snapshots/references, model disagreements and official warning references, deterministic route/departure/sailplan candidates, adverse-scenario results, hazard findings and unresolved evidence gaps, permitted regional knowledge, alternatives and reviewed contingency references, review triggers and narrative explanation. Only include actually supported capabilities; never imply all these fields are available in MVP-001.
@@ -90,11 +98,11 @@ Download intelligence as well as raw data, subject to licensing. A self-containe
 Suggested logical contracts:
 | Record | Essential fields |
 | --- | --- |
-| JobRequest | job ID, capability, input snapshot hash/revision, engine/schema version, allowed data categories, consent scope, idempotency key, deadline, resource/cost/data budget |
-| ExecutionPolicy | allowed modes/providers, per-job and period ceilings, network/energy conditions, retention/sharing settings |
+| JobRequest | job ID, capability, input snapshot hash/revision, engine/schema version, allowed data categories, consent scope and authorizing policy revision, idempotency key, deadline, resource/cost/data budget |
+| ExecutionPolicy | monotonic policy revision, revocation state, allowed modes/providers, per-job and period ceilings, network/energy conditions, retention/sharing settings |
 | EvidenceManifest | source IDs/URLs where applicable, retrieval/issue/validity times, run/model, units, spatial/time coverage, quality, rights, checksums |
-| JobResult | request ID, exact inputs, engine/model version, deterministic metrics with provenance, optional narrative separately marked, gaps/errors, computation time, observed usage/cost if known |
-| IntelligencePackage | manifest, payload schema, snapshot IDs, generation/expiry, per-component freshness and applicability, integrity, local validation status, revision and supersession |
+| JobResult | request ID, authorizing policy revision, exact inputs, engine/model version, deterministic metrics with provenance, optional narrative separately marked, gaps/errors, computation time, observed usage/cost if known |
+| IntelligencePackage | manifest, originating request and authorizing policy revision, payload schema, snapshot IDs, generation/expiry, per-component freshness and applicability, integrity, local validation status, revision and supersession |
 | ReviewTrigger | relevant change, affected conclusion/interval, evidence, reason and required user review |
 
 Use typed schemas, UTC, canonical units and reproducible deterministic fixtures. Integrity/authenticity checks protect transport/artifacts, not truth. Validate numeric range, geometry, known constraints, source coverage, compatible input/model versions, and replay representative checks where justified. For a route where full local verification is not possible, keep result explicitly conditional/unverified rather than treating remote success as clearance. Separate pending, validated advisory, stale, rejected and superseded package states. Do not silently downgrade checks for complex results.
@@ -111,11 +119,11 @@ Packages are immutable revisions, not authoritative live yacht state. Cache atom
 | Changed position, sailplan, forecast or configuration | Revalidate snapshot; reject or label stale; never overwrite actual state |
 | Invalid units/schema/numeric results | Reject package or affected component; show evidence gap, preserve local baseline |
 | Cloud provider/model unavailable or rate-limited | Local/manual fallback, no uncontrolled provider switch or cost escalation |
-| Budget exhausted or consent revoked | Stop new jobs; cancel where supported; record known/unknown incurred cost; preserve permitted local data per policy |
+| Budget exhausted or consent revoked | Stop new/retry work; cancel where supported; reject late replies to revoked jobs, recheck cached display/use, preserve separately authorized forecast data; record known/unknown provider retention and charges |
 | Local AI node unavailable | Core unchanged; optional cloud only if separately eligible |
 | Pi failure | SailboatOS unavailable; cloud is not redundant onboard safety system |
 
-Bound job queues, payload size, timeouts, retries and storage. Deduplicate refresh-triggered requests and avoid reconnect storms. Use resumable transfer only where useful and supported, no hidden endless compute. Cloud cancellation is best effort; may not undo completed processing or charges. Expose status and known cost. No mandatory background task scheduling independent of actual user authorization.
+Bound job queues, payload size, timeouts, retries and storage. Heavy onboard receipt, decoding, validation and storage of remote results are subject to the mandatory containment release condition in [runtime architecture](runtime-platform-architecture.md#mandatory-optional-workload-containment-release-condition); offloading computation does not waive it. Deduplicate refresh-triggered requests and avoid reconnect storms. Use resumable transfer only where useful and supported, no hidden endless compute. Cloud cancellation is best effort; may not undo completed processing or charges. Expose status and known cost. No mandatory background task scheduling independent of actual user authorization.
 
 ## 8. Security, privacy, licensing and trust
 
@@ -149,6 +157,7 @@ After MVP-001 review and appropriate weather contract work, consider one small w
 | Forecast valid, augmentation fails | Forecast cached and usable; optional briefing unavailable |
 | Malformed or injected response | Rejected; no unauthorized tool or write |
 | Late result for superseded forecast/position | Not used as current advice |
+| Reply after consent revocation | Mock r1 dispatch/r2 revoke: no admission, display, use or retry; race at commit and cached-use recheck tested |
 | Remote/local deterministic fixture | Matching input/engine version; numeric parity or explicit discrepancy |
 | Provenance and uncertainty | Reviewer identifies source, validity, limitations, and narrative vs numerical facts |
 | Privacy and budgets | No non-allowed data transfer; cost/bytes/deadline limits exercised |

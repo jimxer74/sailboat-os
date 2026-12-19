@@ -18,13 +18,15 @@ Keep all calculations client-side; run unrestricted jobs in core; bounded schedu
 
 Start one bounded scheduler only with real use case; job snapshot, timeout, dedup, cancellation and budget. Heavy/unpredictable tasks in separate process or optional node; portable shared engine and client fallback where useful.
 
+Heavy optional onboard jobs, including remote-result receipt, decoding, validation and persistence, remain disabled until [mandatory containment release condition](../runtime-platform-architecture.md#mandatory-optional-workload-containment-release-condition) is independently demonstrated. Bound admission, queues and payloads; defer/reject with insufficient or unknown headroom, shed optional work on reviewed pressure/monitoring thresholds, resume only after reviewed recovery criteria. Verify both alarm decision and local delivery latency under contention. Mechanism follows bench evidence.
+
 ## Consequences and trade-offs
 
 Background continuity and cancellation; added job lifecycle and recovery complexity. Limits must be measured, not presumed. Do not schedule independent alarm rules here. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-One existing calculation parity browser/backend; load/cancel/timeout/restart, stale-result rejection, queue saturation, measured alarm latency and core responsiveness. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+One existing calculation parity browser/backend; load/cancel/timeout/restart, stale-result rejection, queue saturation, measured alarm latency and core responsiveness. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

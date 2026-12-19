@@ -24,7 +24,7 @@ Resilient connectivity loss but data may become stale and forecasts unavailable;
 
 ## Verification and acceptance
 
-Disconnect WAN and AI, test local operation, expiry/gaps, reconnect/backoff, no mandatory external calls or unintended private data upload. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Disconnect WAN and AI, test local operation, expiry/gaps, reconnect/backoff, no mandatory external calls or unintended private data upload. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

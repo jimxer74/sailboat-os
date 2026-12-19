@@ -24,7 +24,7 @@ Avoid rewrite and duplicate algorithms; Node event-loop and native dependency ri
 
 ## Verification and acceptance
 
-Reproducible npm ci/build/typecheck/tests on Windows/Linux/ARM64; verify serialport/BLE dependencies, SQLite and representative event-loop/load behavior; review dependency advisories. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Reproducible npm ci/build/typecheck/tests on Windows/Linux/ARM64; verify serialport/BLE dependencies, SQLite and representative event-loop/load behavior; review dependency advisories. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

@@ -24,7 +24,7 @@ Cross-platform and low maintenance; browser background/sound/TLS limitations aff
 
 ## Verification and acceptance
 
-Test local offline/cache freshness, client disconnect/reconnect, phone/tablet/desktop, TLS/auth, stale/simulated labels, notification delivery limitations and existing route UI parity. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Test local offline/cache freshness, client disconnect/reconnect, phone/tablet/desktop, TLS/auth, stale/simulated labels, notification delivery limitations and existing route UI parity. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 

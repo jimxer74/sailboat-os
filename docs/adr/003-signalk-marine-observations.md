@@ -24,7 +24,7 @@ Reuse ecosystem and preserve read-only boundary; Signal K remains shared depende
 
 ## Verification and acceptance
 
-Replay and live-source commissioning: units/signs/freshness/source, disconnect/reconnect, direct subscription, no command-capable paths from app/AI. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
+Replay and live-source commissioning: units/signs/freshness/source, disconnect/reconnect, direct subscription, no command-capable paths from app/AI. No such tests are claimed to have been run for this ADR. Apply the [distinct architecture, experiment and capability gates](README.md#architecture-experiment-and-capability-gates). Design acceptance requires independent design review and authorized documentation integration; experiment authorization requires a bounded test plan and safe execution prerequisites. Record actual verification results and independent evidence at capability acceptance, before enabling the affected capability; no completed implementation test is a circular prerequisite for authorizing its experiment.
 
 ## Review or supersession condition
 
