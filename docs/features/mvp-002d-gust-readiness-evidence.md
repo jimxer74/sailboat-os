@@ -6,7 +6,7 @@ Branch: `feat/19-mvp002d-gust-readiness`
 Main: `16e42f95db390c0f2191302e92ebbcc1b2500920`  
 Accepted parent: `697b5bfd6f77f15badb487a7ffec60b89b94d27d` (`feat/13-mvp002b-gust-integration`)  
 Implementation commit: `8f31731dda3a328e6218f789a23533b6c18a26a4`  
-Child head: recorded after this evidence commit on the stacked pull request.  
+Child head: exact pushed SHA is recorded on the stacked pull request against this branch.  
 Maturity: prototype / fixture bench evidence only. Not live-provider, dockside or underway validation.
 
 Implementer: Cursor cloud agent, session `bc-becdc565-205e-5b54-b060-10b11b68e32d`, model `grok-4.7-high-fast`. Owner authorized Grok for this isolated pass. Effort and cost were not metered separately. Authorized ceiling: 2 engineering hours.
@@ -44,11 +44,11 @@ Implementation commit only:
 | `apps/web/test/voyage-ui-forecast.test.ts` | 91 | 1 |
 | `apps/web/test/voyage-weather.test.ts` | 26 | 0 |
 
-`git diff --stat 697b5bfd6f77f15badb487a7ffec60b89b94d27d` at the implementation commit: 8 files, 518 insertions, 49 deletions.
+`git diff --stat 697b5bfd6f77f15badb487a7ffec60b89b94d27d` at the implementation commit: 8 files, 518 insertions, 49 deletions. The evidence note is additional in the child head.
 
 ## Cumulative diff against main `16e42f95db390c0f2191302e92ebbcc1b2500920`
 
-Includes accepted MVP-002B parent work plus this slice. At the implementation commit: 9 files, 1371 insertions, 13 deletions, including the unchanged parent evidence note `docs/features/mvp-002b-gust-integration-evidence.md`.
+Includes accepted MVP-002B parent work plus this slice. At the implementation commit: 9 files, 1371 insertions, 13 deletions, including the unchanged parent evidence note `docs/features/mvp-002b-gust-integration-evidence.md`. The child evidence note is additional on the pushed head.
 
 ## Processing bounds
 
