@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { parseHTML } from "linkedom";
 import { forecastView } from "../src/forecast-view.ts";
-import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
+import { cacheAge, candidateGustHorizonPolicy, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastDaysFromWindSource, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
 
 const start = Date.UTC(2026, 11, 13, 20);
 function response(field: string, unit: string, hours: number[]) {
@@ -204,4 +204,84 @@ test("live downloadBatch still requests the sustained-only ICON Global URL", asy
   await downloadBatch([marine[0]], request, () => probeStart, true, false, false, 2);
   assert.deepEqual(seen, [forecastSources([marine[0]], true, 2).wind, forecastSources([marine[0]], true, 2).waves]);
   assert.equal(seen[0].includes("wind_gusts_10m"), false);
+});
+
+function providerShapedCell(point: { latitude: number; longitude: number }, slots: number, gusts: (number | null)[], extra: Record<string, unknown> = {}) {
+  const time = Array.from({ length: slots }, (_, i) => (probeStart + i * hour) / 1000);
+  return {
+    ...point, utc_offset_seconds: 0, generationtime_ms: 12.3, ...extra,
+    hourly_units: { time: "unixtime", wind_speed_10m: "kn", wind_direction_10m: "°", wave_height: "m",
+      wave_direction: "°", wave_period: "s", wind_gusts_10m: "kn" },
+    hourly: { time, wind_speed_10m: time.map(() => 12), wind_direction_10m: time.map(() => 170),
+      wave_height: time.map(() => 0.6), wave_direction: time.map(() => 180), wave_period: time.map(() => 6),
+      wind_gusts_10m: gusts },
+  };
+}
+
+test("provider-shaped candidate fixtures keep midnight timestamps, independent gusts and fail-closed horizons", async () => {
+  for (const days of [2, 3, 5] as const) {
+    const slots = days * 24;
+    const gusts = Array.from({ length: slots }, (_, i) => i === 0 ? 55 : i === slots - 1 ? 21 : 18);
+    const request: typeof fetch = async url => {
+      assert.equal(String(url).includes("open-meteo.com"), true);
+      if (String(url) === candidateGustSources(marine, days).wind) {
+        return Response.json(marine.map((point, location_id) => ({
+          ...providerShapedCell(point, slots, gusts, location_id ? { location_id } : {}),
+          latitude: point.latitude, longitude: point.longitude,
+        })));
+      }
+      assert.equal(String(url), candidateGustSources(marine, days).waves);
+      return Response.json(marine.map((point, location_id) => ({
+        ...providerShapedCell(point, slots, gusts, location_id ? { location_id } : {}),
+        latitude: point.latitude, longitude: point.longitude,
+      })));
+    };
+    const { forecasts } = await downloadCandidateGustBatch(marine, request, () => probeStart, days);
+    const gust = forecasts[0].gust!;
+    assert.equal(gust.values.size, slots);
+    assert.equal(gust.values.get(probeStart), 55);
+    assert.equal(gust.values.get(probeStart + (slots - 1) * hour), 21);
+    assert.equal(gust.values.has(probeStart + slots * hour), false);
+    assert.equal(forecasts[0].wind.values.get(probeStart), 12);
+    assert.equal(forecasts[0].waves.values.get(probeStart + (slots - 1) * hour), 0.6);
+    assert.equal(candidateGustHorizonPolicy(candidateGustSources(marine, days).wind).readiness,
+      days === 5 ? "research-fixture" : "qualified-candidate");
+    assert.equal(forecastDaysFromWindSource(candidateGustSources(marine, days).wind), days);
+  }
+  assert.equal(forecastDaysFromWindSource(forecastSources(marine, true, 5).wind), 5);
+  assert.equal(candidateGustHorizonPolicy(forecastSources(marine, true, 3).wind).readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy("https://api.open-meteo.com/v1/forecast?forecast_days=4&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=icon_global&timeformat=unixtime").readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy(undefined).readiness, "fail-closed");
+});
+
+test("converted gust timestamp overflow isolates gusts and keeps usable sustained wind and waves", () => {
+  const overflowSeconds = 8640000003600;
+  const hours = [0, 1, 2];
+  const wind = marine.map((point, location_id) => {
+    const cell = directionalCell(point, 48, Array.from({ length: 48 }, () => 18), location_id ? { location_id } : {});
+    cell.hourly.time = hours.map(i => (probeStart + i * hour) / 1000);
+    cell.hourly.time[2] = overflowSeconds;
+    cell.hourly.wind_speed_10m = [12, 12, 12];
+    cell.hourly.wind_direction_10m = [170, 170, 170];
+    cell.hourly.wind_gusts_10m = [18, 19, 20];
+    return cell;
+  });
+  const waves = marine.map((point, location_id) => {
+    const cell = directionalCell(point, 48, undefined, location_id ? { location_id } : {});
+    cell.hourly.time = hours.map(i => (probeStart + i * hour) / 1000);
+    cell.hourly.time[2] = overflowSeconds;
+    cell.hourly.wave_height = [0.6, 0.6, 0.6];
+    cell.hourly.wave_direction = [180, 180, 180];
+    cell.hourly.wave_period = [6, 6, 6];
+    return cell;
+  });
+  const parsed = parseFixtureGustBatch({
+    retrieved: probeStart, windSource: candidateGustSources(marine, 2).wind,
+    waveSource: candidateGustSources(marine, 2).waves, wind, waves,
+  }, marine, 2);
+  assert.equal(parsed[0].gust?.quality, "invalid");
+  assert.equal(parsed[0].gust?.values.size, 0);
+  assert.equal(parsed[0].wind.values.get(probeStart), 12);
+  assert.equal(parsed[0].waves.values.get(probeStart), 0.6);
+  assert.equal(parsed[0].wind.values.get(overflowSeconds * 1000), 12);
 });

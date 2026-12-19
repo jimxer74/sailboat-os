@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { plannerView } from "../src/voyage-planner-view.ts";
-import { cacheAge, candidateGustSources, downloadCandidateGustBatch, hour } from "../src/ionian-forecast.ts";
+import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, hour } from "../src/ionian-forecast.ts";
 import { plannerKey, plannerPoints, samplingPoints } from "../src/voyage-weather.ts";
 import { corridor } from "../src/voyage-corridor.ts";
 
@@ -175,6 +175,23 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   assert.match(section.textContent!, /Forecast advisory only/);
   assert.match(section.textContent!, /No vessel-specific gust threshold, safety clearance, probability of a safe passage/);
   assert.match(section.textContent!, /Independent sustained-wind \+10 kn sensitivity/);
+  assert.match(section.textContent!, /Five-day gust output is research\/fixture only/);
+  assert.match(section.textContent!, /Days 4–5 are not presented as proven independent hourly maxima/);
+  assert.match(section.textContent!, /Synthetic fixture \/ modified data/);
+  assert.match(section.textContent!, /Open-Meteo/);
+  assert.match(section.textContent!, /DWD/);
+  assert.equal(section.querySelector('a[href="https://creativecommons.org/licenses/by/4.0/"]')?.textContent, "CC BY 4.0");
+  assert.match(section.textContent!, /Retimed route exposure remains unknown/);
+  const comfortToggle = live.view.querySelector<HTMLInputElement>('[name="crew-enabled"]')!;
+  assert.ok(comfortToggle);
+  comfortToggle.checked = true;
+  comfortToggle.dispatchEvent(new live.Event("change"));
+  live.submit();
+  await tick();
+  const comfortText = live.view.textContent ?? "";
+  assert.match(comfortText, /No intervals outside crew preferences|outside preferences/);
+  const comfortBefore = live.view.querySelector(".planner-options article.selected")!.textContent;
+  assert.ok(comfortBefore);
   assert.doesNotMatch(section.textContent!, /safe to sail|reef|probability safe/i);
   assert.equal(view.querySelectorAll(".voyage-gust-fixture").length, 1);
   assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article:first-child .voyage-stress li"), li => li.textContent), stressBefore);
@@ -194,6 +211,79 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   ordinary.querySelector("form")!.dispatchEvent(new Event("submit"));
   await tick();
   assert.equal(calls, 0);
+
+  for (const days of [2, 3, 5] as const) {
+    const seen: string[] = [];
+    const horizon = setup(async url => {
+      seen.push(String(url));
+      const time = Array.from({ length: days * 24 }, (_, i) => (start + i * hour) / 1000);
+      const wind = String(url).includes("wind_speed_10m");
+      const field = wind ? "wind_speed_10m" : "wave_height";
+      const direction = wind ? "wind_direction_10m" : "wave_direction";
+      return Response.json(plannerPoints.map((point, location_id) => ({
+        ...point, location_id, utc_offset_seconds: 0,
+        hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
+        hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
+      })).reverse());
+    }, () => start);
+    horizon.$(".refresh").click();
+    await tick();
+    await tick();
+    assert.equal(seen.length, 2);
+    assert.equal(seen.every(url => !url.includes("wind_gusts_10m")), true);
+    assert.doesNotMatch(horizon.view.textContent!, /Gust exposure/);
+    if (days === 5) assert.ok(horizon.cards() > 0);
+  }
+});
+
+test("ordinary standard and custom legacy caches remain accepted without gust display", async () => {
+  const live = await downloadBatch(plannerPoints, request, () => start, true, false, false, 2);
+  const storage = new Map<string, string>([[plannerKey, live.serialized]]);
+  const { document } = parseHTML("<html></html>");
+  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value) } });
+  let calls = 0;
+  const view = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  assert.equal(view.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  view.querySelector<HTMLButtonElement>(".cached")!.click();
+  await tick();
+  assert.equal(calls, 0);
+  assert.match(view.textContent!, /Downloaded forecast/);
+  assert.doesNotMatch(view.textContent!, /Gust exposure/);
+  assert.ok(view.querySelector(".planner-options article.selected"));
+  const arrival = view.querySelector(".planner-options article.selected")!.textContent!.match(/Arrive [^U]+/)?.[0];
+  assert.ok(arrival);
+
+  const grid = await corridor({ latitude: 38.93, longitude: 20.68 }, { latitude: 39.2, longitude: 20.2 });
+  const points = samplingPoints(grid.position);
+  const customLive = await downloadBatch(points, async url => {
+    const time = Array.from({ length: 48 }, (_, i) => (start + i * hour) / 1000);
+    const wind = String(url).includes("wind_speed_10m");
+    const field = wind ? "wind_speed_10m" : "wave_height";
+    const direction = wind ? "wind_direction_10m" : "wave_direction";
+    return Response.json(points.map((point, location_id) => ({
+      ...point, location_id, utc_offset_seconds: 0,
+      hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
+      hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
+    })).reverse());
+  }, () => start, true, false, false, 2);
+  storage.set(plannerKey + "-custom", customLive.serialized);
+  const custom = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  custom.querySelector<HTMLButtonElement>(".new-trip")!.click();
+  custom.querySelector<HTMLInputElement>('[name="lat-0"]')!.value = "38.93";
+  custom.querySelector<HTMLInputElement>('[name="lon-0"]')!.value = "20.68";
+  custom.querySelector<HTMLInputElement>('[name="lat-1"]')!.value = "39.2";
+  custom.querySelector<HTMLInputElement>('[name="lon-1"]')!.value = "20.2";
+  custom.querySelector<HTMLButtonElement>(".apply-trip")!.click();
+  for (let i = 0; i < 100 && custom.querySelector<HTMLButtonElement>(".cached")!.disabled; i++)
+    await new Promise(resolve => setTimeout(resolve, 10));
+  await tick();
+  assert.equal(custom.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  custom.querySelector<HTMLButtonElement>(".cached")!.click();
+  await tick();
+  assert.equal(calls, 0);
+  assert.match(custom.textContent!, /Downloaded forecast/);
+  assert.doesNotMatch(custom.textContent!, /Gust exposure/);
 });
 
 test("custom planner cache path rejects candidate sources on the ordinary view", async () => {

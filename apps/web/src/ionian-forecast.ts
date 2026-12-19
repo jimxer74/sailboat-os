@@ -18,6 +18,31 @@ export function candidateGustSources(points: Point[], days: 2 | 3 | 5 = 2) {
       "hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m"),
   };
 }
+
+export type GustHorizonReadiness = "qualified-candidate" | "research-fixture" | "fail-closed";
+
+/** Exact forecast_days from a source URL. Never inferred from array length or retrieval time. */
+export function forecastDaysFromWindSource(source: unknown): 2 | 3 | 5 | undefined {
+  if (typeof source !== "string") return undefined;
+  const match = /(?:\?|&)forecast_days=(2|3|5)(?:&|$)/.exec(source);
+  if (!match) return undefined;
+  return Number(match[1]) as 2 | 3 | 5;
+}
+
+/**
+ * Fixture-only gust readiness from validated request metadata.
+ * Two- and three-day candidate URLs are qualified candidate support, not a native-hourly guarantee.
+ * Five-day candidate URLs stay research/fixture only. Unknown or invalid horizons fail closed.
+ */
+export function candidateGustHorizonPolicy(source: unknown): { readiness: GustHorizonReadiness; days?: 2 | 3 | 5 } {
+  if (typeof source !== "string" || !source.includes("hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m") ||
+      !source.includes("models=icon_global") || !source.includes("timeformat=unixtime"))
+    return { readiness: "fail-closed" };
+  const days = forecastDaysFromWindSource(source);
+  if (days === 2 || days === 3) return { readiness: "qualified-candidate", days };
+  if (days === 5) return { readiness: "research-fixture", days };
+  return { readiness: "fail-closed" };
+}
 export const sources = forecastSources([centre]);
 export const hour = 3600000;
 export const cacheAge = 6 * hour;
