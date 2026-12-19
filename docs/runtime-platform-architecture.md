@@ -177,6 +177,10 @@ One replaceable gateway mediates local LLM, document retrieval, optional cloud m
 
 LLM interprets intent and explains evidence, never authority for numerical results or safety limits. If no model is available, structured UI/templates still work. Cloud use explicit opt-in and minimum necessary approved data; no automatic upload of logs, location or private documents. Treat retrieved text as untrusted data against prompt injection; tool permissions enforced outside model. Local model runtime (Ollama, llama.cpp or equivalent) is a later measured selection, not mandated. No runtime multi-agent system until a bounded experiment proves value; development agents are a separate topic. ADR-010/011.
 
+### 13.1. Opportunistic cloud augmentation
+
+Local-first does not mean local-only. The owner proposes using optional cloud LLMs and remote deterministic compute particularly during already authorized online operations, such as forecast refresh. Keep forecast acquisition and local planning independent of augmentation; use scoped placement policy, explicit consent and budgets, versioned evidence packages, onboard validation and offline fallback. See [Hybrid cloud intelligence](hybrid-cloud-intelligence.md) and [ADR-015](adr/015-opportunistic-cloud-intelligence.md). This extension preserves ADR-010/011, independent alarms and observe-and-advise constraints. It does not change MVP-001 or authorize implementation.
+
 ## 14. Offline-first operation and synchronization
 
 Local without internet: marine observations/alarms/recorder, yacht state, reviewed checklists, resource forecasts with local inputs, route planning with valid cached weather and chart coverage, regional knowledge packs, local model if present. New external forecasts or remote delivery unavailable when disconnected. Cached does not mean current; preserve issue/retrieval/validity times, forecast and chart coverage and expired evidence. Do not substitute simulation after failure.
@@ -254,7 +258,7 @@ Targets are discussion proposals, not measured results, guarantees or certified 
 
 ## 22. ADRs and review
 
-The [ADR index](adr/README.md) contains 14 proposed decisions with context, alternatives, consequences, verification and reconsideration conditions. Acceptance requires independent architecture review, safety/security review where applicable, owner decision and authorized integration. Documentation approval is not permission to build or deploy. Existing decisions and safety boundaries remain effective. No exceptions through routine ADR approval to prohibited control paths. Keep ADR history; supersede rather than erase.
+The [ADR index](adr/README.md) contains 15 proposed decisions with context, alternatives, consequences, verification and reconsideration conditions. Acceptance requires independent architecture review, safety/security review where applicable, owner decision and authorized integration. Documentation approval is not permission to build or deploy. Existing decisions and safety boundaries remain effective. No exceptions through routine ADR approval to prohibited control paths. Keep ADR history; supersede rather than erase.
 
 ## 23. Incremental evolution
 

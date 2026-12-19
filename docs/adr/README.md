@@ -1,6 +1,6 @@
 # Architecture decision records
 
-**Status:** Initial proposed runtime/platform ADR set, 19 December 2026.  
+**Status:** Proposed runtime/platform ADR set (including hybrid intelligence extension), 19 December 2026.  
 **Authority:** [AI-SDLC](../governance/AI-SDLC.md), [Agent instructions](../../AGENTS.md), [Target runtime architecture](../runtime-platform-architecture.md).
 
 IDs are stable; status values proposed, accepted, superseded or rejected. All records below are **Proposed**, not implementation or operational release authorization. Human product owner Jani is decision approver; independent architect and safety/security reviewers as applicable remain to be assigned. Existing constraints and decisions stay in force. Record decision date, reviewer evidence and owner acceptance before changing status; retain rejected/superseded history and link successor records. No routine exception to prohibited vessel command or safety independence boundaries.
@@ -21,5 +21,6 @@ IDs are stable; status values proposed, accepted, superseded or rejected. All re
 | ADR-012 | [Versioned releases and controlled rollback](012-versioned-release-rollback.md) | Proposed |
 | ADR-013 | [Resource-aware workload prioritization](013-energy-aware-workload-priority.md) | Proposed |
 | ADR-014 | [Simulation-first validation and live separation](014-simulation-isolation.md) | Proposed |
+| ADR-015 | [Opportunistic cloud computing and hybrid intelligence](015-opportunistic-cloud-intelligence.md) | Proposed |
 
 First proposed evidence gate: runtime baseline and workload isolation on the Pi bench, as defined in the target design. No new delivery dates, work assignments, code, hardware or merge authority are implied.
