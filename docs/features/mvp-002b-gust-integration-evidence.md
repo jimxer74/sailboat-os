@@ -5,6 +5,7 @@ Branch: `feat/13-mvp002b-gust-integration`
 Base: `16e42f95db390c0f2191302e92ebbcc1b2500920`  
 Previous reviewed head: `346ad85d7c7047151164fad4ae5521271ec15090`  
 Corrective head before this checklist close-out: `2df1fb8bbb47b456d6b4551f781b6bb77ae507a4`  
+Checklist close-out commit: `8f187e62955b2226860343887d9377513c9964ef`  
 Maturity: prototype / fixture bench evidence only. Not live-provider, dockside or underway validation.
 
 Implementer: Cursor cloud agent, session `bc-f346e5a4-4e18-5b7c-a392-9b1e1c83b3e5`. Owner confirmed Cursor as authorized implementer for this slice, including the original Cloud Codex substitution. Effort and cost were not measured separately.
