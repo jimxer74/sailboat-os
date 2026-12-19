@@ -10,7 +10,7 @@ import { renderExposureCard } from "../src/experiments/mvp-001/card.ts";
 import { assessGustExposure } from "../src/experiments/mvp-001/exposure.ts";
 
 const midnight = Date.UTC(2026, 11, 19);
-const at = (hours: number) => midnight + hours * hour;
+const at = (hours: number) => midnight + Math.round(hours * hour);
 const cellId = "synthetic-corridor-cell";
 const sea = Object.freeze({ wind: 20, wave: 0.75, windFrom: 270, waveFrom: 270, period: 5 });
 const trip = Object.freeze({ earliest: 6, latest: 6, speed: 8, windLimit: 25, waveLimit: 2, arriveBy: 12 });
@@ -58,7 +58,7 @@ test("AC1/2/5: timed route, interval peak, replay failure and isolated DOM evide
     "Baseline sustained wind peak: 20 kn. Synthetic sustained limit: 25 kn. Fixture margin: +5 kn.",
     "Synthetic gust interval peak: 30 kn.",
     "Gust coverage: 2/2 distinct mapped cell-intervals. Each value is a preceding-hour UTC maximum.",
-    "Synthetic sustained wind +10 kn: 30 kn sustained input. Fixture margin: −5 kn. Gusts and waves held fixed.",
+    "Synthetic sustained wind +10 kn: 30 kn sustained input. Input vs. synthetic limit margin: −5 kn. Gusts and waves held fixed.",
     "Replay failed at leg 1: Wind limit.",
     "Independent sensitivity check using synthetic data and limits. It provides no passage clearance.",
   ]);
@@ -78,6 +78,34 @@ test("AC1: exact boundaries, zero-duration segments, and distinct cell-interval 
   assert.equal(assessGustExposure([zero], sidecar).status, "unknown");
 });
 
+test("AC1: invalid or oversized fixture inputs fail closed", () => {
+  const valid = { cellId, startUtcMs: at(6), endUtcMs: at(7) };
+  const fullDay = { cellId, startUtcMs: at(0), endUtcMs: at(24) };
+  const rejected = [
+    [{ ...valid, startUtcMs: 1e30, endUtcMs: 2e30 }],
+    [{ ...valid, startUtcMs: at(6) + 0.5 }],
+    [{ ...valid, startUtcMs: NaN }],
+    [{ ...valid, startUtcMs: at(7) + 1 }],
+    [{ ...fullDay, endUtcMs: at(24) + 1 }],
+    Array.from({ length: 65 }, () => valid),
+    Array.from({ length: 11 }, () => fullDay),
+  ];
+  for (const segments of rejected) {
+    assert.deepEqual(assessGustExposure(segments, sidecar), {
+      status: "invalid", covered: 0, required: 0, unmapped: 0,
+    });
+  }
+  assert.equal(assessGustExposure([fullDay], sidecar).required, 24);
+  for (const readings of [
+    [{ ...sidecar.readings[0], endUtcMs: at(25) }],
+    Array.from({ length: 257 }, () => sidecar.readings[0]),
+  ]) {
+    const result = assessGustExposure([valid], { ...sidecar, readings });
+    assert.equal(result.status, "invalid");
+    assert.equal(result.peakKn, undefined);
+  }
+});
+
 test("AC3/5: null, absent, invalid and unmapped gust evidence remain explicit", () => {
   const missing = { ...sidecar, readings: [sidecar.readings[0], { ...sidecar.readings[1], gustKn: null }] };
   const partial = assessGustExposure(segments, missing);
@@ -88,6 +116,10 @@ test("AC3/5: null, absent, invalid and unmapped gust evidence remain explicit", 
   assert.match(content, /Partial gust peak from covered intervals: 24 kn/);
   assert.match(content, /1\/2 distinct mapped cell-intervals/);
   assert.match(content, /Replay unknown at leg 1: Missing coverage/);
+  assert.match(content, /30 kn sustained input\. Input vs\. synthetic limit margin: −5 kn/);
+  assert.match(content, /Assessed passage exposure margin unavailable because the replay is incomplete/);
+  assert.match(content, /It provides no passage clearance/);
+  assert.doesNotMatch(content, /Assessed passage exposure margin:|Replay completed/);
 
   const unmapped = assessGustExposure([...segments, { startUtcMs: at(6), endUtcMs: at(7) }], sidecar);
   assert.equal(unmapped.status, "partial");
@@ -110,7 +142,7 @@ test("AC3/5: null, absent, invalid and unmapped gust evidence remain explicit", 
   assert.equal(plan.preferred.peakWind, 20);
 });
 
-test("AC3: the existing legacy sustained-only cache reloads offline and expires", () => {
+test("AC3: the single-point legacy cache reloads and expires with zero requests", async () => {
   const { document } = parseHTML("<html></html>");
   function response(field: string, unit: string, value: number) {
     return {
@@ -127,11 +159,19 @@ test("AC3: the existing legacy sustained-only cache reloads offline and expires"
     getItem(key: string) { assert.equal(key, forecastKey); return raw; },
     setItem() { assert.fail("offline reload must not write"); },
   };
-  const offline = (now: number) => forecastView(document, storage, async () => assert.fail("offline reload must not fetch"), () => now);
+  let requests = 0;
+  const offline = (now: number) => forecastView(document, storage, async () => {
+    requests++;
+    return new Response(null, { status: 503 });
+  }, () => now);
   assert.match(offline(at(6)).querySelector("table")!.textContent!, /20/);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(requests, 0, "valid cache reload requests");
   const expired = offline(at(6) + cacheAge);
   assert.equal(expired.querySelector("table"), null);
   assert.match(expired.textContent!, /expired/i);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(requests, 0, "expired cache reload requests");
 });
 
 test("AC4: a permissive synthetic polar changes progress on the same sailing geometry", () => {

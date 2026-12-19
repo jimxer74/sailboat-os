@@ -1,5 +1,22 @@
 import { hour } from "../../ionian-forecast";
 
+// These bounds apply only to the 19 December synthetic fixture.
+const fixtureStart = Date.UTC(2026, 11, 19);
+const fixtureEnd = fixtureStart + 24 * hour;
+const maxSegments = 64;
+const maxIntervalVisits = 256;
+const maxReadings = 256;
+const maxCellIdLength = 64;
+
+function fixtureTimestamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) &&
+    value >= fixtureStart && value <= fixtureEnd;
+}
+
+function validCellId(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= maxCellIdLength;
+}
+
 type Segment = {
   startUtcMs: number;
   endUtcMs: number;
@@ -25,14 +42,14 @@ function intervalKey(cellId: string, endUtcMs: number) {
 function readSidecar(sidecar: unknown) {
   if (!record(sidecar) || sidecar.unit !== "kn" || sidecar.timeBasis !== "UTC" ||
       sidecar.interval !== "preceding-hour-maximum" || sidecar.provenance !== "synthetic-fixture" ||
-      !Array.isArray(sidecar.readings)) return undefined;
+      !Array.isArray(sidecar.readings) || sidecar.readings.length > maxReadings) return undefined;
 
   const values = new Map<string, number | null>();
   for (const reading of sidecar.readings) {
     if (!record(reading)) return undefined;
     const { cellId, endUtcMs, gustKn } = reading;
-    if (typeof cellId !== "string" || !cellId || typeof endUtcMs !== "number" ||
-        !Number.isSafeInteger(endUtcMs) || endUtcMs % hour !== 0 ||
+    if (!validCellId(cellId) || !fixtureTimestamp(endUtcMs) ||
+        endUtcMs <= fixtureStart || endUtcMs % hour !== 0 ||
         (gustKn !== null && (typeof gustKn !== "number" || !Number.isFinite(gustKn) || gustKn < 0)))
       return undefined;
     const key = intervalKey(cellId, endUtcMs);
@@ -44,26 +61,40 @@ function readSidecar(sidecar: unknown) {
 
 /** Summarize explicitly mapped synthetic segments. No spatial inference or weather interpolation. */
 export function assessGustExposure(segments: readonly Segment[], sidecar?: unknown): Exposure {
-  const keys = new Set<string>();
+  const invalid = { status: "invalid", covered: 0, required: 0, unmapped: 0 } as const;
+  if (!Array.isArray(segments) || segments.length > maxSegments) return invalid;
+  const ranges: { cellId: string; first: number; stop: number }[] = [];
+  let visits = 0;
   let unmapped = 0;
-  for (const { startUtcMs, endUtcMs, cellId } of segments) {
-    if (!Number.isFinite(startUtcMs) || !Number.isFinite(endUtcMs) || endUtcMs < startUtcMs)
-      return { status: "invalid", covered: 0, required: 0, unmapped: 0 };
+  for (const segment of segments) {
+    if (!record(segment)) return invalid;
+    const { startUtcMs, endUtcMs, cellId } = segment;
+    if (!fixtureTimestamp(startUtcMs) || !fixtureTimestamp(endUtcMs) || endUtcMs < startUtcMs ||
+        (cellId !== undefined && !validCellId(cellId))) return invalid;
     if (startUtcMs === endUtcMs) continue;
-    if (!cellId) {
+    if (cellId === undefined) {
       unmapped++;
       continue;
     }
-    // Count positive-duration overlap only. An interval ending at the start
-    // of the segment, or beginning at its end, contributes nothing.
-    for (let start = Math.floor(startUtcMs / hour) * hour; start < endUtcMs; start += hour)
-      keys.add(intervalKey(cellId, start + hour));
+    // Count positive-duration overlap using bounded hour indices. Budget
+    // every visit before deduplication so repeated ranges cannot hide work.
+    const first = Math.floor((startUtcMs - fixtureStart) / hour);
+    const stop = Math.ceil((endUtcMs - fixtureStart) / hour);
+    visits += stop - first;
+    if (visits > maxIntervalVisits) return invalid;
+    ranges.push({ cellId, first, stop });
   }
 
+  const values = sidecar === undefined ? undefined : readSidecar(sidecar);
+  if (sidecar !== undefined && !values) return invalid;
+
+  const keys = new Set<string>();
+  for (const { cellId, first, stop } of ranges) {
+    for (let index = first; index < stop; index++)
+      keys.add(intervalKey(cellId, fixtureStart + (index + 1) * hour));
+  }
   const coverage = { covered: 0, required: keys.size, unmapped };
-  if (sidecar === undefined) return { ...coverage, status: "unknown" };
-  const values = readSidecar(sidecar);
-  if (!values) return { ...coverage, status: "invalid" };
+  if (!values) return { ...coverage, status: "unknown" };
 
   let peakKn: number | undefined;
   for (const key of keys) {

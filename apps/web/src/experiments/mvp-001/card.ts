@@ -34,10 +34,11 @@ export function renderExposureCard(doc: Document, data: Card) {
   add("p", gustText[gust.status]);
   add("p", `Gust coverage: ${gust.covered}/${gust.required} distinct mapped cell-intervals. Each value is a preceding-hour UTC maximum.`);
   if (gust.unmapped) add("p", "Route coverage is incomplete because some segments have no cell mapping.");
-  add("p", `${replay.label}: ${scenarioSustainedKn} kn sustained input. Fixture margin: ${margin(fixtureLimitKn, scenarioSustainedKn)} kn. Gusts and waves held fixed.`);
+  add("p", `${replay.label}: ${scenarioSustainedKn} kn sustained input. Input vs. synthetic limit margin: ${margin(fixtureLimitKn, scenarioSustainedKn)} kn. Gusts and waves held fixed.`);
   add("p", replay.status === "met"
     ? "Replay completed within the synthetic constraints."
     : `Replay ${replay.status} at leg ${replay.segment}: ${reasons[replay.reason]}.`);
+  if (replay.status === "unknown") add("p", "Assessed passage exposure margin unavailable because the replay is incomplete.");
   add("p", "Independent sensitivity check using synthetic data and limits. It provides no passage clearance.");
   return section;
 }

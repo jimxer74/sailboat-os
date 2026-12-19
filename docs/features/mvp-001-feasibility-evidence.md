@@ -17,7 +17,7 @@ Simulation only — wind exposure
 Baseline sustained wind peak: 20 kn. Synthetic sustained limit: 25 kn. Fixture margin: +5 kn.
 Synthetic gust interval peak: 30 kn.
 Gust coverage: 2/2 distinct mapped cell-intervals. Each value is a preceding-hour UTC maximum.
-Synthetic sustained wind +10 kn: 30 kn sustained input. Fixture margin: −5 kn. Gusts and waves held fixed.
+Synthetic sustained wind +10 kn: 30 kn sustained input. Input vs. synthetic limit margin: −5 kn. Gusts and waves held fixed.
 Replay failed at leg 1: Wind limit.
 Independent sensitivity check using synthetic data and limits. It provides no passage clearance.
 ```
@@ -32,6 +32,10 @@ Independent sensitivity check using synthetic data and limits. It provides no pa
 | AC4 | A separate fixture supplies an explicit synthetic polar for both 20 and 30 kn. The completed adverse replay samples the same geometry from the same departure, reaches samples at different times and arrives earlier under that synthetic model. It retains the wave input. The missing-weather replay renders unknown with the first affected leg. |
 | AC5 | A LinkeDOM assertion fixes the observable card text. Separate labels identify sustained wind, preceding-hour gust maxima, coverage, fixture margins and the replay result. The prototype presents no safety clearance, probability, vessel limits or equipment instructions. |
 | AC6 | New files only under the issue's experimental source, test and evidence paths. The original workspace, production imports, route ranking, stress counts, alarms, caches, manifests and lockfile are outside the diff. |
+
+The adapter accepts safe integer UTC milliseconds within the synthetic day of 19 December 2026, including midnight at the end of the day. It rejects more than 64 segments, 256 interval visits before deduplication, 256 sidecar readings, or cell identifiers longer than 64 characters. The fixture converts planner hours to whole milliseconds at the adapter boundary. These limits apply to the experiment.
+
+The no-request assertions cover valid and expired reloads in the existing single-point forecast view. The experiment does not integrate with the production voyage planner cache. When a replay is unknown, the card labels the arithmetic margin as a comparison of the synthetic input with the fixture limit and marks the assessed passage exposure margin unavailable.
 
 The cell mapping is a fixture assumption. Neither the output nor its coverage denominator establishes real spatial coverage, live provider support, an approved HR38 limit, or actual high-wind sailing performance. The prototype has no live weather, control, notification or deployment path. Windows work remains unreconciled and Pi and onboard validation remain open.
 
