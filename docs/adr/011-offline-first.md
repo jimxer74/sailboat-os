@@ -1,6 +1,7 @@
 # ADR-011 — No mandatory cloud runtime dependency
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architect and applicable safety/security review outstanding.  
 **Context:** [Target runtime/platform architecture](../runtime-platform-architecture.md) · [AI-SDLC](../governance/AI-SDLC.md) · [ADR index](README.md).
@@ -19,12 +20,12 @@ Core monitoring, recorder, state and deterministic/manual workflows local. Cache
 
 ## Consequences and trade-offs
 
-Resilient connectivity loss but data may become stale and forecasts unavailable; cache/licensing/updates require policy. No invented fresh forecast or hidden cloud fallback. The alternative choices above are not selected for the initial target; this is a proposal pending evidence, not an irreversible rejection.
+Resilient connectivity loss but data may become stale and forecasts unavailable; cache/licensing/updates require policy. No invented fresh forecast or hidden cloud fallback. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Disconnect WAN and AI, test local operation, expiry/gaps, reconnect/backoff, no mandatory external calls or unintended private data upload. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before acceptance or implementation authorization.
+Disconnect WAN and AI, test local operation, expiry/gaps, reconnect/backoff, no mandatory external calls or unintended private data upload. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
 
 ## Review or supersession condition
 
-Revisit specific optional services when offline data licensing or availability changes, never core cloud dependence without explicit owner architecture/safety review. If superseded, link the successor and retain this record. Owner decision, date and review evidence are pending.
+Revisit specific optional services when offline data licensing or availability changes, never core cloud dependence without explicit owner architecture/safety review. If superseded, link the successor and retain this record. Owner approval recorded on 19 December 2026; independent review evidence and authorized integration remain outstanding.

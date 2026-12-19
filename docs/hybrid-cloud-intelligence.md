@@ -1,9 +1,13 @@
 # SailboatOS — Opportunistic cloud computing and hybrid intelligence
 
 **Date:** 19 December 2026  
-**Status:** Proposed architecture extension; owner requested documentation. Not an accepted ADR, implementation commitment, provider selection, spending authorization or onboard release.  
+**Status:** Owner-approved architecture extension, 19 December 2026; independent review and formal integration pending. Not an implementation commitment, provider selection, spending authorization or onboard release.  
 **Context:** [Runtime/platform architecture](runtime-platform-architecture.md), [ADR-015](adr/015-opportunistic-cloud-intelligence.md), [ADR-010](adr/010-optional-ai-gateway.md), [ADR-011](adr/011-offline-first.md), [ADR-008](adr/008-bounded-computation-workers.md), [ADR-013](adr/013-energy-aware-workload-priority.md), [AI-SDLC](governance/AI-SDLC.md), [Vision](../VISION.md).  
 **Delivery boundary:** [MVP-001 issue #10](https://github.com/jimxer74/sailboat-os/issues/10) and its [draft prototype PR #11](https://github.com/jimxer74/sailboat-os/pull/11) are not changed by this proposal.
+
+## Owner approval
+
+**Owner decision (19 December 2026):** Jani approved the target runtime/platform architecture, hybrid cloud extension and all ADRs 001–015 in the SailboatOS project conversation: “Architecture is approved with all adrs”. Approved design revision: `0710ee7017010818b9cc53de2d62c4b6b0940e78` ([PR #7](https://github.com/jimxer74/sailboat-os/pull/7)). The approval covers the architectural direction and decisions as written, including their conditions and limitations. Independent review, applicable technical verification and authorized integration remain separate gates. No implementation, procurement, cloud spend, operational risk acceptance, deployment or merge authority is inferred. Formal ADR lifecycle status remains Proposed until the review gate is met.
 
 ## 1. Owner insight and product principle
 
@@ -158,4 +162,4 @@ Agree exact scope, allowed paths, timebox, security review, data policy, provide
 
 Select eligible use cases first, then define minimal data contracts, allowed provider/hosting, data rights and retention, user consent, cost ceilings, authentication, reproducibility, expiry and validation requirements. Investigate actual onboard network/power and model workload performance before buying AI hardware. Retain ADR-010 and ADR-011; ADR-015 elaborates their optional-cloud policy rather than superseding them.
 
-This is documentation only. No live cloud request, provider research or price verification, new subscription, deployment, benchmark, software test, architecture acceptance or MVP-001 scope change has been performed. Proposed modes, budgets, data structures and hardware stages require independent review and owner decision.
+This is documentation only. No live cloud request, provider research or price verification, new subscription, deployment, benchmark, software test or MVP-001 scope change has been performed. Specific modes, budgets, data structures and hardware stages require independent review and separate implementation decisions.

@@ -1,6 +1,7 @@
 # ADR-014 — Simulation-first validation and live separation
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architect and applicable safety/security review outstanding.  
 **Context:** [Target runtime/platform architecture](../runtime-platform-architecture.md) · [AI-SDLC](../governance/AI-SDLC.md) · [ADR index](README.md).
@@ -19,12 +20,12 @@ Reuse deterministic replay and failure injection on isolated bench, separate dat
 
 ## Consequences and trade-offs
 
-Repeatable verification without yacht risk; simulation cannot establish full real-world readiness. Separate commissioning and independent review remain mandatory. The alternative choices above are not selected for the initial target; this is a proposal pending evidence, not an irreversible rejection.
+Repeatable verification without yacht risk; simulation cannot establish full real-world readiness. Separate commissioning and independent review remain mandatory. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Prove no simulated events to live recipients, deterministic fixtures, startup mode validation, source/time integrity, fault and recovery tests, separate owner-approved onboard plan. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before acceptance or implementation authorization.
+Prove no simulated events to live recipients, deterministic fixtures, startup mode validation, source/time integrity, fault and recovery tests, separate owner-approved onboard plan. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
 
 ## Review or supersession condition
 
-Expand scenarios as real evidence emerges; never use simulation passes as substitute for operational release. If superseded, link the successor and retain this record. Owner decision, date and review evidence are pending.
+Expand scenarios as real evidence emerges; never use simulation passes as substitute for operational release. If superseded, link the successor and retain this record. Owner approval recorded on 19 December 2026; independent review evidence and authorized integration remain outstanding.

@@ -1,6 +1,7 @@
 # ADR-009 — PWA primary user interface
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architect and applicable safety/security review outstanding.  
 **Context:** [Target runtime/platform architecture](../runtime-platform-architecture.md) · [AI-SDLC](../governance/AI-SDLC.md) · [ADR index](README.md).
@@ -19,12 +20,12 @@ Retain local PWA as main interface, browser for maps/rendering/light interaction
 
 ## Consequences and trade-offs
 
-Cross-platform and low maintenance; browser background/sound/TLS limitations affect UX and delivery. Cached shell is not live data; no reliance on browser for alarms. The alternative choices above are not selected for the initial target; this is a proposal pending evidence, not an irreversible rejection.
+Cross-platform and low maintenance; browser background/sound/TLS limitations affect UX and delivery. Cached shell is not live data; no reliance on browser for alarms. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Test local offline/cache freshness, client disconnect/reconnect, phone/tablet/desktop, TLS/auth, stale/simulated labels, notification delivery limitations and existing route UI parity. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before acceptance or implementation authorization.
+Test local offline/cache freshness, client disconnect/reconnect, phone/tablet/desktop, TLS/auth, stale/simulated labels, notification delivery limitations and existing route UI parity. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
 
 ## Review or supersession condition
 
-Revisit native companion only if measured platform restrictions make an important workflow unreliable. If superseded, link the successor and retain this record. Owner decision, date and review evidence are pending.
+Revisit native companion only if measured platform restrictions make an important workflow unreliable. If superseded, link the successor and retain this record. Owner approval recorded on 19 December 2026; independent review evidence and authorized integration remain outstanding.

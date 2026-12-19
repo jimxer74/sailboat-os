@@ -1,6 +1,7 @@
 # ADR-003 — Signal K marine observation boundary
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architect and applicable safety/security review outstanding.  
 **Context:** [Target runtime/platform architecture](../runtime-platform-architecture.md) · [AI-SDLC](../governance/AI-SDLC.md) · [ADR index](README.md).
@@ -19,12 +20,12 @@ Retain Signal K as marine observation integration bus, with source/quality/time 
 
 ## Consequences and trade-offs
 
-Reuse ecosystem and preserve read-only boundary; Signal K remains shared dependency. Do not confuse inferred advice with sensor data. The alternative choices above are not selected for the initial target; this is a proposal pending evidence, not an irreversible rejection.
+Reuse ecosystem and preserve read-only boundary; Signal K remains shared dependency. Do not confuse inferred advice with sensor data. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Replay and live-source commissioning: units/signs/freshness/source, disconnect/reconnect, direct subscription, no command-capable paths from app/AI. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before acceptance or implementation authorization.
+Replay and live-source commissioning: units/signs/freshness/source, disconnect/reconnect, direct subscription, no command-capable paths from app/AI. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
 
 ## Review or supersession condition
 
-Revisit only for a demonstrated unsupported integration or reliability gap; never waive physical safety/control boundaries. If superseded, link the successor and retain this record. Owner decision, date and review evidence are pending.
+Revisit only for a demonstrated unsupported integration or reliability gap; never waive physical safety/control boundaries. If superseded, link the successor and retain this record. Owner approval recorded on 19 December 2026; independent review evidence and authorized integration remain outstanding.

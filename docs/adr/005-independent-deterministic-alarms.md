@@ -1,6 +1,7 @@
 # ADR-005 — Independent deterministic alarm execution
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architect and applicable safety/security review outstanding.  
 **Context:** [Target runtime/platform architecture](../runtime-platform-architecture.md) · [AI-SDLC](../governance/AI-SDLC.md) · [ADR index](README.md).
@@ -19,12 +20,12 @@ Retain deterministic local alarm process and direct observation feed. No mandato
 
 ## Consequences and trade-offs
 
-Predictable rule tests; shared hardware and Signal K loss still matter. Notification delivery can fail independently of evaluation. No hard-real-time or certification claim. The alternative choices above are not selected for the initial target; this is a proposal pending evidence, not an irreversible rejection.
+Predictable rule tests; shared hardware and Signal K loss still matter. Notification delivery can fail independently of evaluation. No hard-real-time or certification claim. The alternative choices above are not selected for the initial target; the owner-approved direction remains conditional on evidence and independent review, not an irreversible rejection.
 
 ## Verification and acceptance
 
-Rule regression and timing under CPU/memory/disk stress, disconnect, recorder/intelligence/AI failure, delivery/phone sleep cases. Explicit missing/stale detection and no false all-clear. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before acceptance or implementation authorization.
+Rule regression and timing under CPU/memory/disk stress, disconnect, recorder/intelligence/AI failure, delivery/phone sleep cases. Explicit missing/stale detection and no false all-clear. No such tests are claimed to have been run for this ADR. Record baseline, scope, actual results and independent review before formal ADR acceptance or implementation authorization.
 
 ## Review or supersession condition
 
-Revisit implementation only with safety review and evidence; independence and observe-only boundaries are mandatory, not optional tradeoffs. If superseded, link the successor and retain this record. Owner decision, date and review evidence are pending.
+Revisit implementation only with safety review and evidence; independence and observe-only boundaries are mandatory, not optional tradeoffs. If superseded, link the successor and retain this record. Owner approval recorded on 19 December 2026; independent review evidence and authorized integration remain outstanding.

@@ -1,6 +1,7 @@
 # ADR-015 — Opportunistic cloud computing and hybrid intelligence
 
-**Status:** Proposed  
+**Status:** Proposed — owner approved; independent review pending  
+**Owner approval:** Jani, 19 December 2026; see [decision record](README.md#owner-approval).  
 **Date:** 19 December 2026  
 **Decision owner / approver:** Jani (product owner); independent architecture, security/privacy and applicable safety review outstanding.  
 **Context:** [Hybrid intelligence design](../hybrid-cloud-intelligence.md) · [Runtime architecture](../runtime-platform-architecture.md) · [ADR index](README.md) · [ADR-010](010-optional-ai-gateway.md) · [ADR-011](011-offline-first.md) · [ADR-013](013-energy-aware-workload-priority.md) · [AI-SDLC](../governance/AI-SDLC.md).
@@ -34,4 +35,4 @@ First prove a small weather-refresh augmentation fixture with mock remote adapte
 
 ## Review or supersession condition
 
-Revisit placement and provider decisions after measured decision usefulness, quality, latency, costs, privacy/security and onboard energy evidence. If cloud is required for essential functions, stop and reassess; no routine exception to protected safety boundaries. Retain history and link successor records if superseded. Owner acceptance and independent review remain outstanding.
+Revisit placement and provider decisions after measured decision usefulness, quality, latency, costs, privacy/security and onboard energy evidence. If cloud is required for essential functions, stop and reassess; no routine exception to protected safety boundaries. Retain history and link successor records if superseded. Owner approval recorded on 19 December 2026; independent review and authorized integration remain outstanding.

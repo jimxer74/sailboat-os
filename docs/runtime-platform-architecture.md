@@ -1,10 +1,14 @@
 # SailboatOS — Target runtime and platform architecture
 
 **Date:** 19 December 2026  
-**Status:** Proposed target architecture; owner requested documentation and ADRs. Not yet accepted architecture, implementation authority, or onboard release.  
+**Status:** Owner-approved target architecture (19 December 2026); independent review and formal integration pending. Not implementation authority or onboard release.  
 **Baseline:** main at 16e42f95db390c0f2191302e92ebbcc1b2500920. Repository documentation/source inspection; no live Pi measurements.  
 **Authority:** [Vision](../VISION.md), [Roadmap](../ROADMAP.md), [Agent instructions](../AGENTS.md), [AI-SDLC](governance/AI-SDLC.md).  
 **Decisions:** [ADR index](adr/README.md).
+
+## Owner approval
+
+**Owner decision (19 December 2026):** Jani approved the target runtime/platform architecture, hybrid cloud extension and all ADRs 001–015 in the SailboatOS project conversation: “Architecture is approved with all adrs”. Approved design revision: `0710ee7017010818b9cc53de2d62c4b6b0940e78` ([PR #7](https://github.com/jimxer74/sailboat-os/pull/7)). The approval covers the architectural direction and decisions as written, including their conditions and limitations. Independent review, applicable technical verification and authorized integration remain separate gates. No implementation, procurement, cloud spend, operational risk acceptance, deployment or merge authority is inferred. Formal ADR lifecycle status remains Proposed until the review gate is met.
 
 ## 1. Purpose and principles
 
@@ -258,7 +262,7 @@ Targets are discussion proposals, not measured results, guarantees or certified 
 
 ## 22. ADRs and review
 
-The [ADR index](adr/README.md) contains 15 proposed decisions with context, alternatives, consequences, verification and reconsideration conditions. Acceptance requires independent architecture review, safety/security review where applicable, owner decision and authorized integration. Documentation approval is not permission to build or deploy. Existing decisions and safety boundaries remain effective. No exceptions through routine ADR approval to prohibited control paths. Keep ADR history; supersede rather than erase.
+The [ADR index](adr/README.md) contains 15 owner-approved decisions (formal lifecycle status Proposed pending review) with context, alternatives, consequences, verification and reconsideration conditions. The owner decision is recorded; formal acceptance requires independent architecture review, safety/security review where applicable and authorized integration. Documentation approval is not permission to build or deploy. Existing decisions and safety boundaries remain effective. No exceptions through routine ADR approval to prohibited control paths. Keep ADR history; supersede rather than erase.
 
 ## 23. Incremental evolution
 
@@ -304,4 +308,4 @@ Use approved timebox, scope, safe stop criteria, independent verification and ow
 - Measure local AI workload and energy before selecting second node.
 - Review draft functional proposals [Voyage/Digital Pilot PR #5](https://github.com/jimxer74/sailboat-os/pull/5) and [Resource Endurance PR #6](https://github.com/jimxer74/sailboat-os/pull/6) separately; no reliance on their unmerged interfaces.
 
-The target architecture is a proposal to evolve the existing stack, not a replacement design or implementation commitment. No software tests, Pi benchmarks, security scans, hardware checks or live trials were performed for this documentation. All memory allocations, timings and service boundaries are hypotheses until measured. No new runtime or vessel authority; independent review and acceptance remain outstanding.
+The owner-approved target architecture directs evolution of the existing stack, not a replacement design or implementation commitment. No software tests, Pi benchmarks, security scans, hardware checks or live trials were performed for this documentation. All memory allocations, timings and service boundaries are hypotheses until measured. No new runtime or vessel authority; independent review and formal integration remain outstanding.
