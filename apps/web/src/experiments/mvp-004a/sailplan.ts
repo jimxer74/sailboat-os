@@ -74,12 +74,12 @@ function recordSample(samples: Sample[], conditions: Conditions, minute: number)
   }
 }
 
-function complete(label: Label): Alternative {
+function complete(label: Label): Extract<Alternative, { status: "complete" }> {
   return { status: "complete", arrivalMinute: label.minute, changeMinutes: label.changeMinutes,
     changes: label.changes, workload: label.workload, legs: label.legs };
 }
 
-export function compareSailplans(fixture: Fixture) {
+export function compareSailplans(fixture: Fixture, options?: { includeComplete?: boolean }) {
   validate(fixture);
   const available = new Set(fixture.equipment);
   const compatible = (entry: { equipment: readonly Equipment[]; clearForedeck: boolean }) =>
@@ -197,5 +197,5 @@ export function compareSailplans(fixture: Fixture) {
   const fastest = labels.length ? complete([...labels].sort(timeOrder)[0]) : failure;
   const lowWorkload = labels.length ? complete([...labels].sort(workloadOrder)[0]) : failure;
   return { fixed, fastest, lowWorkload, truncated, unknownBranches, candidates, weatherSamples,
-    evaluatedComplete: labels.length };
+    evaluatedComplete: labels.length, ...(options?.includeComplete ? { completeAlternatives: labels.map(complete) } : {}) };
 }
