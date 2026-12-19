@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { plannerView } from "../src/voyage-planner-view.ts";
 import { cacheAge, candidateGustSources, downloadCandidateGustBatch, hour } from "../src/ionian-forecast.ts";
-import { plannerKey, plannerPoints } from "../src/voyage-weather.ts";
+import { plannerKey, plannerPoints, samplingPoints } from "../src/voyage-weather.ts";
+import { corridor } from "../src/voyage-corridor.ts";
 
 const start = Date.UTC(2026, 11, 13);
 // Same shape as the Open-Meteo responses in voyage-weather.test.ts: 48 hourly values from today UTC.
@@ -167,7 +168,7 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   assert.ok(section);
   assert.match(section.textContent!, /Peak sampled sustained wind 10.0 kn/);
   assert.match(section.textContent!, /Peak preceding-hour gust interval 18.0 kn sampled-cell\/time-envelope maximum/);
-  assert.match(section.textContent!, /Gust coverage \d+\/\d+ sampled cell-intervals/);
+  assert.match(section.textContent!, /Gust coverage 27\/27 sampled cell-intervals/);
   assert.match(section.textContent!, /partial/);
   assert.match(section.textContent!, /unproven intersample coverage/);
   assert.match(section.textContent!, /Coverage between samples is unknown/);
@@ -193,4 +194,57 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   ordinary.querySelector("form")!.dispatchEvent(new Event("submit"));
   await tick();
   assert.equal(calls, 0);
+});
+
+test("custom planner cache path rejects candidate sources on the ordinary view", async () => {
+  const grid = await corridor({ latitude: 38.93, longitude: 20.68 }, { latitude: 39.2, longitude: 20.2 });
+  const points = samplingPoints(grid.position);
+  const gustRequest: typeof fetch = async url => {
+    const time = Array.from({ length: 120 }, (_, i) => (start + i * hour) / 1000);
+    const wind = String(url).includes("wind_speed_10m");
+    const field = wind ? "wind_speed_10m" : "wave_height";
+    const direction = wind ? "wind_direction_10m" : "wave_direction";
+    return Response.json(points.map((point, location_id) => ({
+      ...point, location_id, utc_offset_seconds: 0,
+      hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s",
+        ...(wind ? { wind_gusts_10m: "kn" } : {}) },
+      hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150),
+        wave_period: time.map(() => 7), ...(wind ? { wind_gusts_10m: time.map(() => 18) } : {}) },
+    })).reverse());
+  };
+  const { serialized } = await downloadCandidateGustBatch(points, gustRequest, () => start, 5);
+  const storage = new Map<string, string>([[plannerKey + "-custom", serialized]]);
+  const { document, Event } = parseHTML("<html></html>");
+  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value) } });
+  let calls = 0;
+  const view = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  view.querySelector<HTMLButtonElement>(".new-trip")!.click();
+  view.querySelector<HTMLInputElement>('[name="lat-0"]')!.value = "38.93";
+  view.querySelector<HTMLInputElement>('[name="lon-0"]')!.value = "20.68";
+  view.querySelector<HTMLInputElement>('[name="lat-1"]')!.value = "39.2";
+  view.querySelector<HTMLInputElement>('[name="lon-1"]')!.value = "20.2";
+  view.querySelector<HTMLButtonElement>(".apply-trip")!.click();
+  for (let i = 0; i < 100 && !view.querySelector(".planner-map"); i++)
+    await new Promise(resolve => setTimeout(resolve, 10));
+  await tick();
+  assert.equal(view.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
+  assert.doesNotMatch(view.textContent!, /Gust exposure/);
+  assert.equal(calls, 0);
+
+  const fixture = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  fixture.querySelector<HTMLButtonElement>(".new-trip")!.click();
+  fixture.querySelector<HTMLInputElement>('[name="lat-0"]')!.value = "38.93";
+  fixture.querySelector<HTMLInputElement>('[name="lon-0"]')!.value = "20.68";
+  fixture.querySelector<HTMLInputElement>('[name="lat-1"]')!.value = "39.2";
+  fixture.querySelector<HTMLInputElement>('[name="lon-1"]')!.value = "20.2";
+  fixture.querySelector<HTMLButtonElement>(".apply-trip")!.click();
+  for (let i = 0; i < 100 && fixture.querySelector<HTMLButtonElement>(".cached")!.disabled; i++)
+    await new Promise(resolve => setTimeout(resolve, 10));
+  await tick();
+  assert.equal(fixture.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  fixture.querySelector<HTMLButtonElement>(".cached")!.click();
+  await tick();
+  assert.equal(calls, 0);
+  assert.match(fixture.querySelector(".voyage-gust-fixture")!.textContent!, /sampled-cell\/time-envelope maximum/);
 });

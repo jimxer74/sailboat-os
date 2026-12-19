@@ -41,7 +41,8 @@ function failed(status: GustQuality, note: string): GustExposure {
 }
 
 function finitePoint(point: { latitude: number; longitude: number } | undefined) {
-  return !!point && Number.isFinite(point.latitude) && Number.isFinite(point.longitude);
+  return !!point && Number.isFinite(point.latitude) && Number.isFinite(point.longitude) &&
+    Math.abs(point.latitude) <= 90 && Math.abs(point.longitude) <= 180;
 }
 
 function safeEpoch(value: number) {

@@ -77,16 +77,17 @@ test("all three samples mapped still leaves intersample coverage unproven", () =
   const exposure = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), batch, midnight);
   assert.equal(exposure.spatial, "sampled");
   assert.equal(exposure.status, "partial");
-  assert.ok(exposure.unprovenLegs >= 1);
-  assert.ok(exposure.required >= 2);
-  assert.equal(exposure.covered, exposure.required);
-  assert.ok((exposure.peakKn ?? 0) > 18);
+  assert.equal(exposure.unprovenLegs, 1);
+  assert.equal(exposure.required, 4);
+  assert.equal(exposure.covered, 4);
+  assert.equal(exposure.peakKn, 28);
   assert.match(exposure.note, /Sampled-cell\/time-envelope maximum only/);
 });
 
 test("multiple cells, missing values, invalid gusts and midnight rollover stay explicit", () => {
   const multi = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), demoBatch(20), midnight);
-  assert.ok(multi.required >= 2);
+  assert.equal(multi.required, 4);
+  assert.equal(multi.covered, 4);
   assert.equal(multi.peakKn, 20);
   assert.equal(multi.status, "partial");
 
@@ -133,6 +134,14 @@ test("unmapped samples, nonprogress, excessive input and synthetic 2/3/5-day hor
 
   const tooMany = route(Array.from({ length: 241 }, (_, i) => ({ start: 6 + i * 0.01, end: 6.01 + i * 0.01, row: 1 })));
   assert.equal(assessRouteGustExposure(tooMany, demoBatch(), midnight).status, "invalid");
+
+  const badGeometry = route([{ start: 6, end: 8, row: 1 }]);
+  badGeometry.legs[0].endPoint.row = Number.NaN;
+  assert.equal(assessRouteGustExposure(badGeometry, demoBatch(), midnight).status, "invalid");
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), midnight,
+    () => ({ latitude: Number.NaN, longitude: 20.33 })).status, "invalid");
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), midnight,
+    () => ({ latitude: 91, longitude: 20.33 })).status, "invalid");
 
   const oversized = Array.from({ length: 121 }, () => forecastAt(0, 4, 16));
   assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), oversized, midnight).status, "invalid");
