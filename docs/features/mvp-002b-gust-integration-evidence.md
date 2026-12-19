@@ -3,6 +3,7 @@
 Issue: [#13](https://github.com/jimxer74/sailboat-os/issues/13)  
 Branch: `feat/13-mvp002b-gust-integration`  
 Base: `16e42f95db390c0f2191302e92ebbcc1b2500920`  
+Implementation commit: `138ffa53bb97c5cacda0e0e6073c91a40e887f23`  
 Maturity: prototype / fixture bench evidence only. Not live-provider, dockside or underway validation.
 
 ## Scope
