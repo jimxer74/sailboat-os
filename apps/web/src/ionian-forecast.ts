@@ -95,10 +95,12 @@ function readGustSeries(raw: unknown, point: Point, days: number, retrieved: num
     let known = 0, missing = 0;
     for (const [i, seconds] of times.entries()) {
       const value = readings[i];
+      const timestamp = seconds * 1000;
       if (!Number.isSafeInteger(seconds) || seconds % 3600 !== 0 || (i && seconds <= times[i - 1]) ||
+          !Number.isSafeInteger(timestamp) || timestamp < 0 || timestamp > 8640000000000000 ||
           (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)))
         return { ...unknown, quality: "invalid", runId };
-      values.set(seconds * 1000, value);
+      values.set(timestamp, value);
       if (value === null) missing++;
       else known++;
     }
@@ -121,11 +123,11 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
+function parseForecastBatch(raw: unknown, points: Point[], directional: boolean, days: 2 | 3 | 5, allowCandidateGust: boolean): Forecast[] {
   const data = object(raw);
   const expected = forecastSources(points, directional, days);
   const candidate = directional ? candidateGustSources(points, days) : undefined;
-  const gustEnabled = !!candidate && data.windSource === candidate.wind;
+  const gustEnabled = allowCandidateGust && !!candidate && data.windSource === candidate.wind;
   const series = (raw: unknown, field: string, unit: string, point: Point) => readSeries(raw, field, unit, point, days);
   const retrieved = data.retrieved;
   if ((data.windSource !== expected.wind && !gustEnabled) || data.waveSource !== expected.waves ||
@@ -185,6 +187,16 @@ export function parseBatch(raw: unknown, points: Point[], directional = false, d
     f.waves.direction?.get(t) != null && (f.waves.period?.get(t) ?? 0) > 0))))
     throw new Error("No matching ensemble wind and wave hours");
   return forecasts;
+}
+
+/** Ordinary live/cache parser. Accepts the exact sustained-only source URL only. */
+export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
+  return parseForecastBatch(raw, points, directional, days, false);
+}
+
+/** Fixture/test parser. Candidate gust caches stay off the ordinary PWA reload path. */
+export function parseFixtureGustBatch(raw: unknown, points: Point[], days: 2 | 3 | 5 = 2): Forecast[] {
+  return parseForecastBatch(raw, points, true, days, true);
 }
 
 export function hasDirections(f: Forecast, time: number) {
@@ -256,8 +268,8 @@ export async function downloadForecast(request = fetch, clock = Date.now) {
   return { forecast: forecasts[0], serialized };
 }
 
-/** Fixture/test path only. Ordinary PWA refresh continues to call downloadBatch with live URLs. */
-export async function downloadCandidateGustBatch(points: Point[], request = fetch, clock = Date.now, days: 2 | 3 | 5 = 2) {
+/** Fixture/test path only. Requires an injected request; never defaults to live fetch. */
+export async function downloadCandidateGustBatch(points: Point[], request: typeof fetch, clock = Date.now, days: 2 | 3 | 5 = 2) {
   const urls = candidateGustSources(points, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
@@ -267,5 +279,5 @@ export async function downloadCandidateGustBatch(points: Point[], request = fetc
   }
   const [wind, waves] = await Promise.all([get(urls.wind), get(urls.waves)]);
   const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves };
-  return { forecasts: parseBatch(raw, points, true, days), serialized: JSON.stringify(raw) };
+  return { forecasts: parseFixtureGustBatch(raw, points, days), serialized: JSON.stringify(raw) };
 }

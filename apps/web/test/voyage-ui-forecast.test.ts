@@ -131,8 +131,10 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   await tick();
   assert.ok(live.cards() > 0);
   assert.doesNotMatch(live.view.textContent!, /Gust exposure/);
-  const stressBefore = live.view.querySelectorAll(".planner-options article:first-child .voyage-stress li").length;
+  const stressBefore = Array.from(live.view.querySelectorAll(".planner-options article:first-child .voyage-stress li"), li => li.textContent);
   const rankingBefore = Array.from(live.view.querySelectorAll(".planner-options article h2"), h => h.textContent);
+  const arrivalBefore = live.view.querySelector(".planner-options article.selected")!.textContent!.match(/Arrive [^U]+/)?.[0];
+  const trackBefore = live.view.querySelector("polyline.option-track[stroke-width='4'], polyline[stroke-width='4']")?.getAttribute("points");
 
   const gustRequest = (windKn: number, gustKn: number): typeof fetch => async url => {
     const time = Array.from({ length: 120 }, (_, i) => (start + i * hour) / 1000);
@@ -164,15 +166,20 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   const section = selected.querySelector(".voyage-gust-fixture")!;
   assert.ok(section);
   assert.match(section.textContent!, /Peak sampled sustained wind 10.0 kn/);
-  assert.match(section.textContent!, /Peak preceding-hour gust interval 18.0 kn/);
-  assert.match(section.textContent!, /Gust coverage \d+\/\d+/);
+  assert.match(section.textContent!, /Peak preceding-hour gust interval 18.0 kn sampled-cell\/time-envelope maximum/);
+  assert.match(section.textContent!, /Gust coverage \d+\/\d+ sampled cell-intervals/);
+  assert.match(section.textContent!, /partial/);
+  assert.match(section.textContent!, /unproven intersample coverage/);
+  assert.match(section.textContent!, /Coverage between samples is unknown/);
   assert.match(section.textContent!, /Forecast advisory only/);
   assert.match(section.textContent!, /No vessel-specific gust threshold, safety clearance, probability of a safe passage/);
   assert.match(section.textContent!, /Independent sustained-wind \+10 kn sensitivity/);
   assert.doesNotMatch(section.textContent!, /safe to sail|reef|probability safe/i);
   assert.equal(view.querySelectorAll(".voyage-gust-fixture").length, 1);
-  assert.equal(view.querySelectorAll(".planner-options article:first-child .voyage-stress li").length, stressBefore);
+  assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article:first-child .voyage-stress li"), li => li.textContent), stressBefore);
   assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article h2"), h => h.textContent), rankingBefore);
+  assert.equal(view.querySelector(".planner-options article.selected")!.textContent!.match(/Arrive [^U]+/)?.[0], arrivalBefore);
+  assert.equal(view.querySelector("polyline[stroke-width='4']")?.getAttribute("points"), trackBefore);
 
   storage.set(plannerKey, failed.serialized);
   const failing = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
@@ -181,7 +188,9 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   assert.doesNotMatch(failing.querySelector(".voyage-gust-fixture")!.textContent!, /Peak sustained 30/);
 
   const ordinary = plannerView(document, async () => assert.fail("unexpected download"), () => start);
-  ordinary.querySelector<HTMLButtonElement>(".cached")!.click();
+  assert.equal(ordinary.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
   assert.doesNotMatch(ordinary.textContent!, /Gust exposure/);
   ordinary.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await tick();
+  assert.equal(calls, 0);
 });

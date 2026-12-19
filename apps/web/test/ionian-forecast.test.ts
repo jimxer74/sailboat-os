@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { parseHTML } from "linkedom";
 import { forecastView } from "../src/forecast-view.ts";
-import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastKey, forecastSources, hour, parseBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
+import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
 
 const start = Date.UTC(2026, 11, 13, 20);
 function response(field: string, unit: string, hours: number[]) {
@@ -124,7 +124,7 @@ test("live ICON Global URLs stay sustained-only while the candidate request adds
 
 test("candidate gust fixtures parse independently and never treat generationtime_ms as issue time", async () => {
   const hours = 48;
-  const gusts = Array.from({ length: hours }, (_, i) => i === 47 ? 31.1 : 18);
+  const gusts = Array.from({ length: hours }, (_, i) => i === 47 ? 21 : 18);
   const request: typeof fetch = async url => {
     assert.equal(String(url).includes("open-meteo.com"), true);
     if (String(url) === candidateGustSources(marine, 2).wind) {
@@ -140,7 +140,7 @@ test("candidate gust fixtures parse independently and never treat generationtime
   assert.equal(gust.quality, "known");
   assert.equal(gust.interval, "preceding-hour-maximum");
   assert.equal(gust.unit, "kn");
-  assert.equal(gust.values.get(probeStart + 47 * hour), 31.1);
+  assert.equal(gust.values.get(probeStart + 47 * hour), 21);
   assert.equal(gust.retrieved, probeStart);
   assert.equal(gust.modelIssueTime, "unknown");
   assert.equal(gust.nativeResolution, "unknown");
@@ -154,9 +154,13 @@ test("missing, partial and malformed gusts leave usable sustained wind and never
   const candidate = candidateGustSources(marine, 2);
   const waves = marine.map((point, location_id) => directionalCell(point, hours, undefined, location_id ? { location_id } : {}));
   const baseWind = marine.map((point, location_id) => directionalCell(point, hours, Array.from({ length: hours }, () => 20), location_id ? { location_id } : {}));
-  const parse = (wind: unknown, windSource = candidate.wind) => parseBatch({
+  const parse = (wind: unknown, windSource = candidate.wind) => parseFixtureGustBatch({
     retrieved: probeStart, windSource, waveSource: candidate.waves, wind, waves,
-  }, marine, true, 2);
+  }, marine, 2);
+
+  assert.throws(() => parseBatch({
+    retrieved: probeStart, windSource: candidate.wind, waveSource: candidate.waves, wind: baseWind, waves,
+  }, marine, true, 2), /Unknown forecast source/);
 
   const known = parse(baseWind);
   assert.equal(known[0].gust?.quality, "known");

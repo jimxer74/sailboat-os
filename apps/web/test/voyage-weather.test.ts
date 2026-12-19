@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastSources, hour, parseBatch } from "../src/ionian-forecast.ts";
+import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastSources, hour, parseBatch, parseFixtureGustBatch } from "../src/ionian-forecast.ts";
 import { exposure, planTrip, relativeAngle } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
 import { currentField, forecastField, nearestWindCell, plannerKey, plannerPoints } from "../src/voyage-weather.ts";
@@ -227,7 +227,8 @@ test("legacy and candidate planner caches keep expiry, source checks and unknown
   assert.ok(nearestWindCell(legacy, plannerPoints[0]));
 
   const candidate = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest(18), () => start, 5);
-  const enabled = parseBatch(JSON.parse(candidate.serialized), plannerPoints, true, 5);
+  assert.throws(() => parseBatch(JSON.parse(candidate.serialized), plannerPoints, true, 5), /Unknown forecast source/);
+  const enabled = parseFixtureGustBatch(JSON.parse(candidate.serialized), plannerPoints, 5);
   assert.equal(enabled[0].gust?.quality, "known");
   assert.equal(enabled[0].gust?.values.get(start + 8 * hour), 18);
   assert.equal(forecastField(enabled, tomorrow, start)(0, 4, 8)?.wind, 10);
@@ -235,7 +236,7 @@ test("legacy and candidate planner caches keep expiry, source checks and unknown
   assert.equal(forecastSources(plannerPoints, true, 5).wind.includes("wind_gusts_10m"), false);
 
   const malformed = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest("bad"), () => start, 5);
-  const broken = parseBatch(JSON.parse(malformed.serialized), plannerPoints, true, 5);
+  const broken = parseFixtureGustBatch(JSON.parse(malformed.serialized), plannerPoints, 5);
   assert.equal(broken[0].gust?.quality, "invalid");
   assert.equal(forecastField(broken, tomorrow, start)(0, 4, 8)?.wind, 10);
 
@@ -266,10 +267,15 @@ test("offline reload of legacy and candidate caches performs no fetch", async ()
 
   const candidate = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest(22), () => start, 5);
   storage.set(plannerKey, candidate.serialized);
-  const candidateView = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
-  assert.equal(candidateView.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
-  candidateView.querySelector<HTMLButtonElement>(".cached")!.click();
+  const ordinaryCandidate = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  assert.equal(ordinaryCandidate.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
+  assert.equal(calls, 0, "ordinary reload rejects candidate cache without fetching");
+  assert.doesNotMatch(ordinaryCandidate.textContent!, /Gust exposure/);
+
+  const fixtureView = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  assert.equal(fixtureView.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  fixtureView.querySelector<HTMLButtonElement>(".cached")!.click();
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(calls, 0, "offline reload performs no fetch");
-  assert.match(candidateView.textContent!, /Downloaded forecast/);
-  assert.doesNotMatch(candidateView.textContent!, /Gust exposure/);
+  assert.match(fixtureView.textContent!, /Downloaded forecast/);
 });

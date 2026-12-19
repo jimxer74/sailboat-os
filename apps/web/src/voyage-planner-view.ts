@@ -7,7 +7,7 @@ import { reasons, replayRoute, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
-import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
+import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, parseFixtureGustBatch, type Forecast } from "./ionian-forecast";
 import { currentField, forecastField, plannerKey, samplingPoints } from "./voyage-weather";
 import type { CurrentField } from "./voyage-current";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
@@ -242,7 +242,7 @@ function map(options: { label: string; route: Route }[], selected: number, forec
 function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
   locate: typeof position, replay: ReturnType<typeof planTrip>["replay"]) {
   const exposure = assessRouteGustExposure(route, batch, midnight, locate);
-  const peak = exposure.peakKn === undefined ? "unknown" : exposure.peakKn.toFixed(1) + " kn";
+  const peak = exposure.peakKn === undefined ? "unknown" : exposure.peakKn.toFixed(1) + " kn sampled-cell/time-envelope maximum";
   const stressed = replayRoute(route, replay, { label: "Sustained wind +10 kn", wind: 10 });
   const replayText = stressed.status === "met"
     ? `Completed · Arrive ${clock(stressed.arrival)} UTC · Peak sustained ${stressed.peakWind.toFixed(1)} kn`
@@ -252,7 +252,7 @@ function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
   return `<section class="voyage-gust-fixture">
     <h3>Gust exposure · fixture advisory</h3>
     <p>Peak sampled sustained wind ${route.peakWind.toFixed(1)} kn. Peak preceding-hour gust interval ${peak}.</p>
-    <p>Gust coverage ${exposure.covered}/${exposure.required} mapped cell-intervals · ${exposure.status} · spatial ${exposure.spatial}${exposure.unmapped ? " · " + exposure.unmapped + " unmapped samples" : ""}.</p>
+    <p>Gust coverage ${exposure.covered}/${exposure.required} sampled cell-intervals · ${exposure.status} · spatial ${exposure.spatial}${exposure.unmapped ? " · " + exposure.unmapped + " unmapped samples" : ""}${exposure.unprovenLegs ? " · " + exposure.unprovenLegs + " legs with unproven intersample coverage" : ""}.</p>
     <p>${exposure.note} Model issue time unknown. Native temporal resolution unknown. Retrieval ${new Date(batch[0].retrieved).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown"} UTC.</p>
     <p>Independent sustained-wind +10 kn sensitivity · waves and gusts unchanged · ${replayText}. This is not a coherent severe-weather forecast.</p>
     <p>Forecast advisory only. No vessel-specific gust threshold, safety clearance, probability of a safe passage, or heavy-weather equipment advice.</p>
@@ -430,7 +430,10 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const raw = doc.defaultView?.localStorage.getItem(cacheKey);
       if (raw) {
         const data = JSON.parse(raw);
-        const batch = parseBatch(data, plannerPoints, true, data.windSource?.includes("forecast_days=5&") ? 5 : 2);
+        const days = data.windSource?.includes("forecast_days=5&") ? 5 : 2;
+        const batch = gustFixture?.fixture && String(data.windSource ?? "").includes("wind_gusts_10m")
+          ? parseFixtureGustBatch(data, plannerPoints, days)
+          : parseBatch(data, plannerPoints, true, days);
         forecastField(batch, 0, now(), grid?.position);
         saved = batch;
         cached.disabled = false;
