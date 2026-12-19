@@ -7,7 +7,7 @@ import { reasons, replayRoute, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
-import { cacheAge, candidateGustHorizonPolicy, downloadBatch, forecastDaysFromWindSource, hasDirections, hour, parseBatch, parseFixtureGustBatch, type Forecast } from "./ionian-forecast";
+import { batchGustHorizonPolicy, cacheAge, candidateGustHorizonPolicy, downloadBatch, forecastDaysFromWindSource, hasDirections, hour, parseBatch, parseFixtureGustBatch, type Forecast } from "./ionian-forecast";
 import { currentField, forecastField, plannerKey, samplingPoints } from "./voyage-weather";
 import type { CurrentField } from "./voyage-current";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
@@ -241,9 +241,11 @@ function map(options: { label: string; route: Route }[], selected: number, forec
 
 function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
   locate: typeof position, replay: ReturnType<typeof planTrip>["replay"]) {
-  const exposure = assessRouteGustExposure(route, batch, midnight, locate);
-  const policy = candidateGustHorizonPolicy(batch[0]?.gust?.source);
-  const peak = exposure.peakKn === undefined ? "unknown" : exposure.peakKn.toFixed(1) + " kn sampled-cell/time-envelope maximum";
+  const policy = batchGustHorizonPolicy(batch);
+  const exposure = policy.readiness === "fail-closed"
+    ? undefined : assessRouteGustExposure(route, batch, midnight, locate);
+  const peak = !exposure || exposure.peakKn === undefined
+    ? "unknown" : exposure.peakKn.toFixed(1) + " kn sampled-cell/time-envelope maximum";
   const stressed = replayRoute(route, replay, { label: "Sustained wind +10 kn", wind: 10 });
   const replayText = stressed.status === "met"
     ? `Completed · Arrive ${clock(stressed.arrival)} UTC · Peak sustained ${stressed.peakWind.toFixed(1)} kn`
@@ -258,8 +260,8 @@ function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
   return `<section class="voyage-gust-fixture">
     <h3>Gust exposure · fixture advisory</h3>
     <p>Peak sampled sustained wind ${route.peakWind.toFixed(1)} kn. Peak preceding-hour gust interval ${peak}.</p>
-    <p>Gust coverage ${exposure.covered}/${exposure.required} sampled cell-intervals · ${exposure.status} · spatial ${exposure.spatial}${exposure.unmapped ? " · " + exposure.unmapped + " unmapped samples" : ""}${exposure.unprovenLegs ? " · " + exposure.unprovenLegs + " legs with unproven intersample coverage" : ""}.</p>
-    <p>${exposure.note} Model issue time unknown. Native temporal resolution unknown. Retrieval ${new Date(batch[0].retrieved).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown"} UTC. Provider-reported gust timestamps are preceding-hour interval ends. Longer-lead aggregation remains unresolved.</p>
+    <p>Gust coverage ${!exposure ? "unknown" : `${exposure.covered}/${exposure.required} sampled cell-intervals · ${exposure.status} · spatial ${exposure.spatial}${exposure.unmapped ? " · " + exposure.unmapped + " unmapped samples" : ""}${exposure.unprovenLegs ? " · " + exposure.unprovenLegs + " legs with unproven intersample coverage" : ""}`}.</p>
+    <p>${exposure?.note ?? "Gust exposure failed closed because batch provenance or horizon metadata is missing, mixed or unsupported."} Model issue time unknown. Native temporal resolution unknown. Retrieval ${new Date(batch[0].retrieved).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown"} UTC. Provider-reported gust timestamps are preceding-hour interval ends. Longer-lead aggregation remains unresolved.</p>
     <p>${horizon} Synthetic fixture / modified data. Not a live provider download and not a legal entitlement claim.</p>
     <p>Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> · Source <a href="https://www.dwd.de/" target="_blank" rel="noopener noreferrer">DWD</a> ICON Global · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</p>
     <p>Independent sustained-wind +10 kn sensitivity · waves and gusts unchanged · ${replayText}. This is not a coherent severe-weather forecast.</p>

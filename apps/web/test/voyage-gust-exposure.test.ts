@@ -312,15 +312,65 @@ test("processing instrumentation bounds reused identity work and rejects malform
   const longLegs = Array.from({ length: 31 }, (_, i) => ({
     start: i * 3 + 0.25, end: i * 3 + 3.25, row: i % 2 ? 2 : 12, lane: i % 2 ? 7 : 1,
   }));
-  const exhausted = assessRouteGustExposure(route(longLegs, 0.25), demoBatch(18, "known", 120), midnight);
-  assert.equal(exhausted.status, "invalid");
-  assert.match(exhausted.note, /Interval visits exceed/);
-  assert.ok(exhausted.work.visits > gustProcessingLimits.maxVisits);
-  assert.ok(exhausted.work.nearestComparisons > 0);
+  const supported = assessRouteGustExposure(route(longLegs, 0.25), demoBatch(18, "known", 120), midnight);
+  assert.equal(supported.status, "partial");
+  assert.ok(supported.peakKn !== undefined);
+  assert.ok(supported.work.visits > 360);
+  assert.ok(supported.work.visits <= gustProcessingLimits.maxVisits);
+  assert.equal(supported.work.visits, supported.work.visitAttempts);
+  assert.ok(supported.work.validationChecks > 0);
+  assert.equal(supported.work.nearestComparisons > 0, true);
+  assert.equal(gustProcessingLimits.maxVisits, 960);
+
+  const malformedLast = route([{ start: 6, end: 8, row: 1 }]);
+  (malformedLast.legs as unknown as unknown[])[0] = null;
+  assert.equal(assessRouteGustExposure(malformedLast, demoBatch(), midnight).status, "invalid");
+  const missingEnd = route([{ start: 6, end: 7, row: 1 }, { start: 7, end: 8, row: 2 }]);
+  delete (missingEnd.legs[1] as { endPoint?: unknown }).endPoint;
+  assert.equal(assessRouteGustExposure(missingEnd, demoBatch(), midnight).status, "invalid");
+  const arrayLike = route([{ start: 6, end: 8, row: 1 }]);
+  (arrayLike as { legs: unknown }).legs = { length: 1, 0: arrayLike.legs[0] };
+  assert.equal(assessRouteGustExposure(arrayLike, demoBatch(), midnight).status, "invalid");
+  assert.equal(assessRouteGustExposure(arrayLike, demoBatch(), midnight).work.nearestComparisons, 0);
+
+  const mismatched = demoBatch(18);
+  mismatched[0].gust!.latitude = mismatched[0].wind.latitude + 0.2;
+  mismatched[0].gust!.values.set(midnight + 7 * hour, 99);
+  const mismatch = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), mismatched, midnight);
+  assert.equal(mismatch.peakKn === 99, false);
+  assert.notEqual(mismatch.peakKn, 99);
+  assert.equal(mismatched[0].wind.values.get(midnight + 7 * hour), 10);
+  assert.equal(mismatched[0].waves.values.get(midnight + 7 * hour), 0.5);
+
+  const nearby = demoBatch((row, lane) => 10 + row + lane);
+  nearby[1].wind.latitude = nearby[0].wind.latitude + 0.00004;
+  nearby[1].gust!.latitude = nearby[1].wind.latitude;
+  nearby[1].gust!.values = new Map(nearby[1].gust!.values);
+  for (const time of nearby[1].gust!.values.keys()) nearby[1].gust!.values.set(time, 40);
+  assert.equal(nearby[0].wind.latitude.toFixed(4), nearby[1].wind.latitude.toFixed(4));
+  assert.notEqual(nearby[0].wind.latitude, nearby[1].wind.latitude);
+  const distinct = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), nearby, midnight);
+  assert.ok(distinct.required >= 1);
+  assert.equal(distinct.status, "partial");
 
   const dense = Array.from({ length: 21 }, () => forecastAt(0, 4, 16));
   const counted = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), dense, midnight);
   assert.equal(counted.work.nearestComparisons, 3 * dense.length);
   assert.ok(counted.work.identityFinds > 0);
   assert.ok(counted.work.identityFinds <= 3 * dense.length);
+
+  const boundaryLegs = Array.from({ length: 213 }, (_, i) => ({
+    start: 0.25 + i * 0.5, end: 0.75 + i * 0.5, row: i % 2 ? 2 : 12, lane: i % 2 ? 7 : 1,
+  }));
+  const exact = assessRouteGustExposure(route([...boundaryLegs, { start: 106.75, end: 107, row: 1 }], 0.25), demoBatch(18, "known", 120), midnight);
+  assert.equal(exact.status, "partial");
+  assert.equal(exact.work.visits, 960);
+  assert.equal(exact.work.visitAttempts, 960);
+  const overflowVisit = assessRouteGustExposure(route([...boundaryLegs, { start: 106.75, end: 107.1, row: 1 }], 0.25), demoBatch(18, "known", 120), midnight);
+  assert.equal(overflowVisit.status, "invalid");
+  assert.match(overflowVisit.note, /Interval visits exceed/);
+  assert.equal(overflowVisit.work.visits, 960);
+  assert.equal(overflowVisit.work.visitAttempts, 961);
+  assert.ok(overflowVisit.work.validationChecks > 0);
+  assert.ok(overflowVisit.work.nearestComparisons > 0);
 });

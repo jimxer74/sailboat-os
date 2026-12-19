@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { parseHTML } from "linkedom";
 import { forecastView } from "../src/forecast-view.ts";
-import { cacheAge, candidateGustHorizonPolicy, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastDaysFromWindSource, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
+import { batchGustHorizonPolicy, cacheAge, candidateGustHorizonPolicy, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastDaysFromWindSource, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
 
 const start = Date.UTC(2026, 11, 13, 20);
 function response(field: string, unit: string, hours: number[]) {
@@ -252,6 +252,15 @@ test("provider-shaped candidate fixtures keep midnight timestamps, independent g
   assert.equal(candidateGustHorizonPolicy(forecastSources(marine, true, 3).wind).readiness, "fail-closed");
   assert.equal(candidateGustHorizonPolicy("https://api.open-meteo.com/v1/forecast?forecast_days=4&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&models=icon_global&timeformat=unixtime").readiness, "fail-closed");
   assert.equal(candidateGustHorizonPolicy(undefined).readiness, "fail-closed");
+  const valid = candidateGustSources(marine, 3).wind;
+  assert.equal(candidateGustHorizonPolicy(valid.replace("api.open-meteo.com", "example.invalid")).readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy(valid.replace("/v1/forecast", "/v1/archive")).readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy(valid.replace("models=icon_global", "models=icon_global_extra")).readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy(valid.replace("wind_speed_unit=kn", "wind_speed_unit=km/h")).readiness, "fail-closed");
+  assert.equal(candidateGustHorizonPolicy(valid + "&forecast_days=5").readiness, "fail-closed");
+  assert.equal(forecastDaysFromWindSource(valid + "&forecast_days=2"), undefined);
+  assert.equal(batchGustHorizonPolicy([{ gust: { source: valid } }, { gust: { source: candidateGustSources(marine, 5).wind } }]).readiness, "fail-closed");
+  assert.equal(batchGustHorizonPolicy([{ gust: { source: valid } }, { gust: { source: valid } }]).readiness, "qualified-candidate");
 });
 
 test("converted gust timestamp overflow isolates gusts and keeps usable sustained wind and waves", () => {

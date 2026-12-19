@@ -21,12 +21,40 @@ export function candidateGustSources(points: Point[], days: 2 | 3 | 5 = 2) {
 
 export type GustHorizonReadiness = "qualified-candidate" | "research-fixture" | "fail-closed";
 
-/** Exact forecast_days from a source URL. Never inferred from array length or retrieval time. */
-export function forecastDaysFromWindSource(source: unknown): 2 | 3 | 5 | undefined {
+function canonicalForecastUrl(source: unknown): URL | undefined {
   if (typeof source !== "string") return undefined;
-  const match = /(?:\?|&)forecast_days=(2|3|5)(?:&|$)/.exec(source);
-  if (!match) return undefined;
-  return Number(match[1]) as 2 | 3 | 5;
+  try {
+    const url = new URL(source);
+    if (url.protocol !== "https:" || url.hostname !== "api.open-meteo.com" || url.pathname !== "/v1/forecast")
+      return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+function singleParam(url: URL, name: string) {
+  const values = url.searchParams.getAll(name);
+  return values.length === 1 ? values[0] : undefined;
+}
+
+/** Exact forecast_days from a canonical Open-Meteo forecast URL. Never inferred from array length or retrieval time. */
+export function forecastDaysFromWindSource(source: unknown): 2 | 3 | 5 | undefined {
+  const url = canonicalForecastUrl(source);
+  if (!url) return undefined;
+  const days = singleParam(url, "forecast_days");
+  if (days === "2" || days === "3" || days === "5") return Number(days) as 2 | 3 | 5;
+  return undefined;
+}
+
+function canonicalWindSource(url: URL, gusts: boolean) {
+  return singleParam(url, "timeformat") === "unixtime" &&
+    singleParam(url, "cell_selection") === "sea" &&
+    singleParam(url, "wind_speed_unit") === "kn" &&
+    singleParam(url, "models") === "icon_global" &&
+    singleParam(url, "hourly") === (gusts
+      ? "wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+      : "wind_speed_10m,wind_direction_10m");
 }
 
 /**
@@ -35,13 +63,21 @@ export function forecastDaysFromWindSource(source: unknown): 2 | 3 | 5 | undefin
  * Five-day candidate URLs stay research/fixture only. Unknown or invalid horizons fail closed.
  */
 export function candidateGustHorizonPolicy(source: unknown): { readiness: GustHorizonReadiness; days?: 2 | 3 | 5 } {
-  if (typeof source !== "string" || !source.includes("hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m") ||
-      !source.includes("models=icon_global") || !source.includes("timeformat=unixtime"))
-    return { readiness: "fail-closed" };
+  const url = canonicalForecastUrl(source);
+  if (!url || !canonicalWindSource(url, true)) return { readiness: "fail-closed" };
   const days = forecastDaysFromWindSource(source);
   if (days === 2 || days === 3) return { readiness: "qualified-candidate", days };
   if (days === 5) return { readiness: "research-fixture", days };
   return { readiness: "fail-closed" };
+}
+
+/** Shared candidate source and horizon across a parsed fixture batch. Mixed or missing metadata fails closed. */
+export function batchGustHorizonPolicy(batch: { gust?: { source?: string } }[]): { readiness: GustHorizonReadiness; days?: 2 | 3 | 5 } {
+  if (!Array.isArray(batch) || !batch.length) return { readiness: "fail-closed" };
+  const source = batch[0]?.gust?.source;
+  if (typeof source !== "string" || batch.some(forecast => forecast.gust?.source !== source))
+    return { readiness: "fail-closed" };
+  return candidateGustHorizonPolicy(source);
 }
 export const sources = forecastSources([centre]);
 export const hour = 3600000;

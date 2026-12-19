@@ -10,6 +10,8 @@ export type GustWork = {
   remapReuses: number;
   gustLookups: number;
   visits: number;
+  visitAttempts: number;
+  validationChecks: number;
 };
 
 export type GustExposure = {
@@ -32,8 +34,7 @@ const maxDays = 5;
 const maxLegs = 240;
 const maxBatch = 120;
 const maxSeries = 120;
-/** Three start/mid/end samples over five UTC days. Worst-case sequential visits stay near this bound. */
-const maxVisits = 5 * 24 * 3;
+const maxVisits = 5 * 24 * 8;
 const sampleFractions = [0, 0.5, 1] as const;
 const maxEpoch = 8640000000000000;
 const qualities = new Set<GustQuality>(["known", "partial", "unknown", "invalid"]);
@@ -49,20 +50,17 @@ export const gustProcessingLimits = {
   maxIdentityFinds: maxLegs * sampleFractions.length * maxBatch,
   maxGustLookups: maxVisits,
   maxComparisons: maxLegs * sampleFractions.length * maxBatch * 2,
+  sequentialVisitWorstCase: maxDays * 24 * sampleFractions.length + maxLegs,
 } as const;
 
 const exposureNote = "Sampled-cell/time-envelope maximum only. Coverage between samples is unknown. Retimed route exposure remains unknown. Gust timestamps are preceding-hour interval ends. Hourly output is not proof of independently resolved native maxima.";
 
-function cellId(cell: { latitude: number; longitude: number }) {
-  return cell.latitude.toFixed(4) + "," + cell.longitude.toFixed(4);
-}
-
-function intervalKey(id: string, endUtcMs: number) {
-  return id + "@" + endUtcMs;
+function intervalKey(index: number, endUtcMs: number) {
+  return index + "@" + endUtcMs;
 }
 
 function emptyWork(): GustWork {
-  return { nearestComparisons: 0, identityFinds: 0, remapReuses: 0, gustLookups: 0, visits: 0 };
+  return { nearestComparisons: 0, identityFinds: 0, remapReuses: 0, gustLookups: 0, visits: 0, visitAttempts: 0, validationChecks: 0 };
 }
 
 function failed(status: GustQuality, note: string, work: GustWork = emptyWork()): GustExposure {
@@ -84,21 +82,26 @@ function validSeries(series: Forecast["wind"] | undefined) {
     return false;
   for (const [time, value] of series.values) {
     if (!safeEpoch(time) || time % hour) return false;
-    if (value !== null && (typeof value !== "number" || !Number.isFinite(value))) return false;
+    if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) return false;
   }
   return true;
 }
 
-function validGust(gust: Forecast["gust"]) {
+function validGustShape(gust: Forecast["gust"]) {
   if (!gust) return true;
   if (!finitePoint(gust) || !qualities.has(gust.quality) || gust.interval !== "preceding-hour-maximum" ||
-      gust.unit !== "kn" || !safeEpoch(gust.retrieved) || !(gust.values instanceof Map) ||
-      gust.values.size > maxSeries) return false;
+      gust.unit !== "kn" || !safeEpoch(gust.retrieved) || typeof gust.source !== "string" ||
+      gust.modelIssueTime !== "unknown" || gust.nativeResolution !== "unknown" ||
+      !(gust.values instanceof Map) || gust.values.size > maxSeries) return false;
   for (const [time, value] of gust.values) {
     if (!safeEpoch(time) || time % hour) return false;
     if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) return false;
   }
   return true;
+}
+
+function gustMatchesWind(gust: Forecast["gust"], wind: Forecast["wind"]) {
+  return !gust || (gust.latitude === wind.latitude && gust.longitude === wind.longitude);
 }
 
 function identityFind(batch: Forecast[], wind: Forecast["wind"], work: GustWork) {
@@ -112,7 +115,17 @@ function identityFind(batch: Forecast[], wind: Forecast["wind"], work: GustWork)
 /** Sampled-cell/time-envelope gust maximum. Not a full-route peak or occupancy proof. */
 export function assessRouteGustExposure(route: Route, batch: Forecast[], midnight: number, locate: Locate = position): GustExposure {
   const work = emptyWork();
-  if (!safeEpoch(midnight) || midnight % (24 * hour) || !route?.legs?.length)
+  try {
+    return assessValidated(route, batch, midnight, locate, work);
+  } catch {
+    return failed("invalid", "Route or forecast input is malformed.", work);
+  }
+}
+
+function assessValidated(route: Route, batch: Forecast[], midnight: number, locate: Locate, work: GustWork): GustExposure {
+  work.validationChecks++;
+  if (!safeEpoch(midnight) || midnight % (24 * hour) || !route || typeof route !== "object" ||
+      !Array.isArray(route.legs) || route.legs.length < 1)
     return failed("invalid", "Route timing or forecast midnight is invalid.", work);
   if (!Array.isArray(batch) || batch.length === 0 || batch.length > maxBatch)
     return failed("invalid", "Forecast batch exceeds the bounded cell budget.", work);
@@ -121,27 +134,33 @@ export function assessRouteGustExposure(route: Route, batch: Forecast[], midnigh
   if (!safeEpoch(horizon)) return failed("invalid", "Planning horizon timestamp is invalid.", work);
   if (!Number.isFinite(route.departure) || route.departure < 0)
     return failed("invalid", "Route departure is invalid.", work);
-  if (!Number.isFinite(route.arrival) || Math.abs(route.arrival - route.legs.at(-1)!.end) > 1e-9)
-    return failed("invalid", "Route arrival does not match the final leg.", work);
-
-  for (const forecast of batch) {
-    if (!forecast || typeof forecast !== "object" || !safeEpoch(forecast.retrieved) ||
-        !validSeries(forecast.wind) || !validSeries(forecast.waves) || !validGust(forecast.gust))
-      return failed("invalid", "Forecast batch cell structure, coordinates, timestamps or gust series are invalid.", work);
-  }
-
-  const keys = new Map<string, { forecast: Forecast; end: number }>();
-  let unmapped = 0, mappedSamples = 0, unprovenLegs = 0;
   let previousEnd = route.departure;
-
   for (const [index, leg] of route.legs.entries()) {
-    if (!Number.isFinite(leg.start) || !Number.isFinite(leg.end) || leg.end < leg.start)
-      return failed("invalid", "Leg timestamps are invalid.", work);
+    work.validationChecks++;
+    if (!leg || typeof leg !== "object" || !Number.isFinite(leg.start) || !Number.isFinite(leg.end) ||
+        leg.end < leg.start || !leg.endPoint || typeof leg.endPoint !== "object" ||
+        !Number.isFinite(leg.endPoint.row) || !Number.isFinite(leg.endPoint.lane))
+      return failed("invalid", "Route leg structure or geometry is invalid.", work);
     if (!index && Math.abs(leg.start - route.departure) > 1e-9)
       return failed("invalid", "First leg does not start at the route departure.", work);
     if (index && Math.abs(leg.start - previousEnd) > 1e-9)
       return failed("invalid", "Route timing has a gap or does not progress.", work);
     previousEnd = leg.end;
+  }
+  if (!Number.isFinite(route.arrival) || Math.abs(route.arrival - route.legs[route.legs.length - 1].end) > 1e-9)
+    return failed("invalid", "Route arrival does not match the final leg.", work);
+
+  for (const forecast of batch) {
+    work.validationChecks++;
+    if (!forecast || typeof forecast !== "object" || !safeEpoch(forecast.retrieved) ||
+        !validSeries(forecast.wind) || !validSeries(forecast.waves) || !validGustShape(forecast.gust))
+      return failed("invalid", "Forecast batch cell structure, coordinates, timestamps or gust series are invalid.", work);
+  }
+
+  const keys = new Map<string, { forecast: Forecast; index: number; end: number }>();
+  let unmapped = 0, mappedSamples = 0, unprovenLegs = 0;
+
+  for (const [index, leg] of route.legs.entries()) {
     const startUtc = midnight + Math.round(leg.start * hour);
     const endUtc = midnight + Math.round(leg.end * hour);
     if (!safeEpoch(startUtc) || !safeEpoch(endUtc) || startUtc < midnight || endUtc > horizon)
@@ -152,7 +171,7 @@ export function assessRouteGustExposure(route: Route, batch: Forecast[], midnigh
     const to = leg.endPoint;
     if (!Number.isFinite(from.row) || !Number.isFinite(from.lane) || !Number.isFinite(to.row) || !Number.isFinite(to.lane))
       return failed("invalid", "Route geometry is invalid.", work);
-    const cells = new Map<string, Forecast>();
+    const cells = new Map<number, Forecast>();
     for (const fraction of sampleFractions) {
       const geo = locate(from.row + fraction * (to.row - from.row), from.lane + fraction * (to.lane - from.lane));
       if (!finitePoint(geo)) return failed("invalid", "Mapped sample coordinates are invalid.", work);
@@ -166,21 +185,22 @@ export function assessRouteGustExposure(route: Route, batch: Forecast[], midnigh
           return failed("invalid", "Cell lookups exceed the bounded processing budget.", work);
         if (!owned || !finitePoint(owned.wind)) { unmapped++; continue; }
         mappedSamples++;
-        cells.set(cellId(owned.wind), owned);
+        cells.set(batch.indexOf(owned), owned);
       } else unmapped++;
     }
     // Start/mid/end samples cannot prove occupancy or coverage between samples.
     unprovenLegs++;
     if (!cells.size) continue;
 
-    for (const forecast of cells.values()) {
+    for (const [index, forecast] of cells.entries()) {
       work.remapReuses++;
       for (let cursor = Math.floor(startUtc / hour) * hour; cursor < endUtc; cursor += hour) {
+        work.visitAttempts++;
+        if (work.visits >= maxVisits) return failed("invalid", "Interval visits exceed the bounded processing budget.", work);
         work.visits++;
-        if (work.visits > maxVisits) return failed("invalid", "Interval visits exceed the bounded processing budget.", work);
         const end = cursor + hour;
         if (!safeEpoch(end)) return failed("invalid", "Gust interval timestamp is invalid.", work);
-        keys.set(intervalKey(cellId(forecast.wind), end), { forecast, end });
+        keys.set(intervalKey(index, end), { forecast, index, end });
       }
     }
   }
@@ -201,7 +221,7 @@ export function assessRouteGustExposure(route: Route, batch: Forecast[], midnigh
       return failed("invalid", "Gust-series lookups exceed the bounded processing budget.", work);
     const series = forecast.gust;
     if (!series || series.quality === "unknown") { missing++; continue; }
-    if (series.quality === "invalid") { invalidValues++; continue; }
+    if (series.quality === "invalid" || !gustMatchesWind(series, forecast.wind)) { invalidValues++; continue; }
     const value = series.values.get(end);
     if (value == null) { missing++; continue; }
     if (!Number.isFinite(value) || value < 0) { invalidValues++; continue; }

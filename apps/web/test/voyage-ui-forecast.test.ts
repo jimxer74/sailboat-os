@@ -136,6 +136,12 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   const rankingBefore = Array.from(live.view.querySelectorAll(".planner-options article h2"), h => h.textContent);
   const arrivalBefore = live.view.querySelector(".planner-options article.selected")!.textContent!.match(/Arrive [^U]+/)?.[0];
   const trackBefore = live.view.querySelector("polyline.option-track[stroke-width='4'], polyline[stroke-width='4']")?.getAttribute("points");
+  assert.equal(typeof arrivalBefore, "string");
+  assert.ok(arrivalBefore && arrivalBefore.length > 0);
+  assert.equal(typeof trackBefore, "string");
+  assert.ok(trackBefore && trackBefore.trim().split(/\s+/).length > 0);
+  assert.ok(Array.isArray(stressBefore) && stressBefore.length > 0 && stressBefore.every(item => typeof item === "string" && item.length > 0));
+  assert.ok(Array.isArray(rankingBefore) && rankingBefore.length > 0 && rankingBefore.every(item => typeof item === "string" && item.length > 0));
 
   const gustRequest = (windKn: number, gustKn: number): typeof fetch => async url => {
     const time = Array.from({ length: 120 }, (_, i) => (start + i * hour) / 1000);
@@ -182,22 +188,34 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   assert.match(section.textContent!, /DWD/);
   assert.equal(section.querySelector('a[href="https://creativecommons.org/licenses/by/4.0/"]')?.textContent, "CC BY 4.0");
   assert.match(section.textContent!, /Retimed route exposure remains unknown/);
-  const comfortToggle = live.view.querySelector<HTMLInputElement>('[name="crew-enabled"]')!;
-  assert.ok(comfortToggle);
-  comfortToggle.checked = true;
-  comfortToggle.dispatchEvent(new live.Event("change"));
-  live.submit();
-  await tick();
-  const comfortText = live.view.textContent ?? "";
-  assert.match(comfortText, /No intervals outside crew preferences|outside preferences/);
-  const comfortBefore = live.view.querySelector(".planner-options article.selected")!.textContent;
-  assert.ok(comfortBefore);
   assert.doesNotMatch(section.textContent!, /safe to sail|reef|probability safe/i);
   assert.equal(view.querySelectorAll(".voyage-gust-fixture").length, 1);
   assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article:first-child .voyage-stress li"), li => li.textContent), stressBefore);
   assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article h2"), h => h.textContent), rankingBefore);
   assert.equal(view.querySelector(".planner-options article.selected")!.textContent!.match(/Arrive [^U]+/)?.[0], arrivalBefore);
   assert.equal(view.querySelector("polyline[stroke-width='4']")?.getAttribute("points"), trackBefore);
+  const comfortToggle = live.view.querySelector<HTMLInputElement>('[name="crew-enabled"]')!;
+  assert.ok(comfortToggle);
+  comfortToggle.checked = true;
+  comfortToggle.dispatchEvent(new live.Event("change"));
+  live.submit();
+  await tick();
+  const comfortBefore = live.view.querySelector(".planner-options article.selected")!.textContent;
+  assert.ok(comfortBefore);
+  assert.match(comfortBefore, /No intervals outside crew preferences|outside preferences/);
+  const fixtureComfort = view.querySelector<HTMLInputElement>('[name="crew-enabled"]')!;
+  fixtureComfort.checked = true;
+  fixtureComfort.dispatchEvent(new Event("change"));
+  view.querySelector("form")!.dispatchEvent(new Event("submit"));
+  await tick();
+  const comfortAfter = view.querySelector(".planner-options article.selected")!.textContent;
+  assert.ok(comfortAfter);
+  assert.match(comfortAfter, /No intervals outside crew preferences|outside preferences/);
+  const comfortOrdinary = comfortBefore.match(/No intervals outside crew preferences[^.]*|Longest stretch outside preferences[\s\S]*Total outside preferences [^<]*/)?.[0];
+  const comfortFixture = comfortAfter.match(/No intervals outside crew preferences[^.]*|Longest stretch outside preferences[\s\S]*Total outside preferences [^<]*/)?.[0];
+  assert.ok(comfortOrdinary && comfortOrdinary.length > 0);
+  assert.equal(comfortFixture, comfortOrdinary);
+  assert.equal(view.querySelectorAll(".voyage-gust-fixture").length, 1);
 
   storage.set(plannerKey, failed.serialized);
   const failing = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
@@ -212,28 +230,60 @@ test("ordinary planner stays gust-free while fixture rendering shows separate su
   await tick();
   assert.equal(calls, 0);
 
+  const seen: string[] = [];
+  const ordinaryRefresh = setup(async url => {
+    seen.push(String(url));
+    return request(url);
+  }, () => start);
+  ordinaryRefresh.$(".refresh").click();
+  await tick();
+  await tick();
+  assert.deepEqual(seen, [
+    "https://api.open-meteo.com/v1/forecast?latitude=" + plannerPoints.map(p => p.latitude).join(",") +
+      "&longitude=" + plannerPoints.map(p => p.longitude).join(",") +
+      "&forecast_days=5&timeformat=unixtime&cell_selection=sea&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kn&models=icon_global",
+    seen[1],
+  ]);
+  assert.equal(seen[0].includes("forecast_days=5"), true);
+  assert.equal(seen.every(url => !url.includes("wind_gusts_10m")), true);
+  assert.doesNotMatch(ordinaryRefresh.view.textContent!, /Gust exposure/);
+  assert.ok(ordinaryRefresh.cards() > 0);
+
   for (const days of [2, 3, 5] as const) {
-    const seen: string[] = [];
-    const horizon = setup(async url => {
-      seen.push(String(url));
+    const candidate = await downloadCandidateGustBatch(plannerPoints, async url => {
       const time = Array.from({ length: days * 24 }, (_, i) => (start + i * hour) / 1000);
       const wind = String(url).includes("wind_speed_10m");
       const field = wind ? "wind_speed_10m" : "wave_height";
       const direction = wind ? "wind_direction_10m" : "wave_direction";
       return Response.json(plannerPoints.map((point, location_id) => ({
         ...point, location_id, utc_offset_seconds: 0,
-        hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
-        hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
+        hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s",
+          ...(wind ? { wind_gusts_10m: "kn" } : {}) },
+        hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150),
+          wave_period: time.map(() => 7), ...(wind ? { wind_gusts_10m: time.map(() => 18) } : {}) },
       })).reverse());
-    }, () => start);
-    horizon.$(".refresh").click();
+    }, () => start, days);
+    storage.set(plannerKey, candidate.serialized);
+    const fixture = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+    assert.equal(fixture.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+    fixture.querySelector<HTMLButtonElement>(".cached")!.click();
     await tick();
-    await tick();
-    assert.equal(seen.length, 2);
-    assert.equal(seen.every(url => !url.includes("wind_gusts_10m")), true);
-    assert.doesNotMatch(horizon.view.textContent!, /Gust exposure/);
-    if (days === 5) assert.ok(horizon.cards() > 0);
+    const card = fixture.querySelector(".voyage-gust-fixture")!;
+    assert.ok(card);
+    if (days === 5) assert.match(card.textContent!, /research\/fixture only/);
+    else assert.match(card.textContent!, new RegExp(`Qualified candidate support for the ${days}-day request`));
+    const ordinaryReload = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+    assert.equal(ordinaryReload.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
+    assert.doesNotMatch(ordinaryReload.textContent!, /Gust exposure/);
   }
+
+  const unknown = JSON.parse((await downloadCandidateGustBatch(plannerPoints, gustRequest(10, 18), () => start, 5)).serialized);
+  unknown.windSource = String(unknown.windSource).replace("forecast_days=5", "forecast_days=4");
+  storage.set(plannerKey, JSON.stringify(unknown));
+  const rejected = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  assert.equal(rejected.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
+  assert.doesNotMatch(rejected.textContent!, /Gust exposure/);
+
 });
 
 test("ordinary standard and custom legacy caches remain accepted without gust display", async () => {

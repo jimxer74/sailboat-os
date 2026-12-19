@@ -264,7 +264,7 @@ test("ordinary live downloads stay gust-free for 2-, 3- and 5-day requests", asy
     };
     const live = await downloadBatch(plannerPoints, horizonRequest, () => start, true, false, false, days);
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(seen.length, 2);
+    assert.deepEqual(seen, [forecastSources(plannerPoints, true, days).wind, forecastSources(plannerPoints, true, days).waves]);
     assert.equal(seen.every(url => !url.includes("wind_gusts_10m")), true);
     assert.equal(forecastSources(plannerPoints, true, days).wind.includes("wind_gusts_10m"), false);
     const batch = parseBatch(JSON.parse(live.serialized), plannerPoints, true, days);
