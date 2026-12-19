@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { plannerView } from "../src/voyage-planner-view.ts";
-import { cacheAge, hour } from "../src/ionian-forecast.ts";
-import { plannerPoints } from "../src/voyage-weather.ts";
+import { cacheAge, candidateGustSources, downloadCandidateGustBatch, hour } from "../src/ionian-forecast.ts";
+import { plannerKey, plannerPoints } from "../src/voyage-weather.ts";
 
 const start = Date.UTC(2026, 11, 13);
 // Same shape as the Open-Meteo responses in voyage-weather.test.ts: 48 hourly values from today UTC.
@@ -123,4 +123,65 @@ test("forecast options and advanced controls stay discoverable and report what i
   ui.$("[data-model='sail']").click();
   assert.match(advanced.textContent!, /Now: Sail only/);
   assert.match(ui.view.querySelector(".voyage-flag")!.textContent!, /prototype/i);
+});
+
+test("ordinary planner stays gust-free while fixture rendering shows separate sustained and gust peaks", async () => {
+  const live = setup(request, () => start);
+  live.$(".refresh").click();
+  await tick();
+  assert.ok(live.cards() > 0);
+  assert.doesNotMatch(live.view.textContent!, /Gust exposure/);
+  const stressBefore = live.view.querySelectorAll(".planner-options article:first-child .voyage-stress li").length;
+  const rankingBefore = Array.from(live.view.querySelectorAll(".planner-options article h2"), h => h.textContent);
+
+  const gustRequest = (windKn: number, gustKn: number): typeof fetch => async url => {
+    const time = Array.from({ length: 120 }, (_, i) => (start + i * hour) / 1000);
+    const wind = String(url).includes("wind_speed_10m");
+    const field = wind ? "wind_speed_10m" : "wave_height";
+    const direction = wind ? "wind_direction_10m" : "wave_direction";
+    assert.equal(String(url).includes("wind_gusts_10m"), wind);
+    return Response.json(plannerPoints.map((point, location_id) => ({
+      ...point, location_id, utc_offset_seconds: 0,
+      hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s",
+        ...(wind ? { wind_gusts_10m: "kn" } : {}) },
+      hourly: { time, [field]: time.map(() => wind ? windKn : 0.5), [direction]: time.map(() => 150),
+        wave_period: time.map(() => 7), ...(wind ? { wind_gusts_10m: time.map(() => gustKn) } : {}) },
+    })).reverse());
+  };
+  const same = await downloadCandidateGustBatch(plannerPoints, gustRequest(10, 18), () => start, 5);
+  const failed = await downloadCandidateGustBatch(plannerPoints, gustRequest(20, 28), () => start, 5);
+  assert.equal(candidateGustSources(plannerPoints, 5).wind.includes("wind_gusts_10m"), true);
+
+  const storage = new Map<string, string>([[plannerKey, same.serialized]]);
+  const { document, Event } = parseHTML("<html></html>");
+  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => void storage.set(key, value) } });
+  let calls = 0;
+  const view = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  view.querySelector<HTMLButtonElement>(".cached")!.click();
+  assert.equal(calls, 0);
+  const selected = view.querySelector(".planner-options article.selected")!;
+  const section = selected.querySelector(".voyage-gust-fixture")!;
+  assert.ok(section);
+  assert.match(section.textContent!, /Peak sampled sustained wind 10.0 kn/);
+  assert.match(section.textContent!, /Peak preceding-hour gust interval 18.0 kn/);
+  assert.match(section.textContent!, /Gust coverage \d+\/\d+/);
+  assert.match(section.textContent!, /Forecast advisory only/);
+  assert.match(section.textContent!, /No vessel-specific gust threshold, safety clearance, probability of a safe passage/);
+  assert.match(section.textContent!, /Independent sustained-wind \+10 kn sensitivity/);
+  assert.doesNotMatch(section.textContent!, /safe to sail|reef|probability safe/i);
+  assert.equal(view.querySelectorAll(".voyage-gust-fixture").length, 1);
+  assert.equal(view.querySelectorAll(".planner-options article:first-child .voyage-stress li").length, stressBefore);
+  assert.deepEqual(Array.from(view.querySelectorAll(".planner-options article h2"), h => h.textContent), rankingBefore);
+
+  storage.set(plannerKey, failed.serialized);
+  const failing = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  failing.querySelector<HTMLButtonElement>(".cached")!.click();
+  assert.match(failing.querySelector(".voyage-gust-fixture")!.textContent!, /Wind limit · Leg/);
+  assert.doesNotMatch(failing.querySelector(".voyage-gust-fixture")!.textContent!, /Peak sustained 30/);
+
+  const ordinary = plannerView(document, async () => assert.fail("unexpected download"), () => start);
+  ordinary.querySelector<HTMLButtonElement>(".cached")!.click();
+  assert.doesNotMatch(ordinary.textContent!, /Gust exposure/);
+  ordinary.querySelector("form")!.dispatchEvent(new Event("submit"));
 });

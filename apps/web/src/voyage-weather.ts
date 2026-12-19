@@ -50,6 +50,17 @@ function closest(batch: Forecast[], p: ReturnType<typeof position>, field: "wind
   return best;
 }
 
+/** Same 12 NM nearest-cell rule used by forecast sampling. Gusts reuse the returned wind cell. */
+export function nearestWindCell(batch: Forecast[], point: ReturnType<typeof position>) {
+  return closest(batch, point, "wind");
+}
+
+export function nearestGustSeries(batch: Forecast[], point: ReturnType<typeof position>) {
+  const wind = nearestWindCell(batch, point);
+  if (!wind) return undefined;
+  return batch.find(forecast => forecast.wind === wind)?.gust;
+}
+
 export function currentField(batch: Forecast[], midnight: number, now: number, locate = position): CurrentField {
   validate(batch, midnight, now, locate);
   if (!batch.every(f => f.current)) throw new Error("Refresh with ocean currents enabled to include them in this search.");
