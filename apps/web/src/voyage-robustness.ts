@@ -5,10 +5,12 @@ type Context = ReturnType<typeof planTrip>["replay"];
 type Scenario = { label: string; wind?: number; waves?: number; shift?: number; earlier?: number };
 export type CompletedLegTrace = {
   start: number;
+  inputStart: number;
   end: number;
   from: { row: number; lane: number };
   endPoint: { row: number; lane: number };
   propulsion: Route["legs"][number]["propulsion"];
+  manoeuvreDelay: boolean;
 };
 export const stressMargins = { wind: 5, waves: .5 } as const;
 const cases: Scenario[] = [
@@ -77,6 +79,7 @@ export function replayRouteWithTrace(route: Route, context: Context, scenario: S
   }
   for (const [index, original] of route.legs.entries()) {
     const from = previous?.endPoint ?? { row: 0, lane: 4 };
+    const inputStart = time;
     const result = evaluateLeg(from, original.endPoint, time,
       context.trip, field, original.propulsion, stretch, context.comfort, context.currents,
       context.manoeuvres ? previous : undefined, context.grid, context.model);
@@ -92,7 +95,8 @@ export function replayRouteWithTrace(route: Route, context: Context, scenario: S
     stretch = result.stretch;
     dose += result.dose;
     completedLegs.push({
-      start: previous.start, end: previous.end, from, endPoint: previous.endPoint, propulsion: previous.propulsion,
+      start: previous.start, inputStart, end: previous.end, from, endPoint: previous.endPoint,
+      propulsion: previous.propulsion, manoeuvreDelay: Math.abs(previous.start - inputStart) > 1e-9,
     });
   }
   return { label: scenario.label, status: "met" as const, arrival: time, motorHours, peakWind, peakWave, stretch, dose,
