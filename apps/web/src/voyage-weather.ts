@@ -55,10 +55,15 @@ export function nearestWindCell(batch: Forecast[], point: ReturnType<typeof posi
   return closest(batch, point, "wind");
 }
 
-export function nearestGustSeries(batch: Forecast[], point: ReturnType<typeof position>) {
+/** Same nearest-cell and later-tie rule as nearestWindCell, returning the owning Forecast identity. */
+export function nearestWindForecast(batch: Forecast[], point: ReturnType<typeof position>) {
   const wind = nearestWindCell(batch, point);
   if (!wind) return undefined;
-  return batch.find(forecast => forecast.wind === wind)?.gust;
+  return batch.find(forecast => forecast.wind === wind);
+}
+
+export function nearestGustSeries(batch: Forecast[], point: ReturnType<typeof position>) {
+  return nearestWindForecast(batch, point)?.gust;
 }
 
 export function currentField(batch: Forecast[], midnight: number, now: number, locate = position): CurrentField {

@@ -247,6 +247,32 @@ test("legacy and candidate planner caches keep expiry, source checks and unknown
   assert.throws(() => parseBatch(raw, plannerPoints, true, 5), /Unknown forecast source/);
 });
 
+test("ordinary live downloads stay gust-free for 2-, 3- and 5-day requests", async () => {
+  for (const days of [2, 3, 5] as const) {
+    const seen: string[] = [];
+    const horizonRequest: typeof fetch = async url => {
+      seen.push(String(url));
+      const time = Array.from({ length: days * 24 }, (_, i) => (start + i * hour) / 1000);
+      const wind = String(url).includes("wind_speed_10m");
+      const field = wind ? "wind_speed_10m" : "wave_height";
+      const direction = wind ? "wind_direction_10m" : "wave_direction";
+      return Response.json(plannerPoints.map((point, location_id) => ({
+        ...point, location_id, utc_offset_seconds: 0,
+        hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s" },
+        hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150), wave_period: time.map(() => 7) },
+      })).reverse());
+    };
+    const live = await downloadBatch(plannerPoints, horizonRequest, () => start, true, false, false, days);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(seen, [forecastSources(plannerPoints, true, days).wind, forecastSources(plannerPoints, true, days).waves]);
+    assert.equal(seen.every(url => !url.includes("wind_gusts_10m")), true);
+    assert.equal(forecastSources(plannerPoints, true, days).wind.includes("wind_gusts_10m"), false);
+    const batch = parseBatch(JSON.parse(live.serialized), plannerPoints, true, days);
+    assert.equal(batch[0].gust?.quality, "unknown");
+    assert.equal(forecastField(batch, start, start)(0, 4, 8)?.wind, 10);
+  }
+});
+
 test("offline reload of legacy and candidate caches performs no fetch", async () => {
   const { document } = parseHTML("<html></html>");
   const storage = new Map<string, string>();
