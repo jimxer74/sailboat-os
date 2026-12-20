@@ -83,9 +83,15 @@ function validateReadiness(barriers: readonly Barrier[], dependencies: readonly 
         ids.has(barrier.id) || !categories.includes(barrier.category) ||
         !["synthetic-reviewed", "inapplicable", "unknown"].includes(barrier.applicability) ||
         !["supported", "failed", "unknown"].includes(barrier.condition) ||
-        !Array.isArray(barrier.prerequisites) || !barrier.prerequisites.length || barrier.prerequisites.length > bounds.prerequisites ||
-        !barrier.prerequisites.every(label) || new Set(barrier.prerequisites).size !== barrier.prerequisites.length)
+        !Array.isArray(barrier.prerequisites) || !barrier.prerequisites.length || barrier.prerequisites.length > bounds.prerequisites)
       throw new RangeError("Invalid or duplicate synthetic barrier");
+    const seenPrerequisites = new Set<string>();
+    for (let index = 0; index < barrier.prerequisites.length; index++) {
+      const prerequisite = barrier.prerequisites[index];
+      if (!Object.hasOwn(barrier.prerequisites, index) || !label(prerequisite) || seenPrerequisites.has(prerequisite))
+        throw new RangeError("Invalid or duplicate synthetic prerequisite");
+      seenPrerequisites.add(prerequisite);
+    }
     ids.add(barrier.id);
   }
 }

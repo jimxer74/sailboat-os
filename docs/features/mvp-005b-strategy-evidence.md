@@ -30,7 +30,7 @@ The original samples 20 kn sustained and 33 kn gust in absolute minutes 0–60. 
 | Series drogue | Unknown | Applicability and procedure evidence unresolved |
 | Sea anchor | Unknown | Condition and sea room unresolved |
 
-The inventory uses direct prerequisite IDs with source, revision and review status. An unreviewed prerequisite stays unknown. Known failures and unknown reasons are both retained. Restoring the shared dependency changes both readiness rows and leaves weather comparisons identical. Readiness is an evidence inventory and supplies no deficit credit, clearance, operational procedure or device advice.
+The inventory uses direct prerequisite IDs with source, revision and review status. Prerequisite lists must contain an explicit, unique identifier in every slot. Sparse lists are rejected before readiness is assessed. An unreviewed prerequisite stays unknown. Known failures and unknown reasons are both retained. Restoring the shared dependency changes both readiness rows and leaves weather comparisons identical. Readiness is an evidence inventory and supplies no deficit credit, clearance, operational procedure or device advice.
 
 ## Scope and bounds
 

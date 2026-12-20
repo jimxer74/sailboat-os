@@ -115,3 +115,18 @@ test("AC4: reject malformed and oversized comparison inputs, preserve fixture an
   assert.deepEqual(compareStrategies(fixture), compareStrategies(fixture));
   assert.deepEqual(fixture, before);
 });
+
+test("AC3/4: sparse prerequisites reject and a reviewed dense prerequisite establishes fixture readiness", () => {
+  const available: Dependency = { ...evidence, id: "shared-power", status: "available" };
+  const sparseWithKnownPower = Array<string>(2);
+  sparseWithKnownPower[0] = "shared-power";
+  const sparsePrerequisites = [Array<string>(1), sparseWithKnownPower];
+  for (const prerequisites of sparsePrerequisites) {
+    assert.throws(() => compareStrategies({
+      ...fixture, barriers: [{ ...barriers[0], prerequisites }], dependencies: [available],
+    }), RangeError);
+  }
+  const dense = compareStrategies({ ...fixture, barriers: [barriers[0]], dependencies: [available] });
+  assert.equal(dense.contingencyReadiness[0].status, "available");
+  assert.deepEqual(dense.contingencyReadiness[0].prerequisites, [available]);
+});
