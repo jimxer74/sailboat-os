@@ -1,0 +1,262 @@
+# Build Sailboat OS offline chart packs in CI (shore-side, not on the boat).
+#
+# Manual trigger only (Actions tab -> Build chart packs -> Run workflow).
+# Runs the repo's own builder:
+#   tools/regions/build-charts.sh <region.json>
+#     -> tools/charts/build-pack.sh per pack (Protomaps base extract,
+#        Geofabrik seamarks via osmium, EMODnet contours via GDAL)
+#     -> node tools/charts/package-pack.mjs (zip + catalog snippet)
+# Outputs land in data/charts/artifacts/<id>.zip + <id>.catalog.json and are
+# uploaded as workflow artifacts. Nothing is committed back to the repo.
+# Download the artifacts, copy the zips to the Pi's data/charts/inbox/,
+# then use Install from inbox in the app's Charts panel.
+# Packs are open data, observe-only — never for navigation.
+name: Build chart packs
+
+on:
+  workflow_dispatch:
+    inputs:
+      region_manifest:
+        description: "Region manifest JSON"
+        required: true
+        default: "tools/regions/greece-aegean.json"
+        type: string
+      pack_selection:
+        description: "Which packs from the manifest to build"
+        required: true
+        default: "corridor"
+        type: choice
+        options:
+          - corridor # ionian + peloponnese + aegean-cyclades + crete (Vonitsa -> Crete)
+          - all      # every pack in the manifest
+      protomaps_build:
+        description: "Protomaps daily build URL override (blank = most recent available)"
+        required: false
+        default: ""
+        type: string
+      publish_release:
+        description: "Also attach zips to a GitHub Release (enables catalog download URLs)"
+        required: true
+        default: false
+        type: boolean
+
+# Minimal permissions. contents: write is only exercised by the optional
+# release step; remove it if you never publish releases from this workflow.
+permissions:
+  contents: write
+
+concurrency:
+  group: build-chart-packs
+  cancel-in-progress: false
+
+env:
+  # Pinned go-pmtiles release (asset verified 2026-12-20).
+  PMTILES_CLI_VERSION: "1.31.2"
+  PMTILES_CLI_SHA256: "3ed7dbf4ec2e6dfe5e25b6f70d1ffc932729f93c86db353bf514dd71010a312f"
+  OSM_PBF: ${{ github.workspace }}/.cache/osm/greece-latest.osm.pbf
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Install GIS toolchain
+        # gdal-bin: gdal_contour/gdal_translate. osmium-tool: seamark filter
+        # (build-pack.sh uses osmium but forgets it in its prerequisite check).
+        # tippecanoe 2.49 is in Ubuntu 24.04 universe. zip: package-pack.mjs
+        # shells out to it. Node/python3/curl are preinstalled on the runner.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gdal-bin osmium-tool tippecanoe zip
+          gdal_contour --version
+          osmium --version
+          tippecanoe --version
+          node --version
+
+      - name: Install go-pmtiles CLI (pinned)
+        run: |
+          set -euo pipefail
+          tarball="go-pmtiles_${PMTILES_CLI_VERSION}_Linux_x86_64.tar.gz"
+          curl -fL --retry 3 -o "/tmp/${tarball}" \
+            "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_CLI_VERSION}/${tarball}"
+          echo "${PMTILES_CLI_SHA256}  /tmp/${tarball}" | sha256sum -c -
+          sudo tar -xzf "/tmp/${tarball}" -C /usr/local/bin pmtiles
+          pmtiles version
+
+      - name: Resolve Protomaps build URL
+        # build-pack.sh defaults to a pinned build date (20261209) but
+        # Protomaps prunes daily builds after roughly a week, so the pin
+        # rots. Unless overridden, find the most recent build that exists.
+        id: protomaps
+        env:
+          OVERRIDE: ${{ inputs.protomaps_build }}
+        run: |
+          set -euo pipefail
+          if [ -n "${OVERRIDE}" ]; then
+            url="${OVERRIDE}"
+          else
+            url=""
+            for days_ago in 1 2 3 4 5 6 7; do
+              d="$(date -u -d "${days_ago} days ago" +%Y%m%d)"
+              candidate="https://build.protomaps.com/${d}.pmtiles"
+              if curl -fsI "${candidate}" >/dev/null; then
+                url="${candidate}"
+                break
+              fi
+            done
+            if [ -z "${url}" ]; then
+              echo "::error::No Protomaps daily build found in the last 7 days"
+              exit 1
+            fi
+          fi
+          echo "Using Protomaps build: ${url}"
+          echo "url=${url}" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache key (ISO week)
+        id: week
+        run: echo "week=$(date -u +%G-W%V)" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache Geofabrik Greece extract
+        # Key rolls weekly so seamarks stay reasonably fresh; restore-keys
+        # falls back to last week's extract if this week's isn't cached yet
+        # (the download step then refreshes it if older than 7 days).
+        # EMODnet contours are fetched per-pack inside build-pack.sh, so
+        # there is no whole-DTM file to cache without changing the script.
+        id: osm-cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/osm
+          key: geofabrik-greece-${{ steps.week.outputs.week }}
+          restore-keys: |
+            geofabrik-greece-
+
+      - name: Download Geofabrik Greece extract (if not cached)
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "${OSM_PBF}")"
+          # Refresh if missing or older than 7 days.
+          if [ ! -s "${OSM_PBF}" ] || [ -n "$(find "${OSM_PBF}" -mtime +7 -print)" ]; then
+            curl -fL --retry 3 -o "${OSM_PBF}.tmp" \
+              https://download.geofabrik.de/europe/greece-latest.osm.pbf
+            mv "${OSM_PBF}.tmp" "${OSM_PBF}"
+          fi
+          ls -lh "${OSM_PBF}"
+
+      - name: Select packs
+        # build-charts.sh builds every pack in the manifest it is given, so
+        # for the corridor subset we hand it a filtered copy of the manifest
+        # (same format, fewer packs). No pack logic is reimplemented here.
+        id: select
+        env:
+          MANIFEST: ${{ inputs.region_manifest }}
+          SELECTION: ${{ inputs.pack_selection }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          manifest = os.environ["MANIFEST"]
+          selection = os.environ["SELECTION"]
+          data = json.load(open(manifest))
+          if selection == "corridor":
+              keep = {"ionian", "peloponnese", "aegean-cyclades", "crete"}
+              data["packs"] = [p for p in data["packs"] if p["id"] in keep]
+              missing = keep - {p["id"] for p in data["packs"]}
+              if missing:
+                  raise SystemExit(f"Manifest {manifest} lacks corridor packs: {sorted(missing)}")
+          if not data["packs"]:
+              raise SystemExit("No packs selected")
+          out = ".cache/region-selected.json"
+          os.makedirs(".cache", exist_ok=True)
+          json.dump(data, open(out, "w"), indent=2)
+          ids = " ".join(p["id"] for p in data["packs"])
+          print(f"Selected packs: {ids}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"manifest={out}\n")
+              fh.write(f"pack_ids={ids}\n")
+          PY
+
+      - name: Build chart packs
+        env:
+          PMTILES_BUILD: ${{ steps.protomaps.outputs.url }}
+        run: |
+          set -euo pipefail
+          # Fresh runner => data/charts/<id>/ starts empty, so build-pack.sh's
+          # "skip base.pmtiles if it exists" shortcut cannot serve stale tiles.
+          OSM_PBF="${OSM_PBF}" tools/regions/build-charts.sh "${{ steps.select.outputs.manifest }}"
+
+      - name: Verify packs and summarise
+        id: verify
+        env:
+          PACK_IDS: ${{ steps.select.outputs.pack_ids }}
+        run: |
+          set -euo pipefail
+          fail=0
+          {
+            echo "## Chart packs built"
+            echo ""
+            echo "| Pack | Zip size | SHA-256 |"
+            echo "| --- | ---: | --- |"
+          } >> "${GITHUB_STEP_SUMMARY}"
+          for id in ${PACK_IDS}; do
+            zip="data/charts/artifacts/${id}.zip"
+            snippet="data/charts/artifacts/${id}.catalog.json"
+            if [ ! -s "${zip}" ]; then
+              echo "::error::Missing or empty pack zip: ${zip}"
+              fail=1
+              continue
+            fi
+            if [ ! -s "${snippet}" ]; then
+              echo "::error::Missing catalog snippet: ${snippet}"
+              fail=1
+              continue
+            fi
+            size="$(du -h "${zip}" | cut -f1)"
+            sha="$(sha256sum "${zip}" | cut -d' ' -f1)"
+            echo "${id}: ${size}  sha256=${sha}"
+            echo "| ${id} | ${size} | \`${sha}\` |" >> "${GITHUB_STEP_SUMMARY}"
+          done
+          {
+            echo ""
+            echo "Copy each \`<id>.catalog.json\` sha256/approxMb into \`tools/charts/catalog.json\`."
+            echo "Install: copy zips to the Pi \`data/charts/inbox/\` -> Charts -> Install from inbox."
+            echo "Not for navigation."
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit "${fail}"
+
+      - name: Upload pack artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: chart-packs-${{ inputs.pack_selection }}-${{ github.run_number }}
+          path: |
+            data/charts/artifacts/*.zip
+            data/charts/artifacts/*.catalog.json
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0 # zips are already compressed
+
+      # Optional: publish zips on a GitHub Release so tools/charts/catalog.json
+      # downloadUrl can point at
+      # https://github.com/<owner>/<repo>/releases/download/chart-packs-<date>/<id>.zip
+      # instead of the same-origin /charts/artifacts/ path. The repo is
+      # private, so the boat would need a token to download — inbox install
+      # remains the primary path. Gated off by default.
+      - name: Publish GitHub Release (optional)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACK_IDS: ${{ steps.select.outputs.pack_ids }}
+        run: |
+          set -euo pipefail
+          tag="chart-packs-$(date -u +%Y%m%d)-${{ github.run_number }}"
+          files=""
+          for id in ${PACK_IDS}; do
+            files="${files} data/charts/artifacts/${id}.zip data/charts/artifacts/${id}.catalog.json"
+          done
+          gh release create "${tag}" ${files} \
+            --title "Chart packs ${tag}" \
+            --notes "Offline Sailboat OS chart packs (open data, not for navigation). Built by build-chart-packs workflow run ${{ github.run_number }}."
+          echo "Release: ${tag}" >> "${GITHUB_STEP_SUMMARY}"
