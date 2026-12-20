@@ -234,7 +234,13 @@ test("malformed and oversized inputs fail before replay sampling or fabricated m
     })),
   };
   const openField = { ...context, field() { return { wind: 14, windFrom: 270, wave: 0.5, waveFrom: 270, period: 5 }; } };
-  assert.throws(() => runRetimedResilience(lateRoute, openField, fixture.forecasts, fixtureMidnightUtcMs, locate), RangeError);
+  const late = runRetimedResilience(lateRoute, openField, fixture.forecasts, fixtureMidnightUtcMs, locate);
+  assert.ok(late.rows[0].originalGust.required > 0);
+  assert.equal(late.rows[0].retimedGust.peakKn, undefined);
+  assert.equal(late.rows.at(-1)?.status, "unknown");
+  assert.equal(late.rows.at(-1)?.originalGust.peakKn, undefined);
+  assert.throws(() => runRetimedResilience({ ...lateRoute, arrival: 48 }, openField,
+    fixture.forecasts, fixtureMidnightUtcMs, locate), RangeError);
   try {
     runRetimedResilience(route, context, fixture.forecasts, fixtureMidnightUtcMs, locate, 8);
     assert.fail("budget exhaustion must throw");
@@ -258,7 +264,8 @@ test("manoeuvre traces stay unknown rather than claiming a continuous retimed gu
   assert.equal(matrix.rows[0].status, "met");
   assert.equal(matrix.rows[0].retimedGust.status, "unknown");
   assert.equal(matrix.rows[0].retimedGust.peakKn, undefined);
-  assert.equal(matrix.rows[0].retimedGust.replayCompleted, false);
+  assert.equal(matrix.rows[0].retimedGust.replayCompleted, true);
+  assert.equal(matrix.rows[0].originalGust.replayCompleted, true);
   assert.match(matrix.rows[0].retimedGust.reason ?? "", /manoeuvre delay/);
   assert.notEqual(matrix.rows[0].retimedGust.status, "failed");
 });

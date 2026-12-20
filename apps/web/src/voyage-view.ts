@@ -1,4 +1,5 @@
 import { forecastView } from "./forecast-view";
+import type { VoyageBench } from "./voyage-gust-advisory";
 import { plannerView } from "./voyage-planner-view";
 import { compareRoute, demoRoutes, revisedRoutes, type Candidate, type Comparison, type Passage } from "./voyage";
 import { choices, defaults, edition, maxScenarios, readScenarios, samePlan, writeScenarios, type ScenarioStorage } from "./voyage-scenarios";
@@ -63,7 +64,7 @@ function forecastChange(plan: Passage, baseline: Comparison[]) {
     ${revised.some(r => r.incomplete) ? "<p>Weather gaps prevent a full comparison. ≥ marks confirmed exposure only.</p>" : ""}`;
 }
 
-export function renderVoyage(doc: Document = document, storage?: ScenarioStorage) {
+export function renderVoyage(doc: Document = document, storage?: ScenarioStorage, bench?: VoyageBench) {
   const root = doc.createElement("section");
   root.className = "voyage";
   root.innerHTML = `
@@ -116,8 +117,8 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   const select = (name: string) => root.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
   const read = (name: string) => Number(select(name).value);
   const current = () => ({ departure: read("departure"), speedKn: read("speed"), windLimitKn: read("wind"), waveLimitM: read("wave") });
-  const sampling = forecastView(doc, storage, fetch, Date.now, current);
-  root.querySelector(".voyage-windy")!.after(sampling, forecastView(doc, storage));
+  const sampling = bench ? undefined : forecastView(doc, storage, fetch, Date.now, current);
+  if (sampling) root.querySelector(".voyage-windy")!.after(sampling, forecastView(doc, storage));
   let plans: Passage[] = [];
   try {
     storage ??= doc.defaultView?.localStorage;
@@ -173,7 +174,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   }
   function update() {
     const plan = current();
-    sampling.repaint();
+    sampling?.repaint();
     const exists = plans.some(p => samePlan(p, plan));
     save.disabled = exists || plans.length >= maxScenarios;
     save.textContent = exists ? "Scenario saved" : "Save scenario";
@@ -223,7 +224,7 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   root.querySelector(".voyage-reset")!.addEventListener("click", () => restore(defaults));
   renderSaved();
   update();
-  root.querySelector(".voyage-jump")!.after(plannerView(doc));
+  root.querySelector(".voyage-jump")!.after(plannerView(doc, bench?.request, bench?.now, undefined, bench));
   root.querySelectorAll<HTMLButtonElement>("[data-jump]").forEach(button => button.addEventListener("click", () => {
     const target = root.querySelector<HTMLElement>(button.dataset.jump!);
     target?.scrollIntoView?.({ block: "start" });

@@ -50,24 +50,4 @@ export function buildTwoDayFixture(points: Point[] = fixturePoints) {
   return { sources, forecasts, binding, midnightUtcMs: fixtureMidnightUtcMs, points };
 }
 
-export const maxGustCopyEntries = 2 * 120 * fixtureSlots;
-
-export function perturbGustBatch(batch: Forecast[], addedKn: number, copyBudget = { entries: 0 }): Forecast[] {
-  if (!addedKn) return batch;
-  let pending = 0;
-  for (const forecast of batch) {
-    if (!(forecast.gust?.values instanceof Map)) throw new RangeError("Gust series map is malformed");
-    pending += forecast.gust.values.size;
-  }
-  if (copyBudget.entries + pending > maxGustCopyEntries)
-    throw new RangeError("Gust copy budget exceeded");
-  return batch.map(forecast => {
-    if (!forecast.gust) return forecast;
-    const values = new Map<number, number | null>();
-    for (const [time, value] of forecast.gust.values) {
-      copyBudget.entries++;
-      values.set(time, value == null ? null : value + addedKn);
-    }
-    return { ...forecast, gust: { ...forecast.gust, values } };
-  });
-}
+export { maxGustCopyEntries, perturbGustBatch } from "../../voyage-gust-replay";

@@ -11,6 +11,7 @@ import { batchGustHorizonPolicy, cacheAge, candidateGustHorizonPolicy, downloadB
 import { currentField, forecastField, plannerKey, samplingPoints } from "./voyage-weather";
 import type { CurrentField } from "./voyage-current";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
+import { benchGustInput, gustAdvisory, matchGustInput, type VoyageBench } from "./voyage-gust-advisory";
 import { assessRouteGustExposure } from "./voyage-gust-exposure";
 
 /** Test-only fixture rendering. Ordinary PWA calls omit this argument. */
@@ -269,7 +270,7 @@ function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
   </section>`;
 }
 
-export function plannerView(doc: Document = document, request = fetch, now = Date.now, gustFixture?: GustFixtureView) {
+export function plannerView(doc: Document = document, request = fetch, now = Date.now, gustFixture?: GustFixtureView, bench?: VoyageBench) {
   const root = doc.createElement("section");
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
@@ -424,6 +425,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   }
   arrival.addEventListener("input", () => { chosenDeadline = true; });
   form.querySelector('[name="planner-arriveBy"]')!.addEventListener("input", () => { chosenDeadline = true; });
+  const forecastLabel = bench ? "Simulated bench" : "Forecast";
   let saved: Forecast[] | undefined;
   let mode: "simulation" | "forecast" | "failed" = "simulation";
   let busy = false;
@@ -431,15 +433,21 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   let grid: Corridor | undefined;
   suggestDeadline();
   let plannerPoints = samplingPoints();
-  let cacheKey = plannerKey;
+  const storageKey = bench ? plannerKey + "-simulated-bench" : plannerKey;
+  let cacheKey = storageKey;
+  let savedPairTime: number | undefined;
+  let gustInput: ReturnType<typeof matchGustInput>;
   let pending = false;
   function loadSaved() {
     saved = undefined;
+    gustInput = undefined;
+    savedPairTime = undefined;
     cached.disabled = true;
     try {
       const raw = doc.defaultView?.localStorage.getItem(cacheKey);
       if (raw) {
         const data = JSON.parse(raw);
+        if (!!bench !== (data.simulatedBench === true)) return;
         const days = forecastDaysFromWindSource(data.windSource);
         if (!days) throw new Error("Unknown forecast horizon");
         const candidate = String(data.windSource ?? "").includes("wind_gusts_10m");
@@ -450,6 +458,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           : parseBatch(data, plannerPoints, true, days);
         forecastField(batch, 0, now(), grid?.position);
         saved = batch;
+        if (bench) gustInput = matchGustInput(data.benchGust, plannerPoints, batch, data.wind, now());
+        savedPairTime = gustInput?.retrieved;
         cached.disabled = false;
       }
     } catch { /* Storage is optional and untrusted. */ }
@@ -471,7 +481,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     pending = false;
     plannerPoints = samplingPoints(grid?.position);
     root.querySelector(".sample-count")!.textContent = String(plannerPoints.length);
-    cacheKey = grid ? plannerKey + "-custom" : plannerKey;
+    cacheKey = grid ? storageKey + "-custom" : storageKey;
     loadSaved();
     refresh.disabled = simulate.disabled = false;
     root.querySelector("h1")!.textContent = grid ? "Plan a passage · A → B" : "Plan Preveza → Corfu";
@@ -489,6 +499,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     if (busy) return "Downloading forecast…";
     if (pending) return "Waiting for checked points";
     if (mode === "failed") return "Forecast unavailable · Choose retry, a saved forecast or simulation";
+    if (bench && mode === "forecast") return "Simulated bench · Injected weather";
     return mode === "forecast" ? "Downloaded forecast · Check freshness under Weather source" : "Offline simulation · Not a forecast";
   }
   function summarize() {
@@ -571,6 +582,7 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const retrieved = saved[0].retrieved;
       const last = Math.max(...saved.flatMap(f => Array.from(f.wind.values.keys())
         .filter(t => f.wind.values.get(t) != null && f.waves.values.get(t) != null && hasDirections(f, t))));
+      if (bench) flag.textContent = "Simulated bench · Injected forecast · Never use for navigation";
       state.textContent = `Downloaded ${stamp(retrieved)} UTC · Refresh by ${stamp(retrieved + cacheAge)} UTC · Last wind and wave pair ${stamp(last)} UTC. Coverage varies by location. ${saved[0].current ? "Ocean currents saved." : "No currents in this download."}`;
       if (saved[0].members) state.textContent += " Includes 40 wind members.";
     }
@@ -590,10 +602,22 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
     if (ensemble.checked) state.textContent += " Requesting wind ensemble…";
     try {
       const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked, ensemble.checked, 5);
+      const primary = bench ? JSON.parse(serialized) : undefined;
+      const gust = bench ? await benchGustInput(plannerPoints, bench) : undefined;
+      const previousPair = savedPairTime;
+      gustInput = bench ? matchGustInput(gust, plannerPoints, forecasts, primary.wind, now()) : undefined;
       saved = forecasts;
       busy = false;
       useForecast(true);
-      try { doc.defaultView!.localStorage.setItem(cacheKey, serialized); }
+      try {
+        if (bench && !gustInput && previousPair && now() - previousPair < cacheAge) {
+          state.textContent += " Gust refresh incomplete. Previous paired snapshot retained for offline reload.";
+          return;
+        }
+        const snapshot = bench ? JSON.stringify({ ...primary, simulatedBench: true, benchGust: gustInput ? gust : undefined }) : serialized;
+        doc.defaultView!.localStorage.setItem(cacheKey, snapshot);
+        savedPairTime = gustInput?.retrieved;
+      }
       catch { state.textContent += " Available only in this tab."; }
     } catch {
       mode = "failed";
@@ -701,10 +725,10 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
           <p>Continuous sailing. Daily distance uses each leg’s average speed.</p>`;
         const locate = grid?.position ?? position;
         if (chosen) endpoints.preview([locate(0, 4), ...chosen.legs.map(l => locate(l.endPoint.row, l.endPoint.lane))],
-          `${sample ? "Forecast" : "Simulation"} · ${chosen.miles.toFixed(1)} NM · Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC`);
+          `${sample ? forecastLabel : "Simulation"} · ${chosen.miles.toFixed(1)} NM · Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC`);
         else endpoints.preview([], status.textContent ?? "No route found. Review the search details and limits below.");
         picked = chosen && { label: `Option ${selected + 1} · ${options[selected].label}`,
-          route: chosen, text: `Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC · ${hours(chosen.arrival - chosen.departure)} underway · ${chosen.miles.toFixed(1)} NM · ${sample ? "Forecast" : "Simulation"}` };
+          route: chosen, text: `Leave ${stamp(chosen.departure)} · Arrive ${stamp(chosen.arrival)} UTC · ${hours(chosen.arrival - chosen.departure)} underway · ${chosen.miles.toFixed(1)} NM · ${sample ? forecastLabel : "Simulation"}` };
         note = "No option found · See the reason and next steps below the search.";
         choose = (index, from = "card") => {
           selected = index;
@@ -760,6 +784,8 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             ${oppositionSummary(route)}
             <p>${route.turns} changes of grid direction · ${sample || sailing ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>
             ${scenarioDetails(checks[index], !!comfort, propulsion === "fallback")}
+            ${!gustFixture && index === selected && sample
+              ? gustAdvisory(route, replay, Date.parse(date.value + "T00:00:00Z"), gustInput, now(), !!bench) : ""}
             ${gustFixture?.fixture && index === selected && sample && saved
               ? gustFixtureSection(route, saved, Date.parse(date.value + "T00:00:00Z"), locate, replay) : ""}`;
           const button = doc.createElement("button");
