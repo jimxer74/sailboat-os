@@ -68,13 +68,21 @@ jobs:
         # (build-pack.sh uses osmium but forgets it in its prerequisite check).
         # tippecanoe 2.49 is in Ubuntu 24.04 universe. zip: package-pack.mjs
         # shells out to it. Node/python3/curl are preinstalled on the runner.
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
+          set -euxo pipefail
+          # All three GIS packages live in Ubuntu 'universe'; make sure the
+          # component is enabled before updating (no-op if already enabled).
+          sudo add-apt-repository -y universe || true
           sudo apt-get update
+          apt-cache policy gdal-bin osmium-tool tippecanoe zip
           sudo apt-get install -y --no-install-recommends \
             gdal-bin osmium-tool tippecanoe zip
-          gdal_contour --version
-          osmium --version
-          tippecanoe --version
+          command -v gdal_contour osmium tippecanoe node
+          gdal_contour --version || true
+          osmium --version || true
+          tippecanoe --version || true
           node --version
 
       - name: Install go-pmtiles CLI (pinned)
@@ -186,6 +194,9 @@ jobs:
           set -euo pipefail
           # Fresh runner => data/charts/<id>/ starts empty, so build-pack.sh's
           # "skip base.pmtiles if it exists" shortcut cannot serve stale tiles.
+          # Scripts may lack the executable bit in git (authored on Windows);
+          # set it here so direct invocation cannot fail with Permission denied.
+          chmod +x tools/regions/build-charts.sh tools/charts/build-pack.sh
           OSM_PBF="${OSM_PBF}" tools/regions/build-charts.sh "${{ steps.select.outputs.manifest }}"
 
       - name: Verify packs and summarise
