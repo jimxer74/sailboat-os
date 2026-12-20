@@ -118,7 +118,7 @@ test("multiple cells, missing values, invalid gusts and midnight rollover stay e
   assert.equal(multi.peakKn, 20);
   assert.equal(multi.status, "partial");
 
-  const missing = demoBatch(18);
+  const missing = demoBatch(18, "partial");
   for (const cell of missing) cell.gust!.values.set(midnight + 9 * hour, null);
   const gap = assessRouteGustExposure(route([{ start: 8, end: 10, row: 1 }]), missing, midnight);
   assert.equal(gap.status, "partial");
@@ -190,12 +190,14 @@ test("provider-shaped 48/72/120-slot horizons use midnight timestamps and leave 
     assert.equal(straddle.peakKn, 24);
 
     const trailing = providerBatch((_r, _l, i) => i === slots - 1 ? null : 18, slots);
+    for (const cell of trailing) cell.gust!.quality = "partial";
     const trailingLast = assessRouteGustExposure(route([{ start: lastSupportedStart, end: lastSupportedEnd, row: 1 }]), trailing, midnight);
     assert.equal(trailingLast.status, "unknown");
     assert.equal(trailingLast.peakKn, undefined);
     assert.equal(trailing[0].wind.values.get(midnight + lastSupportedEnd * hour), 10);
 
     const gapped = providerBatch((_r, _l, i) => i === 10 ? null : 18, slots);
+    for (const cell of gapped) cell.gust!.quality = "partial";
     const gap = assessRouteGustExposure(route([{ start: 9, end: 11, row: 1 }]), gapped, midnight);
     assert.equal(gap.status, "partial");
     assert.ok(gap.covered < gap.required);
@@ -321,6 +323,10 @@ test("processing instrumentation bounds reused identity work and rejects malform
   assert.ok(supported.work.validationChecks > 0);
   assert.equal(supported.work.nearestComparisons > 0, true);
   assert.equal(gustProcessingLimits.maxVisits, 960);
+  assert.equal("sequentialVisitWorstCase" in gustProcessingLimits, false);
+  assert.equal(gustProcessingLimits.maxComparisons, 172800);
+  assert.ok(supported.work.seriesEntryChecks > 0);
+  assert.ok(supported.work.seriesEntryChecks <= gustProcessingLimits.maxSeriesEntryChecks);
 
   const malformedLast = route([{ start: 6, end: 8, row: 1 }]);
   (malformedLast.legs as unknown as unknown[])[0] = null;
@@ -333,25 +339,64 @@ test("processing instrumentation bounds reused identity work and rejects malform
   assert.equal(assessRouteGustExposure(arrayLike, demoBatch(), midnight).status, "invalid");
   assert.equal(assessRouteGustExposure(arrayLike, demoBatch(), midnight).work.nearestComparisons, 0);
 
-  const mismatched = demoBatch(18);
-  mismatched[0].gust!.latitude = mismatched[0].wind.latitude + 0.2;
-  mismatched[0].gust!.values.set(midnight + 7 * hour, 99);
-  const mismatch = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), mismatched, midnight);
-  assert.equal(mismatch.peakKn === 99, false);
-  assert.notEqual(mismatch.peakKn, 99);
-  assert.equal(mismatched[0].wind.values.get(midnight + 7 * hour), 10);
-  assert.equal(mismatched[0].waves.values.get(midnight + 7 * hour), 0.5);
+  const matching = demoBatch(18);
+  const sampledOwner = nearestWindForecast(matching, position(0, 4));
+  const sampledIndex = matching.findIndex(cell => cell === sampledOwner);
+  assert.ok(sampledIndex >= 0);
+  const positive = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), matching, midnight);
+  assert.equal(positive.status, "partial");
+  assert.equal(positive.peakKn, 18);
+  assert.ok(positive.sampledCells.includes(sampledIndex));
 
-  const nearby = demoBatch((row, lane) => 10 + row + lane);
-  nearby[1].wind.latitude = nearby[0].wind.latitude + 0.00004;
-  nearby[1].gust!.latitude = nearby[1].wind.latitude;
-  nearby[1].gust!.values = new Map(nearby[1].gust!.values);
-  for (const time of nearby[1].gust!.values.keys()) nearby[1].gust!.values.set(time, 40);
-  assert.equal(nearby[0].wind.latitude.toFixed(4), nearby[1].wind.latitude.toFixed(4));
-  assert.notEqual(nearby[0].wind.latitude, nearby[1].wind.latitude);
-  const distinct = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), nearby, midnight);
-  assert.ok(distinct.required >= 1);
+  const mismatched = demoBatch(18);
+  mismatched[sampledIndex].gust!.latitude = mismatched[sampledIndex].wind.latitude + 0.2;
+  mismatched[sampledIndex].gust!.values.set(midnight + 7 * hour, 99);
+  const mismatch = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), mismatched, midnight);
+  assert.equal(mismatch.status, "invalid");
+  assert.equal(mismatch.peakKn, undefined);
+  assert.ok(mismatch.sampledCells.includes(sampledIndex));
+  assert.equal(mismatched[sampledIndex].wind.values.get(midnight + 7 * hour), 10);
+  assert.equal(mismatched[sampledIndex].waves.values.get(midnight + 7 * hour), 0.5);
+
+  const origin = position(0, 4);
+  const nearbyPoint = { latitude: origin.latitude + 0.00004, longitude: origin.longitude };
+  assert.equal(origin.latitude.toFixed(4), nearbyPoint.latitude.toFixed(4));
+  assert.notEqual(origin.latitude, nearbyPoint.latitude);
+  const cellA = forecastAt(0, 4, 22);
+  const cellB = forecastAt(0, 4, 44);
+  cellB.wind = { ...cellB.wind, ...nearbyPoint };
+  cellB.waves = { ...cellB.waves, ...nearbyPoint };
+  cellB.gust = { ...cellB.gust!, ...nearbyPoint };
+  const nearby = [cellA, cellB];
+  const locateNearby = Object.assign((row: number) => row < 0.5 ? origin : nearbyPoint, { levels: 12 });
+  const distinct = assessRouteGustExposure(route([{ start: 8, end: 10, row: 1 }]), nearby, midnight, locateNearby);
+  assert.deepEqual(distinct.sampledCells, [0, 1]);
   assert.equal(distinct.status, "partial");
+  assert.equal(distinct.peakKn, 44);
+  assert.ok(distinct.required >= 2);
+  const locateTie = Object.assign(() => ({
+    latitude: (origin.latitude + nearbyPoint.latitude) / 2, longitude: origin.longitude,
+  }), { levels: 12 });
+  const tied = assessRouteGustExposure(route([{ start: 8, end: 9, row: 1 }]), nearby, midnight, locateTie);
+  assert.deepEqual(tied.sampledCells, [1]);
+  assert.equal(tied.peakKn, 44);
+
+  const lateHorizon = route([{ start: 6, end: 8, row: 1 }, { start: 8, end: 5 * 24 + 1, row: 2 }]);
+  const horizon = assessRouteGustExposure(lateHorizon, demoBatch(), midnight);
+  assert.equal(horizon.status, "invalid");
+  assert.equal(horizon.work.nearestComparisons, 0);
+  assert.equal(horizon.work.identityFinds, 0);
+  assert.equal(horizon.work.visits, 0);
+
+  const retrievalMismatch = demoBatch();
+  retrievalMismatch[0].gust!.retrieved = retrieved + hour;
+  const retrieval = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), retrievalMismatch, midnight);
+  assert.equal(retrieval.status, "invalid");
+  assert.equal(retrieval.work.nearestComparisons, 0);
+
+  const inconsistent = demoBatch(18, "known");
+  inconsistent[0].gust!.values.set(midnight + 7 * hour, null);
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), inconsistent, midnight).status, "invalid");
 
   const dense = Array.from({ length: 21 }, () => forecastAt(0, 4, 16));
   const counted = assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), dense, midnight);

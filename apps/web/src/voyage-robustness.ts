@@ -3,6 +3,13 @@ import { evaluateLeg, type PassageField, type planTrip, type Route } from "./voy
 
 type Context = ReturnType<typeof planTrip>["replay"];
 type Scenario = { label: string; wind?: number; waves?: number; shift?: number; earlier?: number };
+export type CompletedLegTrace = {
+  start: number;
+  end: number;
+  from: { row: number; lane: number };
+  endPoint: { row: number; lane: number };
+  propulsion: Route["legs"][number]["propulsion"];
+};
 export const stressMargins = { wind: 5, waves: .5 } as const;
 const cases: Scenario[] = [
   { label: "Wind +5 kn", wind: stressMargins.wind },
@@ -55,6 +62,41 @@ export function replayRoute(route: Route, context: Context, scenario: Scenario) 
     dose += result.dose;
   }
   return { label: scenario.label, status: "met" as const, arrival: time, motorHours, peakWind, peakWave, stretch, dose };
+}
+
+/** Opt-in completed-leg trace. Default replayRoute callers keep the original result shape. */
+export function replayRouteWithTrace(route: Route, context: Context, scenario: Scenario, maxLegs = 240) {
+  const field = adjusted(context.field, scenario);
+  let time = route.departure, motorHours = 0, dose = 0, peakWind = 0, peakWave = 0;
+  let stretch = emptyStretch;
+  let previous: Route["legs"][number] | undefined;
+  const completedLegs: CompletedLegTrace[] = [];
+  if (!Array.isArray(route.legs) || route.legs.length > maxLegs) {
+    return { label: scenario.label, status: "failed" as const, reason: "track", segment: 0, start: route.departure,
+      completedLegs };
+  }
+  for (const [index, original] of route.legs.entries()) {
+    const from = previous?.endPoint ?? { row: 0, lane: 4 };
+    const result = evaluateLeg(from, original.endPoint, time,
+      context.trip, field, original.propulsion, stretch, context.comfort, context.currents,
+      context.manoeuvres ? previous : undefined, context.grid, context.model);
+    if (typeof result === "string") {
+      return { label: scenario.label, status: result === "gap" ? "unknown" as const : "failed" as const,
+        reason: result, segment: index + 1, start: time, completedLegs };
+    }
+    previous = result.leg;
+    time = previous.end;
+    peakWind = Math.max(peakWind, previous.wind);
+    peakWave = Math.max(peakWave, previous.wave);
+    motorHours += previous.motorHours;
+    stretch = result.stretch;
+    dose += result.dose;
+    completedLegs.push({
+      start: previous.start, end: previous.end, from, endPoint: previous.endPoint, propulsion: previous.propulsion,
+    });
+  }
+  return { label: scenario.label, status: "met" as const, arrival: time, motorHours, peakWind, peakWave, stretch, dose,
+    completedLegs };
 }
 
 export function stressTest(route: Route, context: Context) {

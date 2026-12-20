@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { parseHTML } from "linkedom";
 import { forecastView } from "../src/forecast-view.ts";
-import { batchGustHorizonPolicy, cacheAge, candidateGustHorizonPolicy, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastDaysFromWindSource, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
+import { batchGustHorizonPolicy, bindExpectedGustBatch, cacheAge, candidateGustHorizonPolicy, candidateGustSources, downloadBatch, downloadCandidateGustBatch, exactCandidateGustSource, forecastDaysFromWindSource, forecastKey, forecastSources, hour, parseBatch, parseFixtureGustBatch, parseForecast, rowsAt, sources } from "../src/ionian-forecast.ts";
 
 const start = Date.UTC(2026, 11, 13, 20);
 function response(field: string, unit: string, hours: number[]) {
@@ -293,4 +293,39 @@ test("converted gust timestamp overflow isolates gusts and keeps usable sustaine
   assert.equal(parsed[0].wind.values.get(probeStart), 12);
   assert.equal(parsed[0].waves.values.get(probeStart), 0.6);
   assert.equal(parsed[0].wind.values.get(overflowSeconds * 1000), 12);
+});
+
+test("fixture gust runtime binding requires the exact expected candidate source, retrieval and quality identity", async () => {
+  const days = 2 as const;
+  const expected = candidateGustSources(marine, days).wind;
+  const gusts = Array.from({ length: 48 }, () => 18);
+  const request: typeof fetch = async url => {
+    if (String(url) === expected) {
+      return Response.json(marine.map((point, location_id) => ({
+        ...providerShapedCell(point, 48, gusts, location_id ? { location_id } : {}),
+        latitude: point.latitude, longitude: point.longitude,
+      })));
+    }
+    assert.equal(String(url), candidateGustSources(marine, days).waves);
+    return Response.json(marine.map((point, location_id) => ({
+      ...providerShapedCell(point, 48, gusts, location_id ? { location_id } : {}),
+      latitude: point.latitude, longitude: point.longitude,
+    })));
+  };
+  const { forecasts } = await downloadCandidateGustBatch(marine, request, () => probeStart, days);
+  const bound = bindExpectedGustBatch(forecasts, expected);
+  assert.equal(bound.ok, true);
+  assert.equal(bound.readiness, "qualified-candidate");
+  assert.equal(bound.days, 2);
+  assert.equal(exactCandidateGustSource(expected), true);
+  assert.equal(exactCandidateGustSource(expected + "&timezone=UTC"), false);
+  assert.equal(exactCandidateGustSource(expected.replace("https://", "https://user@")), false);
+  assert.equal(exactCandidateGustSource(expected.replace("api.open-meteo.com", "api.open-meteo.com:444")), false);
+  assert.equal(bindExpectedGustBatch(forecasts, expected + "&timezone=UTC").ok, false);
+  assert.equal(bindExpectedGustBatch(forecasts, candidateGustSources(marine, 3).wind).ok, false);
+  const mixed = forecasts.map((forecast, index) => index ? forecast : { ...forecast, retrieved: forecast.retrieved + hour });
+  assert.equal(bindExpectedGustBatch(mixed, expected).ok, false);
+  const ordinary = parseForecast(fixture());
+  assert.equal(ordinary.gust?.quality, "unknown");
+  assert.equal(ordinary.wind.values.get(start), 0);
 });
