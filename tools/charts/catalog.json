@@ -16,7 +16,7 @@
     {
       "id": "peloponnese",
       "name": "Peloponnese and Saronic approaches",
-      "bbox": [21.0, 36.2, 23.8, 38.5],
+      "bbox": [21.0, 36.2, 24.2, 38.5],
       "approxMb": 220,
       "licence": "Open data — not for navigation",
       "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",
@@ -27,7 +27,7 @@
     {
       "id": "crete",
       "name": "Crete",
-      "bbox": [23.3, 34.7, 26.5, 35.85],
+      "bbox": [23.3, 34.7, 26.5, 36.2],
       "approxMb": 120,
       "licence": "Open data — not for navigation",
       "attribution": "© OpenStreetMap · EMODnet · OpenSeaMap",

@@ -29,13 +29,13 @@
     {
       "id": "peloponnese",
       "name": "Peloponnese and Saronic approaches",
-      "bbox": [21.0, 36.2, 23.8, 38.5],
+      "bbox": [21.0, 36.2, 24.2, 38.5],
       "notes": "Peloponnese through western Attica approaches."
     },
     {
       "id": "crete",
       "name": "Crete",
-      "bbox": [23.3, 34.7, 26.5, 35.85],
+      "bbox": [23.3, 34.7, 26.5, 36.2],
       "notes": "Crete and close islets."
     },
     {
