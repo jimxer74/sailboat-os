@@ -12,6 +12,7 @@ export type GustWork = {
   visits: number;
   visitAttempts: number;
   validationChecks: number;
+  seriesEntryChecks: number;
 };
 
 export type GustExposure = {
@@ -27,6 +28,7 @@ export type GustExposure = {
   interval: "preceding-hour-maximum";
   nativeResolution: "unknown";
   modelIssueTime: "unknown";
+  sampledCells: number[];
   note: string;
 };
 
@@ -50,7 +52,7 @@ export const gustProcessingLimits = {
   maxIdentityFinds: maxLegs * sampleFractions.length * maxBatch,
   maxGustLookups: maxVisits,
   maxComparisons: maxLegs * sampleFractions.length * maxBatch * 2,
-  sequentialVisitWorstCase: maxDays * 24 * sampleFractions.length + maxLegs,
+  maxSeriesEntryChecks: maxBatch * 3 * maxSeries,
 } as const;
 
 const exposureNote = "Sampled-cell/time-envelope maximum only. Coverage between samples is unknown. Retimed route exposure remains unknown. Gust timestamps are preceding-hour interval ends. Hourly output is not proof of independently resolved native maxima.";
@@ -60,12 +62,13 @@ function intervalKey(index: number, endUtcMs: number) {
 }
 
 function emptyWork(): GustWork {
-  return { nearestComparisons: 0, identityFinds: 0, remapReuses: 0, gustLookups: 0, visits: 0, visitAttempts: 0, validationChecks: 0 };
+  return { nearestComparisons: 0, identityFinds: 0, remapReuses: 0, gustLookups: 0, visits: 0, visitAttempts: 0,
+    validationChecks: 0, seriesEntryChecks: 0 };
 }
 
 function failed(status: GustQuality, note: string, work: GustWork = emptyWork()): GustExposure {
   return { status, covered: 0, required: 0, unmapped: 0, unprovenLegs: 0, visits: work.visits, work, spatial: "unmapped",
-    interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown", note };
+    interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown", sampledCells: [], note };
 }
 
 function finitePoint(point: { latitude: number; longitude: number } | undefined) {
@@ -77,26 +80,39 @@ function safeEpoch(value: number) {
   return Number.isSafeInteger(value) && value >= 0 && value <= maxEpoch;
 }
 
-function validSeries(series: Forecast["wind"] | undefined) {
+function validSeries(series: Forecast["wind"] | undefined, work: GustWork) {
   if (!series || !finitePoint(series) || !(series.values instanceof Map) || series.values.size > maxSeries)
     return false;
   for (const [time, value] of series.values) {
+    work.seriesEntryChecks++;
+    work.validationChecks++;
+    if (work.seriesEntryChecks > gustProcessingLimits.maxSeriesEntryChecks) return false;
     if (!safeEpoch(time) || time % hour) return false;
     if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) return false;
   }
   return true;
 }
 
-function validGustShape(gust: Forecast["gust"]) {
+function validGustShape(gust: Forecast["gust"], retrieved: number, work: GustWork) {
   if (!gust) return true;
   if (!finitePoint(gust) || !qualities.has(gust.quality) || gust.interval !== "preceding-hour-maximum" ||
-      gust.unit !== "kn" || !safeEpoch(gust.retrieved) || typeof gust.source !== "string" ||
+      gust.unit !== "kn" || !safeEpoch(gust.retrieved) || gust.retrieved !== retrieved ||
+      typeof gust.source !== "string" || !gust.source ||
       gust.modelIssueTime !== "unknown" || gust.nativeResolution !== "unknown" ||
       !(gust.values instanceof Map) || gust.values.size > maxSeries) return false;
+  let known = 0, missing = 0;
   for (const [time, value] of gust.values) {
+    work.seriesEntryChecks++;
+    work.validationChecks++;
+    if (work.seriesEntryChecks > gustProcessingLimits.maxSeriesEntryChecks) return false;
     if (!safeEpoch(time) || time % hour) return false;
     if (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)) return false;
+    if (value == null) missing++;
+    else known++;
   }
+  if (gust.quality === "known" && (known === 0 || missing > 0)) return false;
+  if (gust.quality === "partial" && (known === 0 || missing === 0)) return false;
+  if (gust.quality === "unknown" && known > 0) return false;
   return true;
 }
 
@@ -105,9 +121,10 @@ function gustMatchesWind(gust: Forecast["gust"], wind: Forecast["wind"]) {
 }
 
 function identityFind(batch: Forecast[], wind: Forecast["wind"], work: GustWork) {
-  for (const forecast of batch) {
+  for (let index = 0; index < batch.length; index++) {
     work.identityFinds++;
-    if (forecast.wind === wind) return forecast;
+    const forecast = batch[index];
+    if (forecast.wind === wind) return { forecast, index };
   }
   return undefined;
 }
@@ -135,6 +152,7 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
   if (!Number.isFinite(route.departure) || route.departure < 0)
     return failed("invalid", "Route departure is invalid.", work);
   let previousEnd = route.departure;
+  const windows: { startUtc: number; endUtc: number }[] = [];
   for (const [index, leg] of route.legs.entries()) {
     work.validationChecks++;
     if (!leg || typeof leg !== "object" || !Number.isFinite(leg.start) || !Number.isFinite(leg.end) ||
@@ -146,25 +164,31 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
     if (index && Math.abs(leg.start - previousEnd) > 1e-9)
       return failed("invalid", "Route timing has a gap or does not progress.", work);
     previousEnd = leg.end;
-  }
-  if (!Number.isFinite(route.arrival) || Math.abs(route.arrival - route.legs[route.legs.length - 1].end) > 1e-9)
-    return failed("invalid", "Route arrival does not match the final leg.", work);
-
-  for (const forecast of batch) {
-    work.validationChecks++;
-    if (!forecast || typeof forecast !== "object" || !safeEpoch(forecast.retrieved) ||
-        !validSeries(forecast.wind) || !validSeries(forecast.waves) || !validGustShape(forecast.gust))
-      return failed("invalid", "Forecast batch cell structure, coordinates, timestamps or gust series are invalid.", work);
-  }
-
-  const keys = new Map<string, { forecast: Forecast; index: number; end: number }>();
-  let unmapped = 0, mappedSamples = 0, unprovenLegs = 0;
-
-  for (const [index, leg] of route.legs.entries()) {
     const startUtc = midnight + Math.round(leg.start * hour);
     const endUtc = midnight + Math.round(leg.end * hour);
     if (!safeEpoch(startUtc) || !safeEpoch(endUtc) || startUtc < midnight || endUtc > horizon)
       return failed("invalid", "Route exceeds the supported five-day planning horizon.", work);
+    windows.push({ startUtc, endUtc });
+  }
+  if (!Number.isFinite(route.arrival) || Math.abs(route.arrival - route.legs[route.legs.length - 1].end) > 1e-9)
+    return failed("invalid", "Route arrival does not match the final leg.", work);
+
+  const retrieved = batch[0]?.retrieved;
+  for (const forecast of batch) {
+    work.validationChecks++;
+    if (!forecast || typeof forecast !== "object" || !safeEpoch(forecast.retrieved) ||
+        forecast.retrieved !== retrieved ||
+        !validSeries(forecast.wind, work) || !validSeries(forecast.waves, work) ||
+        !validGustShape(forecast.gust, forecast.retrieved, work))
+      return failed("invalid", "Forecast batch cell structure, coordinates, timestamps or gust series are invalid.", work);
+  }
+
+  const keys = new Map<string, { forecast: Forecast; index: number; end: number }>();
+  const sampled = new Set<number>();
+  let unmapped = 0, mappedSamples = 0, unprovenLegs = 0;
+
+  for (const [index, leg] of route.legs.entries()) {
+    const { startUtc, endUtc } = windows[index];
     if (endUtc === startUtc) continue;
 
     const from = index ? route.legs[index - 1].endPoint : { row: 0, lane: 4 };
@@ -183,16 +207,17 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
         const owned = identityFind(batch, wind, work);
         if (work.identityFinds > gustProcessingLimits.maxIdentityFinds)
           return failed("invalid", "Cell lookups exceed the bounded processing budget.", work);
-        if (!owned || !finitePoint(owned.wind)) { unmapped++; continue; }
+        if (!owned || !finitePoint(owned.forecast.wind)) { unmapped++; continue; }
         mappedSamples++;
-        cells.set(batch.indexOf(owned), owned);
+        cells.set(owned.index, owned.forecast);
+        sampled.add(owned.index);
       } else unmapped++;
     }
     // Start/mid/end samples cannot prove occupancy or coverage between samples.
     unprovenLegs++;
     if (!cells.size) continue;
 
-    for (const [index, forecast] of cells.entries()) {
+    for (const [cellIndex, forecast] of cells.entries()) {
       work.remapReuses++;
       for (let cursor = Math.floor(startUtc / hour) * hour; cursor < endUtc; cursor += hour) {
         work.visitAttempts++;
@@ -200,16 +225,17 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
         work.visits++;
         const end = cursor + hour;
         if (!safeEpoch(end)) return failed("invalid", "Gust interval timestamp is invalid.", work);
-        keys.set(intervalKey(index, end), { forecast, index, end });
+        keys.set(intervalKey(cellIndex, end), { forecast, index: cellIndex, end });
       }
     }
   }
 
   const required = keys.size;
+  const sampledCells = [...sampled].sort((a, b) => a - b);
   const spatial = mappedSamples === 0 ? "unmapped" : unmapped ? "partial" : "sampled";
   if (!required) {
     return { status: "unknown", covered: 0, required: 0, unmapped, unprovenLegs, visits: work.visits, work, spatial,
-      interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown",
+      interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown", sampledCells,
       note: "No sampled preceding-hour gust intervals. Missing gust evidence is unknown, not zero. Coverage between samples is unknown. Retimed route exposure remains unknown." };
   }
 
@@ -233,7 +259,7 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
   const status: GustQuality = invalidValues ? "invalid" : !covered ? "unknown" : "partial";
   return {
     status, peakKn: status === "invalid" ? undefined : peakKn, covered, required, unmapped, unprovenLegs,
-    visits: work.visits, work, spatial,
+    visits: work.visits, work, spatial, sampledCells,
     interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown",
     note: exposureNote,
   };

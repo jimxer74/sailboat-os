@@ -33,6 +33,36 @@ function canonicalForecastUrl(source: unknown): URL | undefined {
   }
 }
 
+const candidateGustParams = new Set([
+  "latitude", "longitude", "forecast_days", "timeformat", "cell_selection", "hourly", "wind_speed_unit", "models",
+]);
+
+/** Exact candidate gust URL: no userinfo, port, extra query keys or noncanonical metadata. */
+export function exactCandidateGustSource(source: unknown): source is string {
+  const url = canonicalForecastUrl(source);
+  if (!url || url.username || url.password || url.port || url.hash) return false;
+  const keys = [...url.searchParams.keys()];
+  if (keys.length !== candidateGustParams.size || keys.some(key => !candidateGustParams.has(key))) return false;
+  if ([...candidateGustParams].some(name => url.searchParams.getAll(name).length !== 1)) return false;
+  return canonicalWindSource(url, true) && forecastDaysFromWindSource(source) !== undefined;
+}
+
+/** Bind a parsed fixture batch to one exact expected candidate request. Mixed identity fails closed. */
+export function bindExpectedGustBatch(batch: { retrieved?: number; gust?: { source?: string; retrieved?: number } }[],
+    expectedSource: unknown): { ok: boolean; readiness: GustHorizonReadiness; days?: 2 | 3 | 5 } {
+  if (!exactCandidateGustSource(expectedSource) || !Array.isArray(batch) || !batch.length)
+    return { ok: false, readiness: "fail-closed" };
+  const retrieved = batch[0]?.retrieved;
+  if (!Number.isSafeInteger(retrieved) || retrieved! <= 0) return { ok: false, readiness: "fail-closed" };
+  for (const forecast of batch) {
+    if (!forecast || forecast.retrieved !== retrieved || forecast.gust?.source !== expectedSource ||
+        forecast.gust?.retrieved !== retrieved)
+      return { ok: false, readiness: "fail-closed" };
+  }
+  const policy = candidateGustHorizonPolicy(expectedSource);
+  return { ok: policy.readiness !== "fail-closed", ...policy };
+}
+
 function singleParam(url: URL, name: string) {
   const values = url.searchParams.getAll(name);
   return values.length === 1 ? values[0] : undefined;
