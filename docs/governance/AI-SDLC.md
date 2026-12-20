@@ -1,5 +1,7 @@
 # SailboatOS — AI-native SDLC and program governance
 
+> **Amendment note (20 December 2026):** The owner-approved [lightweight governance amendment](lightweight-governance-amendment.md) amends this document. Where this document and the amendment conflict, the amendment prevails. Safety requirements are unchanged. Agents should load [AGENT-EXTRACT.md](AGENT-EXTRACT.md) by default and use this document as the full reference for Tier 2 work and disputes.
+
 **Version:** 1.0 · 18 December 2026  
 **Status:** Operating-model baseline for adoption; tools, controls and workflow setup still require verification.  
 **Accountable owner:** Jani (product owner, sponsor and release authority).  
