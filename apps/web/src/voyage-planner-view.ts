@@ -3,14 +3,18 @@ import { excluded, lanes, levels, passageTimeline, planTrip, position, weather, 
 import { endpointView, projection } from "./voyage-endpoints";
 import { coverage, type Corridor } from "./voyage-corridor";
 import { exampleComfort, type Comfort } from "./voyage-comfort";
-import { reasons, stressTest } from "./voyage-robustness";
+import { reasons, replayRoute, stressTest } from "./voyage-robustness";
 import { compareMembers, ensembleFields, rankEnsemble } from "./voyage-ensemble";
 import { minutes } from "./voyage-manoeuvres";
 import { polar, type Propulsion } from "./voyage-polar";
-import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, type Forecast } from "./ionian-forecast";
+import { cacheAge, downloadBatch, hasDirections, hour, parseBatch, parseFixtureGustBatch, type Forecast } from "./ionian-forecast";
 import { currentField, forecastField, plannerKey, samplingPoints } from "./voyage-weather";
 import type { CurrentField } from "./voyage-current";
 import { relativeAngle, type WeatherField } from "./voyage-planner";
+import { assessRouteGustExposure } from "./voyage-gust-exposure";
+
+/** Test-only fixture rendering. Ordinary PWA calls omit this argument. */
+export type GustFixtureView = { fixture: true };
 
 const clock = (value: number) => {
   const minutes = Math.round(value * 60);
@@ -235,7 +239,27 @@ function map(options: { label: string; route: Route }[], selected: number, forec
     ${coverage(corridor) !== "Natural Earth" ? '<br>Ionian land © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a> · ODbL 1.0' : ""}<br>${at === undefined ? "" : `${corridor ? "" : "Hatching marks simulated exclusions. "}Amber shows ${forecast ? "forecast" : "simulated"} waves at ${clock(at)} UTC. ${forecast ? "Grey sea cells lack coverage. " : ""}The solid line is selected.`}</p>`;
 }
 
-export function plannerView(doc: Document = document, request = fetch, now = Date.now) {
+function gustFixtureSection(route: Route, batch: Forecast[], midnight: number,
+  locate: typeof position, replay: ReturnType<typeof planTrip>["replay"]) {
+  const exposure = assessRouteGustExposure(route, batch, midnight, locate);
+  const peak = exposure.peakKn === undefined ? "unknown" : exposure.peakKn.toFixed(1) + " kn sampled-cell/time-envelope maximum";
+  const stressed = replayRoute(route, replay, { label: "Sustained wind +10 kn", wind: 10 });
+  const replayText = stressed.status === "met"
+    ? `Completed · Arrive ${clock(stressed.arrival)} UTC · Peak sustained ${stressed.peakWind.toFixed(1)} kn`
+    : stressed.status === "unknown"
+      ? `Unknown · Incomplete coverage · Leg ${stressed.segment} starting ${clock(stressed.start)} UTC`
+      : `${reasons[stressed.reason as keyof typeof reasons] ?? stressed.reason} · Leg ${stressed.segment} starting ${clock(stressed.start)} UTC`;
+  return `<section class="voyage-gust-fixture">
+    <h3>Gust exposure · fixture advisory</h3>
+    <p>Peak sampled sustained wind ${route.peakWind.toFixed(1)} kn. Peak preceding-hour gust interval ${peak}.</p>
+    <p>Gust coverage ${exposure.covered}/${exposure.required} sampled cell-intervals · ${exposure.status} · spatial ${exposure.spatial}${exposure.unmapped ? " · " + exposure.unmapped + " unmapped samples" : ""}${exposure.unprovenLegs ? " · " + exposure.unprovenLegs + " legs with unproven intersample coverage" : ""}.</p>
+    <p>${exposure.note} Model issue time unknown. Native temporal resolution unknown. Retrieval ${new Date(batch[0].retrieved).toJSON()?.slice(0, 16).replace("T", " ") ?? "unknown"} UTC.</p>
+    <p>Independent sustained-wind +10 kn sensitivity · waves and gusts unchanged · ${replayText}. This is not a coherent severe-weather forecast.</p>
+    <p>Forecast advisory only. No vessel-specific gust threshold, safety clearance, probability of a safe passage, or heavy-weather equipment advice.</p>
+  </section>`;
+}
+
+export function plannerView(doc: Document = document, request = fetch, now = Date.now, gustFixture?: GustFixtureView) {
   const root = doc.createElement("section");
   root.className = "voyage-planner";
   root.innerHTML = `<p class="voyage-flag">Planning workflow prototype · Simulated weather and exclusions</p>
@@ -406,7 +430,10 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const raw = doc.defaultView?.localStorage.getItem(cacheKey);
       if (raw) {
         const data = JSON.parse(raw);
-        const batch = parseBatch(data, plannerPoints, true, data.windSource?.includes("forecast_days=5&") ? 5 : 2);
+        const days = data.windSource?.includes("forecast_days=5&") ? 5 : 2;
+        const batch = gustFixture?.fixture && String(data.windSource ?? "").includes("wind_gusts_10m")
+          ? parseFixtureGustBatch(data, plannerPoints, days)
+          : parseBatch(data, plannerPoints, true, days);
         forecastField(batch, 0, now(), grid?.position);
         saved = batch;
         cached.disabled = false;
@@ -718,7 +745,9 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
             ${sample || sailing ? `<p>Headwind exposure ${route.headwind.toFixed(1)} kn·h · ${route.legs.filter(l => l.midpoint && relativeAngle(l.midpoint.waveFrom, l.course) < 45).length} of ${route.legs.length} leg midpoints in head seas</p>` : ""}
             ${oppositionSummary(route)}
             <p>${route.turns} changes of grid direction · ${sample || sailing ? "Weighted wave exposure" : "Exposure"} ${route.dose.toFixed(2)} m²h</p>
-            ${scenarioDetails(checks[index], !!comfort, propulsion === "fallback")}`;
+            ${scenarioDetails(checks[index], !!comfort, propulsion === "fallback")}
+            ${gustFixture?.fixture && index === selected && sample && saved
+              ? gustFixtureSection(route, saved, Date.parse(date.value + "T00:00:00Z"), locate, replay) : ""}`;
           const button = doc.createElement("button");
           button.type = "button";
           button.textContent = index === selected ? "Selected on map" : "Show on map";

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { cacheAge, downloadBatch, hour, parseBatch } from "../src/ionian-forecast.ts";
+import { cacheAge, candidateGustSources, downloadBatch, downloadCandidateGustBatch, forecastSources, hour, parseBatch, parseFixtureGustBatch } from "../src/ionian-forecast.ts";
 import { exposure, planTrip, relativeAngle } from "../src/voyage-planner.ts";
 import { plannerView } from "../src/voyage-planner-view.ts";
-import { currentField, forecastField, plannerPoints } from "../src/voyage-weather.ts";
+import { currentField, forecastField, nearestWindCell, plannerKey, plannerPoints } from "../src/voyage-weather.ts";
 
 const start = Date.UTC(2026, 11, 13);
 const tomorrow = start + 24 * hour;
@@ -200,4 +200,82 @@ test("period and wave direction independently change the crew choice at identica
   assert.equal(choose({}), 6);
   assert.equal(choose({ period: 2 }), 8);
   assert.equal(choose({ waveFrom: 320 }), 8);
+});
+
+function gustPlannerRequest(gust: number | null | "omit" | "bad" = 18): typeof fetch {
+  return async url => {
+    const time = Array.from({ length: 120 }, (_, i) => (start + i * hour) / 1000);
+    const wind = String(url).includes("wind_speed_10m");
+    const field = wind ? "wind_speed_10m" : "wave_height";
+    const direction = wind ? "wind_direction_10m" : "wave_direction";
+    const gusts = gust === "omit" ? undefined : time.map(() => gust === "bad" ? -4 : gust);
+    return Response.json(plannerPoints.map((point, location_id) => ({
+      ...point, location_id, utc_offset_seconds: 0, generationtime_ms: 9,
+      hourly_units: { time: "unixtime", [field]: wind ? "kn" : "m", [direction]: "°", wave_period: "s",
+        ...(wind && gusts ? { wind_gusts_10m: "kn" } : {}) },
+      hourly: { time, [field]: time.map(() => wind ? 10 : 0.5), [direction]: time.map(() => 150),
+        wave_period: time.map(() => 7), ...(wind && gusts ? { wind_gusts_10m: gusts } : {}) },
+    })).reverse());
+  };
+}
+
+test("legacy and candidate planner caches keep expiry, source checks and unknown gusts", async () => {
+  const live = await downloadBatch(plannerPoints, request, () => start, true, false, false, 5);
+  const legacy = parseBatch(JSON.parse(live.serialized), plannerPoints, true, 5);
+  assert.equal(legacy[0].gust?.quality, "unknown");
+  assert.equal(forecastField(legacy, tomorrow, start)(0, 4, 8)?.wind, 10);
+  assert.ok(nearestWindCell(legacy, plannerPoints[0]));
+
+  const candidate = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest(18), () => start, 5);
+  assert.throws(() => parseBatch(JSON.parse(candidate.serialized), plannerPoints, true, 5), /Unknown forecast source/);
+  const enabled = parseFixtureGustBatch(JSON.parse(candidate.serialized), plannerPoints, 5);
+  assert.equal(enabled[0].gust?.quality, "known");
+  assert.equal(enabled[0].gust?.values.get(start + 8 * hour), 18);
+  assert.equal(forecastField(enabled, tomorrow, start)(0, 4, 8)?.wind, 10);
+  assert.equal(candidateGustSources(plannerPoints, 5).wind.includes("wind_gusts_10m"), true);
+  assert.equal(forecastSources(plannerPoints, true, 5).wind.includes("wind_gusts_10m"), false);
+
+  const malformed = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest("bad"), () => start, 5);
+  const broken = parseFixtureGustBatch(JSON.parse(malformed.serialized), plannerPoints, 5);
+  assert.equal(broken[0].gust?.quality, "invalid");
+  assert.equal(forecastField(broken, tomorrow, start)(0, 4, 8)?.wind, 10);
+
+  assert.throws(() => forecastField(legacy, tomorrow, start + cacheAge), /expired/);
+  assert.throws(() => forecastField(legacy, tomorrow, start - 1), /expired/);
+  const raw = JSON.parse(live.serialized);
+  raw.windSource = "https://example.invalid/forecast";
+  assert.throws(() => parseBatch(raw, plannerPoints, true, 5), /Unknown forecast source/);
+});
+
+test("offline reload of legacy and candidate caches performs no fetch", async () => {
+  const { document } = parseHTML("<html></html>");
+  const storage = new Map<string, string>();
+  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => void storage.set(key, value),
+  } });
+  const live = await downloadBatch(plannerPoints, request, () => start, true, false, false, 5);
+  storage.set(plannerKey, live.serialized);
+  let calls = 0;
+  const legacyView = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  assert.equal(calls, 0);
+  assert.equal(legacyView.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  legacyView.querySelector<HTMLButtonElement>(".cached")!.click();
+  assert.equal(calls, 0);
+  assert.match(legacyView.textContent!, /Downloaded forecast/);
+  assert.doesNotMatch(legacyView.textContent!, /Gust exposure/);
+
+  const candidate = await downloadCandidateGustBatch(plannerPoints, gustPlannerRequest(22), () => start, 5);
+  storage.set(plannerKey, candidate.serialized);
+  const ordinaryCandidate = plannerView(document, async () => { calls++; return Response.error(); }, () => start);
+  assert.equal(ordinaryCandidate.querySelector<HTMLButtonElement>(".cached")!.disabled, true);
+  assert.equal(calls, 0, "ordinary reload rejects candidate cache without fetching");
+  assert.doesNotMatch(ordinaryCandidate.textContent!, /Gust exposure/);
+
+  const fixtureView = plannerView(document, async () => { calls++; return Response.error(); }, () => start, { fixture: true });
+  assert.equal(fixtureView.querySelector<HTMLButtonElement>(".cached")!.disabled, false);
+  fixtureView.querySelector<HTMLButtonElement>(".cached")!.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 0, "offline reload performs no fetch");
+  assert.match(fixtureView.textContent!, /Downloaded forecast/);
 });

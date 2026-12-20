@@ -9,6 +9,15 @@ export function forecastSources(points: Point[], directional = false, days: 2 | 
     waves: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=wave_height${directional ? ",wave_direction,wave_period" : ""}&models=gwam`,
   };
 }
+/** Candidate ICON Global directional URL including preceding-hour gust maxima. Live acquisition does not use this. */
+export function candidateGustSources(points: Point[], days: 2 | 3 | 5 = 2) {
+  const live = forecastSources(points, true, days);
+  return {
+    ...live,
+    wind: live.wind.replace("hourly=wind_speed_10m,wind_direction_10m",
+      "hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m"),
+  };
+}
 export const sources = forecastSources([centre]);
 export const hour = 3600000;
 export const cacheAge = 6 * hour;
@@ -17,7 +26,14 @@ export const forecastKey = "sailboat-ionian-dwd-v1";
 type Readings = Map<number, number | null>;
 type Series = { latitude: number; longitude: number; values: Readings; direction?: Readings; period?: Readings };
 export const memberCount = 40;
-export type Forecast = { retrieved: number; wind: Series; waves: Series; current?: Series; members?: Series[] };
+export type GustQuality = "known" | "partial" | "unknown" | "invalid";
+/** Gust timestamps are interval ends of preceding-hour maxima. Model issue time and native resolution stay unknown unless supplied. */
+export type GustSeries = {
+  latitude: number; longitude: number; values: Readings; quality: GustQuality;
+  interval: "preceding-hour-maximum"; unit: "kn"; retrieved: number; source: string;
+  modelIssueTime: "unknown"; nativeResolution: "unknown"; runId?: string;
+};
+export type Forecast = { retrieved: number; wind: Series; waves: Series; current?: Series; members?: Series[]; gust?: GustSeries };
 
 function object(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Missing forecast data");
@@ -46,6 +62,58 @@ function readSeries(raw: unknown, field: string, unit: string, point: Point, day
   return { latitude, longitude, values };
 }
 
+function gustUnknown(point: Point, retrieved: number, source: string): GustSeries {
+  return { latitude: point.latitude, longitude: point.longitude, values: new Map(), quality: "unknown",
+    interval: "preceding-hour-maximum", unit: "kn", retrieved, source,
+    modelIssueTime: "unknown", nativeResolution: "unknown" };
+}
+
+function optionalRunId(raw: Record<string, unknown>) {
+  const value = raw.model_run ?? raw.run_id ?? raw.runId;
+  return typeof value === "string" && value.trim() ? value : undefined;
+}
+
+/** Independent gust validation. Failures never throw into sustained-wind or wave parsing. */
+function readGustSeries(raw: unknown, point: Point, days: number, retrieved: number, source: string): GustSeries {
+  const unknown = gustUnknown(point, retrieved, source);
+  try {
+    const cell = object(raw);
+    const runId = optionalRunId(cell);
+    const { latitude, longitude, hourly, hourly_units, utc_offset_seconds } = cell;
+    if (typeof latitude !== "number" || !(Math.abs(latitude - point.latitude) < 0.5) ||
+        typeof longitude !== "number" || !(Math.abs(longitude - point.longitude) < 0.5) ||
+        utc_offset_seconds !== 0) return { ...unknown, quality: "invalid", runId };
+    const units = object(hourly_units);
+    const data = object(hourly);
+    if (!("wind_gusts_10m" in data) && units.wind_gusts_10m === undefined) return { ...unknown, runId };
+    if (units.time !== "unixtime" || units.wind_gusts_10m !== "kn") return { ...unknown, quality: "invalid", runId };
+    const times = data.time;
+    const readings = data.wind_gusts_10m;
+    if (!Array.isArray(times) || !Array.isArray(readings) || times.length !== readings.length ||
+        times.length === 0 || times.length > 24 * days) return { ...unknown, quality: "invalid", runId };
+    const values = new Map<number, number | null>();
+    let known = 0, missing = 0;
+    for (const [i, seconds] of times.entries()) {
+      const value = readings[i];
+      const timestamp = seconds * 1000;
+      if (!Number.isSafeInteger(seconds) || seconds % 3600 !== 0 || (i && seconds <= times[i - 1]) ||
+          !Number.isSafeInteger(timestamp) || timestamp < 0 || timestamp > 8640000000000000 ||
+          (value !== null && (typeof value !== "number" || !Number.isFinite(value) || value < 0)))
+        return { ...unknown, quality: "invalid", runId };
+      values.set(timestamp, value);
+      if (value === null) missing++;
+      else known++;
+    }
+    const quality: GustQuality = known === 0 ? "unknown" : missing ? "partial" : "known";
+    return { latitude, longitude, values, quality, interval: "preceding-hour-maximum", unit: "kn",
+      retrieved, source, modelIssueTime: "unknown", nativeResolution: "unknown", runId };
+  } catch {
+    return { ...unknown, quality: raw && typeof raw === "object" &&
+      (raw as { hourly?: { wind_gusts_10m?: unknown } }).hourly &&
+      "wind_gusts_10m" in ((raw as { hourly: object }).hourly) ? "invalid" : "unknown" };
+  }
+}
+
 export function rowsAt(forecast: Forecast, now: number) {
   if (now < forecast.retrieved || now - forecast.retrieved >= cacheAge) return [];
   const start = Math.ceil(now / hour) * hour;
@@ -55,12 +123,14 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
+function parseForecastBatch(raw: unknown, points: Point[], directional: boolean, days: 2 | 3 | 5, allowCandidateGust: boolean): Forecast[] {
   const data = object(raw);
   const expected = forecastSources(points, directional, days);
+  const candidate = directional ? candidateGustSources(points, days) : undefined;
+  const gustEnabled = allowCandidateGust && !!candidate && data.windSource === candidate.wind;
   const series = (raw: unknown, field: string, unit: string, point: Point) => readSeries(raw, field, unit, point, days);
   const retrieved = data.retrieved;
-  if (data.windSource !== expected.wind || data.waveSource !== expected.waves ||
+  if ((data.windSource !== expected.wind && !gustEnabled) || data.waveSource !== expected.waves ||
       typeof retrieved !== "number" || !Number.isSafeInteger(retrieved) || retrieved <= 0 ||
       retrieved > 8640000000000000) throw new Error("Unknown forecast source or retrieval time");
   function locations(value: unknown) {
@@ -90,6 +160,10 @@ export function parseBatch(raw: unknown, points: Point[], directional = false, d
       waves.period = series(waveLocations[i], "wave_period", "s", point).values;
     }
     const forecast: Forecast = { retrieved, wind, waves };
+    // Legacy sustained-only sources never become gust-enabled, even if a gust field is present.
+    forecast.gust = gustEnabled
+      ? readGustSeries(winds[i], point, days, retrieved, String(data.windSource))
+      : gustUnknown(point, retrieved, String(data.windSource ?? expected.wind));
     if (currents) {
       forecast.current = series(currents[i], "ocean_current_velocity", "kn", point);
       forecast.current.direction = series(currents[i], "ocean_current_direction", "°", point).values;
@@ -113,6 +187,16 @@ export function parseBatch(raw: unknown, points: Point[], directional = false, d
     f.waves.direction?.get(t) != null && (f.waves.period?.get(t) ?? 0) > 0))))
     throw new Error("No matching ensemble wind and wave hours");
   return forecasts;
+}
+
+/** Ordinary live/cache parser. Accepts the exact sustained-only source URL only. */
+export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
+  return parseForecastBatch(raw, points, directional, days, false);
+}
+
+/** Fixture/test parser. Candidate gust caches stay off the ordinary PWA reload path. */
+export function parseFixtureGustBatch(raw: unknown, points: Point[], days: 2 | 3 | 5 = 2): Forecast[] {
+  return parseForecastBatch(raw, points, true, days, true);
 }
 
 export function hasDirections(f: Forecast, time: number) {
@@ -182,4 +266,18 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
 export async function downloadForecast(request = fetch, clock = Date.now) {
   const { forecasts, serialized } = await downloadBatch([centre], request, clock);
   return { forecast: forecasts[0], serialized };
+}
+
+/** Fixture/test path only. Requires an injected request; never defaults to live fetch. */
+export async function downloadCandidateGustBatch(points: Point[], request: typeof fetch, clock = Date.now, days: 2 | 3 | 5 = 2) {
+  const urls = candidateGustSources(points, days);
+  const signal = AbortSignal.timeout(12000);
+  async function get(url: string) {
+    const response = await request(url, { signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
+    if (!response.ok) throw new Error("Forecast request failed");
+    return response.json();
+  }
+  const [wind, waves] = await Promise.all([get(urls.wind), get(urls.waves)]);
+  const raw = { windSource: urls.wind, waveSource: urls.waves, retrieved: clock(), wind, waves };
+  return { forecasts: parseFixtureGustBatch(raw, points, days), serialized: JSON.stringify(raw) };
 }

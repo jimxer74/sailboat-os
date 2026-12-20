@@ -1,0 +1,172 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hour, type Forecast, type GustQuality } from "../src/ionian-forecast.ts";
+import { assessRouteGustExposure } from "../src/voyage-gust-exposure.ts";
+import { position, type Route } from "../src/voyage-planner.ts";
+
+const midnight = Date.UTC(2026, 11, 14);
+const retrieved = midnight - 2 * hour;
+
+function series(point: { latitude: number; longitude: number }, hours: number, value: number | null | ((i: number) => number | null)) {
+  const values = new Map<number, number | null>();
+  for (let i = 0; i < hours; i++) values.set(midnight + (i + 1) * hour, typeof value === "function" ? value(i) : value);
+  return { latitude: point.latitude, longitude: point.longitude, values };
+}
+
+function forecastAt(row: number, lane: number, gust: number | null | ((i: number) => number | null), quality?: GustQuality, hours = 48): Forecast {
+  const point = position(row, lane);
+  const wind = series(point, hours, 10);
+  const waves = series(point, hours, 0.5);
+  const resolved = quality ?? (gust == null ? "unknown" : "known");
+  return {
+    retrieved, wind, waves,
+    gust: {
+      ...point, values: series(point, hours, gust).values, quality: resolved, interval: "preceding-hour-maximum",
+      unit: "kn", retrieved, source: "synthetic-fixture", modelIssueTime: "unknown", nativeResolution: "unknown",
+    },
+  };
+}
+
+function demoBatch(gust: number | null | ((row: number, lane: number, i: number) => number | null) = 18, quality?: GustQuality, hours = 48) {
+  const batch: Forecast[] = [];
+  for (let row = 0; row <= 12; row += 2) for (const lane of [1, 4, 7])
+    batch.push(forecastAt(row, lane, typeof gust === "function" ? i => gust(row, lane, i) : gust, quality, hours));
+  return batch;
+}
+
+function route(legs: { start: number; end: number; row: number; lane?: number }[], departure = legs[0]?.start ?? 0): Route {
+  return {
+    stretch: { longest: 0, total: 0, end: 0 },
+    legs: legs.map(leg => ({
+      start: leg.start, end: leg.end, wave: 0.5, wind: 10, course: 0, heading: 0, finalHeading: 0,
+      waterSpeed: 5, speed: 5, motorHours: 0, endPoint: { row: leg.row, lane: leg.lane ?? 4 },
+      endsUnderSail: false, propulsion: "fixed" as const,
+    })),
+    manoeuvres: 0, motorHours: 0, headwind: 0, sailingHeadwind: 0,
+    departure, arrival: legs.at(-1)?.end ?? 0, miles: 10, dose: 1, turns: 0,
+    peakWind: 10, peakWave: 0.5, path: [4],
+  };
+}
+
+test("exact UTC interval boundaries use preceding-hour ends and skip zero-duration legs", () => {
+  const batch = demoBatch((_row, _lane, i) => 20 + i);
+  const hourLeg = assessRouteGustExposure(route([{ start: 10, end: 11, row: 1 }]), batch, midnight);
+  assert.equal(hourLeg.status, "partial");
+  assert.equal(hourLeg.spatial, "sampled");
+  assert.equal(hourLeg.peakKn, 30);
+  assert.equal(hourLeg.required, hourLeg.covered);
+  assert.equal(hourLeg.required, 1);
+  assert.equal(hourLeg.unprovenLegs, 1);
+  assert.match(hourLeg.note, /between samples is unknown/);
+
+  const startsOnHour = assessRouteGustExposure(route([{ start: 11, end: 12, row: 1 }]), batch, midnight);
+  assert.equal(startsOnHour.required, 1);
+  assert.equal(startsOnHour.peakKn, 31);
+
+  const zero = assessRouteGustExposure(route([{ start: 11, end: 11, row: 1 }, { start: 11, end: 12, row: 2 }]), batch, midnight);
+  assert.equal(zero.unprovenLegs, 1);
+  assert.equal(zero.peakKn, 31);
+
+  const partialHour = assessRouteGustExposure(route([{ start: 10.25, end: 10.75, row: 1 }]), batch, midnight);
+  assert.equal(partialHour.required, 1);
+  assert.equal(partialHour.peakKn, 30);
+});
+
+test("all three samples mapped still leaves intersample coverage unproven", () => {
+  const batch = demoBatch((row, lane, i) => 10 + row + lane + i);
+  const exposure = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), batch, midnight);
+  assert.equal(exposure.spatial, "sampled");
+  assert.equal(exposure.status, "partial");
+  assert.equal(exposure.unprovenLegs, 1);
+  assert.equal(exposure.required, 4);
+  assert.equal(exposure.covered, 4);
+  assert.equal(exposure.peakKn, 28);
+  assert.match(exposure.note, /Sampled-cell\/time-envelope maximum only/);
+});
+
+test("multiple cells, missing values, invalid gusts and midnight rollover stay explicit", () => {
+  const multi = assessRouteGustExposure(route([{ start: 8, end: 10, row: 2, lane: 7 }]), demoBatch(20), midnight);
+  assert.equal(multi.required, 4);
+  assert.equal(multi.covered, 4);
+  assert.equal(multi.peakKn, 20);
+  assert.equal(multi.status, "partial");
+
+  const missing = demoBatch(18);
+  for (const cell of missing) cell.gust!.values.set(midnight + 9 * hour, null);
+  const gap = assessRouteGustExposure(route([{ start: 8, end: 10, row: 1 }]), missing, midnight);
+  assert.equal(gap.status, "partial");
+  assert.ok(gap.covered < gap.required);
+  assert.equal(gap.peakKn, 18);
+
+  const unknown = assessRouteGustExposure(route([{ start: 8, end: 10, row: 1 }]), demoBatch(null, "unknown"), midnight);
+  assert.equal(unknown.status, "unknown");
+  assert.equal(unknown.peakKn, undefined);
+
+  const invalid = assessRouteGustExposure(route([{ start: 8, end: 10, row: 1 }]), demoBatch(-1, "invalid"), midnight);
+  assert.equal(invalid.status, "invalid");
+  assert.equal(invalid.peakKn, undefined);
+
+  const rollover = assessRouteGustExposure(route([{ start: 23.5, end: 24.5, row: 1 }]), demoBatch((_r, _l, i) => 20 + i, "known", 48), midnight);
+  assert.equal(rollover.status, "partial");
+  assert.equal(rollover.required, 2);
+  assert.equal(rollover.peakKn, 44);
+});
+
+test("unmapped samples, nonprogress, excessive input and synthetic 2/3/5-day horizons stay bounded", () => {
+  const sparse = [forecastAt(0, 4, 16)];
+  const unmapped = assessRouteGustExposure(route([{ start: 6, end: 8, row: 12 }]), sparse, midnight);
+  assert.equal(unmapped.spatial, "partial");
+  assert.ok(unmapped.unmapped > 0);
+  assert.equal(unmapped.status, "partial");
+  assert.match(unmapped.note, /between samples is unknown/);
+
+  const backwards = assessRouteGustExposure(route([{ start: 8, end: 7, row: 1 }]), demoBatch(), midnight);
+  assert.equal(backwards.status, "invalid");
+
+  const stalled = route([{ start: 8, end: 9, row: 1 }, { start: 8.5, end: 10, row: 2 }]);
+  assert.equal(assessRouteGustExposure(stalled, demoBatch(), midnight).status, "invalid");
+
+  const gapped = route([{ start: 8, end: 9, row: 1 }, { start: 9.5, end: 10, row: 2 }]);
+  assert.equal(assessRouteGustExposure(gapped, demoBatch(), midnight).status, "invalid");
+
+  const mismatch = route([{ start: 8, end: 9, row: 1 }], 7);
+  assert.equal(assessRouteGustExposure(mismatch, demoBatch(), midnight).status, "invalid");
+
+  const tooMany = route(Array.from({ length: 241 }, (_, i) => ({ start: 6 + i * 0.01, end: 6.01 + i * 0.01, row: 1 })));
+  assert.equal(assessRouteGustExposure(tooMany, demoBatch(), midnight).status, "invalid");
+
+  const badGeometry = route([{ start: 6, end: 8, row: 1 }]);
+  badGeometry.legs[0].endPoint.row = Number.NaN;
+  assert.equal(assessRouteGustExposure(badGeometry, demoBatch(), midnight).status, "invalid");
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), midnight,
+    () => ({ latitude: Number.NaN, longitude: 20.33 })).status, "invalid");
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), midnight,
+    () => ({ latitude: 91, longitude: 20.33 })).status, "invalid");
+
+  const oversized = Array.from({ length: 121 }, () => forecastAt(0, 4, 16));
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), oversized, midnight).status, "invalid");
+
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), midnight + 1).status, "invalid");
+  assert.equal(assessRouteGustExposure(route([{ start: 6, end: 8, row: 1 }]), demoBatch(), Number.MAX_SAFE_INTEGER).status, "invalid");
+
+  for (const days of [2, 3, 5] as const) {
+    const hours = days * 24;
+    const last = hours;
+    const batch = demoBatch((_r, _l, i) => i === hours - 1 ? 25 : 19, "known", hours);
+    const nearEnd = assessRouteGustExposure(route([{ start: last - 1, end: last, row: 1 }]), batch, midnight);
+    assert.equal(nearEnd.status, "partial");
+    assert.equal(nearEnd.peakKn, 25);
+    assert.equal(nearEnd.required, 1);
+    const beyond = assessRouteGustExposure(route([{ start: last, end: last + 1, row: 1 }]), batch, midnight);
+    if (days < 5) {
+      assert.equal(beyond.status, "unknown");
+      assert.equal(beyond.peakKn, undefined);
+    } else {
+      assert.equal(beyond.status, "invalid");
+    }
+    assert.equal(nearEnd.nativeResolution, "unknown");
+    assert.equal(nearEnd.modelIssueTime, "unknown");
+  }
+  const overflow = assessRouteGustExposure(route([{ start: 6, end: 6 + 5 * 24 + 1, row: 1 }]), demoBatch(19, "known", 120), midnight);
+  assert.equal(overflow.status, "invalid");
+});
