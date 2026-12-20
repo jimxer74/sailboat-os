@@ -1,0 +1,120 @@
+# MVP-006A forecast-change-triggered voyage reassessment evidence
+
+Issue: [#31](https://github.com/jimxer74/sailboat-os/issues/31)  
+Parent PR: [#28](https://github.com/jimxer74/sailboat-os/pull/28)  
+Owner authorization: [#3 comment](https://github.com/jimxer74/sailboat-os/issues/3#issuecomment-7882672417)  
+Path claim: [#31 comment](https://github.com/jimxer74/sailboat-os/issues/31#issuecomment-7882686581)  
+Branch: `exp/31-mvp006a-reassessment`  
+Stacked draft PR target: `exp/25-mvp003b-retimed-resilience`  
+Main: `16e42f95db390c0f2191302e92ebbcc1b2500920`  
+Frozen parent: `e84d961a9f6112f7275f55c1fbd1a5da4c29b114` (`exp/25-mvp003b-retimed-resilience`)  
+Implementation commit: `53035c2af7cef06f44995db8f873eda992418401`  
+Child head: exact pushed SHA is recorded on the stacked draft PR.  
+Maturity: prototype / fixture bench evidence only. Not live-provider, dockside or underway validation.
+
+Implementer: Cursor cloud agent, model Grok 4.7. Owner authorized a 3-engineering-hour ceiling including at most one corrective cycle. Effort and cost were not metered separately. Independent exact-head review remains required. The author does not self-approve.
+
+## Scope
+
+Synthetic fixture comparison of two independently identified forecast snapshots on the accepted MVP-003B retimed replay. Ordinary live acquisition, planner UI, route solver, ranking, alarms, workflows and dependencies stay unchanged. Parent MVP-003B files and evidence documents were not modified. No unmerged sibling branch was imported.
+
+Permitted paths used:
+
+- `apps/web/src/experiments/mvp-006a/**`
+- `apps/web/test/mvp-006a-reassessment.test.ts`
+- `docs/features/mvp-006a-reassessment-evidence.md` (this file)
+
+Rollback: discard child branch `exp/31-mvp006a-reassessment` only. Parent branch `exp/25-mvp003b-retimed-resilience` remains unchanged. Do not alter the owner workspace.
+
+## Diffs
+
+Incremental diff against frozen parent `e84d961a9f6112f7275f55c1fbd1a5da4c29b114` before this evidence note: 7 files, 1240 insertions, 0 deletions.
+
+Cumulative diff against `main` `16e42f95db390c0f2191302e92ebbcc1b2500920` before this evidence note: 23 files, 3872 insertions, 13 deletions, including inherited MVP-002B/MVP-002D/MVP-003B files. Parent evidence documents remain unchanged.
+
+After this evidence note is committed, the stacked draft PR records the exact child head and the final incremental/cumulative stats.
+
+## Processing bounds
+
+Work metrics are software budgets, not operational vessel limits. Comparison and validation work is counted and capped before `runRetimedResilience` is called.
+
+| Limit | Value |
+| --- | --- |
+| Snapshots per comparison | 2 |
+| Scenarios per snapshot | 6 |
+| Scenario evaluations per comparison | ≤ 12 |
+| Route legs | ≤ 64 |
+| Fixture horizon | 48 h |
+| Replay field-evaluation calls | ≤ 8,192 (`2 × 4,096`) |
+| Gust assessments | ≤ 24 (`2 × 12`) |
+| Gust copy entries | ≤ 23,040 (`2 × 11,520`) |
+| Locate levels | ≤ 12 |
+| Gust batch cells | ≤ 120 |
+| Series entries per cell | ≤ 48 |
+| Comparison/validation operations | ≤ 100,000 |
+
+The original-snapshot assessment recorded 3,253 comparison operations, 279 replay field calls, 11 gust assessments and 2,016 copy entries. The worsened comparison recorded 6,491 comparison operations, 403 field calls, 19 gust assessments, 4,032 copy entries and 12 scenario evaluations. Malformed or oversized inputs are rejected before replay sampling. Budget exhaustion throws without fabricated arrival or gust metrics.
+
+## Fixture sequence
+
+Caller synthetic limits: sustained wind 20 kn, sampled gust 40 kn, Hs 2 m, arrival 12 h, interval coverage not required for the original numeric assessment. Material-change thresholds: 1 kn, 1 kn, 0.2 m, 0.25 h, 1 interval. These are not HR38 operating limits and not a safety clearance.
+
+Common UTC epoch: `2026-12-19T00:00:00.000Z`. Original retrieval `2026-12-18T22:00:00.000Z`. Model issue time remains `unknown`. Replay weather is a separately synthesized field, not the parsed gust fixture. Comparison starts from the caller-confirmed fixture fix at departure 06:00 UTC, not a projected endpoint.
+
+Gust interval ends on the original remaining passage: `2026-12-19T07:00:00.000Z`, `2026-12-19T08:00:00.000Z`, `2026-12-19T09:00:00.000Z`. The `09:00Z` stamp is the preceding-hour `08:00–09:00Z` interval. Original missing coverage is cells `16` and `19` at `09:00Z`.
+
+| Step | Revisions | Replay | Arrival h | Sustained kn | Gust kn | Hs m | Original gust | Retimed gust | Decision |
+| --- | --- | --- | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 1 Original | `rev-1` seq 2 | met | 8.445316386846388 | 14 | 35 | 1.25 | partial / 35 / 7/9 | partial / 35 / 7/9 | `assessed-known-inputs`; coverage not passed; not a clearance |
+| 2 Worsened wind | `rev-1` → `rev-2` | met | 7.746654562033133 | 24 | 35 | 1.25 | partial / 35 / 7/9 | partial / 35 / 9/9 | `new-known-exceedance`; prior plan `superseded` |
+| 3 Coverage lost | `rev-1` → `rev-3` | met | 8.445316386846388 | 14 | unknown | 1.25 | unknown / — / 0/9 | unknown / — / 0/9 | `unavailable-invalid-coverage`; prior plan `outdated`; no gust delta |
+| 4 Nonmaterial | `rev-1` → `rev-2b` | met | 8.445316386846388 | 14.2 | 35 | 1.25 | partial / 35 / 7/9 | partial / 35 / 7/9 | `unchanged-nonmaterial`; no trigger |
+| 5 Duplicate | `rev-1` → `rev-1` | not run | — | — | — | — | — | — | rejected; no deltas |
+| 5 Out-of-order | `rev-1` seq 2 → `rev-0` seq 1 | not run | — | — | — | — | — | — | rejected; no deltas |
+| 6 Changed fix | `rev-1` → moved fix | not run | — | — | — | — | — | — | `new-baseline-required`; no splice |
+
+Hand-checkable worsened deltas: sustained wind `24 − 14 = 10` kn, which exceeds the 20 kn synthetic limit; gust `35 − 35 = 0`; Hs `1.25 − 1.25 = 0`; arrival `7.746654562033133 − 8.445316386846388 = −0.6986618248132546` h; retimed coverage `9 − 7 = 2` intervals. Original-schedule coverage stays `7/9` on both revisions. Retiming matters because the faster remaining passage finishes before the `08:00–09:00Z` gust gap, changing retimed coverage from `7/9` to `9/9` while the planned schedule geometry is unchanged. Sampled peak remains 35 kn. `row.status` is `met` on both completing baseline rows; that status is replay completion, not gust-coverage authority.
+
+If the caller requires complete interval coverage, the original `7/9` partial window cannot pass. Nonzero manoeuvre delay keeps retimed gust exposure `unknown`.
+
+## Acceptance trace
+
+| Criterion | Result |
+| --- | --- |
+| AC1 Snapshots and comparison gates | Two synthetic snapshots carry independent ids, retrieval timestamps, revision ids, a 48 h validity window, unknown model issue time, separate replay-weather and gust-fixture provenance, and a common UTC midnight. Comparison requires matching route fingerprint, caller-confirmed fix, departure, units, frames and epoch. Older, duplicate and mismatched revisions are rejected without fabricated deltas. Changed fix or route geometry returns `new-baseline-required`. No new route solver. |
+| AC2 Deterministic trigger | `runRetimedResilience` supplies baseline and the six-scenario matrix. Outcomes distinguish new known exceedance, reduced margin, material deterioration, material improvement, unavailable/invalid coverage and unchanged/nonmaterial updates. Missing or partial evidence cannot pass required constraints. No weighted safety score. Prior plan stays `superseded` or `outdated` when evidence changes. No route is selected or activated. |
+| AC3 Fixture sequence | The table above is the hand-checkable sequence, including retiming evidence, coverage invalidation without a numeric gust delta, nonmaterial control, duplicate/out-of-order rejection and changed-fix new baseline. Review actions ask the skipper to rerun the planner or request a new baseline. They are not steering or departure instructions. No notification delivery or UI. |
+| AC4 Bounds and adversarial tests | Bounds in the table above are enforced. Tests cover malformed timestamps, retrieval/issue-time confusion, missing evidence, incompatible epoch, changed fix/route, invalid limits/thresholds, budget exhaustion, oversized legs, manoeuvre-unknown exposure, deterministic repeats and input preservation. |
+| AC5 Verification | Commands and actual results are below. Independent exact-head review remains required. |
+
+## Commands and results
+
+Environment: Linux 6.12.120+ x86_64, Node v22.24.0, npm 10.9.9. No live provider requests.
+
+| Command | Result |
+| --- | --- |
+| `node --import tsx --test apps/web/test/mvp-006a-*.test.ts apps/web/test/mvp-003b-*.test.ts apps/web/test/ionian-forecast.test.ts apps/web/test/voyage-weather.test.ts apps/web/test/voyage-gust-exposure.test.ts apps/web/test/voyage-ui-forecast.test.ts` | 49 passed, 0 failed, 0 skipped |
+| `npm run typecheck` | Passed |
+| `npm run build` | Passed, with the existing Vite large-chunk warning |
+| `npm test` | 879 passed, 0 failed, 8 skipped, 887 total, 232.0 s. The 8 skips are the existing Ionian “no route was returned” cases. |
+
+`npm ci` reported existing engine warnings for Signal K packages that request Node >=24, plus existing deprecation and audit findings. Those warnings were not introduced by this slice.
+
+## Limitations and preserved qualifications
+
+- No live forecast download, background monitoring, production UI, alarm change, route export or automatic replanning.
+- Synthetic fixture tests establish software comparison bounds only.
+- `#19` / `#25` residual integration and safety requirements remain: sampled-cell/time-envelope evidence only; no continuous spatial coverage, native hourly resolution or exact gust-event time; replay weather remains separate from the parsed gust fixture; `row.status` is not gust coverage; unknown manoeuvre exposure stays unknown; retrieval time is not model issue time.
+- Partial original coverage `7/9` is not a pass and not an all-clear.
+- Independent exact-head review, owner acceptance, Windows reconciliation and separate production integration/release/live enablement remain mandatory.
+- CI on a stacked pull request targeting `exp/25-mvp003b-retimed-resilience` depends on the existing workflow. Workflows were not edited.
+
+## Implemented, verified, deferred, unverified
+
+- Implemented and fixture-verified: synthetic snapshot identity and provenance, revision/geometry comparison gates, deterministic reassessment classification, retimed remaining-passage evidence, coverage-loss handling without fabricated gust deltas, processing bounds, and the AC3 control sequence.
+- Deferred: live acquisition, persistent forecast history, production UI, notification delivery, automatic planner rerun.
+- Unverified: live provider transport, native gust resolution, Windows local checkout, Pi/onboard use, independent exact-head review.
+
+## Independent review request
+
+Please review the exact stacked draft PR head against issue `#31` AC1–AC5, the frozen parent `e84d961a9f6112f7275f55c1fbd1a5da4c29b114`, and the new-file-only write scope. Do not merge, deploy or close `#31` from this slice.
