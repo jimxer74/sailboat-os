@@ -9,6 +9,7 @@ Stacked draft PR target: `exp/25-mvp003b-retimed-resilience`
 Main: `16e42f95db390c0f2191302e92ebbcc1b2500920`  
 Frozen parent: `e84d961a9f6112f7275f55c1fbd1a5da4c29b114` (`exp/25-mvp003b-retimed-resilience`)  
 Implementation commit: `53035c2af7cef06f44995db8f873eda992418401`  
+Evidence commit: `f1a5eb8fd53d7c76bb8219aef2c2ac2548643fc3`  
 Child head: exact pushed SHA is recorded on the stacked draft PR.  
 Maturity: prototype / fixture bench evidence only. Not live-provider, dockside or underway validation.
 
@@ -28,11 +29,11 @@ Rollback: discard child branch `exp/31-mvp006a-reassessment` only. Parent branch
 
 ## Diffs
 
-Incremental diff against frozen parent `e84d961a9f6112f7275f55c1fbd1a5da4c29b114` before this evidence note: 7 files, 1240 insertions, 0 deletions.
+Incremental diff against frozen parent `e84d961a9f6112f7275f55c1fbd1a5da4c29b114` at evidence commit `f1a5eb8fd53d7c76bb8219aef2c2ac2548643fc3`: 8 files, 1360 insertions, 0 deletions.
 
-Cumulative diff against `main` `16e42f95db390c0f2191302e92ebbcc1b2500920` before this evidence note: 23 files, 3872 insertions, 13 deletions, including inherited MVP-002B/MVP-002D/MVP-003B files. Parent evidence documents remain unchanged.
+Cumulative diff against `main` `16e42f95db390c0f2191302e92ebbcc1b2500920` at that evidence commit: 24 files, 3992 insertions, 13 deletions, including inherited MVP-002B/MVP-002D/MVP-003B files. Parent evidence documents remain unchanged.
 
-After this evidence note is committed, the stacked draft PR records the exact child head and the final incremental/cumulative stats.
+The stacked draft PR records the exact child head after push. A later docs-only SHA note, if present, does not change parent files.
 
 ## Processing bounds
 
