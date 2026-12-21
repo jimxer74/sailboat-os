@@ -534,13 +534,13 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       return { kind: "unavailable", reason: "unsupported" };
     }
   }
-  function gusts(id: string) {
+  function gusts(id: string, report?: GustReport) {
     if (!mapLibre || !needsWeather) return;
     if (simulated) {
       if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
       return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
     }
-    return renderGustReport(doc, ordinaryReport(id), deps.now());
+    return report && renderGustReport(doc, report, deps.now());
   }
   let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
   let statusText = "";
@@ -765,11 +765,12 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
     const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
+    const report = ordinary && selected && needsWeather ? ordinaryReport(selected.id) : undefined;
     $(".wz-source").textContent = simulated && needsWeather
       ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
       : ordinary && needsWeather && plannerWeather
         ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "",
-          !!selected && ordinaryReport(selected.id).kind === "forecast")
+          report?.kind === "forecast")
         : summary?.sourceNote ?? "";
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
@@ -792,7 +793,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         toggleWindBarbs,
         showWaveMarks,
         toggleWaveMarks,
-      }, gusts(selected.id), !!mapLibre);
+      }, gusts(selected.id, report), !!mapLibre);
     }
 
     const tracks = (summary?.cards ?? [])

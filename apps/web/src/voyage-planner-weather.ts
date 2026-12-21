@@ -7,6 +7,8 @@ export type GustReport =
   | { kind: "unavailable"; reason: "disabled" | "missing" | "incompatible" | "expired" | "outside-window" | "unsupported" | "offline" }
   | { kind: "forecast"; retrieved: number; lastIntervalEnd: number; midnight: number; rows: ScenarioRow[] };
 export type PlannerWeather = {
+  expiresAt?: number;
+  diagnostic?: string;
   forecasts: Forecast[];
   source: "primary" | "paired" | "retained" | "cached";
   report(route: Route | undefined, context: Context | undefined, midnight: number, now: number): GustReport;

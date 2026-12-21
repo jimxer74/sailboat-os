@@ -2,6 +2,7 @@ import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
+import { weatherBudget } from "./weather-budget.mjs";
 import { parseByteRange } from "./byte-range.mjs";
 import { isRecorderApi } from "./recorder-route.mjs";
 import { recorderEnabled } from "./supervisor.mjs";
@@ -19,6 +20,7 @@ const chartsArtifactsDir = process.env.CHARTS_ARTIFACTS || "";
 const port = Number(process.env.WEB_PORT ?? 8080);
 const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
 const desktopWeather = process.argv.includes("--weather");
+const reserveWeather = desktopWeather && weatherBudget(path.resolve(process.env.WEATHER_DATA_DIR || "data", "desktop-weather-budget.json"));
 const host = desktopWeather ? "127.0.0.1" : process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const recorderPort = Number(process.env.RECORDER_PORT ?? 8790);
@@ -56,6 +58,17 @@ const server = createServer((request, response) => {
     const authority = host + ":" + server.address().port;
     response.setHeader("cache-control", "no-store");
     response.setHeader("content-security-policy", "connect-src 'self' https://api.open-meteo.com/v1/forecast https://marine-api.open-meteo.com/v1/marine https://ensemble-api.open-meteo.com/v1/ensemble; frame-ancestors 'none'");
+    if (url === "/weather-budget" && request.method === "POST" && request.headers.host === authority &&
+        request.headers.origin === "http://" + authority && !request.headers["service-worker"] &&
+        /^\d{1,5}$/.test(request.headers["x-weather-units"]) && /^\d{1,15}$/.test(request.headers["x-weather-until"])) {
+      try {
+        const reason = reserveWeather(Number(request.headers["x-weather-units"]), Number(request.headers["x-weather-until"]));
+        response.writeHead(reason ? 429 : 204, { "content-type": "text/plain" }).end(reason);
+      } catch {
+        response.writeHead(503).end();
+      }
+      return;
+    }
     if (request.headers.host !== authority || request.headers["service-worker"] ||
         request.method !== "GET" || (request.headers.origin && request.headers.origin !== "http://" + authority)) {
       response.writeHead(403).end();
