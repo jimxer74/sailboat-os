@@ -4,6 +4,7 @@
  * Does not replace or remove the SVG planner.
  * See docs/features/voyage-wizard-maplibre-migration.md.
  */
+import type { MapLibreBench } from "./voyage-wizard-gust";
 import { corridor, CorridorError, maxWaypoints, nearbyPoints, PointConflict, type Corridor } from "./voyage-corridor";
 import type { Point } from "./ionian-forecast";
 import { bindMapFullscreen } from "./voyage-wizard-map";
@@ -24,6 +25,7 @@ import { wizardSteps, ENGINE_WAYPOINTS, ENGINE_DEFAULT_CLEARANCE } from "./voyag
 import "maplibre-gl/dist/maplibre-gl.css";
 
 export type WizardMlDeps = SettingsDeps & ResultsDeps & {
+  gustBench?: MapLibreBench;
   night?: () => boolean;
   createMap?: typeof createSailMap;
   attachPacks?: typeof attachChartPacks;
@@ -44,6 +46,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     route: corridor,
     nearby: nearbyPoints,
     ...overrides,
+    ...(overrides.gustBench ? { now: overrides.gustBench.now, fetch: overrides.gustBench.request } : {}),
   };
   const createMap = deps.createMap ?? createSailMap;
   const attachPacks = deps.attachPacks ?? attachChartPacks;
@@ -302,7 +305,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
   settings.onChange(syncNext2);
   syncNext2();
 
-  const results = renderResultsStep(doc, deps);
+  const results = renderResultsStep(doc, deps, { bench: deps.gustBench });
   results.hidden = true;
   const bar3 = doc.createElement("div");
   bar3.className = "wz-actions wz-actions3";

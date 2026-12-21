@@ -1,3 +1,6 @@
+import { benchWeather, selectedGusts, type MapLibreBench, type BenchSnapshot } from "./voyage-wizard-gust";
+import type { Route } from "./voyage-planner";
+import type { Context } from "./voyage-gust-replay";
 import { advisorySummary, appendAdvisory } from "./voyage-advisory-view";
 import { coastline } from "./voyage-corridor";
 import { downloadBatch, type Forecast } from "./ionian-forecast";
@@ -327,7 +330,7 @@ function appendWaveHeightChart(doc: Document, host: HTMLElement, heights: WaveHe
   heading.append(toggle);
 }
 
-function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHooks?: MapColorHooks) {
+function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHooks?: MapColorHooks, separateGusts = false) {
   const parts = WIND_SEGMENTS
     .map(seg => ({ ...seg, hours: winds[seg.key] }))
     .filter(seg => seg.hours > 1e-6);
@@ -338,7 +341,7 @@ function appendWindChart(doc: Document, host: HTMLElement, winds: WindMix, mapHo
   if (!center.length && basis > 0) center.push("100%");
   appendChart(doc, host, {
     title: "Wind",
-    aria: "Wind · max " + (peak || "unknown") + (gust ? ", " + gust : ", gust unavailable") +
+    aria: "Wind · max " + (peak || "unknown") + (gust ? ", " + gust : separateGusts ? ", see separate gust advisory" : ", gust unavailable") +
       ". Light " + formatMixPercent(winds.lightH, basis) + ", moderate " + formatMixPercent(winds.moderateH, basis) +
       ", strong " + formatMixPercent(winds.strongH, basis) + ", gale " + formatMixPercent(winds.galeH, basis) + ".",
     parts,
@@ -401,7 +404,7 @@ function appendCurrentChart(doc: Document, host: HTMLElement, currents: CurrentM
   });
 }
 
-function appendComfort(doc: Document, host: HTMLElement, comfort: ComfortScoreResult) {
+function appendComfort(doc: Document, host: HTMLElement, comfort: ComfortScoreResult, mapLibre: boolean) {
   const block = doc.createElement("div");
   block.className = "wz-comfort";
   const label = doc.createElement("p");
@@ -432,12 +435,12 @@ function appendComfort(doc: Document, host: HTMLElement, comfort: ComfortScoreRe
   }
   const note = doc.createElement("p");
   note.className = "wz-comfort-note";
-  note.textContent = "Advisory only · gusts not in forecast yet";
+  note.textContent = mapLibre ? "Advisory only · Gusts excluded from comfort score." : "Advisory only · gusts not in forecast yet";
   block.append(note);
   host.append(block);
 }
 
-function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks) {
+function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks, gusts?: string) {
   const article = doc.createElement("article");
   article.className = "wz-option wz-selected";
   article.setAttribute("data-option", card.id);
@@ -446,11 +449,16 @@ function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advis
   const body = doc.createElement("p");
   body.textContent = cardSummary(card);
   article.append(title, body);
-  if (card.comfort) appendComfort(doc, article, card.comfort);
+  if (gusts) {
+    const panel = doc.createElement("div");
+    panel.innerHTML = gusts;
+    article.append(panel);
+  }
+  if (card.comfort) appendComfort(doc, article, card.comfort, !!gusts);
   if (card.mix) appendSailChart(doc, article, card.mix, mapHooks);
   if (card.waves) appendWaveChart(doc, article, card.waves, mapHooks);
   if (card.waveHeights) appendWaveHeightChart(doc, article, card.waveHeights, mapHooks);
-  if (card.winds) appendWindChart(doc, article, card.winds, mapHooks);
+  if (card.winds) appendWindChart(doc, article, card.winds, mapHooks, !!gusts);
   if (card.currents) appendCurrentChart(doc, article, card.currents, mapHooks);
   const weatherLine = cardWeather(card);
   if (weatherLine) {
@@ -495,7 +503,18 @@ export type RunArgs = {
 type ProgressPhase = "idle" | "weather" | "route";
 
 /** Step 3: download forecast if needed, call planWithAdvisories, show option cards + options map. */
-export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps()) {
+export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench }) {
+  const simulated = mapLibre?.bench && benchWeather(doc, mapLibre.bench);
+  let snapshot: BenchSnapshot | undefined;
+  let replay: Context | undefined;
+  let midnight = NaN;
+  const routes = new Map<string, Route>();
+  function gusts(id: string) {
+    if (!mapLibre || !needsWeather) return;
+    if (!simulated) return '<p class="gust-advisory">Gusts unavailable · Gust downloads are disabled.</p>';
+    if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
+    return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
+  }
   let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
   let statusText = "";
   let busy = false;
@@ -548,6 +567,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const progressBar = $(".wz-progress-bar");
   const mapHost = $(".wz-s3-map-host");
   const main = $(".wz-s3-main");
+  if (simulated) $(".wz-s3-tools").prepend($(".wz-source"));
   const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
   const optionsMap = (deps.createOptionsMap ?? wizardOptionsMap)(doc, deps);
   mapHost.append(optionsMap.element);
@@ -717,7 +737,9 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     status.classList.toggle("wz-working", busy);
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
-    $(".wz-source").textContent = summary?.sourceNote ?? "";
+    $(".wz-source").textContent = simulated && needsWeather
+      ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
+      : summary?.sourceNote ?? "";
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
     polar.textContent = summary?.polarNote ?? "";
@@ -740,7 +762,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         toggleWindBarbs,
         showWaveMarks,
         toggleWaveMarks,
-      });
+      }, gusts(selected.id));
     }
 
     const tracks = (summary?.cards ?? [])
@@ -792,15 +814,19 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   }
 
   async function run(args: RunArgs) {
+    abort?.abort();
+    const mine = ++token;
+    busy = false;
+    progressPhase = "idle";
+    routes.clear();
+    snapshot = replay = undefined;
     if (!corridorReady(args.grid)) {
       summary = undefined;
       setStatus("Create a covered route on step 1 before calculating options.");
       return;
     }
-    abort?.abort();
     abort = new AbortController();
     const signal = abort.signal;
-    const mine = ++token;
     busy = true;
     summary = undefined;
     mapColorMode = undefined;
@@ -838,13 +864,15 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           : "Downloading wind and waves…" + (args.settings.ensemble ? " Including ensemble members…" : ""));
         const points = samplingPoints(args.grid.position);
         try {
-          const downloaded = await deps.download(
+          const downloaded = simulated ? await simulated(points, mapped.options.forecast.includeCurrents,
+            mapped.options.forecast.includeEnsemble, signal) : await deps.download(
             points, deps.fetch, deps.now, true,
             mapped.options.forecast.includeCurrents,
             mapped.options.forecast.includeEnsemble,
             mapped.options.forecast.days, true,
           );
           if (mine !== token || signal.aborted) return;
+          if ("input" in downloaded) snapshot = downloaded;
           batch = downloaded.forecasts;
         } catch {
           if (mine !== token || signal.aborted) return;
@@ -922,7 +950,12 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       const highlightRows = result.weatherUsed && typeof result.highlights === "function"
         ? result.highlights(signal)
         : undefined;
+      if (simulated && result.weatherUsed && result.plan.replay?.grid === args.grid) {
+        replay = result.plan.replay;
+        midnight = Date.parse(result.midnightUtc);
+      }
       summary = ensureSelection(summarizePassage(result, {
+        bindRoute: replay ? (id, route) => routes.set(id, route) : undefined,
         ...limitsExtras,
         includeEnsemble: args.settings.ensemble && !!batch?.[0]?.members,
         highlights: highlightRows,
@@ -954,10 +987,16 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     abort?.abort();
     abort = undefined;
     token++;
+    if (simulated) {
+      routes.clear();
+      snapshot = replay = summary = undefined;
+      options.replaceChildren();
+    }
     busy = false;
     progressPhase = "idle";
     if (compare.open) closeCompare();
-    paintProgress();
+    if (simulated) paint();
+    else paintProgress();
   }
 
   paint();
