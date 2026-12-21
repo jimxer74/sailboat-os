@@ -1,3 +1,5 @@
+> **Historical administrative policy — migration #46 (21 Dec 2026).** Active workflow: [AGENTS.md](../../AGENTS.md), [DELIVERY.md](../../DELIVERY.md), [SAFETY.md](../../SAFETY.md). Existing safety/release requirements, issue-specific restrictions and historical evidence remain; this notice supersedes administrative process only.
+
 # SailboatOS — SDLC work item and evidence templates
 
 Use [AI-SDLC](AI-SDLC.md). Copy the relevant template into a GitHub issue/PR or versioned document; native issue forms can be configured later. Delete irrelevant fields with a reason; do not invent evidence. Example IDs below are illustrative and are not actual issues or completed tests.
