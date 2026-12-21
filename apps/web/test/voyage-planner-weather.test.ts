@@ -123,6 +123,7 @@ test("interrupted refresh preserves a matching fresh pair, then drops it on expi
   b.failGust();
   const retained = await load(points, false, false, signal);
   assert.equal(retained.source, "retained");
+  assert.equal(retained.forecasts[0].wind.values.get(start + hour), 10);
   assert.deepEqual(first.forecasts, retained.forecasts);
   assert.ok(values.get(key) === bytes);
   b.advance(cacheAge);
@@ -243,4 +244,38 @@ test("storage failure keeps the session pair without crossing into another corri
   assert.equal((await load(other, false, false, signal)).forecasts.length, 0);
   assert.equal((await open()(points, false, false, signal)).forecasts.length, 0);
   assert.equal(calls.length, 4);
+});
+
+test("21 vs 39 real corridor samples: bound all transport and reject invalid points before download", async () => {
+  const wide = samplingPoints((await corridor({ latitude: 37.90, longitude: 20.60 },
+    { latitude: 39.50, longitude: 20.20 })).position);
+  assert.equal(points.length, 21);
+  assert.equal(wide.length, 39);
+  for (const samples of [points, wide]) {
+    const { doc, deps, calls, values } = setup();
+    const requests: (RequestInit | undefined)[] = [];
+    const fetch: typeof globalThis.fetch = async (input, init) => {
+      requests.push(init);
+      return deps.fetch(input, init);
+    };
+    const load = pairedWeather(doc, { ...deps, fetch });
+    const result = await load(samples, true, true, signal);
+    assert.equal(result.forecasts.length, samples.length);
+    assert.equal(result.forecasts[0].wind.values.get(start + hour), 10);
+    assert.equal(result.forecasts[0].members?.length, 40);
+    assert.equal(requests.length, samples === points ? 6 : 4);
+    assert.ok(requests.every(r => r?.redirect === "error" && r.credentials === "omit" && r.cache === "no-store"));
+    if (samples === wide) {
+      assert.ok(calls.every(url => !url.includes("wind_gusts_10m")));
+      assert.equal(values.size, 0);
+      assert.deepEqual(result.report(undefined, undefined, start, start), { kind: "unavailable", reason: "unsupported" });
+    } else assert.equal(result.source, "paired");
+    const count = requests.length;
+    for (const invalid of [{ latitude: 91 }, { longitude: NaN }]) {
+      const bad = samples.map((p, i) => i ? p : { ...p, ...invalid });
+      const rejected = await load(bad, true, true, signal);
+      assert.equal(rejected.forecasts.length, 0);
+      assert.equal(requests.length, count);
+    }
+  }
 });

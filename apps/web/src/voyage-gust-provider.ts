@@ -1,3 +1,4 @@
+import { maxSections } from "./voyage-detour";
 import {
   cacheAge, candidateGustSources, forecastSources, hour, parseBatch, type Forecast, type Point,
 } from "./ionian-forecast";
@@ -147,15 +148,14 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
     }
     check();
     const offline = doc.defaultView?.navigator.onLine === false;
-    if (points.length < 2 || points.length > maxCells) {
-      if (offline) return unavailable("offline");
-      const batch = await deps.download(points, deps.fetch, deps.now, true, currents, ensemble, 5, true);
-      check();
-      return unavailable("unsupported", batch.forecasts);
+    // Three lanes at each even row, including both ends of a corridor.
+    if (!points.length || points.length > 3 * (maxSections + 1)) return unavailable("unsupported");
+    for (const p of points) {
+      if (!p || !Number.isFinite(p.latitude) || Math.abs(p.latitude) > 90 ||
+          !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180) return unavailable("incompatible");
     }
-    if (!points.every(p => Number.isFinite(p.latitude) && Math.abs(p.latitude) <= 90 &&
-        Number.isFinite(p.longitude) && Math.abs(p.longitude) <= 180)) return unavailable("incompatible");
     points = points.map(({ latitude, longitude }) => ({ latitude, longitude }));
+    const eligible = points.length >= 2 && points.length <= maxCells;
     const key = JSON.stringify([points, currents, ensemble]);
 
     function restore(source: "cached" | "retained"): PlannerWeather | undefined {
@@ -179,10 +179,14 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
       } catch { return; }
     }
 
-    if (offline) return restore("cached") ?? unavailable("offline");
+    if (offline) return (eligible && restore("cached")) || unavailable("offline");
     const urls = forecastSources(points, true, 5);
     const candidate = candidateGustSources(points, 2);
-    const allowed = new Map([[urls.wind, MiB], [urls.waves, MiB], [candidate.wind, MiB], [candidate.waves, MiB]]);
+    const allowed = new Map([[urls.wind, MiB], [urls.waves, MiB]]);
+    if (eligible) {
+      allowed.set(candidate.wind, MiB);
+      allowed.set(candidate.waves, MiB);
+    }
     if (currents) allowed.set(urls.currents, MiB);
     if (ensemble) allowed.set(urls.ensemble, 3 * MiB);
     const request = boundedFetch(deps.fetch, allowed, signal);
@@ -191,11 +195,12 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
       primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true);
     } catch (error) {
       check();
-      const prior = restore("retained");
+      const prior = eligible && restore("retained");
       if (prior) return prior;
       throw error;
     }
     check();
+    if (!eligible) return unavailable("unsupported", primary.forecasts);
     function fallback(reason: Reason) {
       return restore("retained") ?? unavailable(reason, primary.forecasts);
     }
