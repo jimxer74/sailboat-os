@@ -42,7 +42,7 @@ export function desktopWeather(env: {
         reason = await env.budget(units, 0, signal);
       } catch {
         signal.throwIfAborted();
-        reason = "Cannot verify weather quota. Check browser storage and clock.";
+        reason = "Cannot verify weather quota. Check the local service and clock.";
       }
     }
     const cacheOnly = !refresh || !!reason;

@@ -135,6 +135,7 @@ let appNight = false;
 let builtKey = "";
 let voyageView: HTMLElement | undefined;
 let voyageWizardView: HTMLElement | undefined;
+let plannerStatus: "loading" | "failed" | undefined;
 let voyageWizardMlView: ReturnType<typeof renderVoyageWizardMapLibre> | undefined;
 let systemHealthView: HTMLElement | undefined;
 const watchkeeper = createWatchkeeperBridge();
@@ -497,7 +498,20 @@ function paint(): void {
     return;
   }
   if (activePageId === VOYAGE_WIZARD_ML_PAGE) {
-    voyageWizardMlView ??= renderVoyageWizardMapLibre();
+    if (!voyageWizardMlView) {
+      if (!plannerStatus) {
+        plannerStatus = "loading";
+        void import("./voyage-desktop-view").then(m => m.servicePlanner()).then(view => {
+          voyageWizardMlView = view;
+          paint();
+        }, () => { plannerStatus = "failed"; paint(); });
+      }
+      if (builtKey !== VOYAGE_WIZARD_ML_PAGE || plannerStatus === "failed") {
+        builtKey = VOYAGE_WIZARD_ML_PAGE;
+        pageRoot.textContent = plannerStatus === "failed" ? "Planner unavailable. Reload the page." : "Loading voyage planner…";
+      }
+      return;
+    }
     if (pageRoot.firstElementChild !== voyageWizardMlView) pageRoot.replaceChildren(voyageWizardMlView);
     voyageWizardMlView.remount();
     builtKey = VOYAGE_WIZARD_ML_PAGE;

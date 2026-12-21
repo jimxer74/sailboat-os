@@ -232,6 +232,7 @@ export function stackSpecs(root, env = process.env) {
       cwd: root,
       env: {
         WEB_DIST: path.join(root, "apps", "web", "dist"),
+        WINDOWS_DEV_WEATHER: process.platform === "win32" && simulated ? "1" : "0",
         WEB_PORT: String(ports.web),
         API_PORT: String(ports.alarm),
         RECORDER_PORT: String(ports.recorder),
