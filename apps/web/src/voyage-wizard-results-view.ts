@@ -890,7 +890,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     let batch: Forecast[] | undefined;
     try {
       if (needsWeather) {
-        setPhase("weather", args.settings.currents
+        setPhase("weather", mapLibre?.weather ? "Checking route weather…" : args.settings.currents
           ? "Downloading wind, waves and currents…"
           : "Downloading wind and waves…" + (args.settings.ensemble ? " Including ensemble members…" : ""));
         const points = samplingPoints(args.grid.position);
@@ -921,6 +921,12 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           if (mine !== token || signal.aborted) return;
           // Preserve the checked track even when the network or provider fails.
           batch = undefined;
+        }
+        if (mapLibre?.weather && !batch?.length && (!plannerWeather || plannerWeather.diagnostic)) {
+          busy = false;
+          progressPhase = "idle";
+          setStatus(plannerWeather?.diagnostic ?? "Weather unavailable. Try downloading again or turn off weather routing for a timing estimate.");
+          return;
         }
         setPhase("route", "Calculating route options…");
       } else {

@@ -22,14 +22,11 @@ export function desktopPlanner(fullService = false, enabled = true) {
   note.className = "desktop-info";
   note.setAttribute("role", "status");
   note.textContent = "Press and hold to place your route, or load the example. Weather downloads require your permission.";
-  const consent = document.createElement("label");
-  consent.className = "desktop-consent";
-  consent.innerHTML = '<input type="checkbox" autocomplete="off"> Download weather for this route when calculating. ' +
-    'This sends sampled route coordinates to Open-Meteo and saves the latest forecast and samples in this browser. Leave unchecked to use the latest matching saved forecast.';
-  const check = consent.querySelector("input")!;
-  check.checked = false;
-  check.disabled = !enabled;
-  if (!enabled) consent.append(" Weather service unavailable. Reload to reconnect.");
+  let downloadRequested = false;
+  function withDownload(run: () => void) {
+    downloadRequested = true;
+    try { run(); } finally { downloadRequested = false; }
+  }
   const credit = document.createElement("div");
   credit.className = "desktop-info";
   credit.innerHTML = 'Five-day forecast · Derived from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> / DWD ICON Global, GWAM, optional ICON-EU ensemble and Marine currents · ' +
@@ -42,6 +39,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     if (!deadline || Date.now() < deadline) return;
     deadline = 0;
     wizard.resultsStep.cancel();
+    note.hidden = false;
     note.textContent = "The saved forecast expired. Weather results cleared.";
   }
   document.addEventListener("visibilitychange", expire);
@@ -50,14 +48,15 @@ export function desktopPlanner(fullService = false, enabled = true) {
     desktopWeather: desktopWeather({
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       consent() {
-        const requested = enabled && check.checked && navigator.onLine;
-        check.checked = false;
+        const requested = enabled && downloadRequested && navigator.onLine;
+        downloadRequested = false;
         return requested;
       },
       note(text, expiresAt) {
         clearTimeout(timer);
         deadline = expiresAt ?? 0;
         if (deadline) timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()));
+        note.hidden = !deadline;
         note.textContent = text;
       },
     }),
@@ -122,18 +121,44 @@ export function desktopPlanner(fullService = false, enabled = true) {
   wizard.querySelector(".wz-step1")!.prepend(preset);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
-      check.checked = false;
       clearTimeout(timer);
       deadline = 0;
+      note.hidden = true;
     }
   });
-  wizard.querySelector(".wz-next2")!.parentElement!.before(consent);
+  const saved = wizard.querySelector<HTMLButtonElement>(".wz-next2")!;
+  const download = document.createElement("button");
+  download.type = "button";
+  download.className = "desktop-download";
+  download.textContent = "Download weather and calculate";
+  download.setAttribute("aria-describedby", "wz-ml-next2-hint");
+  saved.after(download);
+  function syncActions() {
+    const weather = wizard.settings.weather;
+    saved.textContent = weather ? "Use saved forecast" : "Calculate timing only";
+    download.hidden = !weather;
+    download.disabled = !enabled || saved.disabled;
+    if (!saved.disabled) {
+      wizard.querySelector("#wz-ml-next2-hint")!.textContent = !weather
+        ? "Weather routing is off. Only travel time will be calculated."
+        : (enabled ? "Downloading sends route samples to Open-Meteo and saves the forecast in this browser. "
+          : "Weather service unavailable. Reload to reconnect. ") +
+          "Use saved forecast only for a matching route and layers less than six hours old.";
+    }
+  }
+  wizard.settingsStep.onChange(syncActions);
+  wizard.querySelector(".wz-next")!.addEventListener("click", syncActions);
+  wizard.querySelector(".wz-back3")!.addEventListener("click", syncActions);
+  syncActions();
+  download.addEventListener("click", () => {
+    if (wizard.step === 2 && wizard.settings.weather && !download.disabled) withDownload(() => wizard.goNext());
+  });
 
   wizard.list.onChange(() => {
     clearTimeout(timer);
     deadline = 0;
-    check.checked = false;
-    note.textContent = "Route changed. Choose Download weather to send the new route samples.";
+    note.hidden = false;
+    note.textContent = "Route changed. Choose how to calculate in step 2.";
   });
   const refresh = document.createElement("button");
   refresh.type = "button";
@@ -141,16 +166,14 @@ export function desktopPlanner(fullService = false, enabled = true) {
   refresh.textContent = "Send route to Open-Meteo and refresh weather";
   refresh.addEventListener("click", () => {
     if (!enabled || wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
-    check.checked = true;
-    try {
-      wizard.resultsStep.enter({ grid: wizard.corridor, settings: wizard.settings });
-    } finally {
-      check.checked = false;
-    }
+    const grid = wizard.corridor;
+    withDownload(() => wizard.resultsStep.enter({ grid, settings: wizard.settings }));
   });
   wizard.resultsStep.onChange(() => {
     refresh.disabled = !enabled || wizard.resultsStep.busy;
     refresh.hidden = !wizard.settings.weather;
+    refresh.textContent = wizard.resultsStep.summary
+      ? "Refresh weather from Open-Meteo" : "Download weather from Open-Meteo and calculate";
   });
   wizard.resultsStep.querySelector(".wz-s3-tools")!.prepend(refresh);
   wizard.prepend(note);

@@ -52,6 +52,30 @@ function forecast(): Extract<GustReport, { kind: "forecast" }> {
   };
 }
 
+test("desktop forecast miss shows the reason instead of a motor-only weather option", async () => {
+  const { document } = parseHTML("<html></html>");
+  let calls = 0;
+  const view = renderResultsStep(document, {
+    ...defaultResultsDeps(), loadLand: async () => [], now: () => start,
+  }, { weather: async () => {
+    calls++;
+    return { forecasts: [], source: "primary", diagnostic: "No fresh saved forecast. Download weather.",
+      report: () => ({ kind: "unavailable", reason: "missing" }) };
+  } });
+  document.body.append(view);
+  view.enter({ settings, grid });
+  for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(!view.busy, view.status);
+  assert.equal(view.summary, undefined);
+  assert.match(view.status, /No fresh saved forecast/);
+  assert.equal(view.querySelector(".wz-option"), null);
+  view.enter({ settings: { ...settings, weather: false }, grid });
+  for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(!view.busy, view.status);
+  assert.equal(calls, 1);
+  assert.ok(view.summary?.cards.length);
+});
+
 function syntheticFetch() {
   const urls: string[] = [];
   const request: typeof fetch = async input => {

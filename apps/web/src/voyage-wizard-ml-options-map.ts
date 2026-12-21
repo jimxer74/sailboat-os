@@ -302,7 +302,7 @@ export function wizardMlOptionsMap(doc: Document, _deps: OptionsMapDeps): Option
         ? selected!.label + " · " + coloring!.label + " on map" +
           (coloring!.manoeuvres?.length ? " · T tack · G gybe" : "") + barbNote + waveNote
         : selected
-          ? selected.label + barbNote + waveNote + " · tap another number to compare"
+          ? selected.label + barbNote + waveNote + (drawable.length > 1 ? " · tap another number to compare" : "")
           : drawable.length + " options · tap a numbered track to choose";
     info.textContent = "North up · " + packNote + " · Never use for navigation";
   }

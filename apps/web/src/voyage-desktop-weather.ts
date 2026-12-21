@@ -25,7 +25,7 @@ export function desktopWeather(env: {
     const refresh = env.consent();
     const empty = (message: string) => {
       env.note(message);
-      return { forecasts: [], source: "primary" as const,
+      return { forecasts: [], diagnostic: message, source: "primary" as const,
         report: () => ({ kind: "unavailable" as const, reason: "missing" as const }) };
     };
     if (points.length < 2 || points.length > 3 * (maxSections + 1) ||
@@ -67,7 +67,7 @@ export function desktopWeather(env: {
       signal.throwIfAborted();
       const retrieved = result.forecasts[0]?.retrieved;
       if (!retrieved) return empty(reason || result.diagnostic ||
-        (cacheOnly ? "No fresh saved weather for this route and layer selection. Choose Download weather."
+        (cacheOnly ? "No fresh saved forecast matches this route and weather selection. Download weather below or go back and turn off weather routing for a timing estimate."
           : "No usable forecast. Check connectivity and provider availability."));
       const source = result.source === "retained" ? "Refresh incomplete. Using saved" :
         result.source === "cached" ? "Saved" : "Downloaded";
