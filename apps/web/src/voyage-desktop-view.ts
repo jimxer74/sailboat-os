@@ -1,6 +1,6 @@
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import { coastline } from "./voyage-corridor";
-import { desktopWeather } from "./voyage-desktop-weather";
+import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
 
 export function desktopPlanner() {
@@ -31,7 +31,7 @@ export function desktopPlanner() {
   window.addEventListener("pageshow", expire);
   const wizard = renderVoyageWizardMapLibre(document, {
     desktopWeather: desktopWeather({
-      storage: localStorage, locks: navigator.locks, now: Date.now, request: fetch.bind(window),
+      storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       consent() {
         const requested = check.checked && navigator.onLine;
         check.checked = false;

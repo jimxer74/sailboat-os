@@ -3,47 +3,21 @@ import { maxSections } from "./voyage-detour";
 import { pairedWeather } from "./voyage-gust-provider";
 import type { WeatherLoader } from "./voyage-planner-weather";
 
-const throttle = "sailboat-dev-weather-retry";
-const budget = "sailboat-dev-weather-usage-v2";
 const cacheKey = "sailboat-dev-route-pair-v2";
-const day = 24 * hour;
-const windows = [[60000, 600], [hour, 5000], [day, 10000], [31 * day, 300000]];
-type Usage = { at: number; units: number };
 
-function reserve(storage: Storage, now: number, units: number) {
-  if (units >= 600) return "Too many samples for one minute. Disable ensemble or shorten this passage.";
-  const blockedUntil = Number(storage.getItem(throttle) ?? 0);
-  if (!Number.isSafeInteger(blockedUntil)) throw Error("Invalid retry time");
-  if (now < blockedUntil) return "Provider rate limit reached. Try after " + new Date(blockedUntil).toISOString() + ".";
-  const raw = storage.getItem(budget);
-  if (!Number.isSafeInteger(now) || (raw && raw.length > 2000000)) throw Error("Invalid budget");
-  const history: Usage[] = JSON.parse(raw ?? "[]");
-  if (!Array.isArray(history) || history.some(row => !Number.isSafeInteger(row.at) ||
-      row.at > now || !Number.isSafeInteger(row.units) || row.units <= 0))
-    throw Error("Budget or system time invalid");
-  const active = history.filter(r => now - r.at < 31 * day + 25000).sort((a,b) => a.at - b.at);
-  let retry = now;
-  for (const [period, limit] of windows) {
-    // Primary and gust batches can start up to two 12-second timeouts apart.
-    const span = period + 25000;
-    let used = units;
-    for (let i = active.length - 1; i >= 0 && now - active[i].at < span; i--) {
-      used += active[i].units;
-      if (used >= limit) {
-        retry = Math.max(retry, active[i].at + span);
-        break;
-      }
-    }
-  }
-  if (retry > now) return "Weather limit reached. Try again after " + new Date(retry).toISOString() + ".";
-  // Debit before transport, even on cancellation or failure. No automatic retries.
-  active.push({ at: now, units });
-  storage.setItem(budget, JSON.stringify(active));
-  return "";
+export async function desktopBudget(units: number, cooldown: number, signal?: AbortSignal) {
+  const response = await fetch("/weather-budget", {
+    method: "POST", mode: "same-origin", credentials: "omit", redirect: "error", cache: "no-store",
+    headers: { "X-Weather-Units": String(units), "X-Weather-Until": String(cooldown) },
+    signal: AbortSignal.any([AbortSignal.timeout(3000), ...(signal ? [signal] : [])]),
+  });
+  if (response.status === 204) return "";
+  if (response.status === 429) return (await response.text()) || "Weather limit reached.";
+  throw Error("Weather budget unavailable");
 }
 
 export function desktopWeather(env: {
-  storage: Storage; locks: LockManager; request: typeof fetch; now: () => number;
+  storage: Storage; budget: typeof desktopBudget; request: typeof fetch; now: () => number;
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
 }): WeatherLoader {
   return async (points, currents, ensemble, signal) => {
@@ -65,7 +39,7 @@ export function desktopWeather(env: {
     let reason = "";
     if (refresh) {
       try {
-        reason = await env.locks.request(budget, { signal }, () => reserve(env.storage, env.now(), units));
+        reason = await env.budget(units, 0, signal);
       } catch {
         signal.throwIfAborted();
         reason = "Cannot verify weather quota. Check browser storage and clock.";
@@ -78,8 +52,7 @@ export function desktopWeather(env: {
         const retry = response.headers.get("retry-after");
         const now = env.now();
         const until = retry && /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry ?? "");
-        const stop = Math.max(now + hour, Number.isFinite(until) ? until : 0, Number(env.storage.getItem(throttle)));
-        env.storage.setItem(throttle, String(stop));
+        await env.budget(0, Math.max(now + hour, Number.isSafeInteger(until) ? until : 0));
       }
       return response;
     };

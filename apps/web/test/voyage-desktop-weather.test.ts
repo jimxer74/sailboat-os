@@ -1,3 +1,4 @@
+import { reserve } from "../../../scripts/weather-budget.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { desktopWeather } from "../src/voyage-desktop-weather.ts";
@@ -14,9 +15,10 @@ function setup() {
   const values = new Map<string, string>();
   const b = bench();
   const urls: string[] = [];
+  const state = { history: [], blockedUntil: 0 };
   const env = {
     storage: { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string,v: string) => values.set(k,v) } as unknown as Storage,
-    locks: { request: async (_: string, _opts: unknown, run: () => boolean) => run() } as unknown as LockManager,
+    budget: async (units: number, cooldown: number) => reserve(state, b.now(), units, cooldown),
     consent: () => true, now: b.now, note: (_: string) => {},
     request: async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
@@ -79,7 +81,7 @@ test("Desktop weather fails closed on cancellation, denied storage and provider 
   const { env, urls } = setup();
   const load = desktopWeather(env);
   await assert.rejects(load(points,false,false,AbortSignal.abort()), { name: "AbortError" });
-  env.storage.setItem = () => { throw Error("denied"); };
+  env.budget = async () => { throw Error("denied"); };
   assert.equal((await load(points,false,false,signal)).forecasts.length,0);
   assert.equal(urls.length,0);
   const broken = setup();
@@ -114,10 +116,10 @@ test("refresh reserves weighted cost across tabs and recovers after the rolling 
 });
 
 test("malformed coordinates, budget corruption and cross-layer mismatch fail closed", async () => {
-  const { env, urls, values } = setup();
+  const { env, urls } = setup();
   const load = desktopWeather(env);
   await load([{ latitude: NaN, longitude: 0 }, points[0]],false,false,signal);
-  values.set("sailboat-dev-weather-usage-v2", "invalid");
+  env.budget = async () => reserve({ history: "invalid", blockedUntil: 0 }, Date.now(), 4);
   await load(points,false,false,signal);
   assert.equal(urls.length,0);
 });
