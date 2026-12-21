@@ -1,3 +1,5 @@
+> **Historical administrative policy — migration #46 (21 Dec 2026).** Active workflow: [AGENTS.md](../../AGENTS.md), [DELIVERY.md](../../DELIVERY.md), [SAFETY.md](../../SAFETY.md). Existing safety/release requirements, issue-specific restrictions and historical evidence remain; this notice supersedes administrative process only.
+
 # Lightweight governance amendment
 
 **Status: Approved by owner 20 December 2026.**

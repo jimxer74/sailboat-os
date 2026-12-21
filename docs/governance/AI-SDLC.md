@@ -1,3 +1,5 @@
+> **Historical administrative policy — migration #46 (21 Dec 2026).** Active workflow: [AGENTS.md](../../AGENTS.md), [DELIVERY.md](../../DELIVERY.md), [SAFETY.md](../../SAFETY.md). Existing safety/release requirements, issue-specific restrictions and historical evidence remain; this notice supersedes administrative process only.
+
 # SailboatOS — AI-native SDLC and program governance
 
 > **Amendment note (20 December 2026):** The owner-approved [lightweight governance amendment](lightweight-governance-amendment.md) amends this document. Where this document and the amendment conflict, the amendment prevails. Safety requirements are unchanged. Agents should load [AGENT-EXTRACT.md](AGENT-EXTRACT.md) by default and use this document as the full reference for Tier 2 work and disputes.
