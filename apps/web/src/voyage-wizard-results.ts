@@ -20,7 +20,7 @@ export const PROTOTYPE_WAVE_LIMIT_M = OPEN_WAVE_LIMIT_M;
 export type PassageResult =
   | { weatherUsed: false; departureUtc: string; arrivalUtc: string; miles: number; legs: { nm: number; hours: number }[]; marginMinutes?: number }
   | { weatherUsed: true; departureUtc: string; arrivalUtc: string; miles: number; marginMinutes?: number;
-      route: Route; plan: { options: { label: string; route: Route }[]; preferred?: Route; failure?: { reasons: string[]; restrictions?: string[] } };
+      route: Route; plan: { replay?: import("./voyage-gust-replay").Context; options: { label: string; route: Route }[]; preferred?: Route; failure?: { reasons: string[]; restrictions?: string[] } };
       midnightUtc: string; horizonUtc: string; polarSource?: "example" | "provided";
       highlights?: (signal?: AbortSignal) => {
         option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[] };
@@ -855,6 +855,7 @@ export function summarizePassage(result: PassageResult, extras: {
   limitsOpen?: boolean;
   includeEnsemble?: boolean;
   includeCurrents?: boolean;
+  bindRoute?: (id: string, route: Route) => void;
   /** Shared highlight cards from result.highlights() when present. */
   highlights?: {
     option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[] };
@@ -942,6 +943,7 @@ export function summarizePassage(result: PassageResult, extras: {
   }));
   const cards = rows.map((row, i) => {
     const route = row.option.route;
+    extras.bindRoute?.("opt-" + i, route);
     const selected = i === 0 || route === result.plan.preferred || route === result.route;
     const positions = row.option.positions?.length
       ? row.option.positions
