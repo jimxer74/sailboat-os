@@ -17,3 +17,19 @@ jobs:
       - run: npm test
       - run: npm run typecheck
       - run: npm run build -w @sailboat/web
+      - name: Build and verify isolated Voyage Preview
+        id: preview
+        run: |
+          npx --no-install tsc -p apps/web/preview
+          node scripts/preview/build.mjs
+          revision=$(git rev-parse --short=12 HEAD)
+          folder="apps/web/dist/Voyage-Preview-$revision"
+          node scripts/preview/check.mjs "$folder"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Voyage-Preview-${{ steps.preview.outputs.revision }}
+          path: ${{ steps.preview.outputs.folder }}
+          if-no-files-found: error
+          retention-days: 14

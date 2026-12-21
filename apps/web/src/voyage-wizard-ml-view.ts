@@ -26,6 +26,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 
 export type WizardMlDeps = SettingsDeps & ResultsDeps & {
   gustBench?: MapLibreBench;
+  previewWeather?: import("./voyage-planner-weather").WeatherLoader;
   night?: () => boolean;
   createMap?: typeof createSailMap;
   attachPacks?: typeof attachChartPacks;
@@ -305,7 +306,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
   settings.onChange(syncNext2);
   syncNext2();
 
-  const results = renderResultsStep(doc, deps, { bench: deps.gustBench });
+  const results = renderResultsStep(doc, deps, { bench: deps.gustBench, weather: deps.previewWeather });
   results.hidden = true;
   const bar3 = doc.createElement("div");
   bar3.className = "wz-actions wz-actions3";

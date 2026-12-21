@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { previewWeather } from "../preview/weather.ts";
+import { corridor } from "../src/voyage-corridor.ts";
+import { samplingPoints } from "../src/voyage-weather.ts";
+import { cacheAge, memberCount } from "../src/ionian-forecast.ts";
+import { bench } from "./maplibre-bench.ts";
+
+const points = samplingPoints((await corridor({ latitude: 38.3, longitude: 18.9 }, { latitude: 38.65, longitude: 19.1 })).position);
+const signal = new AbortController().signal;
+function setup() {
+  const values = new Map<string, string>();
+  const b = bench();
+  const urls: string[] = [];
+  const env = {
+    storage: { getItem: (k: string) => values.get(k) ?? null, setItem: (k: string,v: string) => values.set(k,v) } as unknown as Storage,
+    locks: { request: async (_: string, _opts: unknown, run: () => boolean) => run() } as unknown as LockManager,
+    consent: () => true, now: b.now, note: (_: string) => {},
+    request: async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      urls.push(url);
+      assert.equal(init?.credentials, "omit");
+      assert.equal(init?.redirect, "error");
+      const data = await (await b.request(input, init)).json();
+      for (const { hourly: h, hourly_units: u } of data) {
+        if (url.includes("ocean_current")) {
+          u.ocean_current_velocity = "kn"; u.ocean_current_direction = "°";
+          h.ocean_current_velocity = h.time.map(() => .1); h.ocean_current_direction = h.time.map(() => 90);
+        }
+        if (url.includes("ensemble-api")) for (let i=1; i<memberCount; i++) {
+          const suffix = "_member" + String(i).padStart(2, "0");
+          for (const key of ["wind_speed_10m", "wind_direction_10m"]) {
+            h[key+suffix] = h[key]; u[key+suffix] = u[key];
+          }
+        }
+      }
+      return Response.json(data);
+    },
+  };
+  return { env, values, urls, b };
+}
+
+test("Preview sends only approved samples once and restores only matching fresh layers", async () => {
+  const { env, values, urls, b } = setup();
+  const load = previewWeather(env);
+  const local = () => previewWeather({ ...env, consent: () => false });
+  await local()(points, true, true, signal);
+  await load(points.map((p,i) => i ? p : { ...p, latitude: 39 }), true, true, signal);
+  assert.equal(urls.length, 0);
+  const result = await load(points,true,true,signal);
+  assert.equal(result.forecasts.length, 21);
+  assert.equal(result.forecasts[0].members?.length, 40);
+  assert.ok(result.forecasts[0].current);
+  assert.equal(result.report(undefined,undefined,0,b.now()).kind, "unavailable");
+  assert.ok(values.has("preview-49-forecast"));
+  assert.equal((await local()(points,true,true,signal)).forecasts.length,21);
+  assert.equal((await local()(points,false,true,signal)).forecasts.length,0);
+  b.advance(cacheAge);
+  assert.equal((await load(points,true,true,signal)).forecasts.length,0);
+  values.set("preview-49-forecast", "{");
+  assert.equal((await local()(points,true,true,signal)).forecasts.length,0);
+  assert.equal(urls.length,4);
+  assert.ok(urls.every(u => !u.includes("gust") && u.includes("forecast_days=5")));
+});
+
+test("Preview fails closed on cancellation, denied storage and provider errors", async () => {
+  const { env, urls } = setup();
+  const load = previewWeather(env);
+  await assert.rejects(load(points,false,false,AbortSignal.abort()), { name: "AbortError" });
+  env.storage.setItem = () => { throw Error("denied"); };
+  assert.equal((await load(points,false,false,signal)).forecasts.length,0);
+  assert.equal(urls.length,0);
+  const broken = setup();
+  let attempts = 0;
+  const fail = previewWeather({ ...broken.env, request: async () => { attempts++; return new Response("", { status: 429 }); } });
+  for (let i=0; i<2; i++) assert.equal((await fail(points,false,false,signal)).forecasts.length,0);
+  assert.equal(attempts,2);
+});

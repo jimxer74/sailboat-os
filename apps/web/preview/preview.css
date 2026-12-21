@@ -1,0 +1,8 @@
+#preview { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem 1rem; padding: .65rem 1rem; background: #ffe599; color: #172436; font: 600 .95rem/1.35 system-ui; }
+#preview strong { letter-spacing: .05em; }
+#preview code { background: #172436; color: white; padding: .15rem .45rem; border-radius: .3rem; }
+.preview-info { margin: .5rem auto; max-width: 80rem; line-height: 1.5; }
+.preview-info a { color: var(--sail); }
+.preview-consent { display: block; padding: 1rem; border: 1px solid var(--sail); border-radius: .6rem; margin-block: 1rem; }
+.preview-consent input { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+#app .wz-packs, #app .wz-flag a {display:none}

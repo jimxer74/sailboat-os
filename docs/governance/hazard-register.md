@@ -1,5 +1,9 @@
 # Software hazard register
 
+## HAZ-PREVIEW-01 — Experimental software reaches operational systems
+
+[#49](https://github.com/jimxer74/sailboat-os/issues/49) uses a standalone entry point, dedicated Edge profile and loopback static server. No Signal K, credentials, operational charts, alerts, remote control, service worker or proxy routes. Verify denied destinations, old workers, host checks, offline reload and rollback with scripts/preview. HAZ-WX-01 applies. Preview supports the #16 public example only, with one approved acquisition per profile, 231 observed maximum weighted units and no gusts. External quota, profile reset, model uncertainty and human reliance remain risks. Initial isolation requires independent review and owner acceptance.
+
 ## HAZ-WX-01 — Wrong or stale forecast applied to a passage
 
 [#41 ordinary planner](https://github.com/jimxer74/sailboat-os/issues/41) keeps gust acquisition disabled in code pending #16 and explicit approval. The provider adapter bounds requests and response sizes, checks each source, time, cell and requested layer, separates storage from simulation and revalidates the last fresh matching pair on reuse. See `voyage-planner-weather.test.ts` for closed-gate, offline, cancellation, corruption, interruption and expiry checks. Provider access and entitlement remain unverified.
