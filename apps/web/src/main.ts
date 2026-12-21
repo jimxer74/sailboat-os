@@ -64,7 +64,8 @@ import {
 import { layoutWidthBand, pageRebuildOnResize, shouldReplacePage } from "./page-rebuild";
 import { pagesForDevice, renderPage, updateLive, type ScreenModel, type ScreenReading } from "./screen";
 
-registerSW({ immediate: true });
+const desktopWeather = document.documentElement.hasAttribute("data-desktop-weather");
+if (!desktopWeather) registerSW({ immediate: true });
 
 const alarmSound = createAlarmSound(browserAlarmPlayer());
 
@@ -374,6 +375,7 @@ byId("manage-toggle").addEventListener("click", () => {
   paint();
 });
 window.addEventListener("hashchange", () => {
+  if (desktopWeather) return;
   const id = pageFromHash(location.hash, layout.pages.map((page) => page.id));
   if (id === activePageId) return;
   activePageId = id;
@@ -414,6 +416,19 @@ app.addEventListener("focusout", () => {
 void boot();
 
 async function boot(): Promise<void> {
+  if (desktopWeather) {
+    activePageId = VOYAGE_WIZARD_ML_PAGE;
+    document.querySelector("#app > header")!.textContent = "Desktop weather test · No vessel or alarm connection · Never use for navigation";
+    try {
+      if (navigator.serviceWorker?.controller) throw Error("Cached app");
+      const { desktopPlanner } = await import("./voyage-desktop-view");
+      voyageWizardMlView = desktopPlanner();
+      paint();
+    } catch {
+      pageRoot.textContent = "Weather test unavailable. Open 127.0.0.1:8080 in a fresh private window.";
+    }
+    return;
+  }
   layout = await loadStoredLayout();
   activePageId = pageFromHash(location.hash, layout.pages.map((page) => page.id));
   saved = structuredClone(layout);
@@ -444,6 +459,13 @@ async function boot(): Promise<void> {
 }
 
 function paint(): void {
+  if (desktopWeather) {
+    if (voyageWizardMlView && pageRoot.firstElementChild !== voyageWizardMlView) {
+      pageRoot.replaceChildren(voyageWizardMlView);
+      voyageWizardMlView.remount();
+    }
+    return;
+  }
   syncManageButton();
   syncConfigureButton();
   paintStatus();
@@ -1527,4 +1549,4 @@ function paintWatchkeeper(): void {
   mountWatchkeeper(pageRoot, () => watchkeeper.snapshot(), Date.now());
 }
 
-setInterval(sampleWatchkeeper, 2000);
+if (!desktopWeather) setInterval(sampleWatchkeeper, 2000);

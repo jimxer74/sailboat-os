@@ -2,6 +2,10 @@
 
 ## HAZ-WX-01 — Wrong or stale forecast applied to a passage
 
+[Windows development trial #49](https://github.com/jimxer74/sailboat-os/issues/49#issuecomment-7915632466) uses the existing local app with `npm run local -- --weather`. Check the desktop weather banner at http://127.0.0.1:8080/#voyage/maplibre before testing. Only the public Ionian example and one expressly approved acquisition per origin/profile are eligible. No live gusts. Keep normal limits. Select layers before download, reuse the same layers offline within six hours. Model issue time and complete coverage remain unknown. The observed cost with all layers is 231 units. Check shared usage first. A profile change can bypass the local reservation. Preserve #16/#21/#28/#41 restrictions.
+
+The local command omits the service stack, disables proxying, TLS and writes, and binds loopback. Use a clean browser context without an existing service worker. Check blocked routes and cancellation/cache tests in both desktop-weather suites. Stop only the trial console with Ctrl+C. Reverting the integration commit and rebuilding restores prior behavior. Never use desktop tests for navigation, alerts or vessel control.
+
 [#41 ordinary planner](https://github.com/jimxer74/sailboat-os/issues/41) keeps gust acquisition disabled in code pending #16 and explicit approval. The provider adapter bounds requests and response sizes, checks each source, time, cell and requested layer, separates storage from simulation and revalidates the last fresh matching pair on reuse. See `voyage-planner-weather.test.ts` for closed-gate, offline, cancellation, corruption, interruption and expiry checks. Provider access and entitlement remain unverified.
 
 [#39 MapLibre](https://github.com/jimxer74/sailboat-os/issues/39) adds isolated injected storage bound to corridor samples and requested weather layers. Abort before publishing late data. Check fresh pair retention, interrupted refresh, expiry, corrupt input and no offline transport in `voyage-wizard-gust.test.ts`. Unmodified builds cannot activate the bench from stored data or a URL.
