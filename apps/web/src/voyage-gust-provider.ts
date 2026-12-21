@@ -1,0 +1,229 @@
+import { maxSections } from "./voyage-detour";
+import {
+  cacheAge, candidateGustSources, forecastSources, hour, parseBatch, type Forecast, type Point,
+} from "./ionian-forecast";
+import { matchGustInput } from "./voyage-gust-advisory";
+import { boundedPoints, runGustReplay } from "./voyage-gust-replay";
+import type { GustReport, PlannerWeather, WeatherDeps, WeatherLoader } from "./voyage-planner-weather";
+
+const cacheKey = "sailboat-maplibre-icon-global-pair-v1";
+const day = 24 * hour;
+const maxCells = 21;
+const MiB = 1024 * 1024;
+const maxStoredChars = 4 * MiB;
+type Reason = Extract<GustReport, { kind: "unavailable" }>["reason"];
+type Input = NonNullable<ReturnType<typeof matchGustInput>>;
+
+function unavailable(reason: Reason, forecasts: Forecast[] = [], source: PlannerWeather["source"] = "primary"): PlannerWeather {
+  return { forecasts, source, report: () => ({ kind: "unavailable", reason }) };
+}
+
+// Limit decoded bytes even for compressed or chunked responses. The primary
+// downloader consumes .json(); return only a bounded, fully read body to it.
+async function readBounded(response: Response, maxBytes: number, signal: AbortSignal) {
+  const size = response.headers.get("content-length");
+  if (!response.ok || response.redirected || !response.body ||
+      !/^application\/json(?:;|$)/i.test(response.headers.get("content-type") ?? "") ||
+      (size !== null && (!/^\d+$/.test(size) || Number(size) > maxBytes))) {
+    void response.body?.cancel().catch(() => {});
+    throw new Error("Invalid forecast response");
+  }
+  const reader = response.body.getReader();
+  const bytes = new Uint8Array(maxBytes);
+  let length = 0;
+  const cancel = () => { void reader.cancel().catch(() => {}); };
+  signal.addEventListener("abort", cancel, { once: true });
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      if (chunk.value.length > maxBytes - length) throw new RangeError("Forecast response too large");
+      bytes.set(chunk.value, length);
+      length += chunk.value.length;
+    }
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    cancel();
+  }
+  signal.throwIfAborted();
+  return new Response(bytes.subarray(0, length));
+}
+
+function boundedFetch(request: typeof fetch, allowed: Map<string, number>, abort: AbortSignal): typeof fetch {
+  return async (url, init) => {
+    const limit = typeof url === "string" && allowed.get(url);
+    if (!limit || typeof url !== "string") throw new Error("Unexpected forecast request");
+    allowed.delete(url); // No retries or alternate destinations.
+    const signal = AbortSignal.any([abort, init?.signal ?? AbortSignal.timeout(12000)]);
+    signal.throwIfAborted();
+    const response = await request(url, {
+      method: "GET", signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+    });
+    if (response.url && response.url !== url) {
+      void response.body?.cancel().catch(() => {});
+      throw new Error("Forecast response source changed");
+    }
+    return readBounded(response, limit, signal);
+  };
+}
+
+function checkCells(raw: unknown, points: Point[], start: number, slots: number) {
+  if (!Array.isArray(raw) || raw.length !== points.length) throw new Error("Wrong location count");
+  const seen = new Set<number>();
+  for (const cell of raw) {
+    const index = cell.location_id === undefined ? 0 : cell.location_id;
+    if (!Number.isInteger(index) || !points[index] || seen.has(index)) throw new Error("Ambiguous cell");
+    seen.add(index);
+    const { latitude, longitude } = points[index];
+    if (!Number.isFinite(cell.latitude) || !Number.isFinite(cell.longitude) ||
+        Math.abs(cell.latitude) > 90 || Math.abs(cell.longitude) > 180 ||
+        60 * Math.hypot(cell.latitude - latitude, (cell.longitude - longitude) * Math.cos(latitude * Math.PI / 180)) > 12)
+      throw new Error("Unexpected forecast coordinates");
+    const times = cell.hourly?.time;
+    if (!Array.isArray(times) || times.length > slots ||
+        times.some(t => !Number.isSafeInteger(t) || t * 1000 < start || t * 1000 >= start + slots * hour))
+      throw new Error("Unexpected forecast horizon");
+  }
+}
+
+function primaryBatch(primary: Record<string, unknown>, points: Point[], currents: boolean, ensemble: boolean, now: number) {
+  if (primary.simulated !== undefined || primary.simulatedBench !== undefined || typeof primary.retrieved !== "number" ||
+      !Number.isSafeInteger(now) || !Number.isSafeInteger(primary.retrieved) ||
+      primary.retrieved > now || now - primary.retrieved >= cacheAge ||
+      (primary.currentSource !== undefined) !== currents || (primary.ensembleSource !== undefined) !== ensemble)
+    throw new Error("Expired or incompatible primary forecast");
+  const start = Math.floor(primary.retrieved / day) * day;
+  checkCells(primary.wind, points, start, 120);
+  checkCells(primary.waves, points, start, 120);
+  if (currents) checkCells(primary.currents, points, start, 120);
+  if (ensemble) checkCells(primary.ensemble, points, start, 120);
+  const forecasts = parseBatch(primary, points, true, 5);
+  return { forecasts, wind: primary.wind, start };
+}
+
+function bind(candidate: unknown, points: Point[], primary: ReturnType<typeof primaryBatch>, now: number) {
+  if (!candidate || typeof candidate !== "object" || !("wind" in candidate) || !("waves" in candidate)) return;
+  checkCells(candidate.wind, points, primary.start, 48);
+  checkCells(candidate.waves, points, primary.start, 48);
+  if ("simulated" in candidate || "simulatedBench" in candidate) return;
+  const input = matchGustInput(candidate, points, primary.forecasts, primary.wind, now);
+  if (!input || !input.batch.some(f => f.gust?.quality === "known" || f.gust?.quality === "partial")) return;
+  return input;
+}
+
+function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["source"]): PlannerWeather {
+  const lastIntervalEnd = input.start + 47 * hour;
+  return {
+    forecasts, source,
+    report(route, context, midnight, now) {
+      if (!Number.isSafeInteger(now) || now < input.gustTime || now - input.retrieved >= cacheAge)
+        return { kind: "unavailable", reason: "expired" };
+      if (!route || !context?.grid || context.trip.rules?.midnight !== midnight)
+        return { kind: "unavailable", reason: "unsupported" };
+      if (midnight < input.start || midnight + route.arrival * hour > lastIntervalEnd)
+        return { kind: "unavailable", reason: "outside-window" };
+      try {
+        const points = boundedPoints(context.grid.position);
+        if (input.batch[0].gust?.source !== candidateGustSources(points, 2).wind)
+          return { kind: "unavailable", reason: "incompatible" };
+        const { rows } = runGustReplay(route, context, input.batch, midnight, context.grid.position, undefined, input.start);
+        return { kind: "forecast", retrieved: input.gustTime, lastIntervalEnd, midnight, rows };
+      } catch {
+        return { kind: "unavailable", reason: "unsupported" };
+      }
+    },
+  };
+}
+
+/** Internal provider adapter. Only the gated planner entry chooses a transport. */
+export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
+  let memory: string | undefined;
+  let generation = 0;
+  return async (points, currents, ensemble, signal) => {
+    const mine = ++generation;
+    function check() {
+      signal.throwIfAborted();
+      if (mine !== generation) throw new DOMException("Superseded forecast", "AbortError");
+    }
+    check();
+    const offline = doc.defaultView?.navigator.onLine === false;
+    // Three lanes at each even row, including both ends of a corridor.
+    if (!points.length || points.length > 3 * (maxSections + 1)) return unavailable("unsupported");
+    for (const p of points) {
+      if (!p || !Number.isFinite(p.latitude) || Math.abs(p.latitude) > 90 ||
+          !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180) return unavailable("incompatible");
+    }
+    points = points.map(({ latitude, longitude }) => ({ latitude, longitude }));
+    const eligible = points.length >= 2 && points.length <= maxCells;
+    const key = JSON.stringify([points, currents, ensemble]);
+
+    function restore(source: "cached" | "retained"): PlannerWeather | undefined {
+      try {
+        const raw = memory ?? doc.defaultView?.localStorage.getItem(cacheKey);
+        if (!raw || raw.length > maxStoredChars) return;
+        const saved = JSON.parse(raw);
+        if (saved.key !== key || saved.origin !== "open-meteo/icon_global/v1" || typeof saved.primary !== "string") return;
+        const now = deps.now();
+        if (saved.simulated !== undefined || saved.simulatedBench !== undefined) return;
+        const decoded = JSON.parse(saved.primary);
+        const retrieved = decoded.retrieved;
+        if (source === "cached" && Number.isSafeInteger(retrieved) && now - retrieved >= cacheAge)
+          return unavailable("expired");
+        const primary = primaryBatch(decoded, points, currents, ensemble, now);
+        try {
+          const input = bind(saved.candidate, points, primary, now);
+          if (input) return paired(primary.forecasts, input, source);
+        } catch { /* Corrupt gusts must not erase independently valid primary data. */ }
+        if (source === "cached") return unavailable("incompatible", primary.forecasts, source);
+      } catch { return; }
+    }
+
+    if (offline) return (eligible && restore("cached")) || unavailable("offline");
+    const urls = forecastSources(points, true, 5);
+    const candidate = candidateGustSources(points, 2);
+    const allowed = new Map([[urls.wind, MiB], [urls.waves, MiB]]);
+    if (eligible) {
+      allowed.set(candidate.wind, MiB);
+      allowed.set(candidate.waves, MiB);
+    }
+    if (currents) allowed.set(urls.currents, MiB);
+    if (ensemble) allowed.set(urls.ensemble, 3 * MiB);
+    const request = boundedFetch(deps.fetch, allowed, signal);
+    let primary: Awaited<ReturnType<typeof deps.download>>;
+    try {
+      primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true);
+    } catch (error) {
+      check();
+      const prior = eligible && restore("retained");
+      if (prior) return prior;
+      throw error;
+    }
+    check();
+    if (!eligible) return unavailable("unsupported", primary.forecasts);
+    function fallback(reason: Reason) {
+      return restore("retained") ?? unavailable(reason, primary.forecasts);
+    }
+    if (!primary.serialized || primary.serialized.length > maxStoredChars) return fallback("missing");
+    try {
+      const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now());
+      const timeout = AbortSignal.timeout(12000);
+      const get = async (url: string) => (await request(url, { signal: timeout })).json();
+      const [wind, waves] = await Promise.all([get(candidate.wind), get(candidate.waves)]);
+      check();
+      const sidecar = { windSource: candidate.wind, waveSource: candidate.waves, retrieved: deps.now(), wind, waves };
+      const input = bind(sidecar, points, parsed, deps.now());
+      if (!input) return fallback("incompatible");
+      const raw = JSON.stringify({ key, origin: "open-meteo/icon_global/v1", primary: primary.serialized, candidate: sidecar });
+      check();
+      if (raw.length <= maxStoredChars) {
+        memory = raw;
+        try { doc.defaultView!.localStorage.setItem(cacheKey, raw); } catch { /* Memory remains usable. */ }
+      }
+      return paired(primary.forecasts, input, "paired");
+    } catch {
+      check();
+      return fallback("incompatible");
+    }
+  };
+}
