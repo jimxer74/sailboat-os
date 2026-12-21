@@ -1,6 +1,6 @@
 import { benchWeather, selectedGusts, type MapLibreBench, type BenchSnapshot } from "./voyage-wizard-gust";
 import { plannerWeatherNote, renderGustReport } from "./voyage-wizard-gust-view";
-import { createPlannerWeather, type GustReport, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
+import { createTrialWeather, createPlannerWeather, type GustReport, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
 import type { Route } from "./voyage-planner";
 import type { Context } from "./voyage-gust-replay";
 import { advisorySummary, appendAdvisory } from "./voyage-advisory-view";
@@ -505,12 +505,18 @@ export type RunArgs = {
 type ProgressPhase = "idle" | "weather" | "route";
 
 /** Step 3: download forecast if needed, call planWithAdvisories, show option cards + options map. */
-export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench; weather?: WeatherLoader }) {
+export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench; weather?: WeatherLoader; trial?: typeof createTrialWeather }) {
   const simulated = mapLibre?.bench && benchWeather(doc, mapLibre.bench);
   const ordinary = !!mapLibre && !mapLibre.bench;
   // Production ordinary MapLibre uses the gated planner loader. Tests may inject a loader.
+  // Dependency injection is for Node tests only. Vite builds use the compile-time selector.
+  const trial = ordinary && !mapLibre.weather
+    ? (import.meta.env?.MODE === undefined ? mapLibre.trial : createTrialWeather)
+    : undefined;
+  let trialArgs: RunArgs | undefined;
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   const loadWeather: WeatherLoader | undefined = ordinary
-    ? mapLibre.weather ?? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
+    ? mapLibre.weather ?? trial?.(doc, deps, () => false) ?? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
     : undefined;
   let snapshot: BenchSnapshot | undefined;
   let plannerWeather: PlannerWeather | undefined;
@@ -534,13 +540,13 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       return { kind: "unavailable", reason: "unsupported" };
     }
   }
-  function gusts(id: string) {
+  function gusts(id: string, report?: GustReport) {
     if (!mapLibre || !needsWeather) return;
     if (simulated) {
       if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
       return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
     }
-    return renderGustReport(doc, ordinaryReport(id), deps.now());
+    return report && renderGustReport(doc, report, deps.now());
   }
   let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
   let statusText = "";
@@ -595,6 +601,20 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const mapHost = $(".wz-s3-map-host");
   const main = $(".wz-s3-main");
   if (simulated || ordinary) $(".wz-s3-tools").prepend($(".wz-source"));
+  const refresh = doc.createElement("button");
+  if (trial && (import.meta.env?.MODE === undefined || import.meta.env.MODE === "weather-trial")) {
+    refresh.type = "button";
+    refresh.className = "wz-trial-refresh";
+    refresh.textContent = "Download live trial weather once";
+    refresh.addEventListener("click", () => {
+      if (!busy && needsWeather && trialArgs) void run(trialArgs, true);
+    });
+    const credit = doc.createElement("span");
+    credit.innerHTML = 'Public passage only · One download per browser profile · Derived from ' +
+      '<a href="https://open-meteo.com/">Open-Meteo</a> / DWD ICON, GWAM and Open-Meteo Marine · ' +
+      '<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Advisory only.';
+    $(".wz-s3-tools").prepend(refresh, credit);
+  }
   const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
   const optionsMap = (deps.createOptionsMap ?? wizardOptionsMap)(doc, deps);
   mapHost.append(optionsMap.element);
@@ -758,6 +778,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   }
 
   function paint() {
+    clearTimeout(expiry);
+    refresh.disabled = busy || !needsWeather || !trialArgs;
     status.textContent = statusText;
     status.hidden = !statusText;
     status.classList.toggle("wz-bad", !!statusText && !busy && !summary?.cards.length);
@@ -765,12 +787,28 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
     const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
-    $(".wz-source").textContent = simulated && needsWeather
+    const report = ordinary && selected && needsWeather ? ordinaryReport(selected.id) : undefined;
+    const expires = plannerWeather?.expiresAt;
+    if (expires !== undefined && expires > deps.now() && (trial || report?.kind === "forecast")) {
+      const mine = token;
+      expiry = setTimeout(() => {
+        if (mine === token) paint();
+      }, Math.max(1, expires - deps.now()));
+      (expiry as unknown as { unref?: () => void }).unref?.();
+    }
+    const source = $(".wz-source");
+    source.textContent = simulated && needsWeather
       ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
       : ordinary && needsWeather && plannerWeather
         ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "",
-          !!selected && ordinaryReport(selected.id).kind === "forecast")
+          report?.kind === "forecast")
         : summary?.sourceNote ?? "";
+    if (ordinary && plannerWeather?.diagnostic) source.textContent += " " + plannerWeather.diagnostic;
+    if (trial && needsWeather && plannerWeather) {
+      const retrieved = plannerWeather.forecasts[0]?.retrieved;
+      if (retrieved !== undefined) source.textContent += " Weather retrieved " + new Date(retrieved).toISOString().slice(0, 16).replace("T", " ") + " UTC.";
+      if (expires !== undefined && expires <= deps.now()) source.textContent += " Saved weather expired.";
+    }
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
     polar.textContent = summary?.polarNote ?? "";
@@ -792,7 +830,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         toggleWindBarbs,
         showWaveMarks,
         toggleWaveMarks,
-      }, gusts(selected.id), !!mapLibre);
+      }, gusts(selected.id, report), !!mapLibre);
     }
 
     const tracks = (summary?.cards ?? [])
@@ -843,9 +881,10 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     setStatus(text);
   }
 
-  async function run(args: RunArgs) {
+  async function run(args: RunArgs, requestTrial = false) {
     abort?.abort();
     const mine = ++token;
+    trialArgs = undefined;
     busy = false;
     progressPhase = "idle";
     routes.clear();
@@ -886,6 +925,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     }
 
     needsWeather = mapped.options.request.weather === "forecast";
+    if (trial && needsWeather) trialArgs = args;
     let batch: Forecast[] | undefined;
     try {
       if (needsWeather) {
@@ -901,10 +941,19 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
             snapshot = downloaded;
             batch = downloaded.forecasts;
           } else if (loadWeather) {
-            const downloaded = await loadWeather(points, mapped.options.forecast.includeCurrents,
+            const loader = requestTrial && trial ? trial(doc, deps, () => true) : loadWeather;
+            const downloaded = await loader(points, mapped.options.forecast.includeCurrents,
               mapped.options.forecast.includeEnsemble, signal);
             if (mine !== token || signal.aborted) return;
             plannerWeather = downloaded;
+            if (trial && !downloaded.forecasts.length) {
+              busy = false;
+              progressPhase = "idle";
+              setStatus(downloaded.diagnostic ?? (requestTrial
+                ? "No usable weather. Check connectivity and trial availability."
+                : "No fresh saved weather for these settings. Use the public trial passage and download once."));
+              return;
+            }
             batch = downloaded.forecasts.length ? downloaded.forecasts : undefined;
           } else {
             const downloaded = await deps.download(
@@ -1026,6 +1075,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   }
 
   function cancel() {
+    trialArgs = undefined;
     abort?.abort();
     abort = undefined;
     token++;

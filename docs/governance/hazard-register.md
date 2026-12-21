@@ -2,6 +2,8 @@
 
 ## HAZ-WX-01 — Wrong or stale forecast applied to a passage
 
+[#16 public trial](https://github.com/jimxer74/sailboat-os/issues/16#issuecomment-7914248887) uses a dedicated build, one explicit refresh per origin and browser profile, a fixed public corridor, a separate cache and passive gust expiry. Check denied storage, cancellation, coastal cell rejection and next-day replay in voyage-planner-weather.test.ts and idle expiry in voyage-wizard-gust-view.test.ts. The 273-unit ceiling is based on observed rates. Shared IP usage and provider changes remain external. Use one dedicated origin and profile. No automatic retry or operational acceptance.
+
 [#41 ordinary planner](https://github.com/jimxer74/sailboat-os/issues/41) keeps gust acquisition disabled in code pending #16 and explicit approval. The provider adapter bounds requests and response sizes, checks each source, time, cell and requested layer, separates storage from simulation and revalidates the last fresh matching pair on reuse. See `voyage-planner-weather.test.ts` for closed-gate, offline, cancellation, corruption, interruption and expiry checks. Provider access and entitlement remain unverified.
 
 [#39 MapLibre](https://github.com/jimxer74/sailboat-os/issues/39) adds isolated injected storage bound to corridor samples and requested weather layers. Abort before publishing late data. Check fresh pair retention, interrupted refresh, expiry, corrupt input and no offline transport in `voyage-wizard-gust.test.ts`. Unmodified builds cannot activate the bench from stored data or a URL.

@@ -1,3 +1,4 @@
+import { trialWeather } from "../src/voyage-weather-trial.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cacheAge, downloadBatch, hour, memberCount } from "../src/ionian-forecast.ts";
@@ -278,4 +279,87 @@ test("21 vs 39 real corridor samples: bound all transport and reject invalid poi
       assert.equal(requests.length, count);
     }
   }
+});
+
+const trialGrid = await corridor({ latitude: 38.3, longitude: 18.9 }, { latitude: 38.65, longitude: 19.1 });
+const publicPoints = samplingPoints(trialGrid.position);
+function trialSetup() {
+  const b = setup();
+  Object.assign(b.navigator, { locks: { request: async (_: string, _opts: unknown, run: () => boolean) => run() } });
+  return b;
+}
+
+test("trial reserves one weighted refresh across reloads, rejects other routes and replays next UTC day", async () => {
+  const { doc, deps, calls, values, b } = trialSetup();
+  const open = (refresh: boolean) => trialWeather(doc, deps, () => refresh);
+  await open(false)(publicPoints, true, true, signal);
+  await open(true)(points, true, true, signal);
+  assert.equal(calls.length, 0);
+  const loaded = await open(true)(publicPoints, true, true, signal);
+  assert.equal(loaded.source, "paired");
+  assert.equal(loaded.expiresAt, start + cacheAge);
+  assert.equal(calls.length, 6);
+  assert.ok([...values.values()].includes("273"));
+  assert.ok(!values.has(key));
+  const result = await planPassage(trialGrid, {
+    weather: "forecast", batch: loaded.forecasts, currents: true,
+    departure: { utc: new Date(start + 30 * hour).toISOString() }, now: start,
+    propulsion: { kind: "fixed", motorKn: 5 }, windLimit: 30, waveLimit: 2,
+  });
+  assert.ok(result.weatherUsed);
+  const report = loaded.report(result.route, result.plan.replay, Date.parse(result.midnightUtc), start);
+  assert.equal(report.kind, "forecast");
+  assert.equal(report.rows.length, 6);
+  assert.equal((await open(true)(publicPoints, true, true, signal)).source, "cached");
+  b.advance(cacheAge);
+  assert.equal((await open(true)(publicPoints, true, true, signal)).forecasts.length, 0);
+  assert.equal(calls.length, 6);
+});
+
+test("trial denies access without locks or storage and keeps a failed reservation spent", async () => {
+  const denied = setup();
+  await trialWeather(denied.doc, denied.deps, () => true)(publicPoints, false, false, signal);
+  assert.equal(denied.calls.length, 0);
+  const locked = trialSetup();
+  locked.doc.defaultView!.localStorage.setItem = () => { throw Error("denied"); };
+  await trialWeather(locked.doc, locked.deps, () => true)(publicPoints, false, false, signal);
+  assert.equal(locked.calls.length, 0);
+  const { doc, deps, calls } = trialSetup();
+  const fail = trialWeather(doc, { ...deps, fetch: async input => {
+    calls.push(String(input));
+    return new Response("", { status: 429 });
+  } }, () => true);
+  assert.match((await fail(publicPoints, false, false, signal)).diagnostic!, /429/);
+  await fail(publicPoints, false, false, signal);
+  assert.equal(calls.length, 2);
+});
+
+test("coastal wave offset withholds gusts and reports the matching limit", async () => {
+  const { doc, deps, calls } = setup();
+  const load = pairedWeather(doc, { ...deps, fetch: async (url, init) => {
+    const response = await deps.fetch(url, init);
+    if (!String(url).includes("wave_height")) return response;
+    const raw = await response.json();
+    raw[11].latitude += 0.255;
+    return Response.json(raw);
+  } });
+  const result = await load(points, false, false, signal);
+  assert.match(result.diagnostic!, /12 NM/);
+  assert.equal(calls.length, 2);
+  assert.equal(result.source, "primary");
+});
+
+test("ordinary cancellation reaches underlying transport", async () => {
+  const { doc, deps } = setup();
+  const controller = new AbortController();
+  const seen: AbortSignal[] = [];
+  const load = createPlannerWeather(doc, { ...deps, fetch: async (_, init) => {
+    seen.push(init!.signal!);
+    return new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(Error("cancelled"))));
+  } });
+  const pending = load(points, false, false, controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(seen.length, 2);
+  assert.ok(seen.every(s => s.aborted));
 });

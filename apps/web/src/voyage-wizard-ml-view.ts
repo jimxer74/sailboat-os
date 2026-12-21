@@ -1,3 +1,4 @@
+import { createTrialWeather } from "./voyage-planner-weather";
 /**
  * Supported MapLibre voyage planner.
  * Reuses settings + results; MapLibre for step 1 and step 3 maps.
@@ -274,6 +275,21 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     }
   }
 
+  if (createTrialWeather && !deps.gustBench) {
+    const preset = doc.createElement("button");
+    preset.type = "button";
+    preset.textContent = "Load public Ionian weather trial";
+    preset.addEventListener("click", () => {
+      if (list.points.length) {
+        say("Clear the current passage before loading the public trial.");
+        return;
+      }
+      list.add({ latitude: 38.3, longitude: 18.9 });
+      list.add({ latitude: 38.65, longitude: 19.1 });
+      void createRoute();
+    });
+    create.before(preset);
+  }
   create.addEventListener("click", () => { void createRoute(); });
   undo.addEventListener("click", () => {
     if (list.undo()) say("Undone. " + list.points.length + (list.points.length === 1 ? " point." : " points."));

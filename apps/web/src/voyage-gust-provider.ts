@@ -18,6 +18,14 @@ function unavailable(reason: Reason, forecasts: Forecast[] = [], source: Planner
   return { forecasts, source, report: () => ({ kind: "unavailable", reason }) };
 }
 
+class WeatherFailure extends Error {}
+function diagnostic(error: unknown) {
+  if (error instanceof WeatherFailure) return error.message;
+  if (error instanceof SyntaxError) return "Malformed forecast JSON.";
+  if (error instanceof DOMException && error.name === "TimeoutError") return "Weather request timed out.";
+  return "Forecast validation failed.";
+}
+
 // Limit decoded bytes even for compressed or chunked responses. The primary
 // downloader consumes .json(); return only a bounded, fully read body to it.
 async function readBounded(response: Response, maxBytes: number, signal: AbortSignal) {
@@ -26,7 +34,9 @@ async function readBounded(response: Response, maxBytes: number, signal: AbortSi
       !/^application\/json(?:;|$)/i.test(response.headers.get("content-type") ?? "") ||
       (size !== null && (!/^\d+$/.test(size) || Number(size) > maxBytes))) {
     void response.body?.cancel().catch(() => {});
-    throw new Error("Invalid forecast response");
+    if (!response.ok) throw new WeatherFailure("Weather provider HTTP " + response.status + ".");
+    if (size !== null && Number(size) > maxBytes) throw new WeatherFailure("Weather response too large.");
+    throw new WeatherFailure("Invalid weather response headers or body.");
   }
   const reader = response.body.getReader();
   const bytes = new Uint8Array(maxBytes);
@@ -38,7 +48,7 @@ async function readBounded(response: Response, maxBytes: number, signal: AbortSi
       signal.throwIfAborted();
       const chunk = await reader.read();
       if (chunk.done) break;
-      if (chunk.value.length > maxBytes - length) throw new RangeError("Forecast response too large");
+      if (chunk.value.length > maxBytes - length) throw new WeatherFailure("Weather response too large.");
       bytes.set(chunk.value, length);
       length += chunk.value.length;
     }
@@ -50,21 +60,27 @@ async function readBounded(response: Response, maxBytes: number, signal: AbortSi
   return new Response(bytes.subarray(0, length));
 }
 
-function boundedFetch(request: typeof fetch, allowed: Map<string, number>, abort: AbortSignal): typeof fetch {
+function boundedFetch(request: typeof fetch, allowed: Map<string, number>, abort: AbortSignal, failure: (message: string) => void): typeof fetch {
   return async (url, init) => {
     const limit = typeof url === "string" && allowed.get(url);
     if (!limit || typeof url !== "string") throw new Error("Unexpected forecast request");
     allowed.delete(url); // No retries or alternate destinations.
     const signal = AbortSignal.any([abort, init?.signal ?? AbortSignal.timeout(12000)]);
     signal.throwIfAborted();
-    const response = await request(url, {
-      method: "GET", signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
-    });
-    if (response.url && response.url !== url) {
-      void response.body?.cancel().catch(() => {});
-      throw new Error("Forecast response source changed");
+    try {
+      const response = await request(url, {
+        method: "GET", signal, redirect: "error", credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
+      });
+      if (response.url && response.url !== url) {
+        void response.body?.cancel().catch(() => {});
+        throw new WeatherFailure("Unexpected forecast source.");
+      }
+      return await readBounded(response, limit, signal);
+    } catch (error) {
+      failure(signal.aborted ? "Weather request cancelled or timed out." :
+        error instanceof WeatherFailure ? error.message : "Weather connection failed.");
+      throw error;
     }
-    return readBounded(response, limit, signal);
   };
 }
 
@@ -79,7 +95,7 @@ function checkCells(raw: unknown, points: Point[], start: number, slots: number)
     if (!Number.isFinite(cell.latitude) || !Number.isFinite(cell.longitude) ||
         Math.abs(cell.latitude) > 90 || Math.abs(cell.longitude) > 180 ||
         60 * Math.hypot(cell.latitude - latitude, (cell.longitude - longitude) * Math.cos(latitude * Math.PI / 180)) > 12)
-      throw new Error("Unexpected forecast coordinates");
+      throw new WeatherFailure("Forecast cell outside the 12 NM matching limit or invalid coordinates.");
     const times = cell.hourly?.time;
     if (!Array.isArray(times) || times.length > slots ||
         times.some(t => !Number.isSafeInteger(t) || t * 1000 < start || t * 1000 >= start + slots * hour))
@@ -115,7 +131,7 @@ function bind(candidate: unknown, points: Point[], primary: ReturnType<typeof pr
 function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["source"]): PlannerWeather {
   const lastIntervalEnd = input.start + 47 * hour;
   return {
-    forecasts, source,
+    forecasts, source, expiresAt: input.retrieved + cacheAge,
     report(route, context, midnight, now) {
       if (!Number.isSafeInteger(now) || now < input.gustTime || now - input.retrieved >= cacheAge)
         return { kind: "unavailable", reason: "expired" };
@@ -137,7 +153,8 @@ function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["sou
 }
 
 /** Internal provider adapter. Only the gated planner entry chooses a transport. */
-export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
+export function pairedWeather(doc: Document, deps: WeatherDeps, options?: { cacheKey: string; cacheOnly: boolean }): WeatherLoader {
+  const storageKey = options?.cacheKey ?? cacheKey;
   let memory: string | undefined;
   let generation = 0;
   return async (points, currents, ensemble, signal) => {
@@ -147,7 +164,7 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
       if (mine !== generation) throw new DOMException("Superseded forecast", "AbortError");
     }
     check();
-    const offline = doc.defaultView?.navigator.onLine === false;
+    const offline = options?.cacheOnly || doc.defaultView?.navigator.onLine === false;
     // Three lanes at each even row, including both ends of a corridor.
     if (!points.length || points.length > 3 * (maxSections + 1)) return unavailable("unsupported");
     for (const p of points) {
@@ -160,7 +177,7 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
 
     function restore(source: "cached" | "retained"): PlannerWeather | undefined {
       try {
-        const raw = memory ?? doc.defaultView?.localStorage.getItem(cacheKey);
+        const raw = memory ?? doc.defaultView?.localStorage.getItem(storageKey);
         if (!raw || raw.length > maxStoredChars) return;
         const saved = JSON.parse(raw);
         if (saved.key !== key || saved.origin !== "open-meteo/icon_global/v1" || typeof saved.primary !== "string") return;
@@ -189,7 +206,8 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
     }
     if (currents) allowed.set(urls.currents, MiB);
     if (ensemble) allowed.set(urls.ensemble, 3 * MiB);
-    const request = boundedFetch(deps.fetch, allowed, signal);
+    let problem: string | undefined;
+    const request = boundedFetch(deps.fetch, allowed, signal, message => { problem ??= message; });
     let primary: Awaited<ReturnType<typeof deps.download>>;
     try {
       primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true);
@@ -201,10 +219,10 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
     }
     check();
     if (!eligible) return unavailable("unsupported", primary.forecasts);
-    function fallback(reason: Reason) {
-      return restore("retained") ?? unavailable(reason, primary.forecasts);
+    function fallback(reason: Reason, message: string) {
+      return { ...(restore("retained") ?? unavailable(reason, primary.forecasts)), diagnostic: problem ?? message };
     }
-    if (!primary.serialized || primary.serialized.length > maxStoredChars) return fallback("missing");
+    if (!primary.serialized || primary.serialized.length > maxStoredChars) return fallback("missing", "Incomplete or oversized primary forecast.");
     try {
       const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now());
       const timeout = AbortSignal.timeout(12000);
@@ -213,17 +231,17 @@ export function pairedWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
       check();
       const sidecar = { windSource: candidate.wind, waveSource: candidate.waves, retrieved: deps.now(), wind, waves };
       const input = bind(sidecar, points, parsed, deps.now());
-      if (!input) return fallback("incompatible");
+      if (!input) return fallback("incompatible", "Wind, wave or gust forecasts do not match.");
       const raw = JSON.stringify({ key, origin: "open-meteo/icon_global/v1", primary: primary.serialized, candidate: sidecar });
       check();
       if (raw.length <= maxStoredChars) {
         memory = raw;
-        try { doc.defaultView!.localStorage.setItem(cacheKey, raw); } catch { /* Memory remains usable. */ }
+        try { doc.defaultView!.localStorage.setItem(storageKey, raw); } catch { /* Memory remains usable. */ }
       }
       return paired(primary.forecasts, input, "paired");
-    } catch {
+    } catch (error) {
       check();
-      return fallback("incompatible");
+      return fallback("incompatible", diagnostic(error));
     }
   };
 }

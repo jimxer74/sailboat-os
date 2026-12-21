@@ -11,6 +11,7 @@ import type { GustReport } from "../src/voyage-planner-weather.ts";
 import type { GustWindow, ScenarioRow } from "../src/voyage-gust-replay.ts";
 import { scenarios } from "../src/voyage-gust-replay.ts";
 import { bench } from "./maplibre-bench.ts";
+import { trialWeather } from "../src/voyage-weather-trial.ts";
 
 const start = Date.UTC(2026, 11, 19);
 const grid = await corridor({ latitude: 38.93, longitude: 20.68 }, { latitude: 39.43, longitude: 20.2 });
@@ -197,7 +198,7 @@ test("ordinary defaults, window, timing-only, empty and malformed input stay fai
   assert.doesNotMatch(failed.gust(), /Maximum 0/);
 });
 
-function pairedUi(b = bench(), delay = 0, layers = false) {
+function pairedUi(b = bench(), delay = 0, layers = false, trial = false) {
   const urls: string[] = [];
   const values = new Map<string, string>();
   const navigator = { onLine: true };
@@ -205,6 +206,7 @@ function pairedUi(b = bench(), delay = 0, layers = false) {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
   };
+  if (trial) Object.assign(navigator, { locks: { request: async (_: string, _opts: unknown, run: () => boolean) => run() } });
   const weatherDoc = { defaultView: { navigator, localStorage: storage } } as unknown as Document;
   const fetchImpl: typeof fetch = async (input, init) => {
     urls.push(String(input));
@@ -238,7 +240,7 @@ function pairedUi(b = bench(), delay = 0, layers = false) {
     Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: storage });
     const view = renderResultsStep(document, {
       ...defaultResultsDeps(), loadLand: async () => [], now: b.now, fetch: fetchImpl, download: downloadBatch,
-    }, { weather: pairedWeather(weatherDoc, { download: downloadBatch, fetch: fetchImpl, now: b.now }) });
+    }, trial ? { trial: (_doc, deps, consume) => trialWeather(weatherDoc, deps, consume) } : { weather: pairedWeather(weatherDoc, { download: downloadBatch, fetch: fetchImpl, now: b.now }) });
     document.body.append(view);
     const text = (selector: string) => view.querySelector(selector)?.textContent ?? "";
     async function run(changes: Partial<Settings> = {}, useGrid = grid) {
@@ -250,6 +252,28 @@ function pairedUi(b = bench(), delay = 0, layers = false) {
   }
   return { b, urls, values, navigator, remount: mount, ...mount() };
 }
+
+test("public trial requires an explicit download and clears idle gusts without another request", async () => {
+  const ui = pairedUi(bench(), 0, false, true);
+  const passage = await corridor({ latitude: 38.3, longitude: 18.9 }, { latitude: 38.65, longitude: 19.1 });
+  await ui.run({}, passage);
+  assert.equal(ui.urls.length, 0);
+  const button = ui.view.querySelector<HTMLButtonElement>(".wz-trial-refresh")!;
+  assert.ok(!button.disabled);
+  button.click();
+  for (let i = 0; i < 800 && ui.view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(ui.urls.length, 4, ui.view.status);
+  assert.match(ui.gust(), /Sampled gusts/, ui.view.status);
+  ui.b.advance(cacheAge - 1000);
+  await ui.run({ ...defaultSettings(start + cacheAge, "UTC"), ensemble: false, currents: false }, passage);
+  assert.match(ui.gust(), /Sampled gusts/);
+  ui.b.advance(1000);
+  await new Promise(resolve => setTimeout(resolve, 1100));
+  assert.match(ui.gust(), /expired/i);
+  assert.doesNotMatch(ui.gust(), /Maximum/);
+  assert.equal(ui.urls.length, 4);
+  ui.view.cancel();
+});
 
 test("injected paired weather binds selected-route gust rows without opening the runtime gate", async () => {
   const ui = pairedUi();
