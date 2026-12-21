@@ -505,11 +505,12 @@ export type RunArgs = {
 type ProgressPhase = "idle" | "weather" | "route";
 
 /** Step 3: download forecast if needed, call planWithAdvisories, show option cards + options map. */
-export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench }) {
+export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench; weather?: WeatherLoader }) {
   const simulated = mapLibre?.bench && benchWeather(doc, mapLibre.bench);
   const ordinary = !!mapLibre && !mapLibre.bench;
+  // Production ordinary MapLibre uses the gated planner loader. Tests may inject a loader.
   const loadWeather: WeatherLoader | undefined = ordinary
-    ? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
+    ? mapLibre.weather ?? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
     : undefined;
   let snapshot: BenchSnapshot | undefined;
   let plannerWeather: PlannerWeather | undefined;

@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { corridor } from "../src/voyage-corridor.ts";
-import { hour } from "../src/ionian-forecast.ts";
+import { downloadBatch, hour } from "../src/ionian-forecast.ts";
 import { defaultSettings, type Settings } from "../src/voyage-wizard-settings.ts";
 import { defaultResultsDeps, renderResultsStep } from "../src/voyage-wizard-results-view.ts";
 import { plannerWeatherNote, renderGustReport } from "../src/voyage-wizard-gust-view.ts";
+import { pairedWeather } from "../src/voyage-gust-provider.ts";
 import type { GustReport } from "../src/voyage-planner-weather.ts";
 import type { GustWindow, ScenarioRow } from "../src/voyage-gust-replay.ts";
 import { scenarios } from "../src/voyage-gust-replay.ts";
+import { bench } from "./maplibre-bench.ts";
 
 const start = Date.UTC(2026, 11, 19);
 const grid = await corridor({ latitude: 38.93, longitude: 20.68 }, { latitude: 39.43, longitude: 20.2 });
@@ -186,4 +188,105 @@ test("ordinary defaults, window, timing-only, empty and malformed input stay fai
   await failed.run();
   assert.match(failed.gust(), /unavailable/);
   assert.doesNotMatch(failed.gust(), /Maximum 0/);
+});
+
+function pairedUi(b = bench(), delay = 0) {
+  const urls: string[] = [];
+  const values = new Map<string, string>();
+  const { document } = parseHTML("<html></html>");
+  Object.defineProperty(document.defaultView, "navigator", { configurable: true, value: { onLine: true } });
+  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => values.set(key, value),
+  } });
+  const fetchImpl: typeof fetch = async (input, init) => {
+    urls.push(String(input));
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    return b.request(input, init);
+  };
+  const view = renderResultsStep(document, {
+    ...defaultResultsDeps(), loadLand: async () => [], now: b.now, fetch: fetchImpl, download: downloadBatch,
+  }, { weather: pairedWeather(document, { download: downloadBatch, fetch: fetchImpl, now: b.now }) });
+  document.body.append(view);
+  const text = (selector: string) => view.querySelector(selector)?.textContent ?? "";
+  async function run(changes: Partial<Settings> = {}, useGrid = grid) {
+    view.enter({ settings: { ...settings, ...changes }, grid: useGrid });
+    for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+    assert.ok(!view.busy, view.status);
+  }
+  return { b, urls, values, view, text, run, gust: () => text(".wz-selected .gust-advisory") };
+}
+
+test("injected paired weather binds selected-route gust rows without opening the runtime gate", async () => {
+  const ui = pairedUi();
+  await ui.run();
+  assert.match(ui.gust(), /Sampled gusts/);
+  assert.doesNotMatch(ui.gust(), /simulated bench/i);
+  assert.match(ui.gust(), /Maximum 18.0 kn · partial route coverage/);
+  assert.match(ui.gust(), /ETA 12-19 09:07 UTC/);
+  assert.match(ui.gust(), /Sustained wind \+10 kn · completed · ETA 12-19 07:05 UTC/);
+  assert.match(ui.gust(), /Gust \+10 kn · completed · ETA 12-19 09:07 UTC/);
+  assert.match(ui.gust(), /Original schedule 28.0 kn · partial route coverage/);
+  assert.match(ui.gust(), /Retimed 28.0 kn · partial route coverage/);
+  assert.equal(ui.view.querySelectorAll(".gust-advisory li").length, 6);
+  assert.match(ui.text(".wz-source"), /Two-day gusts are paired with this forecast/);
+  assert.match(ui.text(".wz-comfort-note"), /Gusts excluded from comfort score/);
+  assert.equal(ui.view.summary?.cards[0].peakWind, 10);
+  assert.ok(ui.urls.some(url => url.includes("wind_gusts_10m") && url.includes("forecast_days=2")));
+  ui.view.querySelector('.wz-opt-label[data-option="opt-1"]')!
+    .dispatchEvent(new ui.view.ownerDocument.defaultView!.Event("pointerdown", { bubbles: true }));
+  assert.equal(ui.view.querySelector(".wz-selected")?.getAttribute("data-option"), "opt-1");
+  assert.match(ui.gust(), /ETA 12-19 09:41 UTC/);
+  assert.match(ui.gust(), /Maximum unknown · unsupported stationary handling window/);
+  assert.doesNotMatch(ui.gust(), /Maximum 18.0 kn/);
+
+  await ui.run({ local: "2026-12-21T01:00" });
+  assert.match(ui.gust(), /Outside the two-day gust window/);
+  assert.doesNotMatch(ui.gust(), /Maximum 18/);
+
+  await ui.run({ timingMode: "window", localEnd: "2026-12-19T02:00" });
+  assert.match(ui.gust(), /unsupported|unavailable/);
+  assert.doesNotMatch(ui.gust(), /Maximum 18/);
+
+  const stock = open("ordinary", syntheticFetch().request);
+  await stock.run();
+  assert.match(stock.gust(), /Gust downloads are disabled/);
+});
+
+test("injected pair retains the last fresh forecast, then cancel and overlap stay fail-closed", async () => {
+  const ui = pairedUi();
+  await ui.run();
+  const original = ui.values.get("sailboat-maplibre-icon-global-pair-v1");
+  ui.b.failGust();
+  await ui.run();
+  assert.match(ui.text(".wz-source"), /Refresh incomplete · using previous paired forecast/);
+  assert.match(ui.gust(), /Maximum 18.0 kn/);
+  assert.equal(ui.view.summary?.cards[0].peakWind, 10);
+  assert.equal(ui.values.get("sailboat-maplibre-icon-global-pair-v1"), original);
+
+  const delayed = pairedUi(bench(), 40);
+  delayed.view.enter({ settings, grid });
+  delayed.view.cancel();
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(delayed.view.summary, undefined);
+  assert.equal(delayed.gust(), "");
+  assert.equal(delayed.values.size, 0);
+
+  const overlap = pairedUi(bench(), 30);
+  overlap.view.enter({ settings, grid });
+  overlap.view.enter({ settings: { ...settings, local: "2026-12-19T02:00" }, grid });
+  for (let i = 0; i < 800 && overlap.view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(!overlap.view.busy, overlap.view.status);
+  assert.match(overlap.gust(), /Sampled gusts|unavailable/);
+  assert.ok((overlap.view.summary?.cards.length ?? 0) >= 1);
+});
+
+test("ordinary corridors above 21 sample points keep planning and do not claim a gust peak", async () => {
+  const wide = await corridor({ latitude: 37.90, longitude: 20.60 }, { latitude: 39.50, longitude: 20.20 });
+  const ui = pairedUi();
+  await ui.run({}, wide);
+  assert.ok((ui.view.summary?.cards.length ?? 0) >= 1);
+  assert.match(ui.gust(), /unavailable|unsupported/);
+  assert.doesNotMatch(ui.gust(), /Maximum 18/);
+  assert.ok(ui.urls.every(url => !url.includes("wind_gusts_10m")));
 });
