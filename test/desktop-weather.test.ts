@@ -2,20 +2,37 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { weatherBudget } from "../scripts/weather-budget.mjs";
 import { resolve } from "node:path";
 
 test("local --weather serves the app without proxy, vessel writes, credentials or workers", { timeout: 15000 }, async t => {
   const dir = mkdtempSync(resolve(tmpdir(), "weather-budget-"));
+  const charts = resolve(dir, "charts");
+  const pack = resolve(charts, "crete");
+  mkdirSync(pack, { recursive: true });
+  writeFileSync(resolve(pack, "manifest.json"), JSON.stringify({
+    name: "Crete", bbox: [23.3,34.7,26.5,36.2], maxzoom: 14, layers: ["base"], files: { base: "base.pmtiles" },
+  }));
+  writeFileSync(resolve(pack, "base.pmtiles"), "PMTiles");
+  writeFileSync(resolve(pack, "other.pmtiles"), "private");
   const child = spawn(process.execPath, ["scripts/serve.mjs", "--weather"], {
-    windowsHide: true, env: { ...process.env, WEATHER_DATA_DIR: dir, WEB_PORT: "0", WEB_HOST: "::", WEB_DIST: resolve("apps/web") },
+    windowsHide: true, env: { ...process.env, CHARTS_DIR: charts, WEATHER_DATA_DIR: dir, WEB_PORT: "0", WEB_HOST: "::", WEB_DIST: resolve("apps/web") },
   });
   t.after(() => { child.kill(); });
   const [message] = await once(child.stdout, "data");
   const origin = String(message).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
   assert.ok(origin);
+  const packs = await (await fetch(origin + "/charts")).json();
+  assert.deepEqual(packs.map((p: { id: string }) => p.id), ["crete"]);
+  const tiles = await fetch(origin + "/charts/crete/base.pmtiles", { headers: { Range: "bytes=0-2" } });
+  assert.equal(tiles.status, 206);
+  assert.equal(tiles.headers.get("content-range"), "bytes 0-2/7");
+  assert.equal(await tiles.text(), "PMT");
+  for (const path of ["inbox", "artifacts", "crete/manifest.json", "crete/other.pmtiles"])
+    assert.equal((await fetch(origin + "/charts/" + path)).status, 404);
+  assert.equal((await fetch(origin + "/charts/install", { method: "POST" })).status, 403);
   const post = (site: string) => fetch(origin + "/weather-budget", { method: "POST",
     headers: { Origin: site, "X-Weather-Units": "300", "X-Weather-Until": "0" } });
   assert.equal((await post("https://example.org")).status, 403);

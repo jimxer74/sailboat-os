@@ -1,4 +1,4 @@
-import { createReadStream, existsSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, lstatSync, readFileSync, statSync } from "node:fs";
 import { createServer, request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
@@ -77,6 +77,8 @@ const server = createServer((request, response) => {
       if (!html.includes("<html ")) return response.writeHead(500).end();
       response.writeHead(200, { "content-type": MIME[".html"] });
       response.end(html.replace("<html ", "<html data-desktop-weather ").replace(/<link rel="manifest"[^>]*>/, ""));
+    } else if (pathname === "/charts" || pathname.startsWith("/charts/") && pathname.endsWith(".pmtiles")) {
+      serveDesktopCharts(request, response, pathname);
     } else if (pathname === "/charts/catalog") {
       response.writeHead(200, { "content-type": MIME[".json"] }).end('{"version":1,"updated":"","packs":[]}');
     } else if (/^\/(assets\/[\w.-]+\.(js|mjs|css|woff2|svg|png)|favicon\.svg|icon-\d+\.png)$/.test(pathname) &&
@@ -224,6 +226,21 @@ function proxyHttp(request, response, targetPort) {
     response.end("The fake boat is still starting. Reload in a moment.");
   });
   request.pipe(upstream);
+}
+
+// The desktop trial reads installed tiles only. No inbox, installer, artifacts or arbitrary files.
+function serveDesktopCharts(request, response, pathname) {
+  const packs = chartsDir ? discoverPacks(chartsDir).filter(pack =>
+    lstatSync(path.join(chartsDir, pack.id), { throwIfNoEntry: false })?.isDirectory()) : [];
+  if (pathname === "/charts") return jsonCharts(response, 200, packs);
+  const match = /^\/charts\/([\w-]+)\/([\w-]+\.pmtiles)$/.exec(pathname);
+  const pack = match && packs.find(p => p.id === match[1]);
+  if (pack && ["base", "seamarks", "contours"].some(key => pack.files[key] === match[2])) {
+    const file = path.join(chartsDir, pack.id, match[2]);
+    if (lstatSync(file, { throwIfNoEntry: false })?.isFile())
+      return sendFile(request, response, file, MIME[".pmtiles"], { "cache-control": "no-store" });
+  }
+  response.writeHead(404).end();
 }
 
 function serveCharts(request, response, url) {
