@@ -7,19 +7,18 @@ export function desktopPlanner() {
   const note = document.createElement("p");
   note.className = "desktop-info";
   note.setAttribute("role", "status");
-  note.textContent = "Use the public example for weather. Local Ionian coastline only.";
+  note.textContent = "Press and hold to place your route, or load the example. Weather downloads require your permission.";
   const consent = document.createElement("label");
   consent.className = "desktop-consent";
-  consent.innerHTML = '<input type="checkbox" autocomplete="off"> Allow one real forecast download for the public Ionian example when calculating. ' +
-    'Sends 21 public positions to Open-Meteo. Requires approved private use. Leave unchecked to reuse matching saved weather. ' +
-    'One attempt per browser profile, including failures.';
+  consent.innerHTML = '<input type="checkbox" autocomplete="off"> Download weather for this route when calculating. ' +
+    'This sends sampled route coordinates to Open-Meteo. Leave unchecked to use the latest matching saved forecast.';
   const check = consent.querySelector("input")!;
   check.checked = false;
   const credit = document.createElement("div");
   credit.className = "desktop-info";
   credit.innerHTML = 'Five-day forecast · Derived from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> / DWD ICON Global, GWAM, optional ICON-EU ensemble and Marine currents · ' +
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. ' +
-    'No gusts. Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
+    'Two-day gusts where available for individual passages with up to 21 samples. Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
   let deadline = 0;
   let timer: number | undefined;
   function expire() {
@@ -46,12 +45,41 @@ export function desktopPlanner() {
       },
     }),
     async attachPacks(map) {
-      const rings = await coastline({ mid: { latitude: 39, longitude: 19.8 }, radius: 1.5, scale: .78 });
-      map.addSource("desktop-land", { type: "geojson", data: { type: "FeatureCollection",
-        features: rings.filter(r => r.length >= 3).map(r => ({
-          type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]]] },
-        })) } });
+      const coverage = document.createElement("p");
+      coverage.className = "desktop-info";
+      wizard.querySelector(".wz-step1")!.append(coverage);
+      map.addSource("desktop-land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "desktop-land", type: "fill", source: "desktop-land", paint: { "fill-color": "#55746a" } });
+      let sequence = 0;
+      async function redraw() {
+        const mine = ++sequence;
+        const center = map.getCenter().wrap();
+        const bounds = map.getBounds();
+        const scale = Math.max(.1, Math.cos(center.lat * Math.PI / 180));
+        const radius = Math.max(bounds.getNorth() - center.lat, center.lat - bounds.getSouth(),
+          (bounds.getEast() - bounds.getWest()) * scale / 2);
+        const source = map.getSource<import("maplibre-gl").GeoJSONSource>("desktop-land");
+        if (!source) return;
+        if (!Number.isFinite(radius) || radius > 5 || Math.abs(center.lng) + radius / scale > 180) {
+          source.setData({ type: "FeatureCollection", features: [] });
+          coverage.textContent = "Zoom in and center the passage for local coastline detail.";
+          return;
+        }
+        coverage.textContent = "Loading coastline…";
+        try {
+          const rings = await coastline({ mid: { latitude: center.lat, longitude: center.lng }, radius, scale });
+          if (mine !== sequence) return;
+          source.setData({ type: "FeatureCollection",
+            features: rings.filter(r => r.length >= 3).map(r => ({
+              type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [[...r, r[0]]] },
+            })) });
+          coverage.textContent = "Local coastline overview only. Blank areas do not establish clearance.";
+        } catch {
+          if (mine === sequence) coverage.textContent = "Coastline unavailable here. Land clearance unknown.";
+        }
+      }
+      map.on("moveend", redraw);
+      void redraw();
       return { packs: [], usable: [], attached: [], note: "Local coastline only" };
     },
   });
@@ -73,6 +101,25 @@ export function desktopPlanner() {
   });
   wizard.querySelector(".wz-next2")!.parentElement!.before(consent);
 
+  wizard.list.onChange(() => {
+    check.checked = false;
+    note.textContent = "Route changed. Choose Download weather to send the new route samples.";
+  });
+  const refresh = document.createElement("button");
+  refresh.type = "button";
+  refresh.className = "desktop-refresh";
+  refresh.textContent = "Send route to Open-Meteo and refresh weather";
+  refresh.addEventListener("click", () => {
+    if (wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
+    check.checked = true;
+    wizard.resultsStep.enter({ grid: wizard.corridor, settings: wizard.settings });
+    check.checked = false;
+  });
+  wizard.resultsStep.onChange(() => {
+    refresh.disabled = wizard.resultsStep.busy;
+    refresh.hidden = !wizard.settings.weather;
+  });
+  wizard.resultsStep.querySelector(".wz-s3-tools")!.prepend(refresh);
   wizard.prepend(note);
   wizard.append(credit);
   return wizard;

@@ -1,40 +1,45 @@
-import { cacheAge, downloadBatch, forecastSources, parseBatch } from "./ionian-forecast";
+import { cacheAge, downloadBatch, hour } from "./ionian-forecast";
+import { maxSections } from "./voyage-detour";
+import { pairedWeather } from "./voyage-gust-provider";
 import type { WeatherLoader } from "./voyage-planner-weather";
 
-// Public test corridor from #16. Never release arbitrary owner coordinates.
-const samples = [
-  [38.3294, 18.8162], [38.3, 18.9], [38.2706, 18.9838],
-  [38.3877, 18.8495], [38.3583, 18.9333], [38.329, 19.0172],
-  [38.446, 18.8828], [38.4167, 18.9667], [38.3873, 19.0505],
-  [38.5044, 18.9162], [38.475, 19], [38.4456, 19.0838],
-  [38.5627, 18.9495], [38.5333, 19.0333], [38.504, 19.1172],
-  [38.621, 18.9828], [38.5917, 19.0667], [38.5623, 19.1505],
-  [38.6794, 19.0162], [38.65, 19.1], [38.6206, 19.1838],
-];
-const budget = "sailboat-dev-weather-refresh";
-const cache = "sailboat-dev-weather-forecast";
-const maxSize = 4 * 1024 ** 2;
+const throttle = "sailboat-dev-weather-retry";
+const budget = "sailboat-dev-weather-usage-v2";
+const cacheKey = "sailboat-dev-route-pair-v2";
+const day = 24 * hour;
+const windows = [[60000, 600], [hour, 5000], [day, 10000], [31 * day, 300000]];
+type Usage = { at: number; units: number };
 
-async function bounded(response: Response, limit: number, signal: AbortSignal) {
-  if (!response.ok || response.redirected || !response.body ||
-      !/^application\/json(?:;|$)/i.test(response.headers.get("content-type") ?? "")) {
-    await response.body?.cancel();
-    throw Error("Provider response rejected");
-  }
-  const reader = response.body.getReader();
-  const bytes = new Uint8Array(limit);
-  let length = 0;
-  try {
-    for (;;) {
-      signal.throwIfAborted();
-      const chunk = await reader.read();
-      if (chunk.done) break;
-      if (length + chunk.value.length > limit) throw Error("Response too large");
-      bytes.set(chunk.value, length);
-      length += chunk.value.length;
+function reserve(storage: Storage, now: number, units: number) {
+  if (units >= 600) return "Too many samples for one minute. Disable ensemble or shorten this passage.";
+  const blockedUntil = Number(storage.getItem(throttle) ?? 0);
+  if (!Number.isSafeInteger(blockedUntil)) throw Error("Invalid retry time");
+  if (now < blockedUntil) return "Provider rate limit reached. Try after " + new Date(blockedUntil).toISOString() + ".";
+  const raw = storage.getItem(budget);
+  if (!Number.isSafeInteger(now) || (raw && raw.length > 2000000)) throw Error("Invalid budget");
+  const history: Usage[] = JSON.parse(raw ?? "[]");
+  if (!Array.isArray(history) || history.some(row => !Number.isSafeInteger(row.at) ||
+      row.at > now || !Number.isSafeInteger(row.units) || row.units <= 0))
+    throw Error("Budget or system time invalid");
+  const active = history.filter(r => now - r.at < 31 * day + 25000).sort((a,b) => a.at - b.at);
+  let retry = now;
+  for (const [period, limit] of windows) {
+    // Primary and gust batches can start up to two 12-second timeouts apart.
+    const span = period + 25000;
+    let used = units;
+    for (let i = active.length - 1; i >= 0 && now - active[i].at < span; i--) {
+      used += active[i].units;
+      if (used >= limit) {
+        retry = Math.max(retry, active[i].at + span);
+        break;
+      }
     }
-  } finally { await reader.cancel().catch(() => {}); }
-  return new Response(bytes.subarray(0, length));
+  }
+  if (retry > now) return "Weather limit reached. Try again after " + new Date(retry).toISOString() + ".";
+  // Debit before transport, even on cancellation or failure. No automatic retries.
+  active.push({ at: now, units });
+  storage.setItem(budget, JSON.stringify(active));
+  return "";
 }
 
 export function desktopWeather(env: {
@@ -42,74 +47,60 @@ export function desktopWeather(env: {
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
 }): WeatherLoader {
   return async (points, currents, ensemble, signal) => {
+    signal.throwIfAborted();
     const refresh = env.consent();
     const empty = (message: string) => {
       env.note(message);
       return { forecasts: [], source: "primary" as const,
-        report: () => ({ kind: "unavailable" as const, reason: "disabled" as const }) };
+        report: () => ({ kind: "unavailable" as const, reason: "missing" as const }) };
     };
-    if (points.length !== samples.length || samples.some(([lat, lon], i) =>
-      points[i]?.latitude !== lat || points[i]?.longitude !== lon))
-      return empty("Weather is restricted to the public example. No coordinates sent.");
-    const fixed = samples.map(([latitude, longitude]) => ({ latitude, longitude }));
-    const urls = forecastSources(fixed, true, 5);
-    const allowed = new Set([urls.wind, urls.waves]);
-    if (currents) allowed.add(urls.currents);
-    if (ensemble) allowed.add(urls.ensemble);
-    let status = "No matching saved forecast. Allow one download in Weather settings.";
-    let raw: string | null = null;
-    let fresh = false;
+    if (points.length < 2 || points.length > 3 * (maxSections + 1) ||
+        points.some(p => !Number.isFinite(p.latitude) || Math.abs(p.latitude) > 90 ||
+          !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180))
+      return empty("Invalid route samples. No coordinates sent.");
+    const samples = points.map(({latitude,longitude}) => ({latitude,longitude}));
+    // #16 measured cost per sample: wind + waves, optional currents, 40-member ensemble,
+    // and two short-horizon requests only where gust replay is supported.
+    const units = samples.length * (2 + Number(currents) + (ensemble ? 8 : 0) + (samples.length <= 21 ? 2 : 0));
+    let reason = "";
+    if (refresh) {
+      try {
+        reason = await env.locks.request(budget, { signal }, () => reserve(env.storage, env.now(), units));
+      } catch {
+        signal.throwIfAborted();
+        reason = "Cannot verify weather quota. Check browser storage and clock.";
+      }
+    }
+    const cacheOnly = !refresh || !!reason;
+    const request: typeof fetch = async (url, init) => {
+      const response = await env.request(url, init);
+      if (response.status === 429) {
+        const retry = response.headers.get("retry-after");
+        const now = env.now();
+        const until = retry && /^\d+$/.test(retry) ? now + Number(retry) * 1000 : Date.parse(retry ?? "");
+        const stop = Math.max(now + hour, Number.isFinite(until) ? until : 0, Number(env.storage.getItem(throttle)));
+        env.storage.setItem(throttle, String(stop));
+      }
+      return response;
+    };
+    const load = pairedWeather(undefined, { download: downloadBatch, fetch: request, now: env.now },
+      { storage: env.storage, cacheOnly, cacheKey });
     try {
+      const result = await load(samples, currents, ensemble, signal);
       signal.throwIfAborted();
-      if (refresh) {
-        const reserved = await env.locks.request(budget, { signal }, () => {
-          if (env.storage.getItem(budget) !== null) return false;
-          // 21 cells × (wind + waves + optional currents + 8 ensemble units) ≤ 231.
-          const units = String(samples.length * (2 + Number(currents) + (ensemble ? 8 : 0)));
-          env.storage.setItem(budget, units);
-          return env.storage.getItem(budget) === units;
-        });
-        if (reserved) {
-          const fetchOnce: typeof fetch = async (input, init) => {
-            if (typeof input !== "string" || !allowed.delete(input)) throw Error("Unexpected request");
-            const stop = AbortSignal.any([signal, init?.signal ?? AbortSignal.timeout(12000)]);
-            stop.throwIfAborted();
-            const r = await env.request(input, { signal: stop, redirect: "error", credentials: "omit",
-              referrerPolicy: "no-referrer", cache: "no-store" });
-            return bounded(r, input === urls.ensemble ? 3 * 1024 ** 2 : 1024 ** 2, stop);
-          };
-          const batch = await downloadBatch(fixed, fetchOnce, env.now, true, currents, ensemble, 5);
-          raw = batch.serialized;
-          fresh = true;
-        } else status = "Download already used. Select the original layers to reuse saved weather.";
-      }
-      signal.throwIfAborted();
-      raw ??= env.storage.getItem(cache);
-      if (!raw || raw.length > maxSize) return empty(status);
-      const data = JSON.parse(raw);
-      if (data.simulated !== undefined || data.simulatedBench !== undefined ||
-          !!data.currentSource !== currents || !!data.ensembleSource !== ensemble) return empty(status);
-      const forecasts = parseBatch(data, fixed, true, 5);
-      const age = env.now() - data.retrieved;
-      if (!Number.isFinite(age) || age < 0 || age >= cacheAge) return empty("Saved forecast expired or clock invalid.");
-      // Also reject unexpected temporal and spatial displacement in cached responses.
-      const midnight = Math.floor(data.retrieved / 86400000) * 86400000;
-      for (const layer of [data.wind, data.waves, ...(currents ? [data.currents] : []), ...(ensemble ? [data.ensemble] : [])]) {
-        for (const cell of layer) {
-          const point = fixed[cell.location_id ?? 0];
-          if (!point || 60 * Math.hypot(cell.latitude - point.latitude,
-              (cell.longitude - point.longitude) * Math.cos(point.latitude * Math.PI / 180)) > 12 ||
-              cell.hourly.time.some((time: number) => time * 1000 < midnight || time * 1000 >= midnight + 5 * 86400000))
-            return empty("A forecast cell is outside the matching area or forecast window.");
-        }
-      }
-      if (fresh) env.storage.setItem(cache, raw);
-      env.note((fresh ? "Downloaded" : "Saved") + " forecast · retrieved " + new Date(data.retrieved).toISOString() +
-        " · model issue time unknown. Coverage varies by layer.", data.retrieved + cacheAge);
-      return { forecasts, source: "primary", report: () => ({ kind: "unavailable", reason: "disabled" }) };
+      const retrieved = result.forecasts[0]?.retrieved;
+      if (!retrieved) return empty(reason || result.diagnostic ||
+        (cacheOnly ? "No fresh saved weather for this route and layer selection. Choose Download weather."
+          : "No usable forecast. Check connectivity and provider availability."));
+      const source = result.source === "retained" ? "Refresh incomplete. Using saved" :
+        result.source === "cached" ? "Saved" : "Downloaded";
+      env.note([reason, source + " forecast · retrieved " + new Date(retrieved).toISOString() +
+        " · model issue time unknown. Coverage varies by layer.", result.diagnostic].filter(Boolean).join(" "),
+        retrieved + cacheAge);
+      return result;
     } catch {
       signal.throwIfAborted();
-      return empty("Weather unavailable. Check connectivity, storage or provider data. No automatic retry.");
+      return empty("Weather unavailable. No automatic retry.");
     }
   };
 }
