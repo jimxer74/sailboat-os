@@ -67,10 +67,11 @@ export function renderVoyage(doc: Document = document, storage?: ScenarioStorage
   const root = doc.createElement("section");
   root.className = "voyage";
   root.innerHTML = `
+    <p><strong>Voyage demo · Deprecated</strong> · Optional and unsupported.</p>
     <nav class="voyage-jump" aria-label="Voyage sections">
       <button type="button" data-jump=".voyage-planner">Active passage</button>
       <button type="button" data-jump=".voyage-experiments">Comparison experiments</button>
-      <a class="voyage-new-link" href="#voyage/new">Try the new step-by-step planner ↗</a>
+      <a class="voyage-new-link" href="#voyage/maplibre">Open the MapLibre planner ↗</a>
     </nav>
     <section class="voyage-experiments" aria-labelledby="voyage-experiments-title">
     <p class="experiments-label">Comparison experiments · Separate from the active passage above. Nothing here changes your planned passage.</p>

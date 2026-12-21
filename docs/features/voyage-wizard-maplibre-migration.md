@@ -1,4 +1,10 @@
-# Voyage planning → MapLibre (controlled migration)
+# Voyage planning → MapLibre
+
+**Support policy · 21 December 2026 · [#37](https://github.com/jimxer74/sailboat-os/issues/37)**
+
+Use MapLibre (`#voyage/maplibre`) for Voyage planning. The standalone SVG planner (`#voyage/new`) and demo (`#voyage/demo`) are deprecated, optional and unsupported. Both remain accessible. The SVG results map used by MapLibre remains supported. All planning tools remain advisory only.
+
+## Historical migration plan
 
 Status: **Phase 2–3 MapLibre planner complete (parallel).** Date: 2026-12-16. Owner: Grok Build (planning UX). Engine routing stays Codex-owned and unchanged. SVG `#voyage/new` remains until cutover.
 

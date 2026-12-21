@@ -5,7 +5,7 @@ export const CONFIG_PAGE = "config";
 export const LOG_PAGE_ID = "log";
 export const VOYAGE_PAGE = "voyage/demo";
 export const VOYAGE_WIZARD_PAGE = "voyage/new";
-/** Parallel MapLibre planner during migration — does not replace `#voyage/new`. */
+/** Supported planner. The SVG wizard and old demo retain their original URLs. */
 export const VOYAGE_WIZARD_ML_PAGE = "voyage/maplibre";
 export const WATCHKEEPER_PAGE = "watchkeeper";
 export const SYSTEM_HEALTH_PAGE = "system-health";
@@ -18,7 +18,7 @@ export function launcherItems(pages: readonly Pick<Page, "id" | "name" | "icon">
   return [
     ...pages.map(({ id, name, icon }) => ({ id, name, icon })),
     { id: LOG_PAGE_ID, name: "Log", icon: "log" },
-    { id: VOYAGE_PAGE, name: "Voyage demo", icon: "voyage" },
+    { id: VOYAGE_PAGE, name: "Voyage demo (deprecated)", icon: "voyage" },
     { id: WATCHKEEPER_PAGE, name: "Watchkeeper", icon: "watch" },
     { id: SYSTEM_HEALTH_PAGE, name: "System health", icon: "health" },
   ];

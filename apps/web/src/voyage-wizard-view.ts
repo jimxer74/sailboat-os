@@ -31,7 +31,7 @@ export function renderVoyageWizard(doc: Document = document, overrides: Partial<
   const root = doc.createElement("section");
   root.className = "voyage-wizard";
   root.setAttribute("aria-labelledby", "wz-title");
-  root.innerHTML = '<header class="wz-head"><h1 id="wz-title" tabindex="-1">Plan a passage</h1>' +
+  root.innerHTML = '<header class="wz-head"><h1 id="wz-title" tabindex="-1">SVG planner · Deprecated</h1><p>Optional and unsupported.<br><a href="#voyage/maplibre">Open the MapLibre planner ↗</a></p>' +
     '<nav aria-label="Planner steps"><ol class="wz-steps">' + wizardSteps.map((s, i) =>
       '<li ' + (i === 0 ? 'aria-current="step"' : 'aria-disabled="true"') + ' class="' + (i === 0 ? "active" : "upcoming") + '"><span class="wz-num">' + (i + 1) + '</span><span class="wz-step-name">' + s.name + '</span><small>' + s.note + "</small></li>").join("") + "</ol></nav>" +
     '<p class="wz-flag">Planning prototype · Advisory only · Never use for navigation. Land check only. Depths and restrictions are unavailable.</p></header>' +
@@ -40,7 +40,7 @@ export function renderVoyageWizard(doc: Document = document, overrides: Partial<
     '<div class="wz-actions"><button type="button" class="wz-undo">Undo</button><button type="button" class="wz-clear" aria-label="Clear all points">Clear</button><button type="button" class="wz-create">Create route</button></div>' +
     '<p class="wz-status" role="status"></p><div class="wz-choices"></div><p class="wz-limit" hidden></p>' +
     '<details class="wz-coords"><summary>Coordinates</summary><p>Read-only for now. Decimal degrees, negative south and west.</p><ol></ol></details>' +
-    '<p class="wz-note">Bare route · Shortest mapped-water path through your points with a land check. No weather, dates, speed or limits yet. <a href="#voyage/demo">Open the debug bench ↗</a></p></div></div>' +
+    '<p class="wz-note">Bare route · Shortest mapped-water path through your points with a land check. No weather, dates, speed or limits yet. <a href="#voyage/demo">Voyage demo (deprecated) ↗</a></p></div></div>' +
     '<p class="wz-live visually-hidden" aria-live="polite"></p>';
   const $ = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const live = $(".wz-live"), status = $(".wz-status"), prompt = $(".wz-prompt"), choices = $(".wz-choices"), limit = $(".wz-limit");
