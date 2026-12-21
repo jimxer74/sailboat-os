@@ -18,7 +18,8 @@ const chartsDir = process.env.CHARTS_DIR || "";
 const chartsArtifactsDir = process.env.CHARTS_ARTIFACTS || "";
 const port = Number(process.env.WEB_PORT ?? 8080);
 const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
-const host = process.env.WEB_HOST || "::";
+const desktopWeather = process.argv.includes("--weather");
+const host = desktopWeather ? "127.0.0.1" : process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const recorderPort = Number(process.env.RECORDER_PORT ?? 8790);
 const signalkPort = Number(process.env.SIGNALK_PORT ?? 3000);
@@ -51,6 +52,26 @@ const MIME = {
 const server = createServer((request, response) => {
   const url = request.url ?? "/";
   const pathname = url.split("?")[0];
+  if (desktopWeather) {
+    const authority = host + ":" + server.address().port;
+    response.setHeader("cache-control", "no-store");
+    response.setHeader("content-security-policy", "connect-src 'self' https://api.open-meteo.com/v1/forecast https://marine-api.open-meteo.com/v1/marine https://ensemble-api.open-meteo.com/v1/ensemble; frame-ancestors 'none'");
+    if (request.headers.host !== authority || request.headers["service-worker"] ||
+        request.method !== "GET" || (request.headers.origin && request.headers.origin !== "http://" + authority)) {
+      response.writeHead(403).end();
+    } else if (pathname === "/" || pathname === "/index.html") {
+      const html = readFileSync(path.join(dist, "index.html"), "utf8");
+      if (!html.includes("<html ")) return response.writeHead(500).end();
+      response.writeHead(200, { "content-type": MIME[".html"] });
+      response.end(html.replace("<html ", "<html data-desktop-weather ").replace(/<link rel="manifest"[^>]*>/, ""));
+    } else if (pathname === "/charts/catalog") {
+      response.writeHead(200, { "content-type": MIME[".json"] }).end('{"version":1,"updated":"","packs":[]}');
+    } else if (/^\/(assets\/[\w.-]+\.(js|mjs|css|woff2|svg|png)|favicon\.svg|icon-\d+\.png)$/.test(pathname) &&
+               isFile(path.join(dist, pathname))) {
+      serveStatic(request, url, response);
+    } else response.writeHead(404).end();
+    return;
+  }
   if (pathname === "/sailboat-ca.crt") {
     if (!tlsCa || !existsSync(tlsCa)) {
       response.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
@@ -102,6 +123,7 @@ const server = createServer((request, response) => {
 });
 
 server.on("upgrade", (request, socket, head) => {
+  if (desktopWeather) return socket.destroy();
   const url = request.url ?? "/";
   if (!(url === "/signalk" || url.startsWith("/signalk/") || url.startsWith("/signalk?"))) {
     socket.destroy();
@@ -140,10 +162,10 @@ server.on("upgrade", (request, socket, head) => {
 // is often ::1 first, and a 127.0.0.1-only socket would refuse that connection.
 // "::" with ipv6Only false is the dual-stack equivalent of 0.0.0.0 plus IPv6.
 server.listen({ port, host, ipv6Only: false }, () => {
-  announce("http", port);
+  announce("http", server.address().port);
 });
 
-if (tlsCert && tlsKey && existsSync(tlsCert) && existsSync(tlsKey)) {
+if (!desktopWeather && tlsCert && tlsKey && existsSync(tlsCert) && existsSync(tlsKey)) {
   const httpsServer = createHttpsServer(
     { cert: readFileSync(tlsCert), key: readFileSync(tlsKey) },
     server.listeners("request")[0],
@@ -155,6 +177,10 @@ if (tlsCert && tlsKey && existsSync(tlsCert) && existsSync(tlsKey)) {
 }
 
 function announce(protocol, listenPort) {
+  if (desktopWeather) {
+    console.log("Desktop weather test · http://127.0.0.1:" + listenPort + "/#voyage/maplibre · No vessel or notification services");
+    return;
+  }
   console.log(`Sailboat OS is at ${protocol}://localhost:${listenPort}`);
   for (const address of lanAddresses()) {
     console.log(`  phone: ${protocol}://${address}:${listenPort}`);

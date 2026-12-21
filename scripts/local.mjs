@@ -40,6 +40,13 @@ async function main() {
     if (withRecorder) runNode(tsc, ["-p", "services/recorder"]);
     runNode(vite, ["build"], path.join(root, "apps", "web"));
     await assertPortFree(ports.web);
+    // Serve the same development app without starting playback, Signal K, alarms or ntfy.
+    if (process.argv.includes("--weather")) {
+      process.env.WEB_DIST = path.join(root, "apps", "web", "dist");
+      process.env.WEB_PORT = String(ports.web);
+      await import("./serve.mjs");
+      return;
+    }
     await assertPortFree(ports.signalk);
     await assertPortFree(ports.alarm);
     await assertPortFree(ports.ntfy);
