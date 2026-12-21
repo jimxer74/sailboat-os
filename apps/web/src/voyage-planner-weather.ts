@@ -1,3 +1,4 @@
+import { pairedWeather } from "./voyage-gust-provider";
 import type { downloadBatch, Forecast, Point } from "./ionian-forecast";
 import type { Context, ScenarioRow } from "./voyage-gust-replay";
 import type { Route } from "./voyage-planner";
@@ -14,8 +15,12 @@ export type PlannerWeather = {
 export type WeatherDeps = { download: typeof downloadBatch; fetch: typeof fetch; now: () => number };
 export type WeatherLoader = (points: Point[], currents: boolean, ensemble: boolean, signal: AbortSignal) => Promise<PlannerWeather>;
 
+// #16 and explicit owner authorization are required before changing this gate.
+const providerApproved = false;
+
 /** Ordinary MapLibre only. No UI, storage or URL can opt into gust acquisition. */
 export function createPlannerWeather(doc: Document, deps: WeatherDeps): WeatherLoader {
+  if (providerApproved) return pairedWeather(doc, deps);
   return async (points, currents, ensemble, signal) => {
     signal.throwIfAborted();
     if (doc.defaultView?.navigator.onLine === false)
