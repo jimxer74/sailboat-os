@@ -42,7 +42,7 @@ function closest(batch: Forecast[], p: ReturnType<typeof position>, field: "wind
   let limit = 12;
   for (const forecast of batch) {
     const cell = forecast[field];
-    if (!cell) continue;
+    if (!cell || !cell.values.size) continue;
     const nm = 60 * Math.hypot(cell.latitude - p.latitude,
       (cell.longitude - p.longitude) * Math.cos(p.latitude * Math.PI / 180));
     if (nm <= limit) { best = cell; limit = nm; }

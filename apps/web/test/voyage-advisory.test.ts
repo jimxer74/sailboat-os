@@ -114,7 +114,11 @@ test("an interior gap does not erase later observations or hide a later breach",
   const { document } = parseHTML("<html></html>");
   const card = document.createElement("article");
   appendAdvisory(document, card, out, 0);
-  const sections = card.querySelector("details")!.textContent!;
+  assert.match(card.querySelector(".wz-pass-weather")!.textContent!, /Peak wind 10.0 kn · Peak waves/);
+  const samples = card.querySelector("details")!.textContent!;
+  assert.match(samples, /Wind and waves by segment/);
+  assert.match(samples, /incomplete coverage/);
+  const sections = card.querySelector("details:last-child")!.textContent!;
   assert.match(sections, /Wind unknown/);
   assert.match(sections, /Waves over limit/);
 });

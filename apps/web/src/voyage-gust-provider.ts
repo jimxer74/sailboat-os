@@ -84,7 +84,7 @@ function boundedFetch(request: typeof fetch, allowed: Map<string, number>, abort
   };
 }
 
-function checkCells(raw: unknown, points: Point[], start: number, slots: number) {
+function checkCells(raw: unknown, points: Point[], start: number, slots: number, routeCells = false) {
   if (!Array.isArray(raw) || raw.length !== points.length) throw new Error("Wrong location count");
   const seen = new Set<number>();
   for (const cell of raw) {
@@ -94,7 +94,7 @@ function checkCells(raw: unknown, points: Point[], start: number, slots: number)
     const { latitude, longitude } = points[index];
     if (!Number.isFinite(cell.latitude) || !Number.isFinite(cell.longitude) ||
         Math.abs(cell.latitude) > 90 || Math.abs(cell.longitude) > 180 ||
-        60 * Math.hypot(cell.latitude - latitude, (cell.longitude - longitude) * Math.cos(latitude * Math.PI / 180)) > 12)
+        (!routeCells && 60 * Math.hypot(cell.latitude - latitude, (cell.longitude - longitude) * Math.cos(latitude * Math.PI / 180)) > 12))
       throw new WeatherFailure("Forecast cell outside the 12 NM matching limit or invalid coordinates.");
     const times = cell.hourly?.time;
     if (!Array.isArray(times) || times.length > slots ||
@@ -103,18 +103,18 @@ function checkCells(raw: unknown, points: Point[], start: number, slots: number)
   }
 }
 
-function primaryBatch(primary: Record<string, unknown>, points: Point[], currents: boolean, ensemble: boolean, now: number) {
+function primaryBatch(primary: Record<string, unknown>, points: Point[], currents: boolean, ensemble: boolean, now: number, routeCells = false) {
   if (primary.simulated !== undefined || primary.simulatedBench !== undefined || typeof primary.retrieved !== "number" ||
       !Number.isSafeInteger(now) || !Number.isSafeInteger(primary.retrieved) ||
       primary.retrieved > now || now - primary.retrieved >= cacheAge ||
       (primary.currentSource !== undefined) !== currents || (primary.ensembleSource !== undefined) !== ensemble)
     throw new Error("Expired or incompatible primary forecast");
   const start = Math.floor(primary.retrieved / day) * day;
-  checkCells(primary.wind, points, start, 120);
-  checkCells(primary.waves, points, start, 120);
-  if (currents) checkCells(primary.currents, points, start, 120);
-  if (ensemble) checkCells(primary.ensemble, points, start, 120);
-  const forecasts = parseBatch(primary, points, true, 5);
+  checkCells(primary.wind, points, start, 120, routeCells);
+  checkCells(primary.waves, points, start, 120, routeCells);
+  if (currents) checkCells(primary.currents, points, start, 120, routeCells);
+  if (ensemble) checkCells(primary.ensemble, points, start, 120, routeCells);
+  const forecasts = parseBatch(primary, points, true, 5, routeCells);
   return { forecasts, wind: primary.wind, start };
 }
 
@@ -187,7 +187,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
         const retrieved = decoded.retrieved;
         if (source === "cached" && Number.isSafeInteger(retrieved) && now - retrieved >= cacheAge)
           return unavailable("expired");
-        const primary = primaryBatch(decoded, points, currents, ensemble, now);
+        const primary = primaryBatch(decoded, points, currents, ensemble, now, !!options);
         if (!eligible || !saved.candidate) return unavailable(eligible ? "missing" : "unsupported", primary.forecasts, source);
         try {
           const input = bind(saved.candidate, points, primary, now);
@@ -211,7 +211,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     const request = boundedFetch(deps.fetch, allowed, signal, message => { problem ??= message; });
     let primary: Awaited<ReturnType<typeof deps.download>>;
     try {
-      primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true);
+      primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true, !!options);
     } catch (error) {
       check();
       const prior = (eligible || options) && restore("retained");
@@ -222,7 +222,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     if (!eligible && !options) return unavailable("unsupported", primary.forecasts);
     let validPrimary = false;
     function fallback(reason: Reason, message: string) {
-      const prior = options && validPrimary && !eligible ? undefined : restore("retained");
+      const prior = options && validPrimary ? undefined : restore("retained");
       if (options && !prior && validPrimary) {
         try {
           options.storage.setItem(storageKey, JSON.stringify({ key, origin: "open-meteo/icon_global/v1", primary: primary.serialized }));
@@ -233,7 +233,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     }
     if (!primary.serialized || primary.serialized.length > maxStoredChars) return fallback("missing", "Incomplete or oversized primary forecast.");
     try {
-      const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now());
+      const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now(), !!options);
       validPrimary = true;
       if (!eligible) return fallback("unsupported", "Gust replay supports up to 21 samples. Try a shorter passage.");
       const timeout = AbortSignal.timeout(12000);
