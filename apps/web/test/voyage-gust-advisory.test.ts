@@ -8,7 +8,7 @@ import { plannerKey } from "../src/voyage-weather.ts";
 const start = Date.UTC(2026, 11, 19);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-function bench() {
+function bench(gustDelayMs = 0, missingSlot = 33) {
   const values = new Map<string, string>();
   let time = start, offline = false, calls = 0, gustFailure = false;
   const request: typeof fetch = async input => {
@@ -16,6 +16,7 @@ function bench() {
     const url = new URL(String(input));
     const gust = url.searchParams.get("hourly")!.includes("wind_gusts_10m");
     if (offline || (gust && gustFailure)) throw Error("offline");
+    if (gust) time += gustDelayMs;
     const count = Number(url.searchParams.get("forecast_days")) * 24;
     const times = Array.from({ length: count }, (_, i) => start / 1000 + i * 3600);
     const lat = url.searchParams.get("latitude")!.split(",").map(Number);
@@ -24,9 +25,9 @@ function bench() {
       latitude, longitude: lon[location_id], location_id, utc_offset_seconds: 0,
       hourly_units: { time: "unixtime", wind_speed_10m: "kn", wind_direction_10m: "°",
         wave_height: "m", wave_direction: "°", wave_period: "s", wind_gusts_10m: "kn" },
-      hourly: { time: times, wind_speed_10m: times.map(() => 10), wind_direction_10m: times.map(() => 150),
+      hourly: { time: times, wind_speed_10m: times.map(() => gustFailure ? 22 : 10), wind_direction_10m: times.map(() => 150),
         wave_height: times.map((_, i) => i < 32 ? 1 : 0.5), wave_direction: times.map(() => 150),
-        wave_period: times.map(() => 7), wind_gusts_10m: gust ? times.map((_, i) => i === 33 ? null : 18) : undefined },
+        wave_period: times.map(() => 7), wind_gusts_10m: gust ? times.map((_, i) => i === missingSlot ? null : 18) : undefined },
     })));
   };
   function open(inject = true) {
@@ -107,12 +108,40 @@ test("corrupt or interrupted gust input leaves wind and waves usable without fal
   b.failGust();
   ui.button(".refresh").click();
   await tick();
-  assert.match(ui.advisory(), /unavailable/);
-  assert.ok(ui.root.querySelector(".voyage-stress"));
+  function assertPriorPair(view: typeof ui) {
+    const card = view.root.querySelector(".planner-options article.selected")!;
+    const wind = Array.from(card.querySelectorAll("dt")).find(label => label.textContent === "Peak sampled wind");
+    assert.equal(wind?.nextElementSibling?.textContent, "10.0 kn");
+    assert.match(view.advisory(), /Maximum 18.0 kn · partial route coverage/);
+    assert.ok(card.querySelector(".voyage-stress"));
+  }
+  assertPriorPair(ui);
+  assert.match(ui.root.querySelector(".weather-state")!.textContent!, /previous paired forecast/);
+  ui.button(".cached").click();
+  assertPriorPair(ui);
   assert.equal(b.values.get(key), original);
   const restored = b.open();
   restored.button(".cached").click();
-  assert.match(restored.advisory(), /Maximum 18.0 kn/);
+  assertPriorPair(restored);
+  b.expire();
+  ui.button(".refresh").click();
+  await tick();
+  assert.match(ui.advisory(), /unavailable/);
+  assert.match(ui.root.querySelector("article.selected")!.textContent!, /Peak sampled wind22\.0 kn/);
+});
+
+test("even complete sample counts are partial and the 12-second skew limit is inclusive", async () => {
+  const within = bench(12000, -1).open();
+  within.button(".refresh").click();
+  await tick();
+  assert.match(within.advisory(), /partial route coverage · ([1-9]\d*)\/\1 sampled cell-intervals/);
+  assert.match(within.advisory(), /Coverage between samples and exact event times are unknown/);
+  assert.match(within.advisory(), /CC BY 4.0/);
+  const late = bench(12001).open();
+  late.button(".refresh").click();
+  await tick();
+  assert.match(late.advisory(), /unavailable/);
+  assert.ok(late.root.querySelector(".voyage-stress"));
 });
 
 test("custom passage uses its own snapshot and clears results on edits", async () => {

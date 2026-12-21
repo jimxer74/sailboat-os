@@ -435,13 +435,11 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
   let plannerPoints = samplingPoints();
   const storageKey = bench ? plannerKey + "-simulated-bench" : plannerKey;
   let cacheKey = storageKey;
-  let savedPairTime: number | undefined;
   let gustInput: ReturnType<typeof matchGustInput>;
   let pending = false;
   function loadSaved() {
     saved = undefined;
     gustInput = undefined;
-    savedPairTime = undefined;
     cached.disabled = true;
     try {
       const raw = doc.defaultView?.localStorage.getItem(cacheKey);
@@ -459,7 +457,6 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
         forecastField(batch, 0, now(), grid?.position);
         saved = batch;
         if (bench) gustInput = matchGustInput(data.benchGust, plannerPoints, batch, data.wind, now());
-        savedPairTime = gustInput?.retrieved;
         cached.disabled = false;
       }
     } catch { /* Storage is optional and untrusted. */ }
@@ -604,19 +601,22 @@ export function plannerView(doc: Document = document, request = fetch, now = Dat
       const { forecasts, serialized } = await downloadBatch(plannerPoints, request, now, true, currents.checked, ensemble.checked, 5);
       const primary = bench ? JSON.parse(serialized) : undefined;
       const gust = bench ? await benchGustInput(plannerPoints, bench) : undefined;
-      const previousPair = savedPairTime;
-      gustInput = bench ? matchGustInput(gust, plannerPoints, forecasts, primary.wind, now()) : undefined;
+      const time = now();
+      const nextGust = bench ? matchGustInput(gust, plannerPoints, forecasts, primary.wind, time) : undefined;
+      // Decide before publishing either half of the new snapshot to the route calculation.
+      if (bench && !nextGust && gustInput && time >= gustInput.gustTime && time - gustInput.retrieved < cacheAge) {
+        busy = false;
+        useForecast(true);
+        state.textContent += " Gust refresh incomplete. Using the previous paired forecast.";
+        return;
+      }
+      gustInput = nextGust;
       saved = forecasts;
       busy = false;
       useForecast(true);
       try {
-        if (bench && !gustInput && previousPair && now() - previousPair < cacheAge) {
-          state.textContent += " Gust refresh incomplete. Previous paired snapshot retained for offline reload.";
-          return;
-        }
         const snapshot = bench ? JSON.stringify({ ...primary, simulatedBench: true, benchGust: gustInput ? gust : undefined }) : serialized;
         doc.defaultView!.localStorage.setItem(cacheKey, snapshot);
-        savedPairTime = gustInput?.retrieved;
       }
       catch { state.textContent += " Available only in this tab."; }
     } catch {

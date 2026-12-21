@@ -70,7 +70,8 @@ function describe(window: GustWindow) {
   if (window.coverageBasis === "unavailable") return "unknown · unavailable";
   const peak = window.peakKn === undefined ? "unknown" : window.peakKn.toFixed(1) + " kn";
   const prefix = window.coverageBasis === "completed-prefix" ? " · completed prefix only" : "";
-  return peak + " · " + window.covered + "/" + window.required + " sampled cell-intervals" + prefix;
+  const coverage = window.covered ? "partial route coverage" : "unknown route coverage";
+  return peak + " · " + coverage + " · " + window.covered + "/" + window.required + " sampled cell-intervals" + prefix;
 }
 
 export function gustAdvisory(route: Route, context: Context, midnight: number,
@@ -97,9 +98,9 @@ export function gustAdvisory(route: Route, context: Context, midnight: number,
     return '<section class="gust-advisory"><h3>Sampled gusts · simulated bench</h3>' +
       "<p>Maximum " + describe(rows[0].originalGust) + ". Preceding-hour maxima across sampled cells and leg times. " +
       "Coverage between samples and exact event times are unknown.</p>" +
-      "<p>Open-Meteo / DWD ICON Global · synthetic input · retrieved " + Math.floor((time - input.gustTime) / 60000) +
+      "<p>Open-Meteo / DWD ICON Global · <a href='https://creativecommons.org/licenses/by/4.0/'>CC BY 4.0</a> · synthetic input · retrieved " + Math.floor((time - input.gustTime) / 60000) +
       " min ago at calculation · two-day window through " + new Date(last).toISOString().slice(0, 16).replace("T", " ") +
-      " UTC. Model age and native resolution unknown.</p>" +
+      " UTC. Model run identity, age and native resolution unverified.</p>" +
       "<details><summary>Weather tests · gust sensitivity</summary><p>Independent assumptions. Completion describes route replay only. " +
       "Missing evidence cannot establish clearance.</p><ol>" + tests + "</ol></details></section>";
   } catch {
