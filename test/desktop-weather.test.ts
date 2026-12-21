@@ -7,6 +7,33 @@ import { tmpdir } from "node:os";
 import { weatherBudget } from "../scripts/weather-budget.mjs";
 import { resolve } from "node:path";
 
+test("full service shares the weather budget only in local Windows development", { timeout: 15000 }, async t => {
+  const dir = mkdtempSync(resolve(tmpdir(), "service-weather-"));
+  for (const enabled of ["0", "1"]) {
+    const child = spawn(process.execPath, ["scripts/serve.mjs"], {
+      windowsHide: true, env: { ...process.env, WEB_PORT: "0", WEB_HOST: "127.0.0.1", WEB_DIST: resolve("apps/web"),
+        TLS_CERT: "", TLS_KEY: "", WINDOWS_DEV_WEATHER: enabled, WEATHER_DATA_DIR: dir },
+    });
+    t.after(() => { child.kill(); });
+    const [message] = await once(child.stdout, "data");
+    const port = String(message).match(/localhost:(\d+)/)?.[1];
+    assert.ok(port);
+    const origin = "http://127.0.0.1:" + port;
+    const url = origin + "/weather-budget";
+    const post = (site?: string) => fetch(url, { method: "POST",
+      headers: { ...(site ? { Origin: site } : {}), "X-Weather-Units": "300", "X-Weather-Until": "0" } });
+    assert.equal((await fetch(url)).status, enabled === "1" ? 204 : 403);
+    assert.equal((await post()).status, 403);
+    assert.equal((await post("https://example.org")).status, 403);
+    assert.equal((await post(origin)).status, enabled === "1" ? 204 : 403);
+    if (enabled === "1") {
+      assert.equal((await post(origin)).status, 429);
+      assert.match(weatherBudget(resolve(dir, "desktop-weather-budget.json"))(300), /limit reached/);
+    }
+    assert.doesNotMatch(await (await fetch(origin)).text(), /data-desktop-weather/);
+  }
+});
+
 test("local --weather serves the app without proxy, vessel writes, credentials or workers", { timeout: 15000 }, async t => {
   const dir = mkdtempSync(resolve(tmpdir(), "weather-budget-"));
   const charts = resolve(dir, "charts");

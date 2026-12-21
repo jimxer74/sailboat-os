@@ -41,6 +41,7 @@ test("default mode is unchanged: playback runs, only the fake boat is configured
   writeFileSync(path.join(root, "data", "signalk", "settings.json"), JSON.stringify({ pipedProviders: [userTcp], interfaces: { x: 1 } }));
   const specs = stackSpecs(root, {});
   assert.deepEqual(specs.map((spec) => spec.name), ["ntfy", "playback", "signalk", "alarm", "web", "recorder"]);
+  assert.equal(byName(specs, "web").env.WINDOWS_DEV_WEATHER, process.platform === "win32" ? "1" : "0");
   assert.equal(byName(specs, "alarm").env.SIMULATED, "1");
   assert.equal(byName(specs, "recorder").env.SIMULATED, "1");
   assert.equal(byName(specs, "alarm").env.AUTO_ANCHOR_FILE, path.join(root, "deploy", "signalk", "anchor.json"));
@@ -57,6 +58,7 @@ test("live mode starts no playback and reports the data as not simulated", () =>
   const root = fakeRoot();
   const specs = stackSpecs(root, { SAILBOAT_SOURCE: "live", AUTO_ANCHOR_FILE: "/tmp/anchor.json", SIMULATED: "1" });
   assert.deepEqual(specs.map((spec) => spec.name), ["ntfy", "signalk", "alarm", "web", "recorder"]);
+  assert.equal(byName(specs, "web").env.WINDOWS_DEV_WEATHER, "0");
   assert.equal(byName(specs, "alarm").env.SIMULATED, "0");
   assert.equal(byName(specs, "recorder").env.SIMULATED, "0");
   assert.equal(byName(specs, "alarm").env.AUTO_ANCHOR_FILE, "", "the demo anchor watch must not arm on the fake drop point");

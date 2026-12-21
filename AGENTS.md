@@ -2,6 +2,8 @@
 
 Owner direction, 21 Dec 2026: rapid development on the existing Windows laptop. This is a development prototype, not an operational yacht release. This file is the only mandatory general agent instruction for routine development.
 
+**Local deployment policy (owner direction, 21 Dec 2026).** Always deploy completed changes directly to the full local Windows development app. Use the normal `npm run service:start` workflow. No separate releases, preview builds, feature-specific startup flags or extra environment configuration are required. Respect explicit instructions to leave the app stopped. Future test, QA and production environments will have stricter deployment controls when introduced. This policy applies only to local development.
+
 1. **Make it work in the app.** One owner-approved task at a time; one agent owns the whole slice (data, calculation, UI, tests). Start from current main. Prefer small usable changes over separate feasibility studies, engine/UI splits or infrastructure.
 2. **Deliver directly.** Use the existing Windows checkout, build and launch mechanism. No separate Preview, ZIP, new deployment platform or packaging. Inspect local status first; preserve user changes. Integrate clean changes after focused checks and CI, then update the existing dev app. Owner has standing authorization for routine dev integration, build and launch; check before interrupting an already running service. Never deploy to the yacht.
 3. **Test what matters.** Run affected tests, typecheck/build as applicable; reuse CI evidence instead of repeating full suites. Check actual UI whenever practical; otherwise say what the owner must test. One focused independent review only for meaningful safety/security/data-integrity or shared-contract changes; no self-approval of required review. Routine UI and docs need only self-check and existing CI. No review chains or repeated approvals. Existing CI stays in place.
@@ -11,4 +13,4 @@ Owner direction, 21 Dec 2026: rapid development on the existing Windows laptop. 
 
 Report only: **what works in the app, how to test it, any blocker, commit/test result**. One short GitHub comment or PR suffices; no mandatory templates or status reports.
 
-Priority: real-weather voyage planning in the existing Windows app. Keep gusts disabled until separately authorized; do not let gust trial work block sustained-weather testing. #49 is redirected to direct local delivery; #50 packaging is parked. Historical governance is reference only, not a workflow gate. [Architecture links](ARCHITECTURE.md).
+Priority: real-weather voyage planning in the existing Windows app. The owner authorized user-initiated Open-Meteo downloads, refreshes and gusts in the full local Windows playback app. This authorization excludes live vessel operation. #49 is redirected to direct local delivery; #50 packaging is parked. Historical governance is reference only, not a workflow gate. [Architecture links](ARCHITECTURE.md).

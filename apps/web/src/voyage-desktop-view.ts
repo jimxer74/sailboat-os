@@ -4,7 +4,20 @@ import { coastline } from "./voyage-corridor";
 import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
 
-export function desktopPlanner() {
+// The full service keeps its usual navigation and chart manager. Detect the
+// local Windows playback service at runtime, even with a cached app shell.
+export async function servicePlanner() {
+  if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) return renderVoyageWizardMapLibre();
+  const response = await fetch("/weather-budget", {
+    mode: "same-origin", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000),
+  }).catch(() => undefined);
+  if (response?.status === 204) return desktopPlanner(true);
+  if (response?.status === 403 || response?.status === 404) return renderVoyageWizardMapLibre();
+  // Never switch to the ordinary automatic downloader after an ambiguous probe.
+  return desktopPlanner(true, false);
+}
+
+export function desktopPlanner(fullService = false, enabled = true) {
   const note = document.createElement("p");
   note.className = "desktop-info";
   note.setAttribute("role", "status");
@@ -15,11 +28,14 @@ export function desktopPlanner() {
     'This sends sampled route coordinates to Open-Meteo and saves the latest forecast and samples in this browser. Leave unchecked to use the latest matching saved forecast.';
   const check = consent.querySelector("input")!;
   check.checked = false;
+  check.disabled = !enabled;
+  if (!enabled) consent.append(" Weather service unavailable. Reload to reconnect.");
   const credit = document.createElement("div");
   credit.className = "desktop-info";
   credit.innerHTML = 'Five-day forecast · Derived from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> / DWD ICON Global, GWAM, optional ICON-EU ensemble and Marine currents · ' +
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. ' +
     'Two-day gusts where available for individual passages with up to 21 samples. Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
+  if (fullService && enabled) credit.prepend("Boat data is simulated. Weather comes from real forecasts. ");
   let deadline = 0;
   let timer: number | undefined;
   function expire() {
@@ -34,7 +50,7 @@ export function desktopPlanner() {
     desktopWeather: desktopWeather({
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       consent() {
-        const requested = check.checked && navigator.onLine;
+        const requested = enabled && check.checked && navigator.onLine;
         check.checked = false;
         return requested;
       },
@@ -45,7 +61,7 @@ export function desktopPlanner() {
         note.textContent = text;
       },
     }),
-    async attachPacks(map, night) {
+    attachPacks: fullService ? attachChartPacks : async (map, night) => {
       const coverage = document.createElement("p");
       coverage.className = "desktop-info";
       wizard.querySelector(".wz-step1")!.append(coverage);
@@ -124,7 +140,7 @@ export function desktopPlanner() {
   refresh.className = "desktop-refresh";
   refresh.textContent = "Send route to Open-Meteo and refresh weather";
   refresh.addEventListener("click", () => {
-    if (wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
+    if (!enabled || wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
     check.checked = true;
     try {
       wizard.resultsStep.enter({ grid: wizard.corridor, settings: wizard.settings });
@@ -133,7 +149,7 @@ export function desktopPlanner() {
     }
   });
   wizard.resultsStep.onChange(() => {
-    refresh.disabled = wizard.resultsStep.busy;
+    refresh.disabled = !enabled || wizard.resultsStep.busy;
     refresh.hidden = !wizard.settings.weather;
   });
   wizard.resultsStep.querySelector(".wz-s3-tools")!.prepend(refresh);
