@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { corridor } from "../src/voyage-corridor.ts";
-import { downloadBatch, hour } from "../src/ionian-forecast.ts";
+import { cacheAge, downloadBatch, hour, memberCount } from "../src/ionian-forecast.ts";
 import { defaultSettings, type Settings } from "../src/voyage-wizard-settings.ts";
 import { defaultResultsDeps, renderResultsStep } from "../src/voyage-wizard-results-view.ts";
 import { plannerWeatherNote, renderGustReport } from "../src/voyage-wizard-gust-view.ts";
@@ -190,31 +190,58 @@ test("ordinary defaults, window, timing-only, empty and malformed input stay fai
   assert.doesNotMatch(failed.gust(), /Maximum 0/);
 });
 
-function pairedUi(b = bench(), delay = 0) {
+function pairedUi(b = bench(), delay = 0, layers = false) {
   const urls: string[] = [];
   const values = new Map<string, string>();
-  const { document } = parseHTML("<html></html>");
-  Object.defineProperty(document.defaultView, "navigator", { configurable: true, value: { onLine: true } });
-  Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: {
+  const navigator = { onLine: true };
+  const storage = {
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => values.set(key, value),
-  } });
+  };
+  const weatherDoc = { defaultView: { navigator, localStorage: storage } } as unknown as Document;
   const fetchImpl: typeof fetch = async (input, init) => {
     urls.push(String(input));
     if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    return b.request(input, init);
+    const response = await b.request(input, init);
+    if (!layers) return response;
+    const url = String(input);
+    const cells = await response.json();
+    for (const { hourly, hourly_units } of cells) {
+      if (url.includes("ocean_current_velocity")) {
+        hourly_units.ocean_current_velocity = "kn";
+        hourly_units.ocean_current_direction = "°";
+        hourly.ocean_current_velocity = hourly.time.map(() => 0.1);
+        hourly.ocean_current_direction = hourly.time.map(() => 90);
+      }
+      if (url.includes("ensemble-api")) {
+        for (let i = 1; i < memberCount; i++) {
+          const suffix = "_member" + String(i).padStart(2, "0");
+          for (const field of ["wind_speed_10m", "wind_direction_10m"]) {
+            hourly[field + suffix] = hourly[field];
+            hourly_units[field + suffix] = hourly_units[field];
+          }
+        }
+      }
+    }
+    return Response.json(cells);
   };
-  const view = renderResultsStep(document, {
-    ...defaultResultsDeps(), loadLand: async () => [], now: b.now, fetch: fetchImpl, download: downloadBatch,
-  }, { weather: pairedWeather(document, { download: downloadBatch, fetch: fetchImpl, now: b.now }) });
-  document.body.append(view);
-  const text = (selector: string) => view.querySelector(selector)?.textContent ?? "";
-  async function run(changes: Partial<Settings> = {}, useGrid = grid) {
-    view.enter({ settings: { ...settings, ...changes }, grid: useGrid });
-    for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
-    assert.ok(!view.busy, view.status);
+  function mount() {
+    const document = parseHTML("<html></html>").document;
+    Object.defineProperty(document.defaultView, "navigator", { configurable: true, value: navigator });
+    Object.defineProperty(document.defaultView, "localStorage", { configurable: true, value: storage });
+    const view = renderResultsStep(document, {
+      ...defaultResultsDeps(), loadLand: async () => [], now: b.now, fetch: fetchImpl, download: downloadBatch,
+    }, { weather: pairedWeather(weatherDoc, { download: downloadBatch, fetch: fetchImpl, now: b.now }) });
+    document.body.append(view);
+    const text = (selector: string) => view.querySelector(selector)?.textContent ?? "";
+    async function run(changes: Partial<Settings> = {}, useGrid = grid) {
+      view.enter({ settings: { ...settings, ...changes }, grid: useGrid });
+      for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+      assert.ok(!view.busy, view.status);
+    }
+    return { view, text, run, gust: () => text(".wz-selected .gust-advisory") };
   }
-  return { b, urls, values, view, text, run, gust: () => text(".wz-selected .gust-advisory") };
+  return { b, urls, values, navigator, remount: mount, ...mount() };
 }
 
 test("injected paired weather binds selected-route gust rows without opening the runtime gate", async () => {
@@ -228,9 +255,14 @@ test("injected paired weather binds selected-route gust rows without opening the
   assert.match(ui.gust(), /Gust \+10 kn · completed · ETA 12-19 09:07 UTC/);
   assert.match(ui.gust(), /Original schedule 28.0 kn · partial route coverage/);
   assert.match(ui.gust(), /Retimed 28.0 kn · partial route coverage/);
+  assert.match(ui.gust(), /CC BY 4.0/);
+  assert.match(ui.gust(), /Missing evidence cannot establish clearance/);
   assert.equal(ui.view.querySelectorAll(".gust-advisory li").length, 6);
   assert.match(ui.text(".wz-source"), /Two-day gusts are paired with this forecast/);
   assert.match(ui.text(".wz-comfort-note"), /Gusts excluded from comfort score/);
+  const wind = [...ui.view.querySelectorAll("[aria-label]")].map(node => node.getAttribute("aria-label"))
+    .find(label => label?.startsWith("Wind ·"));
+  assert.match(wind ?? "", /see separate gust advisory/);
   assert.equal(ui.view.summary?.cards[0].peakWind, 10);
   assert.ok(ui.urls.some(url => url.includes("wind_gusts_10m") && url.includes("forecast_days=2")));
   ui.view.querySelector('.wz-opt-label[data-option="opt-1"]')!
@@ -270,6 +302,7 @@ test("injected pair retains the last fresh forecast, then cancel and overlap sta
   await new Promise(resolve => setTimeout(resolve, 120));
   assert.equal(delayed.view.summary, undefined);
   assert.equal(delayed.gust(), "");
+  assert.equal(delayed.text(".wz-status"), "");
   assert.equal(delayed.values.size, 0);
 
   const overlap = pairedUi(bench(), 30);
@@ -277,8 +310,50 @@ test("injected pair retains the last fresh forecast, then cancel and overlap sta
   overlap.view.enter({ settings: { ...settings, local: "2026-12-19T02:00" }, grid });
   for (let i = 0; i < 800 && overlap.view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.ok(!overlap.view.busy, overlap.view.status);
-  assert.match(overlap.gust(), /Sampled gusts|unavailable/);
+  assert.match(overlap.gust(), /Sampled gusts/);
+  assert.match(overlap.gust(), /Maximum 18.0 kn · partial route coverage/);
   assert.ok((overlap.view.summary?.cards.length ?? 0) >= 1);
+});
+
+test("injected pair covers defaults, missing slots, cached offline reuse and expiry", async () => {
+  const defaults = pairedUi(bench(), 0, true);
+  await defaults.run({ ensemble: true, currents: true });
+  assert.match(defaults.gust(), /Sampled gusts/);
+  assert.match(defaults.gust(), /Maximum 18.0 kn · partial route coverage/);
+  assert.doesNotMatch(defaults.gust(), /simulated bench/i);
+  assert.equal(defaults.view.summary?.cards[0].peakWind, 10);
+
+  const missing = pairedUi(bench(0, 4));
+  await missing.run();
+  assert.match(missing.gust(), /Maximum 18.0 kn · partial route coverage · 16\/17 sampled cell-intervals/);
+  assert.doesNotMatch(missing.gust(), /Maximum 18.0 kn · partial route coverage · 17\/17/);
+
+  const cached = pairedUi();
+  await cached.run();
+  cached.navigator.onLine = false;
+  const before = cached.urls.length;
+  await cached.run();
+  assert.equal(cached.urls.length, before);
+  assert.match(cached.text(".wz-source"), /Saved paired forecast/);
+  assert.match(cached.gust(), /Maximum 18.0 kn · partial route coverage/);
+  assert.equal(cached.view.summary?.cards[0].peakWind, 10);
+  cached.values.set("sailboat-maplibre-simulated-pair-v1", cached.values.get("sailboat-maplibre-icon-global-pair-v1")!);
+  cached.values.delete("sailboat-maplibre-icon-global-pair-v1");
+  const isolated = cached.remount();
+  await isolated.run();
+  assert.equal(cached.urls.length, before);
+  assert.match(isolated.gust(), /Gusts unavailable · No offline gust fetch. Saved pair unavailable/);
+  assert.doesNotMatch(isolated.gust(), /Maximum 18/);
+  assert.doesNotMatch(isolated.view.textContent ?? "", /simulated bench/i);
+
+  const expired = pairedUi();
+  await expired.run();
+  expired.b.failGust();
+  expired.b.advance(cacheAge);
+  await expired.run({ local: "2026-12-19T08:00" });
+  assert.equal(expired.view.summary?.cards[0].peakWind, 22);
+  assert.match(expired.gust(), /unavailable/);
+  assert.doesNotMatch(expired.gust(), /18.0 kn/);
 });
 
 test("ordinary corridors above 21 sample points keep planning and do not claim a gust peak", async () => {
