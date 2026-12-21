@@ -214,12 +214,24 @@ export function rowsAt(forecast: Forecast, now: number) {
   });
 }
 
-function parseForecastBatch(raw: unknown, points: Point[], directional: boolean, days: 2 | 3 | 5, allowCandidateGust: boolean): Forecast[] {
+function parseForecastBatch(raw: unknown, points: Point[], directional: boolean, days: 2 | 3 | 5, allowCandidateGust: boolean, routeCells = false): Forecast[] {
   const data = object(raw);
   const expected = forecastSources(points, directional, days);
   const candidate = directional ? candidateGustSources(points, days) : undefined;
   const gustEnabled = allowCandidateGust && !!candidate && data.windSource === candidate.wind;
-  const series = (raw: unknown, field: string, unit: string, point: Point) => readSeries(raw, field, unit, point, days);
+  // A sea-grid lookup for an inland side lane can snap far offshore.
+  // Leave that layer empty without discarding other stations or models.
+  function series(raw: unknown, field: string, unit: string, point: Point): Series {
+    if (routeCells) {
+      const { latitude, longitude } = object(raw);
+      if (typeof latitude !== "number" || !(Math.abs(latitude) <= 90) ||
+          typeof longitude !== "number" || !(Math.abs(longitude) <= 180)) throw Error("Invalid grid coordinates");
+      if (60 * Math.hypot(latitude - point.latitude,
+          (longitude - point.longitude) * Math.cos(point.latitude * Math.PI / 180)) > 12)
+        return { latitude, longitude, values: new Map() };
+    }
+    return readSeries(raw, field, unit, point, days);
+  }
   const retrieved = data.retrieved;
   if ((data.windSource !== expected.wind && !gustEnabled) || data.waveSource !== expected.waves ||
       typeof retrieved !== "number" || !Number.isSafeInteger(retrieved) || retrieved <= 0 ||
@@ -281,8 +293,8 @@ function parseForecastBatch(raw: unknown, points: Point[], directional: boolean,
 }
 
 /** Ordinary live/cache parser. Accepts the exact sustained-only source URL only. */
-export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2): Forecast[] {
-  return parseForecastBatch(raw, points, directional, days, false);
+export function parseBatch(raw: unknown, points: Point[], directional = false, days: 2 | 3 | 5 = 2, routeCells = false): Forecast[] {
+  return parseForecastBatch(raw, points, directional, days, false, routeCells);
 }
 
 /** Fixture/test parser. Candidate gust caches stay off the ordinary PWA reload path. */
@@ -300,7 +312,7 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2, allowPartial = false) {
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2, allowPartial = false, routeCells = false) {
   const urls = forecastSources(points, directional, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
@@ -316,7 +328,7 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
     currentSource: includeCurrents ? urls.currents : undefined, currents };
   let forecasts: Forecast[];
   try {
-    forecasts = parseBatch(raw, points, directional, days);
+    forecasts = parseBatch(raw, points, directional, days, routeCells);
   } catch (error) {
     if (!allowPartial) throw error;
     // Keep independently validated columns from this live request. Empty

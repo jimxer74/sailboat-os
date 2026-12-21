@@ -103,16 +103,49 @@ test("refresh reserves weighted cost across tabs and recovers after the rolling 
   await desktopWeather(env)(points,true,true,signal);
   assert.equal(urls.length,18);
   const wide = Array.from({length: 60}, (_,i) => ({latitude:38 + i * .001, longitude:19}));
-  await desktopWeather(env)(wide,true,true,signal);
-  assert.equal(urls.length,18);
+  assert.match(await env.budget(660, 0), /Too many samples/);
+  const large = await desktopWeather(env)(wide,true,true,signal);
+  assert.equal(urls.length,21);
+  assert.ok(urls.slice(-3).every(u => !u.includes("ensemble-api") && !u.includes("gust")));
+  assert.match(notes.at(-1)!, /ensemble skipped/);
+  assert.equal(large.forecasts.length,60);
+  assert.ok(large.forecasts[0].current);
+  assert.equal(large.forecasts[0].members,undefined);
   await desktopWeather(env)(wide,false,false,signal);
-  assert.equal(urls.length,20);
+  assert.equal(urls.length,23);
   assert.ok(urls.slice(-2).every(u => !u.includes("gust")));
   b.advance(90000);
   const updated = await desktopWeather(env)(wide,false,false,signal);
   assert.equal(updated.forecasts[0]?.retrieved, b.now());
   const saved = await desktopWeather({ ...env, consent: () => false })(wide,false,false,signal);
   assert.equal(saved.forecasts[0]?.retrieved, b.now());
+});
+
+test("a distant coastal wave cell is excluded without losing the other forecasts, including on reload", async () => {
+  const { env, urls, b } = setup();
+  const request = env.request;
+  env.request = async (input, init) => {
+    const response = await request(input, init);
+    if (!String(input).includes("wave_height")) return response;
+    const cells = await response.json();
+    cells[0].latitude += 0.6;
+    cells[0].hourly.wave_height.fill(99);
+    return Response.json(cells);
+  };
+  for (const consent of [true, false]) {
+    const result = await desktopWeather({ ...env, consent: () => consent })(points,true,true,signal);
+    assert.equal(result.forecasts.length, points.length);
+    assert.equal(result.forecasts[0].waves.values.size, 0);
+    assert.equal(result.forecasts[0].wind.values.size, 120);
+    assert.equal(result.forecasts[1].waves.values.size, 120);
+    const trip = await planPassage(grid, { weather: "forecast", batch: result.forecasts, currents: true,
+      departure: { utc: new Date(b.now() + 3600000).toISOString() }, now: b.now(),
+      propulsion: { kind: "fixed", motorKn: 5 }, windLimit: 30, waveLimit: 2 });
+    assert.ok(trip.weatherUsed);
+    assert.ok(trip.route.legs.every(leg => leg.wave <= 2));
+    assert.equal(result.report(trip.route, trip.plan.replay, Date.parse(trip.midnightUtc), b.now()).kind, "unavailable");
+  }
+  assert.equal(urls.length, 6);
 });
 
 test("malformed coordinates, budget corruption and cross-layer mismatch fail closed", async () => {

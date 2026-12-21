@@ -80,6 +80,29 @@ const labels = {
 
 export function appendAdvisory(doc: Document, article: HTMLElement, result: Advisory, index: number) {
   const item = result.advisory === "estimate" ? result : result.options[index];
+  if (result.advisory === "estimate" && (item.wind !== null || item.wave !== null)) {
+    const peaks = doc.createElement("p");
+    peaks.className = "wz-pass-weather";
+    peaks.textContent = "Available forecast samples along the estimated track · Peak wind " +
+      (item.wind === null ? "unknown" : item.wind.toFixed(1) + " kn") + " · Peak waves " +
+      (item.wave === null ? "unknown" : item.wave.toFixed(2) + " m") + ". These samples do not determine the timing.";
+    article.append(peaks);
+    const samples = doc.createElement("details");
+    const heading = doc.createElement("summary");
+    heading.textContent = "Wind and waves by segment · available forecast peaks";
+    samples.append(heading);
+    for (const segment of result.segments) {
+      const row = doc.createElement("p");
+      const partial = segment.issues.some(issue => issue.endsWith("-gap"));
+      row.textContent = segment.fromNm.toFixed(1) + "–" + segment.toNm.toFixed(1) + " NM · " +
+        segment.startUtc.slice(0, 16).replace("T", " ") + " UTC · Wind " +
+        (segment.wind === null ? "unknown" : segment.wind.toFixed(1) + " kn") + " · Waves " +
+        (segment.wave === null ? "unknown" : segment.wave.toFixed(2) + " m") +
+        (partial ? " · incomplete coverage" : "");
+      samples.append(row);
+    }
+    article.append(samples);
+  }
   for (const warning of warnings(result, item)) {
     const note = doc.createElement("p");
     note.className = "wz-bad";

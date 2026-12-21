@@ -35,7 +35,11 @@ export function desktopWeather(env: {
     const samples = points.map(({latitude,longitude}) => ({latitude,longitude}));
     // #16 measured cost per sample: wind + waves, optional currents, 40-member ensemble,
     // and two short-horizon requests only where gust replay is supported.
-    const units = samples.length * (2 + Number(currents) + (ensemble ? 8 : 0) + (samples.length <= 21 ? 2 : 0));
+    const baseUnits = samples.length * (2 + Number(currents) + (samples.length <= 21 ? 2 : 0));
+    // Fit a single passage, never split or retry around a rolling quota refusal.
+    const omitEnsemble = ensemble && baseUnits + samples.length * 8 >= 600;
+    const includeEnsemble = ensemble && !omitEnsemble;
+    const units = baseUnits + (includeEnsemble ? samples.length * 8 : 0);
     let reason = "";
     if (refresh) {
       try {
@@ -59,7 +63,7 @@ export function desktopWeather(env: {
     const load = pairedWeather(undefined, { download: downloadBatch, fetch: request, now: env.now },
       { storage: env.storage, cacheOnly, cacheKey });
     try {
-      const result = await load(samples, currents, ensemble, signal);
+      const result = await load(samples, currents, includeEnsemble, signal);
       signal.throwIfAborted();
       const retrieved = result.forecasts[0]?.retrieved;
       if (!retrieved) return empty(reason || result.diagnostic ||
@@ -67,7 +71,7 @@ export function desktopWeather(env: {
           : "No usable forecast. Check connectivity and provider availability."));
       const source = result.source === "retained" ? "Refresh incomplete. Using saved" :
         result.source === "cached" ? "Saved" : "Downloaded";
-      env.note([reason, source + " forecast · retrieved " + new Date(retrieved).toISOString() +
+      env.note([reason, omitEnsemble ? "Wind ensemble skipped to fit the provider limit." : "", source + " forecast · retrieved " + new Date(retrieved).toISOString() +
         " · model issue time unknown. Coverage varies by layer.", result.diagnostic].filter(Boolean).join(" "),
         retrieved + cacheAge);
       return result;
