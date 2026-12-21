@@ -1,3 +1,3 @@
-# SailboatOS — agent extract
+# Agent instructions
 
-Canonical working instructions moved to [AGENTS.md](../../AGENTS.md), [SAFETY.md](../../SAFETY.md) and [DELIVERY.md](../../DELIVERY.md) under owner-approved migration #46. Read those first. Existing issue-specific restrictions and safety requirements remain. Historical extract is preserved in Git history. Do not infer Preview isolation or provider authorization from this change.
+Read [AGENTS.md](../../AGENTS.md) only for routine development. [SAFETY.md](../../SAFETY.md) applies to safety/data-boundary changes. Historical governance documents are reference, not mandatory development workflow. Existing issue-specific safety restrictions remain.
