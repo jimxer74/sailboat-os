@@ -38,10 +38,14 @@ export function gustUnavailable(reason: Extract<GustReport, { kind: "unavailable
   return "Gusts unavailable · " + unavailableText[reason];
 }
 
-export function plannerWeatherNote(source: PlannerWeather["source"], fallback: string) {
-  if (source === "retained") return "Refresh incomplete · using previous paired forecast.";
-  if (source === "cached") return "Saved paired forecast.";
-  if (source === "paired") return fallback + " Two-day gusts are paired with this forecast.";
+export function plannerWeatherNote(source: PlannerWeather["source"], fallback: string, gustsUsable = true) {
+  if (source === "retained")
+    return gustsUsable
+      ? "Refresh incomplete · using previous paired forecast."
+      : "Refresh incomplete · using previous downloaded forecast.";
+  if (source === "cached") return gustsUsable ? "Saved paired forecast." : "Saved forecast.";
+  if (source === "paired")
+    return gustsUsable ? fallback + " Two-day gusts are paired with this forecast." : fallback;
   return fallback;
 }
 
@@ -68,8 +72,8 @@ export function renderGustReport(doc: Document, report: GustReport, now: number)
     ? Math.max(0, Math.floor((now - report.retrieved) / 60000)) + " min ago"
     : "age unknown";
   meta.textContent = "Open-Meteo / DWD ICON Global · CC BY 4.0 · retrieved " + age +
-    " at calculation · last supported interval ends " + utcMinute(report.lastIntervalEnd) +
-    ". Model run identity, age and native resolution unverified. Missing evidence cannot establish clearance.";
+    " at calculation · two-day window ends " + utcMinute(report.lastIntervalEnd) +
+    ". Missing cells or intervals stay unknown. Model run identity, age and native resolution unverified. Missing evidence cannot establish clearance.";
   const details = doc.createElement("details");
   const summary = doc.createElement("summary");
   summary.textContent = "Weather tests · gust sensitivity";

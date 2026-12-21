@@ -1,6 +1,6 @@
 import { benchWeather, selectedGusts, type MapLibreBench, type BenchSnapshot } from "./voyage-wizard-gust";
 import { plannerWeatherNote, renderGustReport } from "./voyage-wizard-gust-view";
-import { createPlannerWeather, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
+import { createPlannerWeather, type GustReport, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
 import type { Route } from "./voyage-planner";
 import type { Context } from "./voyage-gust-replay";
 import { advisorySummary, appendAdvisory } from "./voyage-advisory-view";
@@ -517,27 +517,30 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   let replay: Context | undefined;
   let midnight = NaN;
   const routes = new Map<string, Route>();
+  function ordinaryReport(id: string): GustReport {
+    if (!plannerWeather) return { kind: "unavailable", reason: "missing" };
+    if (!plannerWeather.forecasts.length) {
+      try {
+        const report = plannerWeather.report(undefined, undefined, Number.isFinite(midnight) ? midnight : 0, deps.now());
+        return report.kind === "unavailable" ? report : { kind: "unavailable", reason: "offline" };
+      } catch {
+        return { kind: "unavailable", reason: "offline" };
+      }
+    }
+    if (!replay) return { kind: "unavailable", reason: "unsupported" };
+    try {
+      return plannerWeather.report(routes.get(id), replay, midnight, deps.now());
+    } catch {
+      return { kind: "unavailable", reason: "unsupported" };
+    }
+  }
   function gusts(id: string) {
     if (!mapLibre || !needsWeather) return;
     if (simulated) {
       if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
       return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
     }
-    if (!plannerWeather) return renderGustReport(doc, { kind: "unavailable", reason: "missing" }, deps.now());
-    if (!plannerWeather.forecasts.length) {
-      try {
-        const report = plannerWeather.report(undefined, undefined, Number.isFinite(midnight) ? midnight : 0, deps.now());
-        return renderGustReport(doc, report.kind === "unavailable" ? report : { kind: "unavailable", reason: "offline" }, deps.now());
-      } catch {
-        return renderGustReport(doc, { kind: "unavailable", reason: "offline" }, deps.now());
-      }
-    }
-    if (!replay) return renderGustReport(doc, { kind: "unavailable", reason: "unsupported" }, deps.now());
-    try {
-      return renderGustReport(doc, plannerWeather.report(routes.get(id), replay, midnight, deps.now()), deps.now());
-    } catch {
-      return renderGustReport(doc, { kind: "unavailable", reason: "unsupported" }, deps.now());
-    }
+    return renderGustReport(doc, ordinaryReport(id), deps.now());
   }
   let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
   let statusText = "";
@@ -761,10 +764,12 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     status.classList.toggle("wz-working", busy);
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
+    const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
     $(".wz-source").textContent = simulated && needsWeather
       ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
       : ordinary && needsWeather && plannerWeather
-        ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "")
+        ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "",
+          !!selected && ordinaryReport(selected.id).kind === "forecast")
         : summary?.sourceNote ?? "";
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
@@ -778,7 +783,6 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     diag.hidden = !summary?.diagNote;
     diag.textContent = summary?.diagNote ?? "";
     options.replaceChildren();
-    const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
     if (selected) {
       appendDetails(doc, options, selected, summary?.advisory, {
         mode: mapColorMode,

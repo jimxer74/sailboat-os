@@ -114,7 +114,9 @@ test("ordinary MapLibre gust presentation covers unavailable reasons and paired 
   assert.match(text, /Sampled gusts/);
   assert.match(text, /Maximum 18.0 kn · partial route coverage · 17\/17/);
   assert.match(text, /retrieved 5 min ago/);
-  assert.match(text, /last supported interval ends 2026-12-20 23:00 UTC/);
+  assert.match(text, /two-day window ends 2026-12-20 23:00 UTC/);
+  assert.match(text, /Missing cells or intervals stay unknown/);
+  assert.doesNotMatch(text, /last supported interval/);
   assert.match(text, /CC BY 4.0/);
   assert.match(text, /Missing evidence cannot establish clearance/);
   assert.equal(panel.querySelectorAll("li").length, 6);
@@ -126,6 +128,11 @@ test("ordinary MapLibre gust presentation covers unavailable reasons and paired 
   assert.equal(plannerWeatherNote("retained", "Weather routing · downloaded forecast."),
     "Refresh incomplete · using previous paired forecast.");
   assert.equal(plannerWeatherNote("cached", "Weather routing · downloaded forecast."), "Saved paired forecast.");
+  assert.equal(plannerWeatherNote("retained", "Weather routing · downloaded forecast.", false),
+    "Refresh incomplete · using previous downloaded forecast.");
+  assert.equal(plannerWeatherNote("cached", "Weather routing · downloaded forecast.", false), "Saved forecast.");
+  assert.equal(plannerWeatherNote("paired", "Weather routing · downloaded forecast.", false),
+    "Weather routing · downloaded forecast.");
 });
 
 test("ordinary MapLibre keeps the gust gate closed and preserves planning", async () => {
@@ -354,6 +361,39 @@ test("injected pair covers defaults, missing slots, cached offline reuse and exp
   assert.equal(expired.view.summary?.cards[0].peakWind, 22);
   assert.match(expired.gust(), /unavailable/);
   assert.doesNotMatch(expired.gust(), /18.0 kn/);
+});
+
+test("injected pair keeps window-end wording honest and source notes follow the current gust report", async () => {
+  const trailing = pairedUi(bench(0, 47));
+  await trailing.run({ local: "2026-12-19T01:00" });
+  assert.match(trailing.gust(), /Maximum 18.0 kn · partial route coverage · 17\/17 sampled cell-intervals/);
+  assert.match(trailing.gust(), /two-day window ends 2026-12-20 23:00 UTC/);
+  assert.match(trailing.gust(), /Missing cells or intervals stay unknown/);
+  assert.doesNotMatch(trailing.gust(), /last supported interval/);
+
+  const corrupt = pairedUi();
+  await corrupt.run();
+  const saved = JSON.parse(corrupt.values.get("sailboat-maplibre-icon-global-pair-v1")!);
+  saved.candidate.wind[0].hourly_units.wind_gusts_10m = "m/s";
+  corrupt.values.set("sailboat-maplibre-icon-global-pair-v1", JSON.stringify(saved));
+  corrupt.navigator.onLine = false;
+  const remounted = corrupt.remount();
+  await remounted.run();
+  assert.match(remounted.text(".wz-source"), /^Saved forecast\.$/);
+  assert.doesNotMatch(remounted.text(".wz-source"), /paired/i);
+  assert.match(remounted.gust(), /Gusts unavailable/);
+  assert.doesNotMatch(remounted.gust(), /Maximum 18/);
+  assert.equal(remounted.view.summary?.cards[0].peakWind, 10);
+
+  const stale = pairedUi();
+  await stale.run();
+  stale.b.advance(cacheAge);
+  stale.view.querySelector('.wz-opt-label[data-option="opt-1"]')!
+    .dispatchEvent(new stale.view.ownerDocument.defaultView!.Event("pointerdown", { bubbles: true }));
+  assert.equal(stale.view.querySelector(".wz-selected")?.getAttribute("data-option"), "opt-1");
+  assert.match(stale.gust(), /Refresh expired gust data/);
+  assert.doesNotMatch(stale.text(".wz-source"), /Two-day gusts are paired/);
+  assert.doesNotMatch(stale.gust(), /Maximum 18/);
 });
 
 test("ordinary corridors above 21 sample points keep planning and do not claim a gust peak", async () => {
