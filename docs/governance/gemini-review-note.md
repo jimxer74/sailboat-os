@@ -1,9 +1,15 @@
 # Governance note — free Gemini review in the tier system
 
 **Status: Approved by owner 21 December 2026.** Default model
-`gemini-3.8-flash` (~20 free requests/day; Flash-Lite ~500/day is the
-fallback via repo variable if quota 429s become frequent). Alternative
-to the Copilot draft — this is the chosen first-pass lane.
+`gemini-3.5-flash-lite` (~500 free requests/day). Originally
+`gemini-3.8-flash`, but it returned HTTP 503 (model overloaded on
+free tier) twice in test PR #44 on 21 Dec 2026, so the owner
+switched the default to Flash-Lite the same day. Switch back any
+time via repo variable `GEMINI_REVIEW_MODEL=gemini-3.8-flash`
+(~20/day, stronger reasoning) under Settings → Secrets and
+variables → Actions → Variables — no workflow edit needed.
+Alternative to the Copilot draft — this is the chosen first-pass
+lane.
 
 ## Purpose
 
@@ -67,6 +73,6 @@ approve; comment states advisory only).
 ## Review after one month
 
 Findings accepted vs dismissed, any real bug caught that CI missed,
-any Tier 2 trigger missed, 429/unavailable frequency at ~20/day, 3.8 Flash vs
-Flash-Lite fallback quality. Decide keep / upgrade model / switch lane.
+any Tier 2 trigger missed, 429/503/unavailable frequency, Flash-Lite
+quality vs retrying 3.8 Flash. Decide keep / upgrade model / switch lane.
 Record the decision on the issue that adopts this note.
