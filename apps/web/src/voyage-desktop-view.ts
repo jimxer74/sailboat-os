@@ -11,7 +11,7 @@ export function desktopPlanner() {
   const consent = document.createElement("label");
   consent.className = "desktop-consent";
   consent.innerHTML = '<input type="checkbox" autocomplete="off"> Download weather for this route when calculating. ' +
-    'This sends sampled route coordinates to Open-Meteo. Leave unchecked to use the latest matching saved forecast.';
+    'This sends sampled route coordinates to Open-Meteo and saves the latest forecast and samples in this browser. Leave unchecked to use the latest matching saved forecast.';
   const check = consent.querySelector("input")!;
   check.checked = false;
   const credit = document.createElement("div");
@@ -60,8 +60,8 @@ export function desktopPlanner() {
           (bounds.getEast() - bounds.getWest()) * scale / 2);
         const source = map.getSource<import("maplibre-gl").GeoJSONSource>("desktop-land");
         if (!source) return;
+        source.setData({ type: "FeatureCollection", features: [] });
         if (!Number.isFinite(radius) || radius > 5 || Math.abs(center.lng) + radius / scale > 180) {
-          source.setData({ type: "FeatureCollection", features: [] });
           coverage.textContent = "Zoom in and center the passage for local coastline detail.";
           return;
         }
@@ -97,11 +97,17 @@ export function desktopPlanner() {
   });
   wizard.querySelector(".wz-step1")!.prepend(preset);
   wizard.addEventListener("click", event => {
-    if ((event.target as Element).closest(".wz-back, .wz-back3")) check.checked = false;
+    if ((event.target as Element).closest(".wz-back, .wz-back3")) {
+      check.checked = false;
+      clearTimeout(timer);
+      deadline = 0;
+    }
   });
   wizard.querySelector(".wz-next2")!.parentElement!.before(consent);
 
   wizard.list.onChange(() => {
+    clearTimeout(timer);
+    deadline = 0;
     check.checked = false;
     note.textContent = "Route changed. Choose Download weather to send the new route samples.";
   });
@@ -112,8 +118,11 @@ export function desktopPlanner() {
   refresh.addEventListener("click", () => {
     if (wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
     check.checked = true;
-    wizard.resultsStep.enter({ grid: wizard.corridor, settings: wizard.settings });
-    check.checked = false;
+    try {
+      wizard.resultsStep.enter({ grid: wizard.corridor, settings: wizard.settings });
+    } finally {
+      check.checked = false;
+    }
   });
   wizard.resultsStep.onChange(() => {
     refresh.disabled = wizard.resultsStep.busy;

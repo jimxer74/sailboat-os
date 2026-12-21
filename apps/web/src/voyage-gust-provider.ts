@@ -214,7 +214,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
       primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true);
     } catch (error) {
       check();
-      const prior = eligible && restore("retained");
+      const prior = (eligible || options) && restore("retained");
       if (prior) return prior;
       throw error;
     }
@@ -222,7 +222,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     if (!eligible && !options) return unavailable("unsupported", primary.forecasts);
     let validPrimary = false;
     function fallback(reason: Reason, message: string) {
-      const prior = restore("retained");
+      const prior = options && validPrimary && !eligible ? undefined : restore("retained");
       if (options && !prior && validPrimary) {
         try {
           options.storage.setItem(storageKey, JSON.stringify({ key, origin: "open-meteo/icon_global/v1", primary: primary.serialized }));

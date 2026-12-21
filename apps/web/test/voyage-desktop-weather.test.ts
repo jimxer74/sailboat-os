@@ -106,6 +106,11 @@ test("refresh reserves weighted cost across tabs and recovers after the rolling 
   await desktopWeather(env)(wide,false,false,signal);
   assert.equal(urls.length,20);
   assert.ok(urls.slice(-2).every(u => !u.includes("gust")));
+  b.advance(90000);
+  const updated = await desktopWeather(env)(wide,false,false,signal);
+  assert.equal(updated.forecasts[0]?.retrieved, b.now());
+  const saved = await desktopWeather({ ...env, consent: () => false })(wide,false,false,signal);
+  assert.equal(saved.forecasts[0]?.retrieved, b.now());
 });
 
 test("malformed coordinates, budget corruption and cross-layer mismatch fail closed", async () => {
