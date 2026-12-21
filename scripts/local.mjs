@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createServer as createNetServer } from "node:net";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { recorderEnabled, runAppliance } from "./supervisor.mjs";
@@ -42,6 +42,8 @@ async function main() {
     await assertPortFree(ports.web);
     // Serve the same development app without starting playback, Signal K, alarms or ntfy.
     if (process.argv.includes("--weather")) {
+      const boat = JSON.parse(readFileSync(path.join(root, "packages/boat-config/boats/hr38.json"), "utf8"));
+      process.env.CHARTS_DIR = path.resolve(root, boat.charts?.directory || "data/charts");
       process.env.WEB_DIST = path.join(root, "apps", "web", "dist");
       process.env.WEB_PORT = String(ports.web);
       await import("./serve.mjs");
@@ -87,4 +89,3 @@ function assertPortFree(port) {
     });
   });
 }
-

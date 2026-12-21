@@ -1,4 +1,5 @@
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
+import { attachChartPacks, packsCoveringPoint } from "./sail-map-host";
 import { coastline } from "./voyage-corridor";
 import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
@@ -44,12 +45,13 @@ export function desktopPlanner() {
         note.textContent = text;
       },
     }),
-    async attachPacks(map) {
+    async attachPacks(map, night) {
       const coverage = document.createElement("p");
       coverage.className = "desktop-info";
       wizard.querySelector(".wz-step1")!.append(coverage);
       map.addSource("desktop-land", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
       map.addLayer({ id: "desktop-land", type: "fill", source: "desktop-land", paint: { "fill-color": "#55746a" } });
+      const installed = await attachChartPacks(map, night);
       let sequence = 0;
       async function redraw() {
         const mine = ++sequence;
@@ -61,6 +63,12 @@ export function desktopPlanner() {
         const source = map.getSource<import("maplibre-gl").GeoJSONSource>("desktop-land");
         if (!source) return;
         source.setData({ type: "FeatureCollection", features: [] });
+        const names = packsCoveringPoint(installed.attached, center.lng, center.lat).map(pack => pack.name);
+        if (names.length) {
+          coverage.textContent = "Installed chart at map center · " + names.join(" · ") +
+            ". Detail ends at pack boundaries. Blank areas do not establish clearance.";
+          return;
+        }
         if (!Number.isFinite(radius) || radius > 5 || Math.abs(center.lng) + radius / scale > 180) {
           coverage.textContent = "Zoom in and center the passage for local coastline detail.";
           return;
@@ -80,7 +88,7 @@ export function desktopPlanner() {
       }
       map.on("moveend", redraw);
       void redraw();
-      return { packs: [], usable: [], attached: [], note: "Local coastline only" };
+      return installed;
     },
   });
   const preset = document.createElement("button");
