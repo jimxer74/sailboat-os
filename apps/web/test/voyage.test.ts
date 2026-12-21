@@ -9,6 +9,8 @@ import { choices, maxScenarios, readScenarios } from "../src/voyage-scenarios.ts
 test("demo responds to departure and speed without replacing the controls", () => {
   const { document, Event } = parseHTML("<html></html>");
   const view = renderVoyage(document);
+  assert.match(view.textContent!, /Voyage demo · Deprecated · Optional and unsupported/);
+  assert.equal(view.querySelector(".voyage-new-link")?.getAttribute("href"), "#voyage/maplibre");
   assert.equal(manageButtonVisible("voyage/demo"), false);
   const change = (name: string, value: string) => {
     const select = view.querySelector(`select[name="${name}"]`)!;

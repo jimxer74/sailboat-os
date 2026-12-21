@@ -43,6 +43,8 @@ test("the first screen is step 1 of a wizard: later steps stay inert until a rou
   assert.equal(coords.hasAttribute("open"), false, "the coordinates panel starts closed");
   assert.equal(create().disabled, true);
   assert.match($(".wz-prompt").textContent!, /hold/i);
+  assert.match($(".wz-head").textContent!, /SVG planner · Deprecated.*Optional and unsupported/);
+  assert.equal($(".wz-head a").getAttribute("href"), "#voyage/maplibre");
   assert.equal($(".wz-note a").getAttribute("href"), "#voyage/demo");
 });
 

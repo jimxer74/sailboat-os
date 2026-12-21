@@ -561,11 +561,11 @@ function paintHeaderStrip(): void {
 }
 
 function paintHome(): void {
-  const items = [
-    ...launcherItems(pagesForDevice(layout)),
-    { id: VOYAGE_WIZARD_PAGE, name: "Voyage planner (new)", icon: "voyage" },
+  const items = launcherItems(pagesForDevice(layout));
+  items.splice(items.findIndex(item => item.id === VOYAGE_PAGE), 0,
     { id: VOYAGE_WIZARD_ML_PAGE, name: "Voyage planner (MapLibre)", icon: "voyage" },
-  ];
+    { id: VOYAGE_WIZARD_PAGE, name: "SVG planner (deprecated)", icon: "voyage" },
+  );
   const key = JSON.stringify(items);
   if (!shouldReplacePage(key !== builtKey, editingText())) {
     if (key !== builtKey) deferredPaint = true;

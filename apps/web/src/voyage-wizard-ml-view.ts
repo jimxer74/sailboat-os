@@ -1,5 +1,5 @@
 /**
- * Full MapLibre voyage planner (parallel to `#voyage/new`).
+ * Supported MapLibre voyage planner.
  * Reuses settings + results; MapLibre for step 1 and step 3 maps.
  * Does not replace or remove the SVG planner.
  * See docs/features/voyage-wizard-maplibre-migration.md.
@@ -70,7 +70,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
       '<span class="wz-num">' + (i + 1) + '</span><span class="wz-step-name">' + s.name + '</span><small>' + s.note + "</small></li>").join("") +
     "</ol></nav>" +
     '<p class="wz-flag">MapLibre planner · Advisory only · Never use for navigation. Land check only. Depths and restrictions are unavailable. ' +
-    '<a href="#voyage/new">Open the SVG planner ↗</a></p></header>' +
+    '<a href="#voyage/new">Optional SVG planner (deprecated and unsupported) ↗</a></p></header>' +
     '<div class="wz-step wz-step1" data-step="1"><div class="wz-stage">' +
     '<div class="wz-map wz-map-ml" role="group" aria-label="MapLibre planning map. Press and hold to add a point.">' +
     '<div class="wz-ml-canvas map-canvas"></div>' +
