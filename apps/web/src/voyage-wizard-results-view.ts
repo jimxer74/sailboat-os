@@ -1,4 +1,6 @@
 import { benchWeather, selectedGusts, type MapLibreBench, type BenchSnapshot } from "./voyage-wizard-gust";
+import { plannerWeatherNote, renderGustReport } from "./voyage-wizard-gust-view";
+import { createPlannerWeather, type GustReport, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
 import type { Route } from "./voyage-planner";
 import type { Context } from "./voyage-gust-replay";
 import { advisorySummary, appendAdvisory } from "./voyage-advisory-view";
@@ -440,7 +442,7 @@ function appendComfort(doc: Document, host: HTMLElement, comfort: ComfortScoreRe
   host.append(block);
 }
 
-function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks, gusts?: string) {
+function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advisory: Advisory | undefined, mapHooks: MapColorHooks, gusts?: string | HTMLElement, mapLibre = false) {
   const article = doc.createElement("article");
   article.className = "wz-option wz-selected";
   article.setAttribute("data-option", card.id);
@@ -449,12 +451,12 @@ function appendDetails(doc: Document, host: HTMLElement, card: ResultCard, advis
   const body = doc.createElement("p");
   body.textContent = cardSummary(card);
   article.append(title, body);
-  if (gusts) {
+  if (typeof gusts === "string") {
     const panel = doc.createElement("div");
     panel.innerHTML = gusts;
     article.append(panel);
-  }
-  if (card.comfort) appendComfort(doc, article, card.comfort, !!gusts);
+  } else if (gusts) article.append(gusts);
+  if (card.comfort) appendComfort(doc, article, card.comfort, mapLibre);
   if (card.mix) appendSailChart(doc, article, card.mix, mapHooks);
   if (card.waves) appendWaveChart(doc, article, card.waves, mapHooks);
   if (card.waveHeights) appendWaveHeightChart(doc, article, card.waveHeights, mapHooks);
@@ -503,17 +505,42 @@ export type RunArgs = {
 type ProgressPhase = "idle" | "weather" | "route";
 
 /** Step 3: download forecast if needed, call planWithAdvisories, show option cards + options map. */
-export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench }) {
+export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResultsDeps(), mapLibre?: { bench?: MapLibreBench; weather?: WeatherLoader }) {
   const simulated = mapLibre?.bench && benchWeather(doc, mapLibre.bench);
+  const ordinary = !!mapLibre && !mapLibre.bench;
+  // Production ordinary MapLibre uses the gated planner loader. Tests may inject a loader.
+  const loadWeather: WeatherLoader | undefined = ordinary
+    ? mapLibre.weather ?? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
+    : undefined;
   let snapshot: BenchSnapshot | undefined;
+  let plannerWeather: PlannerWeather | undefined;
   let replay: Context | undefined;
   let midnight = NaN;
   const routes = new Map<string, Route>();
+  function ordinaryReport(id: string): GustReport {
+    if (!plannerWeather) return { kind: "unavailable", reason: "missing" };
+    if (!plannerWeather.forecasts.length) {
+      try {
+        const report = plannerWeather.report(undefined, undefined, Number.isFinite(midnight) ? midnight : 0, deps.now());
+        return report.kind === "unavailable" ? report : { kind: "unavailable", reason: "offline" };
+      } catch {
+        return { kind: "unavailable", reason: "offline" };
+      }
+    }
+    if (!replay) return { kind: "unavailable", reason: "unsupported" };
+    try {
+      return plannerWeather.report(routes.get(id), replay, midnight, deps.now());
+    } catch {
+      return { kind: "unavailable", reason: "unsupported" };
+    }
+  }
   function gusts(id: string) {
     if (!mapLibre || !needsWeather) return;
-    if (!simulated) return '<p class="gust-advisory">Gusts unavailable · Gust downloads are disabled.</p>';
-    if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
-    return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
+    if (simulated) {
+      if (!replay) return '<p class="gust-advisory">Gusts unavailable · Replay requires an individual forecast passage with complete route data.</p>';
+      return selectedGusts(routes.get(id), replay, midnight, snapshot, deps.now());
+    }
+    return renderGustReport(doc, ordinaryReport(id), deps.now());
   }
   let summary: (ResultsSummary & { advisory?: Advisory }) | undefined;
   let statusText = "";
@@ -567,7 +594,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   const progressBar = $(".wz-progress-bar");
   const mapHost = $(".wz-s3-map-host");
   const main = $(".wz-s3-main");
-  if (simulated) $(".wz-s3-tools").prepend($(".wz-source"));
+  if (simulated || ordinary) $(".wz-s3-tools").prepend($(".wz-source"));
   const compareOpen = $<HTMLButtonElement>(".wz-compare-open");
   const optionsMap = (deps.createOptionsMap ?? wizardOptionsMap)(doc, deps);
   mapHost.append(optionsMap.element);
@@ -737,9 +764,13 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     status.classList.toggle("wz-working", busy);
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
+    const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
     $(".wz-source").textContent = simulated && needsWeather
       ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
-      : summary?.sourceNote ?? "";
+      : ordinary && needsWeather && plannerWeather
+        ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "",
+          !!selected && ordinaryReport(selected.id).kind === "forecast")
+        : summary?.sourceNote ?? "";
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
     polar.textContent = summary?.polarNote ?? "";
@@ -752,7 +783,6 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     diag.hidden = !summary?.diagNote;
     diag.textContent = summary?.diagNote ?? "";
     options.replaceChildren();
-    const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
     if (selected) {
       appendDetails(doc, options, selected, summary?.advisory, {
         mode: mapColorMode,
@@ -762,7 +792,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         toggleWindBarbs,
         showWaveMarks,
         toggleWaveMarks,
-      }, gusts(selected.id));
+      }, gusts(selected.id), !!mapLibre);
     }
 
     const tracks = (summary?.cards ?? [])
@@ -819,7 +849,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     busy = false;
     progressPhase = "idle";
     routes.clear();
-    snapshot = replay = undefined;
+    snapshot = plannerWeather = replay = undefined;
     if (!corridorReady(args.grid)) {
       summary = undefined;
       setStatus("Create a covered route on step 1 before calculating options.");
@@ -864,16 +894,28 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           : "Downloading wind and waves…" + (args.settings.ensemble ? " Including ensemble members…" : ""));
         const points = samplingPoints(args.grid.position);
         try {
-          const downloaded = simulated ? await simulated(points, mapped.options.forecast.includeCurrents,
-            mapped.options.forecast.includeEnsemble, signal) : await deps.download(
-            points, deps.fetch, deps.now, true,
-            mapped.options.forecast.includeCurrents,
-            mapped.options.forecast.includeEnsemble,
-            mapped.options.forecast.days, true,
-          );
-          if (mine !== token || signal.aborted) return;
-          if ("input" in downloaded) snapshot = downloaded;
-          batch = downloaded.forecasts;
+          if (simulated) {
+            const downloaded = await simulated(points, mapped.options.forecast.includeCurrents,
+              mapped.options.forecast.includeEnsemble, signal);
+            if (mine !== token || signal.aborted) return;
+            snapshot = downloaded;
+            batch = downloaded.forecasts;
+          } else if (loadWeather) {
+            const downloaded = await loadWeather(points, mapped.options.forecast.includeCurrents,
+              mapped.options.forecast.includeEnsemble, signal);
+            if (mine !== token || signal.aborted) return;
+            plannerWeather = downloaded;
+            batch = downloaded.forecasts.length ? downloaded.forecasts : undefined;
+          } else {
+            const downloaded = await deps.download(
+              points, deps.fetch, deps.now, true,
+              mapped.options.forecast.includeCurrents,
+              mapped.options.forecast.includeEnsemble,
+              mapped.options.forecast.days, true,
+            );
+            if (mine !== token || signal.aborted) return;
+            batch = downloaded.forecasts;
+          }
         } catch {
           if (mine !== token || signal.aborted) return;
           // Preserve the checked track even when the network or provider fails.
@@ -950,7 +992,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       const highlightRows = result.weatherUsed && typeof result.highlights === "function"
         ? result.highlights(signal)
         : undefined;
-      if (simulated && result.weatherUsed && result.plan.replay?.grid === args.grid) {
+      if ((simulated || ordinary) && result.weatherUsed && result.plan.replay?.grid === args.grid) {
         replay = result.plan.replay;
         midnight = Date.parse(result.midnightUtc);
       }
@@ -987,15 +1029,16 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     abort?.abort();
     abort = undefined;
     token++;
-    if (simulated) {
+    if (simulated || ordinary) {
       routes.clear();
-      snapshot = replay = summary = undefined;
+      snapshot = plannerWeather = replay = summary = undefined;
       options.replaceChildren();
+      statusText = "";
     }
     busy = false;
     progressPhase = "idle";
     if (compare.open) closeCompare();
-    if (simulated) paint();
+    if (simulated || ordinary) paint();
     else paintProgress();
   }
 

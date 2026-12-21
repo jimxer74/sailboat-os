@@ -307,6 +307,12 @@
 .wz-option h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .wz-option p { margin: 0; color: var(--text); font-size: .9rem; line-height: 1.4; }
 .wz-option .wz-pass-weather { margin-top: .35rem; color: var(--muted); font-size: .88rem; }
+.gust-advisory { margin: .45rem 0 .2rem; }
+.gust-advisory h3 { margin: 0 0 .3rem; font-size: .95rem; }
+.gust-advisory p, .gust-advisory li { margin: .2rem 0; color: var(--text); font-size: .88rem; line-height: 1.4; }
+.gust-advisory-meta { color: var(--muted); }
+.gust-advisory details { margin-top: .35rem; }
+.gust-advisory ol { margin: .3rem 0 0; padding-left: 1.2rem; }
 .wz-comfort {
   margin: .55rem 0 .35rem;
   padding: .45rem .55rem;
