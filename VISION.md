@@ -71,7 +71,7 @@ Arrows describe data flow only. Keep TypeScript/Node and Signal K, Raspberry Pi 
 
 ## Development governance
 
-The [AI-native SDLC and program governance blueprint](docs/governance/AI-SDLC.md) defines needs-based feature selection, dynamic multi-agent assignment, architecture governance, safety and evidence gates, and program oversight. The human owner retains scope, risk and operational release authority. Implementation is guided by practical usefulness and simulation-led learning, not feature count.
+[AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) define current lean development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, evidence requirements and operational release boundaries. The [historical AI-native SDLC](docs/governance/AI-SDLC.md) is reference evidence, not a routine workflow gate. The human owner retains scope, risk and operational release authority. Implementation is guided by practical usefulness and simulation-led learning, not feature count.
 
 ## Evidence and success
 
