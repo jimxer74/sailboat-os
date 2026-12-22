@@ -1,12 +1,12 @@
 # Marine weather models and data sources
 
-**Status: Research & Design Reference — Not Implemented** (Verified 13 December 2026).
+**Status: historical provider research (13 December 2026); partial point-source implementation exists.** Current runtime and authorization are described in [Voyage implementation status](features/voyage-implementation-status.md). Provider facts below were recorded at the research date, not newly verified; broader gridded sources remain proposals.
 
 This page records which weather and marine data sources could feed SailboatOS, what each one offers, and under what licence. It adds no code, dependency or service. Forecasts are advisory information. Onboard alarms keep running on the live Signal K bus alone and never depend on a forecast.
 
 Related: [product concept](product-concept.md), [ROADMAP](../ROADMAP.md).
 
-The [voyage planner](voyage-demo.md#forecast-coverage-and-offline-use) can search paths and departure times using manually downloaded, locally cached Open-Meteo wind, wave and optional [surface current forecasts](voyage-demo.md#compare-ocean-currents) at 21 fixed points. The single-point trial and eight locations on synthetic tracks remain separate. The broader sources and gridded-field architecture below remain research.
+The earlier [voyage planner trial](voyage-demo.md#forecast-coverage-and-offline-use) searched paths and departure times with locally cached Open-Meteo wind, wave and optional surface currents. The supported MapLibre planner now uses sampled passage points; five-day sustained wind/waves and optional currents/ensemble are available in source. The authorized local Windows playback path adds consent-based download/cache and bounded eligible two-day gusts; ordinary gust activation remains disabled. See the [current status](features/voyage-implementation-status.md) for scope, provenance, coverage and unresolved verification. No change to provider terms, access approval or historical research evidence.
 
 The optional [wind ensemble comparison](voyage-demo.md#compare-wind-ensemble-forecasts) uses the [Open-Meteo Ensemble API](https://open-meteo.com/en/docs/ensemble-api) with `models=icon_eu`. The bench check retrieved all 40 DWD wind members at 21 Ionian locations. Member zero uses the unsuffixed fields and the remaining speed and direction pairs use `_member01` through `_member39`. Forecast skill and calibration remain unverified.
 
