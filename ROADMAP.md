@@ -2,7 +2,7 @@
 
 ## Canonical strategic roadmap — 17 December 2026
 
-**Program governance:** Use the [AI-native SDLC](docs/governance/AI-SDLC.md), [startup plan](docs/governance/program-startup.md) and [work item templates](docs/governance/work-item-templates.md) to track features, dependencies, architecture decisions, risk, verification and releases. Dynamic task-based agent assignments replace the historic fixed tool split. No new feature or delivery date is approved by adoption of the SDLC.
+**Current delivery policy (21 December 2026):** [AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct integration into the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, independent review and operational release requirements. The [historical SDLC](docs/governance/AI-SDLC.md), startup plan and templates are reference evidence, not routine workflow gates.
 
 The [simplicity and simulation-led validation approach](docs/features/simulation-and-validation.md) establishes needs-based feature filtering and realistic, repeatable bench scenarios as an enabling priority. Extend existing fake-boat and replay facilities incrementally to test practical usefulness as well as correctness; favor small reversible experiments and retain, simplify or defer based on bench and later onboard evidence. No new delivery dates or ownership; protect core readiness.
 
@@ -30,6 +30,22 @@ The [new product vision](VISION.md) is the authoritative whole-project direction
 
 Stages A–C may proceed as small bench-only slices alongside existing work if capacity permits. They do not replace the scheduled bench stabilization through May 2027 or assume new hardware, access, funding or dates. Keep one main feature in progress per existing schedule. Defer optional expansion ahead of core readiness. New implementation ownership is not assigned here; follow AGENTS.md.
 
+### Prioritized engineering reconciliation — 22 December 2026
+
+The owner requested that the source-review findings be queued for future development. See the [prioritized engineering reconciliation backlog](docs/engineering-reconciliation-backlog.md) for individual findings, source evidence and completion checks. The [separate documentation reconciliation plan](docs/documentation-reconciliation-plan.md) tracks text corrections only.
+
+| Order | Priority | Roadmap work |
+| --- | --- | --- |
+| Current | P0 | E01: complete and verify the existing Voyage integration in the full Windows app (#49). |
+| Next | P1 | E02–E03: correct Watchkeeper proposal validity, snoozing, manual confirmations, TCPA wording and coverage status before expanding advisory behavior. |
+| Early / pre-season | P1 | E04–E05: essential independent alarm coverage and reliable local audible alarm path. |
+| Following small slices | P2 | E06–E07: consolidate Voyage paths where needed; evolve existing Watchkeeper UI into decision timeline and basic spoken advisories. |
+| Shared enablers | P2 | E08–E09: forecast history/reassessment and shared vessel performance/sail-state model; integrate existing experiments. |
+| Before sailing data collection | P2 | E10: synchronized motion/context recording, with a bounded high-rate path if justified. |
+| Incremental later work | P3 | E11–E12: reuse common decision/evidence contracts, grounded voice, further First Mate and advanced intelligence. |
+
+Early advisory Watchkeeper and its timeline/voice MVP are elevated in the engineering sequence after the current integration; this does not authorize implementation now or move the May stabilization or June commissioning baseline. The strategic epics below remain the longer-term product direction. No separate Preview, new orchestration or upfront rewrite.
+
 ### Strategic backlog and sequencing
 
 | Epic | First useful slice | Later / evidence |
@@ -45,7 +61,7 @@ Stages A–C may proceed as small bench-only slices alongside existing work if c
 | ENG | Manuals, maintenance and observed anomaly history | Diagnostic hypotheses, condition-based service |
 | SHORE | Manual approved status/check-in packet | Opt-in integrations, delivery and privacy controls |
 
-Prioritize OPS and ARR as the first design experiments, then RES and ALT using existing Voyage capabilities. TWIN is a shared incremental foundation, not a large up-front rewrite. Emergency reference and debrief are low-cost parallel design candidates only if core delivery is protected. All ten epics are planned, except overlaps with separately documented existing prototypes.
+After the current integration and prioritized engineering reconciliation above, retain OPS and ARR as the first new First Mate design experiments, then RES and ALT using existing Voyage capabilities. Early Watchkeeper corrective work and the timeline/voice slice take precedence over starting unrelated new product areas, subject to owner selection. TWIN is a shared incremental foundation, not a large up-front rewrite. Emergency reference and debrief are low-cost parallel design candidates only if core delivery is protected. All ten epics are planned, except overlaps with separately documented existing prototypes.
 
 Success measures: less manual preparation, fewer missed noncritical tasks and unnecessary notices, faster information retrieval and voyage reassessment, lower resource forecast error, useful skipper feedback, preserved offline operation and independent safety equipment. Record concept/specification/prototype/bench/dockside/underway evidence separately. No release or date commitment beyond the existing [development schedule](docs/DEVELOPMENT_PLAN.md).
 
