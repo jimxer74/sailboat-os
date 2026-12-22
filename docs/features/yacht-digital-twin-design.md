@@ -2,7 +2,7 @@
 
 **Status:** Proposed architecture and product design · 17 December 2026. No implementation, equipment purchase, control authorization or ownership assignment is implied.
 
-Parents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [strategic opportunities](../strategic-opportunities.md), [Intelligent First Mate](intelligent-first-mate-design.md), [initial operational design](operational-intelligence.md). Baseline reviewed: [b2ffca5](https://github.com/jimxer74/sailboat-os/tree/b2ffca5769ea7b447ed4cbbd735de70cd26d60cb). This is an additive design; existing engineering contracts, safety rules, active agent ownership and commissioning milestones remain authoritative.
+Parents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [strategic opportunities](../strategic-opportunities.md), [Intelligent First Mate](intelligent-first-mate-design.md), [initial operational design](operational-intelligence.md). Baseline reviewed: [b2ffca5](https://github.com/jimxer74/sailboat-os/tree/b2ffca5769ea7b447ed4cbbd735de70cd26d60cb). This is an additive design; existing engineering contracts, safety rules and commissioning milestones remain authoritative; current delivery follows [AGENTS.md](../../AGENTS.md), not historical fixed agent assignments.
 
 ## 1. Executive summary
 
@@ -122,13 +122,13 @@ Plan -> observe -> compare -> explain deviation -> propose revised assumption ->
 | Pillar | Twin supplies | Pillar owns |
 | --- | --- | --- |
 | Voyage | Approved performance/comfort model, resource/capability constraints, evidence and config version | Route search, ETA, forecast, alternatives and rankings |
-| First Mate | Verified facts, capability impact, model/coverage status, predictions | Intent, phase confirmation, tasks, scheduling, brief and decision history |
+| First Mate | Verified facts, capability impact, model/coverage status, predictions | Intent, phase confirmation, tasks, scheduling and briefs; shared decision history through attention contract |
 | Watchkeeper | Relevant equipment/rig/steering constraints and coverage | Traffic calculations, observation/advisory and withdrawal |
 | Engineer | Asset graph, state, history, model registry and maintenance evidence | Diagnostic hypotheses, maintenance workflows and resource analyses |
 | Cruising & Shore | Owner-approved facts/resources, service needs and exportable summaries | Logistics, communication, privacy-scoped sharing |
 | Independent alarm engine | No dependency on Twin | Existing deterministic alarms and notifier |
 
-Example cross-domain workflow: forecast update -> Voyage revises stage timing -> resource model projects greater consumption and lower charge -> capability assessment flags uncertain autonomy -> First Mate asks review of reserve and arrival alternatives. No service silently changes active route or safety limit. Twin may report new evidence/impact, never schedule physical tasks independently. Respect existing agent ownership; Codex retains Voyage engine, Grok retains Voyage UI/Watchkeeper; new Twin implementation owner TBD.
+Example cross-domain workflow: forecast update -> Voyage revises stage timing -> resource model projects greater consumption and lower charge -> capability assessment flags uncertain autonomy -> First Mate asks review of reserve and arrival alternatives. No service silently changes active route or safety limit. Twin may report new evidence/impact, never schedule physical tasks independently. Use the [shared intelligence architecture](../../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026) for common vessel, forecast, decision and evidence boundaries. No fixed Codex/Grok split; owner selects one end-to-end slice under AGENTS.md.
 
 ## 8. Logical architecture and deployment
 
@@ -147,7 +147,8 @@ flowchart TD
   M --> H[Hypothetical scenario runner]
   T --> P[Five intelligence pillars]
   M --> P
-  P --> F[First Mate / other views]
+  P --> D[Shared decision and attention policy]
+  D --> F[Shared timeline / First Mate / contextual views]
   A --> UI[Existing alarm channel]
 ```
 
