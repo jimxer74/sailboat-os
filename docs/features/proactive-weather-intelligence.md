@@ -77,7 +77,7 @@ Rank feasible options transparently. Show why a window improved or deteriorated,
 
 ## 9. Attention management and UX
 
-Default to a concise daily outlook plus material-change advisories; allow on-demand review and context-specific settings. Distinguish information, awareness, advisory and urgent weather warning from independent deterministic alarms. Retain source severity for official warnings. Quiet modes and coalescing must never delay or suppress independent alarms. Acknowledgement is not resolution. Re-alert on significant escalation or explicitly configured review policy; show expiry and withdrawal with rationale.
+Use the [shared decision timeline and attention policy](watchkeeper-human-interface.md) rather than a separate notification manager. Weather owns forecast/change evidence, source severity and eligibility/withdrawal; shared attention owns presentation, deduplication and reminders. Default to a concise daily outlook plus material-change advisories; allow on-demand review and context-specific settings. Distinguish information, awareness, advisory and urgent weather warning from independent deterministic alarms. Retain source severity for official warnings. Quiet modes and coalescing must never delay or suppress independent alarms. Acknowledgement is not resolution. Re-alert on significant escalation or explicitly configured review policy; show expiry and withdrawal with rationale.
 
 Each advisory should provide: change versus previous assessment; affected location/activity and expected exposure interval; evidence source/age/coverage; why it matters; options or approved preparation reference; confidence/assumptions; next review time when supported. Use plain deterministic fallback if optional AI is unavailable. Avoid claiming all clear; show a separate monitoring-health state.
 
@@ -85,7 +85,7 @@ Suggested UX: unified weather watch home card, change timeline, next weather win
 
 ## 10. Architecture and data contracts
 
-Reuse existing [weather source research](../weather-data-sources.md), [Voyage Intelligence demo](../voyage-demo.md), [First Mate](intelligent-first-mate-design.md), [Yacht Digital Twin](yacht-digital-twin-design.md) and [Risk, Resilience and Emergency Intelligence](risk-resilience-emergency-intelligence.md).
+Reuse existing [weather source research](../weather-data-sources.md), [current Voyage implementation and weather paths](voyage-implementation-status.md), [First Mate](intelligent-first-mate-design.md), [Yacht Digital Twin](yacht-digital-twin-design.md) and [Risk, Resilience and Emergency Intelligence](risk-resilience-emergency-intelligence.md).
 
 ```mermaid
 flowchart TD
@@ -96,14 +96,16 @@ flowchart TD
   T[Digital Twin and confirmed context] --> W
   W --> V[Voyage Intelligence: window evaluation]
   W --> R[Risk Intelligence and anchorage assessment]
-  W --> FM[First Mate advisory manager]
-  V --> FM
-  R --> FM
-  FM --> UI[Read-only briefs and optional approved remote notifications]
+  W --> D[Shared decision and attention policy]
+  V --> D
+  R --> D
+  W --> FM[First Mate intent and tasks]
+  FM --> D
+  D --> UI[Shared timeline / contextual briefs / approved delivery]
   SK[Signal K] --> AL[Independent local alarms]
 ```
 
-Arrows are data flows only. This is a proposed logical service, not a required fleet of microservices. Use small pure TypeScript evaluators and read-only adapters; agree contracts with Codex (weather ingestion/caching, voyage calculations) and Grok Build (planner and watchkeeper UI) before implementation. New ownership must be assigned by the owner. Preserve existing storage/cache contracts or extend additively. Keep the existing safety alarm engine independent.
+Arrows are data flows only. This is a proposed logical service, not a required fleet of microservices. Use small pure TypeScript evaluators and read-only adapters under [AGENTS.md](../../AGENTS.md). Reuse Voyage acquisition/cache and E08 forecast history; one owner-selected end-to-end task at a time, with focused independent review for material shared contracts. See the [shared architecture](../../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026). Preserve existing storage/cache contracts or extend additively. Keep the existing safety alarm engine independent.
 
 Proposed entities:
 - WeatherSnapshot: source/model/run ID, issue/retrieval time, valid times, geographic coverage, variables, units, uncertainty and provenance.
@@ -125,14 +127,14 @@ Define source-specific freshness and coverage rules. An expired forecast cannot 
 
 | Slice | Proposed capability | Gate |
 | --- | --- | --- |
-| W0 | Inventory existing weather contracts, caches and provenance | Coordinate with active Voyage stream; no duplicate implementation |
+| W0 | Inventory existing weather contracts, caches and provenance | Reuse current Voyage status and E08; no duplicate implementation |
 | W1 | Persistent comparable forecast snapshots, location watch, change evaluation, simple briefs | Bench replay, freshness, missing data, restart and offline tests |
 | W2 | Standing departure intentions, window-change alerts, official warnings and basic exposure review | Validated voyage contracts, coverage and warning attribution |
 | W3 | Meteorological radar/lightning nowcast prototype and improved anchorage context | Verified source availability, retrospective storm replay, missed/false alert assessment |
 | W4 | Marina/shore leave notifications, bandwidth-aware offshore updates | Explicit opt-in, delivery/failure tests, energy and privacy review |
 | W5 | Yacht-specific exposure/comfort models, optional AI explanations and personalization | Representative measured data, conservative review and operational validation |
 
-Weather change monitoring and thunderstorm preparedness are high product priorities grounded in owner experience. Investigate source availability and archived storm fixtures early; no guarantee of successful nowcast skill. Protect foundation stabilization through May 2027 and June 2027 earliest onboard commissioning. New work requires owner-approved capacity and ownership; no interruption of active feature streams. MVP requires neither new hardware nor an LLM.
+Weather change monitoring and thunderstorm preparedness are high product priorities grounded in owner experience. Investigate source availability and archived storm fixtures early; no guarantee of successful nowcast skill. Protect foundation stabilization through May 2027 and June 2027 earliest onboard commissioning. New work requires owner selection and capacity after current integration, following the prioritized engineering backlog. MVP requires neither new hardware nor an LLM.
 
 ## 13. Acceptance scenarios and metrics
 
@@ -158,6 +160,6 @@ Measure manual weather-check frequency and time, time to recognize material chan
 
 ## 14. Open decisions
 
-Regional provider and licensing choices, update budgets, alert thresholds, local storage retention, official warning sources, exposure model assumptions, remote delivery design, weather intent UX, cross-agent implementation ownership, and verification criteria for storm nowcasting require further review. No feature or control path is authorized by this specification alone.
+Regional provider and licensing choices, update budgets, alert thresholds, local storage retention, official warning sources, exposure model assumptions, remote delivery design, weather intent UX, owner-selected implementation scope, and verification criteria for storm nowcasting require further review. No feature or control path is authorized by this specification alone.
 
 The long-term ambition is a calm, persistent operating companion that reduces the need to repeatedly interrogate multiple weather apps, identifies threats and opportunities early when evidence permits, and helps the skipper remain focused on decisions rather than information collection.
