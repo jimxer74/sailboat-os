@@ -69,13 +69,15 @@ Success measures: less manual preparation, fewer missed noncritical tasks and un
 
 ## Retained engineering backlog
 
-The [development schedule](docs/DEVELOPMENT_PLAN.md) sets delivery dates, dependencies and completion criteria for the full vision. Bench and simulated work runs through May 2027. Boat survey and installation start in June 2027 at the earliest. The sections below retain the feature backlog.
+The [development schedule](docs/DEVELOPMENT_PLAN.md) includes the 22 December current maturity comparison and remaining development sequence. Several original January–April prototypes already exist; the remaining work is integration, corrections and evidence, not rebuilding them. Bench and simulated work runs through May 2027; boat survey and installation start in June 2027 at the earliest. The sections below retain the feature backlog.
 
 v0 is the bus, the boat file, local alarms, and a phone shell. The pieces below that are not already in the app should land as more config, more Signal K paths, and more read-only screens. They should not grow a command path, an account, or a dependency on the internet for anything that has to work underway.
 
 The wind dial, its apparent-wind alarm, and the AIS overlay are in the app. The HR38 wind transducer model is still not recorded. The approximate electrical diagram has a wind circuit. The dial shows `--` until Signal K publishes `environment.wind.*`. The fake-boat log publishes a breeze so the dial can be tried ashore.
 
-## Done in the app
+## Existing app foundation (source implementation, not operational acceptance)
+
+In addition to the original instrument features below, the shared data-quality/system-health layer and local recorder are implemented. The supported [Voyage planner](docs/features/voyage-implementation-status.md) and [Watchkeeper observer/advisory UI](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) exist in source; their current integration and corrective work is tracked in E01–E07. The [maturity comparison](docs/DEVELOPMENT_PLAN.md#current-maturity-and-remaining-sequence--22-december-2026) distinguishes prior evidence and outstanding verification.
 
 - Phone shell: a Home launcher, numeric header chips, Configure, and Manage only on layout pages. There is no bottom page menu. The newest active alarm is a banner under the header.
 - Layout editing, phases 1 and 2 of [docs/configurable-views.md](docs/configurable-views.md): pages, rows, and widgets. Compound widgets are wind, alarms, AIS, the chart, anchor watch, and house batteries. Other readings use one generic widget: a number, a bar, or a gauge.
@@ -118,7 +120,7 @@ Compare route alternatives by boat performance, wind, waves, currents, forecast 
 
 ### Intelligent Watchkeeper
 
-The [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) is a long-term proposal for short-handed offshore sailing. Build on existing AIS closest-approach estimates, wind instruments and playback. Capture time-stamped evidence first, then evaluate a read-only observer and advisory recommendations against recorded encounters. Reassess whenever traffic, wind, sail configuration or data quality changes.
+The [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) already has an observer/advisory prototype integrated into the normal app source, including replay, manual context and sail-state inputs and local decision cards. Complete current Voyage verification first, then correct proposal validity, review timing and coverage status (E02–E03), expand independent alarms/audio (E04–E05), and evolve the existing UI into the [decision timeline and basic spoken advisories](docs/features/watchkeeper-human-interface.md) (E07). Reassess whenever traffic, wind, sail configuration or data quality changes. Forecast-driven preventive decisions and deeper intelligence require qualified shared inputs; no operational validation is implied.
 
 The final two research phases concern supervised adjustments and bounded autonomy. Both would require a separate change to the advisory boundary, independent safeguards and review. Neither is authorised. The human lookout and independent Axiom and Quantum equipment remain essential.
 
