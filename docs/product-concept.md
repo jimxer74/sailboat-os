@@ -4,7 +4,7 @@
 
 **Status as of 13 December 2026.** The v0 foundation now includes an optional [bench recorder](history.md) and a [simulated voyage comparison](voyage-demo.md). The broader architecture remains proposed. SailboatOS stays observe and advise only. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
 
-Updated 13 December 2026 using the complete 12 December handbook (chapters 1–11), the local HR38 implementation and the [Intelligent Watchkeeper](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) proposal. The roadmap describes intended work. The v0 column below records what exists.
+Updated 13 December 2026 using the complete 12 December handbook (chapters 1–11), the local HR38 implementation and the [Intelligent Watchkeeper](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) proposal. The original roadmap and v0 catalogue below record the 13 December concept baseline, not the current implementation inventory. For current maturity and remaining work, use the [development schedule](DEVELOPMENT_PLAN.md), [Voyage implementation status](features/voyage-implementation-status.md) and [Watchkeeper specification](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md).
 
 ## Contents
 
@@ -95,7 +95,7 @@ Ten areas. They are prospective, unless already in v0. The "In v0 today" column 
 | --- | --- | --- | --- |
 | 1 | Navigation and voyage awareness | Position, course, SOG, heading, passage planning, route alternatives, ETA, watch handover and log summaries. The certified plotter stays authoritative. | Chart widget (observe-only), logbook v1, Nav page from the layout. No planning or ETA. |
 | 2 | Voyage Intelligence and multi-objective routing | Polars, wind, waves, currents, uncertainty, comfort, fatigue, workload, safety margins, daylight arrival, avoidance zones, energy. Pareto or component-level trade-offs, never collapsed into one unexplained score. | [Preveza to Corfu demo](voyage-demo.md) with locally saved scenarios and two synthetic weather runs. Fixed-speed ETA, peak wind and waves, time above chosen limits and weather gaps. |
-| 3 | Weather and sea-state intelligence | Ingest and cache forecasts, track age, source and uncertainty, compare forecast with observed onboard conditions, and visually distinguish forecast, observation, estimate, and AI explanation. | Nothing. No forecast source is in the repo. |
+| 3 | Weather and sea-state intelligence | Ingest and cache forecasts, track age, source and uncertainty, compare forecast with observed onboard conditions, and visually distinguish forecast, observation, estimate, and AI explanation. | Historical baseline: no forecast source at the time. Open-Meteo point routing is now partly implemented; see [current Voyage status](features/voyage-implementation-status.md). |
 | 4 | Vessel performance and sailing intelligence | Vessel profile, polars or empirical curves calibrated from real sailing data, actual against expected performance, leeway and current, sail configuration notes, detection of persistent deviation. | Wind dial and apparent-wind alarm. No polars, no performance log. |
 | 5 | Collision and floating-hazard awareness | A daylight-first forward marine IP/RTSP camera for floating hazards that AIS and radar do not show. Conservative, sensor-fused warnings with confidence and limitations. Night detection is harder and costlier. Never claim clear water from an absence of detections. | AIS target list and CPA/TCPA highlight. See [vision-and-jetson-concept.md](vision-and-jetson-concept.md). |
 | 6 | Crew comfort, fatigue and workload | Motion-exposure proxies, watch schedule and demanding arrival periods, handover summaries. No unsupported medical or psychological claims. Optional and user-controlled. | Nothing. Motion data depends on attitude being on the bus. **[Unverified / check on boat.]** |
@@ -344,5 +344,5 @@ One correction to a path sometimes quoted: the alarm engine and the ntfy stub li
 - [local-llm-hardware.md](local-llm-hardware.md): local language-model hardware research.
 - [autopilot-control.md](autopilot-control.md) and [mob-detection.md](mob-detection.md): parked research topics.
 - [logbook.md](logbook.md): logbook v1.
-- [weather-data-sources.md](weather-data-sources.md): marine weather models and data sources research. Not implemented.
+- [weather-data-sources.md](weather-data-sources.md): historical marine weather source research; partial point-source implementation exists. Broader gridded sources remain proposed.
 - [ROADMAP.md](../ROADMAP.md): later work.
