@@ -2,6 +2,10 @@
 
 Sailboat OS sits beside a Signal K server. Signal K is the data bus. The alarm engine and the phone app are clients of that bus. They do not replace OpenPlotter, and they do not drive the boat.
 
+## Current foundation and target architecture
+
+The existing Windows prototype includes Signal K playback, shared data quality, recorder, local alarm service, MapLibre Voyage planner and browser Watchkeeper advisory. See the [shared intelligence responsibility map](../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026) for planned incremental cross-pillar contracts, and the [development plan](DEVELOPMENT_PLAN.md) for evidence maturity. The boat deployment below is a target configuration, not an installed or validated system. Physical wiring, source availability and hardware choices require survey/commissioning; the Wi-Fi-only Quantum remains independent. No new hardware or service topology is implied.
+
 ## On the boat
 
 The onboard computer is a Raspberry Pi 4 running OpenPlotter and Signal K. A MacArthur HAT joins the Pi to the Raymarine SeaTalk NG backbone, which is NMEA 2000. Victron devices (the SmartShunt and the two MPPT 100/20s) arrive over Bluetooth through `signalk-victron-ble`. The Airmar DST810 reaches Signal K through the backbone, via the Axiom or a converter already on the bus. That wiring is the boat's job. This repository does not talk to the HAT directly.
