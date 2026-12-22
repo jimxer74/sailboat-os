@@ -1,6 +1,8 @@
 # Watchkeeper phase 3: advisory watchkeeper
 
-**Design and implementation · 13 December 2026 · Pure module with replay tests, shown read-only on `#watchkeeper`. No notice, no alarm change, no command path.**
+**Design and implementation history · 13 December 2026 · Current status reconciled 22 December 2026 · Browser advisory and local decision UI; no vessel command path.**
+
+**Current status:** [main.ts](../../apps/web/src/main.ts) wires the observer/advisory bridge to the normal app; [watchkeeper-view.ts](../../apps/web/src/watchkeeper-view.ts) includes manual context/sail state, simulated scenario replay, decision cards, accept/cancel/acknowledge/snooze and in-memory history. [watchkeeper-actions.ts](../../apps/web/src/watchkeeper-actions.ts) uses the display-only executor, not an autopilot adapter. The staged sections below describe successive historical implementations; earlier control inventories are not current. Source and test definitions inspected at [0105287](https://github.com/jimxer74/sailboat-os/tree/0105287bbd96b801d4d84a606e6e3c385f2598a9); no tests or Windows runtime executed in this reconciliation. See [engineering backlog E02–E03/E07](../engineering-reconciliation-backlog.md) and [target human interface](watchkeeper-human-interface.md).
 
 This is the Phase 3 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It consumes the [phase 2 observer](watchkeeper-phase2.md) output and does not change phase 1 or phase 2 code.
 
@@ -12,7 +14,7 @@ Phase 3 is finished in code when:
 4. Advice that no longer holds is withdrawn at the instant it stops holding, with a reason.
 5. No command is emitted, and the same fixture gives the same advisories on every run.
 
-Reviewing outcomes with skippers is still open. It needs the panel and observed recordings, which phase 3 does not make.
+Reviewing outcomes with skippers and observed recordings remains open. Panel integration was added subsequently (see below).
 
 ## Files
 
@@ -21,7 +23,7 @@ Reviewing outcomes with skippers is still open. It needs the panel and observed 
 | `apps/web/src/watchkeeper-advisory.ts` | `createAdvisor`, `advise`, `adviseGuarded`, `runAdvisory`, option evaluation, suppression, withdrawal, and the narration seam (`narrateAdvisory`, `templateNarrator`, `renderAdvisorySummary`). |
 | `apps/web/test/watchkeeper-advisory.test.ts` | Replay tests for every acceptance criterion. |
 
-No shared file changed. `ais.ts`, `watchkeeper-evidence.ts`, `watchkeeper-observer.ts`, `watchkeeper-reference.ts`, `watchkeeper-view.ts`, the alarm engine and all voyage files are untouched. The module imports only `./ais` (`cpaTcpa`) and `./watchkeeper-*`.
+In the original pure-module slice, no shared file changed. `ais.ts`, `watchkeeper-evidence.ts`, `watchkeeper-observer.ts`, `watchkeeper-reference.ts`, `watchkeeper-view.ts`, the alarm engine and all voyage files are untouched. The module imports only `./ais` (`cpaTcpa`) and `./watchkeeper-*`.
 
 ## Architecture
 
@@ -121,7 +123,9 @@ Fixture: own ship north at 6 kn, heading 000. A crosser on the starboard bow hea
 | Narration seam | A narrator that mutates the record or returns malformed output falls back to the template; the record is unchanged. |
 | Safety | Key scan, event types, alarm-engine isolation, imports. |
 
-## Panel integration
+## Panel integration (historical initial panel)
+
+The initial panel behavior below is retained for implementation history. Subsequent sail-state, replay and decision-first additions supersede its control inventory.
 
 `createWatchkeeperBridge` in `watchkeeper-view.ts` runs the advisor next to the observer. No shared file changed: `main.ts` already samples every 2 s and calls `tick` through the bridge.
 
@@ -160,7 +164,7 @@ The advisor knows the present point of sail and a skipper-declared HR38 sail sta
 
 Motoring skips every sailing-only flag. Unknown is conservative: the boat is assumed to be under sail, but rig-specific checks (poled out, drifter, full sail) need a declared state. The template narration adds the point of sail and the sail state.
 
-**Panel.** "Sail state (local view only)" sits under the context checkboxes: a Mode row (Unknown, Sailing, Motorsailing, Motoring) and, for Sailing or Motorsailing, Mainsail (Down, Full, R1, R2, R3), Genoa (Off, Full, Reefed) and Staysail, Drifter, Poled out. They are radio and checkbox inputs styled as pills with `data-watchkeeper-sail`, kept in memory, reset by a new watch, and re-assess the last evidence at once. Option rows list their sailing-check flags and rig notes. The only inputs on the page are these and the four context checkboxes.
+**Panel.** "Sail state (local view only)" sits under the context checkboxes: a Mode row (Unknown, Sailing, Motorsailing, Motoring) and, for Sailing or Motorsailing, Mainsail (Down, Full, R1, R2, R3), Genoa (Off, Full, Reefed) and Staysail, Drifter, Poled out. They are radio and checkbox inputs styled as pills with `data-watchkeeper-sail`, kept in memory, reset by a new watch, and re-assess the last evidence at once. Option rows list their sailing-check flags and rig notes. At this intermediate stage the inputs were these and the four context checkboxes; later replay and decision controls were added.
 
 ## Bench scenario replay
 
@@ -179,11 +183,11 @@ A step is `{ kind: "instant", instant }` or `{ kind: "expire", nowMs }`. `replay
 
 **Bench-only guard.** The strip is rendered and runnable only while the live feed is not `observed`. A `sample` with origin `observed` drops any replay at once, `selectScenario` and the other actions do nothing while observed, and the strip is not drawn.
 
-**Panel.** "Bench scenario replay" (labelled "Local bench replay — simulated data only, nothing is sent to the boat") has a scenario select ("Live simulated feed" plus the four) and, once one is loaded, Step back, Play/Pause, Step forward and Reset. It shows the scenario summary, "t = 270 s / 600 s · Step 10 / 21", and a header badge "Simulated replay — bench only". Every control carries `data-watchkeeper-replay`. Together with the context checkboxes (`data-watchkeeper-constraint`) and the sail-state pills (`data-watchkeeper-sail`) these are the only controls on the page; there are no links, forms or alarm styling.
+**Panel.** "Bench scenario replay" (labelled "Local bench replay — simulated data only, nothing is sent to the boat") has a scenario select ("Live simulated feed" plus the four) and, once one is loaded, Step back, Play/Pause, Step forward and Reset. It shows the scenario summary, "t = 270 s / 600 s · Step 10 / 21", and a header badge "Simulated replay — bench only". Every control carries `data-watchkeeper-replay`. Together with the context checkboxes (`data-watchkeeper-constraint`) and the sail-state pills (`data-watchkeeper-sail`) these were the controls at this intermediate stage, before the later decision-card controls.
 
 ## Held for later
 
-- **Skipper review of the panel** on a real watch. Confirmations are not remembered between page loads by design; whether they should expire or persist is a question for that review.
+- **Skipper review of the panel** on a real watch. Confirmations are in memory and reset on a new watch; explicit context expiry and revalidation are now queued as E02.
 - **Skipper review** of outcomes and **observed recordings**.
 - Chart, depth and sea-room data, radar, visibility, sail plan and encounter classification under specific COLREGs rules remain outside schema 1.
 - Phases 4 and 5 stay closed. Nothing here grants permission to steer.
@@ -196,11 +200,11 @@ Top to bottom:
 
 1. **Deterministic alarm banner.** The app shell's red banner stays above every page and is never drawn by Watchkeeper. Watchkeeper uses only the outlined advisory colours, so advice can't be mistaken for an alarm.
 2. **Status line** (\`.wk-status\`, \`watchStatus()\`). One large line with three states and the most urgent item, built only from snapshot data:
-   - *All good* (green): no advisory, no open concern, full coverage, for example "No developing concerns · 2 contacts tracked · nearest CPA 1.42 NM".
+   - *All good* (green, existing wording to be corrected under E03): no advisory, no open concern in tracked inputs; this does not establish full environmental coverage or safe conditions, for example "No developing concerns · 2 contacts tracked · nearest CPA 1.42 NM".
    - *Keep an eye on this* (caution, dashed): an open concern, degraded coverage ("AIS missing. Silence is not clear water."), a stopped observer or advisor, or a card the skipper has acknowledged, snoozed or accepted.
    - *Decision needed* (accent): an open decision card, for example "Ship Crosser CPA 0.35 NM in 17 min".
    Before the first sample it says *Waiting for data*.
-3. **Decision cards** (\`decisionCards()\`, at most \`MAX_DECISION_CARDS\` = 2). The current advisory is the first card. When a traffic advisory also carries wind concerns, those get a second "Wind and sails" card. Each card has one sentence with the real numbers, the time to act when known (time to the closest approach), at most two proposed changes taken from the advisor's *clear* options in its listing order, one withheld line (for example "Can't suggest a course change: sea room not confirmed, …" or "Can't suggest a sail change: wind data stale."), the basis with source quality and age, and Acknowledge and Snooze 10 min buttons. The full narration, provenance and every evaluated option sit in a closed "Full reasoning and every option" drawer.
+3. **Decision cards** (\`decisionCards()\`, at most \`MAX_DECISION_CARDS\` = 2). The current advisory is the first card. When a traffic advisory also carries wind concerns, those get a second "Wind and sails" card. Each card has one sentence with the real numbers, the time to closest approach (currently labelled time to act; E03 must separate event timing from decision window), at most two proposed changes taken from the advisor's *clear* options in its listing order, one withheld line (for example "Can't suggest a course change: sea room not confirmed, …" or "Can't suggest a sail change: wind data stale."), the basis with source quality and age, and Acknowledge and Snooze 10 min buttons. The full narration, provenance and every evaluated option sit in a closed "Full reasoning and every option" drawer.
 4. **Current setup strip.** The skipper-declared sail plan from the HR38 inventory (main full/R1/R2/R3, genoa, staysail, drifter, poled out), COG, SOG and heading when valid, watch start, and how many context items are confirmed. "Change setup" is a closed \`<details>\` holding the existing context checkboxes and sail selector.
 5. **Trends.** Inline SVG sparklines for TWS, TWA (absolute, 0–180°), nearest closing AIS CPA and, only when a reading exists, the barometer (\`environment.outside.pressure\`, hPa). They cover up to the last 30 minutes. The dashed lines are the advisor's own configured thresholds: 18 kn full-sail check (plus 15 kn drifter limit when the drifter is set), 35° head to wind, 160° near gybe, and 0.5 NM advisory review distance. These are not the alarm engine's limits, and the barometer has no threshold. A value that is not valid is stored as \`null\` and drawn as a gap. A window with no valid value says "No valid data in this window". Missing data is never drawn as 0 or as a flat line.
 6. **Collapsed by default.**
@@ -227,4 +231,4 @@ Each proposal on a card carries a structured \`WatchkeeperAction\` (\`apps/web/s
 - **Cancel** drops that proposal from the card and records it in the history drawer.
 - **Acknowledge** marks the card as seen. **Snooze** hides it for 10 minutes of observation time, with "Show now" to bring it back. Neither one silences or touches any alarm.
 
-All of this is in-memory view state. A new watch forgets it, and nothing reaches the network, Signal K, the autopilot or the alarm engine. Tests stub \`fetch\`, \`XMLHttpRequest\`, \`WebSocket\` and \`EventSource\` and check that Accept calls none of them. A future autopilot adapter (SAI-38, parked) would implement \`WatchkeeperActionExecutor\` behind an explicit confirm, without changing the advisor or the cards.
+All of this is in-memory view state. A new watch forgets it, and nothing reaches the network, Signal K, the autopilot or the alarm engine. Tests stub \`fetch\`, \`XMLHttpRequest\`, \`WebSocket\` and \`EventSource\` and check that Accept calls none of them. Any future autopilot adapter (SAI-38, parked) would require separately approved scope, interface and safety review before it could implement \`WatchkeeperActionExecutor\` behind explicit authorization and appropriate independent safeguards; the existing advisor and cards are not approved for vessel control.
