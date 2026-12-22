@@ -1,12 +1,20 @@
 # Intelligent Watchkeeper
 
-**Feature proposal · 13 December 2026 · No Watchkeeper service or steering authority in v0**
+**Feature specification · 13 December 2026, status reconciled 22 December 2026 · Browser-based observer and advisory prototype in main; no steering authority or onboard validation**
 
-Watchkeeper Intelligence is the third pillar of [SailboatOS](../product-concept.md). Voyage Intelligence asks where and when to sail. Vessel Intelligence asks how this particular boat is performing. Watchkeeper asks **what is changing around us, what might matter next, and why should the skipper look now?**
+Watchkeeper Intelligence is one of the five pillars in the [canonical SailboatOS vision](../../VISION.md). Voyage Intelligence asks where and when to sail. Vessel Intelligence asks how this particular boat is performing. Watchkeeper asks **what is changing around us, what might matter next, and why should the skipper look now?**
 
-The primary use case is short-handed offshore sailing, including night watches. The immediate aim is to help a person on watch connect changes across instruments. Voyage Intelligence remains the first substantial development priority.
+The primary use case is short-handed offshore sailing, including night watches. The immediate aim is to help a person on watch connect changes across instruments. Complete current Voyage integration first; early Watchkeeper corrective work and the timeline/voice slice follow in the [prioritized engineering backlog](../engineering-reconciliation-backlog.md).
+
+## Current implementation status — 22 December 2026
+
+Static source review at [0105287](https://github.com/jimxer74/sailboat-os/tree/0105287bbd96b801d4d84a606e6e3c385f2598a9): the normal app already exposes `#watchkeeper`; [main.ts](../../apps/web/src/main.ts) samples the browser-side bridge every two seconds (except standalone weather-test mode). [Observer](../../apps/web/src/watchkeeper-observer.ts), [advisory](../../apps/web/src/watchkeeper-advisory.ts), [view](../../apps/web/src/watchkeeper-view.ts) and [display-only actions](../../apps/web/src/watchkeeper-actions.ts) provide local traffic/wind assessments, manual context and sail-state inputs, replay, decision cards, accept/cancel/acknowledge/snooze, trend and in-memory history. Options are limited projections, not verified safe manoeuvres. No boat command is emitted by the current display-only executor. No forecast-driven sail-change proposals, persistent cross-domain decision timeline, conversational voice, or dependable independent audible delivery are established by this prototype. The independent alarm engine has partial rule coverage (see [engine.ts](../../services/alarm-engine/src/engine.ts)).
+
+Outstanding: exact proposal-revision validity, accepted/snoozed-state escalation, expiring manual confirmations, qualified status/coverage and separate event/decision timing (E02–E03); additional alarms/audio (E04–E05); shared timeline and spoken advice (E07). See the [engineering backlog](../engineering-reconciliation-backlog.md). Tests exist for the observer, advisory and UI; this reconciliation did not execute them or verify the local Windows runtime or real vessel operation.
 
 ## Three-layer incident avoidance architecture — 22 December 2026
+
+The following describes the target architecture, not a claim that every rule or preventive capability is implemented.
 
 The primary objective is proactive incident prevention: help the human watchkeeper act early enough that hazardous alarm thresholds are reached less frequently, without weakening, delaying or suppressing independent alarms. All three layers operate concurrently.
 
@@ -41,7 +49,7 @@ The Quantum radar connects independently to the Raymarine Axiom 7. No radar trac
 
 ## Proposed Watchkeeper Intelligence Engine
 
-One local service would combine time-stamped evidence from four sources. It consumes validated observations and publishes assessments to the skipper interface. Existing alarms continue independently if this service stops.
+The target logical intelligence engine combines time-stamped evidence from four sources. The current browser-based bridge implements a subset; a separate service is not required unless measured needs justify it. Existing deterministic alarm evaluation remains independent.
 
 | Input | What to assess | When evidence is incomplete |
 | --- | --- | --- |
@@ -62,13 +70,13 @@ Any future control research would require a separately approved change to the ad
 
 ## Five proposed phases and acceptance criteria
 
-The first three phases are read-only. The last two are research questions with no release commitment. Passing a phase does not grant permission to steer.
+The first three phases do not write to vessel equipment; local decision-state controls are permitted. The last two are research questions with no release commitment. Passing a phase does not grant permission to steer.
 
 | Phase | Scope | Evidence required to finish |
 | --- | --- | --- |
 | 1. Evidence and replay | Define input quality and record local scenarios. | Replaying the same time-stamped fixture reproduces the same inputs and gaps. Simulated and observed records remain distinguishable. The [phase 1 design](watchkeeper-phase1.md) fixes the record, the two fixtures, and the replay checks. |
 | 2. Electronic observer | Track contacts, own motion and wind. Record developing concerns. | Compare CPA/TCPA with independent reference cases. Verify stale tracks expire, source losses are visible and observer failure leaves alarms running. The [phase 2 design](watchkeeper-phase2.md) implements the observer, the independent CPA reference and these checks. |
-| 3. Advisory watchkeeper | Combine hazards, explain options and request skipper review. | Replay the example above and a second-contact conflict. Verify invalid advice is withdrawn, missing constraints suppress recommendations and no command is emitted. Review outcomes with skippers. The [phase 3 design](watchkeeper-phase3.md) implements the advisory core, the conflict and withdrawal replays and these checks; panel wiring and skipper review remain. |
+| 3. Advisory watchkeeper | Combine hazards, explain options and request skipper review. | Replay the example above and a second-contact conflict. Verify invalid advice is withdrawn, missing constraints suppress recommendations and no command is emitted. Review outcomes with skippers. The [phase 3 design](watchkeeper-phase3.md) implements the advisory core, the conflict and withdrawal replays and subsequent panel wiring. Skipper review, corrective UI work and operational validation remain open. |
 | 4. Supervised integration study | Study a bounded adjustment with fresh, explicit skipper approval for each proposal. | In isolation, demonstrate rejection of expired approvals, manual override, feedback checks and escalation on deviations. Require separate safety review and approval before any vessel trial. |
 | 5. Bounded autonomy research | Investigate tightly limited pre-authorisation and continuous reassessment. | Require independent safety mechanisms, documented operating limits, fault testing, extensive supervised sea evidence and regulatory review. Leave disabled if any requirement is unresolved. Human lookout remains essential. |
 
