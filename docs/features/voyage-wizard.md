@@ -1,8 +1,8 @@
 # Voyage wizard
 
-Status: Steps 1–3 built, prototype. Advisory only. Never use for navigation.
+Historical design of the three-step SVG wizard. Advisory only. Never use for navigation.
 
-Route: `#voyage/new` (Home tile "Voyage planner (new)", and a link in the bench's jump bar). The bench at `#voyage/demo` is unchanged and stays as the debug and test surface.
+**Current support (22 December 2026):** `#voyage/maplibre` is the supported planner; `#voyage/new` and `#voyage/demo` remain accessible but deprecated. The shared wizard settings and result modules are still used by MapLibre. See [current implementation status](voyage-implementation-status.md) and [MapLibre migration](voyage-wizard-maplibre-migration.md) for current entry points, weather acquisition, gust restrictions and verification. The sections below preserve the original SVG workflow and staged implementation notes, not current runtime/provider policy.
 
 ## Concept
 
