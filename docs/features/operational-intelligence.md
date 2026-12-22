@@ -14,6 +14,8 @@ The skipper confirms intended arrival and expected ETA window. A cached forecast
 
 ## Proposed domain contracts
 
+The [detailed First Mate design](intelligent-first-mate-design.md) expands these initial contracts. Use the [shared architecture](../../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026) and [decision timeline/attention policy](watchkeeper-human-interface.md) for common advisory identity, revisions, urgency and presentation. Operational tasks and physical completion remain First Mate responsibilities.
+
 - OperationalPhase: at-berth, preparing-departure, manoeuvring, motoring, sailing, approaching-arrival, anchored, maintenance, unknown. Manual confirmation overrides inferred phase; confidence, timestamp and source retained. No inference from SOG alone.
 - OperationalContext: voyage ID, phase, confirmed destination, ETA range, weather evidence, vessel capability state, crew preferences, outstanding tasks and quality coverage. Unknowns explicit.
 - TaskTemplate: version, applicability, prerequisites, duration estimate, preparation lead-time range, priority, required evidence, user-verification prompts, safety classification.
@@ -42,7 +44,7 @@ Home entry: First Mate. Compact current phase, next three tasks, unresolved prer
 
 ## Integration and isolation
 
-Read from existing Signal K quality, recorder, voyage result and watchkeeper advisory interfaces only through agreed adapters. Start with fixture inputs and a standalone module, then additive UI hooks coordinated with agent owners. Proposed paths (not assigned): packages/operational-intelligence, apps/web/src/first-mate-* and tests. Do not modify shared or agent-owned code without coordination. No writes to Signal K controls, no new mandatory cloud, no dependence of alarm engine on First Mate. Use independent failure handling and preserve physical fallbacks. HR38 radar remains invisible to this engine unless a supported future source is approved.
+Read from existing Signal K quality, recorder, voyage result and watchkeeper advisory interfaces only through agreed adapters. Start with fixture inputs and a standalone module, then additive UI integration under the current owner-selected end-to-end task. Proposed paths (not assigned): packages/operational-intelligence, apps/web/src/first-mate-* and tests. Preserve existing shared contracts; focused independent review for material shared-contract changes per SAFETY.md. No writes to Signal K controls, no new mandatory cloud, no dependence of alarm engine on First Mate. Use independent failure handling and preserve physical fallbacks. HR38 radar remains invisible to this engine unless a supported future source is approved.
 
 ## Acceptance and tests
 
@@ -67,7 +69,7 @@ Measure time to prepare a passage and arrival, missed noncritical tasks, unneces
 1. Agree phase vocabulary, contracts and minimal checklist templates; test with synthetic scenarios.
 2. Build pure reducer and replay fixtures; review task identity, expiry and conflict semantics.
 3. Add manual UI and local persistence; test offline restart.
-4. Integrate read-only voyage ETA and quality adapters with agent coordination.
+4. Integrate read-only Voyage ETA and quality adapters using existing contracts.
 5. Evaluate arrival/departure walkthroughs and debrief; expand only after feedback.
 
 Open questions: manual versus suggested phase UX, scope of arrival templates, appropriate reminder policy, persistence approach, what existing voyage UI should expose, and who owns implementation. Future extensions: contingency deadlines, resource forecasts, workload, technical capability graph, anchorage and shore coordination. No requirement to build them all before MVP.
