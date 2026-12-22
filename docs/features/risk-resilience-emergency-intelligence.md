@@ -90,7 +90,7 @@ Illustrative cascade: primary charging source degraded -> lower forecast reserve
 
 Use deterministic reviewed interaction rules and graph paths. Example rule: confirmed degraded charging AND forecast reserve below owner planning margin (within supported horizon) AND intended leg depends on electric steering => review resource/steering resilience and alternatives. If input missing, state conditional/unassessed and seek evidence; never infer physical fault. Project reserve ranges, alternative viability windows and loss of options; show estimate uncertainty and review-by time, not guaranteed last safe moment. Recompute from actual fix and latest supported forecast; no destination ETA beyond covered stage. Track leading indicators such as single fallback remaining, unverified backup, diminishing reserve, increased workload and increasing time to assistance. Preserve independent alarm rules.
 
-Risk trend visualization: stable/improving/worsening/unknown per hazard, evidence age, open barriers, affected mission requirements, critical changes since last review. No single global risk percentage or safety green light. Material changes trigger First Mate brief, with dedup/expiry, not a new emergency alarm system. Decisions: review current mission, change destination, postpone, verify/repair, adjust resource plan or seek assistance as appropriate; human chooses.
+Risk trend visualization: stable/improving/worsening/unknown per hazard, evidence age, open barriers, affected mission requirements, critical changes since last review. No single global risk percentage or safety green light. Material changes emit evidence-linked risk findings through the shared decision/attention policy for First Mate briefs and timeline; risk owns validity and barrier status, shared attention owns deduplication and presentation. No new emergency alarm system. Decisions: review current mission, change destination, postpone, verify/repair, adjust resource plan or seek assistance as appropriate; human chooses.
 
 ## 8. Emergency preparedness and yacht QRH
 
@@ -147,7 +147,7 @@ flowchart TD
   A[Independent alarm engine] --> UI[Independent alarm channel]
 ```
 
-Arrows are data flows only. Risk engine does not own route calculations, sensor freshness rules, equipment facts, alarm thresholds or task engine. First Mate owns intent, tasks, advisory lifecycle and operational briefs; Twin owns graph/evidence/capability assessments; Voyage owns candidate route analysis; Watchkeeper owns traffic advisory; RREI owns hazard/barrier register, mission assessment, dependency failure scenarios and approved procedure/session contracts. Crew and sensitive records separate. Offline emergency viewer must work even when risk service, Twin, recorder or AI unavailable. Cache approved immutable QRH with hash/version, include local static export and physical copies; missing context never blocks manual access. Do not expose private content on unauthenticated LAN or public internet. No cloud dependency.
+Arrows are data flows only. Risk engine does not own route calculations, sensor freshness rules, equipment facts, alarm thresholds or task engine. First Mate owns intent, tasks and operational briefs; Twin owns graph/evidence/capability assessments; Voyage owns candidate route analysis; Watchkeeper owns traffic advisory; RREI owns hazard/barrier register, mission assessment, dependency failure scenarios and approved procedure/session contracts. Reuse the [shared architecture](../../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026) and [decision/attention policy](watchkeeper-human-interface.md) for proposal identity, revision, presentation and delivery. Domain owners validate/withdraw their own findings; task completion never certifies a barrier. Crew and sensitive records separate. Offline emergency viewer must work even when risk service, Twin, recorder or AI unavailable. Cache approved immutable QRH with hash/version, include local static export and physical copies; missing context never blocks manual access. Do not expose private content on unauthenticated LAN or public internet. No cloud dependency.
 
 Illustrative TypeScript (not final API):
 ```ts
@@ -190,7 +190,7 @@ ApprovedStep/StepConfirmation are proposed typed records, not defined implementa
 
 ## 13. MVP and roadmap
 
-Prioritize early design and manual tools because preparedness does not require sensors or AI. Preserve current bench readiness through May 2027, onboard survey June 2027 earliest, active agent ownership; owner assigns new scope and capacity.
+Prioritize early design and manual tools because preparedness does not require sensors or AI. Preserve current bench readiness through May 2027, onboard survey June 2027 earliest, current lean delivery; owner selects new scope and capacity after current integration.
 
 | Milestone | Deliverable / gate |
 | --- | --- |
@@ -201,7 +201,7 @@ Prioritize early design and manual tools because preparedness does not require s
 | 0.5 | Incident replay, barrier effectiveness review, training records and learning; supervised field evidence |
 | 1.0 | Integrated risk and resilience companion with validated mission/context coverage and offline emergency availability |
 
-Recommended first vertical slice: manual coastal vs offshore mission, loss of automatic steering and electrical supply outcomes, hypothetical shared-power graph, evidence gaps and mitigation review tasks. In parallel design QRH template and independently reviewed example before any emergency runtime. Do not wait for full Digital Twin, LLM or hardware. Proposed modules packages/risk-resilience, packages/procedure-library (pure), apps/web/src/risk-* and qrh-*; coordinate shared surfaces via AGENTS.md. Existing alarms remain unchanged.
+Recommended first vertical slice: manual coastal vs offshore mission, loss of automatic steering and electrical supply outcomes, hypothetical shared-power graph, evidence gaps and mitigation review tasks. Design a QRH template and independently reviewed example before any emergency runtime, as a separate owner-selected slice rather than a mandatory parallel stream. Do not wait for full Digital Twin, LLM or hardware. Proposed modules packages/risk-resilience, packages/procedure-library (pure), apps/web/src/risk-* and qrh-*; coordinate shared surfaces via AGENTS.md. Existing alarms remain unchanged.
 
 ## 14. Acceptance and assurance
 
