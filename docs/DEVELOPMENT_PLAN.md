@@ -2,7 +2,7 @@
 
 > **Strategic direction update (17 December 2026):** See the [canonical vision](../VISION.md) and [strategic roadmap](../ROADMAP.md) for the expanded five-pillar scope. The dated delivery baseline below remains in force: protect bench readiness through May 2027 and onboard work from June at the earliest. New epics are gated, not additional date commitments; agree capacity and ownership before implementing them.
 
-> **Program operating model (18 December 2026):** The [AI-SDLC](governance/AI-SDLC.md) and [startup plan](governance/program-startup.md) govern work tracking, dynamic agent assignments, architecture and safety review, evidence gates and program oversight. The dated schedule and capacity assumptions below remain unchanged pending owner review.
+> **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for the next corrective slices after current integration.
 
 Planning baseline · 13 December 2026
 
