@@ -2,7 +2,7 @@
 
 17 December 2026 · Proposed design, not implementation or release authorization.
 
-Parent documents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [initial Operational Intelligence design](operational-intelligence.md), [strategic opportunities](../strategic-opportunities.md). This specification expands the initial design without superseding validated contracts, existing safety boundaries, delivery milestones or agent ownership. All examples are hypothetical; no real voyage advice is implied.
+Parent documents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [initial Operational Intelligence design](operational-intelligence.md), [strategic opportunities](../strategic-opportunities.md). This specification expands the initial design without superseding validated contracts, existing safety boundaries or delivery milestones. Follow current [AGENTS.md](../../AGENTS.md); historical agent assignments are not active. All examples are hypothetical; no real voyage advice is implied.
 
 ## 1. Executive summary
 
@@ -125,20 +125,20 @@ Optional First Mate home view:
 - Current phase and confirmed intent; ETA range and source.
 - Next three review priorities with reasons, time windows and confidence/limitations.
 - Unresolved prerequisites, material changes, data coverage and last updated.
-- Task list and timeline with status, defer, dismiss, accept, resume and explicit complete actions.
+- Task list and shared decision timeline with status, defer, dismiss, accept, resume and explicit complete actions. Reuse the [Watchkeeper human interface](watchkeeper-human-interface.md); do not build a competing notification timeline.
 - Detailed evidence, alternatives, review history and assumptions on demand.
 - Manual low-distraction mode for approach/manoeuvring; independent alarm banner and delivery unaffected.
 - Distinguish underway, arrival and anchored views; no "all clear" badge based on incomplete sensor coverage.
 
 Illustrative display: sailing towards confirmed destination, ETA 17:00–18:00; review changed wind forecast, unconfirmed berth and higher-than-assumed electrical use. In arrival mode, surface remaining preparation, berth and independent approach information. Anchored mode emphasizes overnight weather, battery outlook and next departure. Always indicate missing radar coverage on HR38 where relevant.
 
-Voice (future): push-to-talk initially, local recognition if practical. Questions: what changed, what next, why ETA changed, outstanding preparations, reserves, spare location, summarize passage. Context-based reminders and log drafts require confirmation. Voice cannot command vessel equipment, silently mark physical tasks complete or mask alarms. Test wind/noise, gloves, language, offline latency and accidental activation. No continuous listening by default.
+Voice: reuse the [shared audio/voice design](audio-and-voice-assistant.md). Basic deterministic spoken advisories are early Watchkeeper work; full conversational mode is later. Push-to-talk initially, local recognition if practical. Questions: what changed, what next, why ETA changed, outstanding preparations, reserves, spare location, summarize passage. Context-based reminders and log drafts require confirmation. Voice cannot command vessel equipment, silently mark physical tasks complete or mask alarms. Test wind/noise, gloves, language, offline latency and accidental activation. No continuous listening by default.
 
 ## 7. Technical architecture
 
 The [Yacht Digital Twin specification](yacht-digital-twin-design.md) defines the proposed shared evidence, vessel configuration, capability and model contracts. First Mate consumes read-only snapshots and capability assessments; it owns intent, task scheduling and operational briefs, not the underlying vessel facts or domain calculations.
 
-First Mate is an orchestration layer; existing services remain authoritative for their own calculations. Start with pure TypeScript modules and read-only adapters, not a fleet of microservices.
+First Mate coordinates operational intent, tasks, preparation windows and briefs; it is not a new domain calculation or agent-orchestration platform. Existing domain services remain authoritative for calculations. The [shared intelligence architecture](../../ARCHITECTURE.md#shared-intelligence-architecture--22-december-2026) and [attention policy](watchkeeper-human-interface.md) define common decision records and delivery. Start with pure TypeScript modules and read-only adapters, not a fleet of microservices.
 
 ```mermaid
 flowchart TD
@@ -149,7 +149,9 @@ flowchart TD
   V --> O[Operational Intelligence Engine]
   T --> O
   I[Skipper-confirmed intent and tasks] --> O
-  O --> U[First Mate UI and optional voice / AI explanation]
+  O --> D[Shared decision and attention policy]
+  V --> D
+  D --> U[Shared timeline / contextual First Mate view / voice]
   AL --> U
   O --> J[Operational journal and replay]
 ```
@@ -164,13 +166,13 @@ Arrows represent information flow, not control. Alarm operation and delivery do 
 | Temporal Planning Engine | Preparation windows, review deadlines |
 | Event Correlation Engine | Material changes across domains |
 | Workload Engine | Task demand and conflicts, not medical assessment |
-| Capability Engine | Consequences of unavailable equipment |
-| Advisory Manager | Ranking, deduplication, expiry, withdrawal |
+| Capability adapter | Consume Twin capability and dependency assessments, not a second equipment graph |
+| Advisory adapter | Emit First Mate proposals and consume shared attention policy; own task validity, not a duplicate notification engine |
 | Learning Engine | Reviewable noncritical planning assumptions |
 | Explanation Service | Evidence-linked summaries |
 | Operational Journal | Confirmations, decisions, event history and replay |
 
-Reuse [data quality](data-quality-and-health.md), [recorder](time-series-recorder.md), [Watchkeeper phase 3](watchkeeper-phase3.md), [rolling routing](voyage-rolling.md), and existing boat config. Never duplicate CPA, weather routing or independent alarm calculations. A partial rolling stage does not imply a forecast-backed destination ETA. Use versioned contracts with agreed agent ownership and additive adapters.
+Reuse [data quality](data-quality-and-health.md), [recorder](time-series-recorder.md), [Watchkeeper phase 3](watchkeeper-phase3.md), [rolling routing](voyage-rolling.md), and existing boat config. Never duplicate CPA, weather routing or independent alarm calculations. A partial rolling stage does not imply a forecast-backed destination ETA. Use versioned contracts and additive adapters under the owner-selected end-to-end task; review material shared-contract changes per SAFETY.md.
 
 ## 8. Operational state and intent
 
@@ -257,7 +259,7 @@ Example: arrival 16:30–17:30, assumed preparation lead 45 min plus 10 min unce
 
 Workload scheduling is resource-constrained project scheduling. Tasks have duration estimates, dependencies, time windows and human resource demand. Illustrative sequence: forecast review 15 min, arrival information 20 min, equipment preparation 25 min, arrival briefing 10 min = 70 min serial; with two available qualified crew and independent tasks, information and equipment preparation could overlap for a hypothetical 50 min elapsed schedule. Real task eligibility, proper lookout and vessel operation take precedence. Never assume a crew member is available or assign watch-incompatible work. Initial deterministic heuristic is adequate; later investigate constraint solving with dependencies, crew availability, equipment and uncertainty. Report infeasibility rather than fabricate a schedule.
 
-Advisory lifecycle: stable ID, material-change signature, observation/expiry time, evidence, assumptions, limits, priority, status and withdrawal reason. Recalculate on material input change or expiry tick; coalesce noncritical notices. Do not delay, suppress, merge away or acknowledge independent alarms. Persist event IDs and state revisions for restart/replay; use explicit handling for out-of-order input, clock changes, stale forecasts and session changes.
+Advisory lifecycle: reuse shared decision ID/revision, material-change signature, observation/review/expiry time, evidence, assumptions, limits, priority, status and withdrawal reason. First Mate retains task completion semantics; domain proposals retain their own evidence/eligibility and withdrawal authority. Recalculate on material input change or expiry tick; coalesce noncritical notices. Do not delay, suppress, merge away or acknowledge independent alarms. Persist event IDs and state revisions for restart/replay; use explicit handling for out-of-order input, clock changes, stale forecasts and session changes.
 
 ## 11. AI and learning architecture
 
@@ -314,7 +316,7 @@ apps/web/src/
   first-mate-adapters.ts
 ```
 
-Proposed paths only; no code or ownership implied. Follow [AGENTS.md](../../AGENTS.md). Isolate new modules; coordinate with Codex and Grok Build before touching existing voyage, watchkeeper and shared UI files. Keep existing tests and contracts. Persist locally using existing suitable storage pattern after review; no mandatory new database, broker or account. Keep deterministic core independent of DOM, network, wall clock and LLM for reproducible replay.
+Proposed paths only; no code or ownership implied. Follow [AGENTS.md](../../AGENTS.md). Keep changes bounded and reuse existing Voyage, Watchkeeper and shared UI contracts; one owner-selected implementer owns the end-to-end slice, with focused independent review where required. Keep existing tests and contracts. Persist locally using existing suitable storage pattern after review; no mandatory new database, broker or account. Keep deterministic core independent of DOM, network, wall clock and LLM for reproducible replay.
 
 Out of MVP: automatic phase classification, full scheduling optimizer, vessel control, LLM, cameras, acoustic monitoring, remote coordination, learned models, automated distress, docking guidance and complete digital twin. No need to wait for these to deliver contextual workflow value.
 
@@ -329,7 +331,7 @@ Out of MVP: automatic phase classification, full scheduling optimizer, vessel co
 | 0.5 Learning | Reviewable task durations, preferences and behaviour | Representative onboard observations |
 | 1.0 Integrated companion | Operational reasoning, optional voice/AI and cruising/shore coordination | Field validation, measured compute needs and privacy controls |
 
-Protect current bench stabilization through May 2027 and June 2027 earliest onboard commissioning. New work requires owner-approved capacity and ownership; do not interrupt active Voyage/Watchkeeper streams.
+Protect current bench stabilization through May 2027 and June 2027 earliest onboard commissioning. New work requires owner selection after current Voyage verification and prioritized early Watchkeeper work; no separate parallel stream.
 
 ## 15. Test matrix and validation
 
