@@ -6,6 +6,20 @@ Watchkeeper Intelligence is the third pillar of [SailboatOS](../product-concept.
 
 The primary use case is short-handed offshore sailing, including night watches. The immediate aim is to help a person on watch connect changes across instruments. Voyage Intelligence remains the first substantial development priority.
 
+## Three-layer incident avoidance architecture — 22 December 2026
+
+The primary objective is proactive incident prevention: help the human watchkeeper act early enough that hazardous alarm thresholds are reached less frequently, without weakening, delaying or suppressing independent alarms. All three layers operate concurrently.
+
+1. **Independent deterministic alarm layer.** Local hard-threshold rules with configurable severity levels and escalation, including but not limited to AIS CPA/TCPA, wind shifts, wind speed and rapid increases, and other relevant vessel/environment conditions. Alarms remain operational independently of predictive intelligence, LLMs, forecast availability and proposal acknowledgement.
+2. **Predictive and preventive intelligence layer.** Anticipate developing conditions using observations, trends, forecasts, vessel capability, sailing configuration and operational context. Evaluate feasible alternatives, action timing, uncertainty and secondary risks. Propose preventive actions before hard thresholds are reached where evidence supports them. Examples (non-exhaustive): propose reefing before darkness when stronger overnight winds are forecast; evaluate an illustrative temporary five-degree course change for an hour to increase separation from an AIS target, subject to complete encounter assessment, COLREGs, sea room, point of sail, other traffic and vessel constraints. The example is not a default manoeuvre or a safe-course rule; small alterations may be inappropriate. Reassess continuously, withdraw expired or invalid proposals, and withhold recommendations when required evidence is inadequate. No automatic execution in the current scope.
+3. **Human watchkeeper layer.** Receive a timely, prioritised notification or decision proposal, independently assess the actual situation using lookout and instruments, accept, modify or reject the proposal, and manually execute any chosen action. The human is the final assessor, decision-maker and executor. Acknowledgement is not manoeuvre approval or execution. Observe subsequent outcomes and reassess; never presume action was taken or that an automatic return is safe.
+
+Each proposal should explain the predicted development, evidence and freshness, recommended decision window, expected benefit, relevant constraints and uncertainties, alternatives and expiry. Distinguish advisory proposals from actual alarms; avoid unnecessary notifications and cognitive overload. Future supervised or autonomous autopilot execution is a separately authorised research direction only, with the existing safety and authority requirements unchanged. No relaxation of lookout duties or independent navigation equipment.
+
+### Prevention-oriented verification
+
+Use paired deterministic replay scenarios with and without preventive action, including forecast wind increase before nightfall, evolving traffic, conflicting constraints, unavailable or stale inputs, rejected/modified proposals and failure of the intelligence layer. Measure useful lead time, forecast/assessment accuracy, missed hazards, nuisance proposals, threshold crossings and exposure duration under stated assumptions, and proposal invalidation latency. Verify independent alarms still fire when required even if advice is ignored, incorrect or unavailable. A lower alarm count alone is not evidence of improved safety; distinguish genuinely prevented exposure from missed detection, suppressed alarms or scenario differences. No simulated improvement constitutes onboard safety validation.
+
 ## What the skipper would see
 
 > **Illustrative playback · Attention required**  
