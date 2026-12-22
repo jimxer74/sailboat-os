@@ -4,6 +4,8 @@
 
 Use MapLibre (`#voyage/maplibre`) for Voyage planning. The standalone SVG planner (`#voyage/new`) and demo (`#voyage/demo`) are deprecated, optional and unsupported. Both remain accessible. The SVG results map used by MapLibre remains supported. All planning tools remain advisory only.
 
+**Current implementation status (22 December 2026):** [Voyage implementation status](voyage-implementation-status.md) supersedes the earlier parallel-delivery instructions below. The normal application loads the MapLibre planner, with a restricted Windows playback weather path where authorized. Legacy routes remain; any retirement must preserve useful functionality and regression evidence (E06). Follow [AGENTS.md](../../AGENTS.md) for current ownership and delivery; no separate Preview is required.
+
 ## Historical migration plan
 
 Status: **Phase 2–3 MapLibre planner complete (parallel).** Date: 2026-12-16. Owner: Grok Build (planning UX). Engine routing stays Codex-owned and unchanged. SVG `#voyage/new` remains until cutover.
