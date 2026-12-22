@@ -41,7 +41,7 @@ Pages are rendered from a layout file. The built-in Now, Wind, Alarms, Anchor, N
 
 Rules run in the alarm engine, next to Signal K. A rule is a pure function of the latest values, how old they are, and the anchor watch. The engine subscribes to Signal K and re-evaluates as time passes, so a quiet bus still becomes a stale-data alarm.
 
-Active rules in v0:
+Original v0 rule descriptions, with later rule IDs added below. The current [alarm engine inventory](../services/alarm-engine/src/engine.ts) is authoritative for implementation; these rules depend on configuration and qualified inputs, not verified installation.
 
 | Rule | Raises when |
 | --- | --- |
@@ -52,12 +52,17 @@ Active rules in v0:
 | House battery | State of charge is under the warning or alarm ratio. Values from 0 to 1 and from 0 to 100 are both accepted. |
 | Starter voltage | Voltage is under the warning or alarm threshold. |
 | Bilge float | The configured switch path is on. |
+| Apparent wind angle (`awa-range`) | Valid apparent wind angle remains outside its configured range for the configured delay. |
+| AIS closest approach (`ais-cpa`) | Qualified AIS and own-boat observations meet configured CPA/TCPA threat criteria. |
+| Autopilot overload (`autopilot-overload`) | Configured overload monitoring reports a qualifying condition; actual vessel source availability remains unverified. |
+
+Absolute wind speed, rapid wind increase, wind shift, excessive motion/heel and shallow-depth alarms remain E04 engineering backlog candidates, not an exhaustive independent alarm implementation. [E04/E05](engineering-reconciliation-backlog.md) track essential additional rules and reliable independent audible delivery.
 
 The anchor circle is centered on the drop point, which is the fix at the moment the watch is set. Its radius is the horizontal reach of the rode at the current depth, `sqrt(rode² − depth²)` when the rode is longer than the depth, otherwise the rode itself when depth is unknown. The boat file adds a swing tolerance on top of that, for GPS wander, catenary, and the fact that the drop point is the boat and not the anchor. A stale fix does not raise drag. The stale-GPS rule covers that case.
 
 The alarm service opens its WebSocket and requests the initial HTTP snapshot concurrently. A snapshot only fills missing paths. Its observation time must be parseable, no later than the service clock, and within the configured GPS age for position or stream age for other values. Time spent in transit counts toward expiry. The HTTP response never advances the stream clock.
 
-Live stream updates use local receipt time for playback compatibility. A delta entry without a value field is ignored. An explicit null can invalidate a previously valid GPS fix. Feed activity and GPS validity are separate indicators. The dashboard and alarm service both prefer live readings, but the dashboard currently uses a single startup age limit.
+Live stream updates use local receipt time for playback compatibility. A delta entry without a value field is ignored. An explicit null can invalidate a previously valid GPS fix. Feed activity and GPS validity are separate indicators. The dashboard and alarm service both prefer live readings. Shared per-path quality and freshness rules supersede the original single dashboard startup age limit; see [data quality and system health](features/data-quality-and-health.md).
 
 Acknowledgement silences the current episode. If the condition clears and returns, or if a warning becomes an alarm, it notifies again.
 
@@ -79,7 +84,7 @@ Raising and clearing an alarm calls a notifier. Two ship in v0:
 - **Local.** An in-process inbox and a Server-Sent Events stream. The PWA uses this. It does not leave the boat.
 - **ntfy.** An HTTP POST in the [ntfy](https://ntfy.sh) shape, for a phone that is off the boat. The boat file can enable it. The URL comes from `NTFY_URL`, so the endpoint is not baked into the boat. If the POST fails, the notification is appended to a queue on disk and retried in order. Starlink, marina Wi-Fi, or a phone hotspot are only this outward path. A Tailscale or WireGuard tunnel is how that POST should reach a receiver later. The alarm still exists if the tunnel is down.
 
-Nothing in the notifier path is allowed to publish a command back onto Signal K.
+Nothing in the notifier path is allowed to publish a command back onto Signal K. The existing browser sound is gesture-gated convenience output, not proof of dependable independent audible delivery. The [audio and voice design](features/audio-and-voice-assistant.md) separates the target independent local alarm output from shared advisory speech and conversational AI. Operational notification recipients remain disconnected during desktop testing.
 
 ## What the system will not do
 
