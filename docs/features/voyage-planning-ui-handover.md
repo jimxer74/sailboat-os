@@ -1,5 +1,7 @@
 # Voyage planning handover for Grok Build
 
+**Historical handover — retained evidence.** The fixed agent split and legacy demo/custom planner workflow below are superseded by [AGENTS.md](../../AGENTS.md), [MapLibre support policy](voyage-wizard-maplibre-migration.md) and [current Voyage implementation status](voyage-implementation-status.md). Do not use this handover to dispatch work or infer present provider authorization. Preserve its test evidence and useful requirements.
+
 Jani approved this split on 14 December 2026. Start from the planner in commit `3d712a4` or later. Check [AGENTS.md](../../AGENTS.md) and local Git status before editing. Codex is working on narrow passages and route quality in parallel. Keep commits local and limited to your files.
 
 ## First delivery
