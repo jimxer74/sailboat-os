@@ -6,44 +6,61 @@
 
 Planning baseline · 13 December 2026
 
-This is the delivery plan for the [product vision](product-concept.md) and [feature backlog](../ROADMAP.md). Dates are targets, with completion decided by the evidence described below.
+This is the delivery plan for the [canonical product vision](../VISION.md) and [feature backlog](../ROADMAP.md). Dates are planning targets, not promises. The 22 December maturity reconciliation below supersedes outdated assumptions about which prototypes still need building; existing stabilization, commissioning and operational acceptance dates and requirements are unchanged.
 
 ## Planning assumptions
 
 - The boat is unavailable through May 2027. Plan the first survey, wiring and installation for June 2027 at the earliest. If access starts later, move the onboard sequence by the same amount.
 - Assume one owner working part time, assisted by coding tools, with roughly 8–12 owner hours per week for decisions, review, bench work and trials. This is a planning assumption to revise after the first month.
-- Use two-week development cycles. Allocate about 60% of capacity to planned features, 25% to verification and documentation, and 15% to defects and uncertainty. Keep one main feature in progress.
+- Use short owner-selected end-to-end slices, one main task at a time. The original two-week cycles and 60/25/15 capacity split are historical planning assumptions, not mandatory workflow gates or quotas. Prefer actual app verification and correction to starting more parallel features.
 - December–May targets are detailed. June–December depends on access and observations. Dates from 2028 onward are planning windows with lower confidence.
 - Preserve the TypeScript/Node and Signal K foundation. Choose additional languages, storage or compute only for a demonstrated need. The existing laptop is sufficient to begin.
 - A simulated demonstration, a bench result, a dockside result and a result underway are different evidence. Record which supports each feature.
 
 ## Intended product outcome
 
-Voyage Intelligence compares passages using vessel performance, weather, crew preferences, arrival constraints and uncertainty. Vessel Intelligence combines current state, performance history, energy and maintenance. Watchkeeper Intelligence relates developing traffic and environmental conditions to the boat and requests skipper attention.
+The five pillars in the [canonical vision](../VISION.md) are Voyage (passage alternatives and constraints), Operational / First Mate (preparation and decisions), Watchkeeper (predictive incident prevention and human review), Vessel / Engineer (performance, energy and maintenance), and Cruising & Shore Intelligence (life aboard and coordination). Shared vessel knowledge, data quality, recording and independent deterministic alarms support these pillars. The new Watchkeeper timeline and basic spoken advisories are early product priorities, not autonomous control.
 
 The first onboard release provides reliable local instruments, alarms, recording and passage support. The longer-term app adds calibrated advice, a grounded local assistant and validated watch assistance. Supervised steering and bounded autonomy remain separate research milestones in the [Watchkeeper specification](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), with no promised release date.
+
+## Current maturity and remaining sequence — 22 December 2026
+
+The repository review and subsequent documentation reconciliation distinguish code present on main, prior bench/fixture evidence, integrated UI, actual owner verification and qualified onboard use. These are separate states; do not mark a milestone complete just because its code has merged. The current #49 Windows integration verification is still open. No new runtime tests were run for this documentation update.
+
+| Original planning window | Already present or partially implemented | Remaining evidence / work |
+| --- | --- | --- |
+| Dec–Jan foundation | Signal K playback, configurable instruments, local deterministic alarm service, shared quality/system health, bounded SQLite recorder and logbook; prior Windows bench evidence documented | Current full-app regression, source/expiry checks, recovery, storage/endurance and backup restore; physical source and Pi readiness remain unverified here |
+| Feb Voyage prototype | Supported MapLibre planner, route/corridor search, configurable limits, multiple forecast/fixture alternatives and exposure/comfort analysis in source | #49 real Windows UI verification; model assumptions and measured polar remain open; see [Voyage implementation status](features/voyage-implementation-status.md) |
+| Mar passage workflow | Departure comparisons, primary real forecast path, restricted Windows consent/cache and eligible two-day gust integration; retimed resilience fixture work merged | Verify cache/reload/expiry, forecast coverage, route selection and existing functionality; separate merged fixture work from unmerged sailplan/hazard/reassessment PRs; forecast history remains future work |
+| Apr Watchkeeper and bench | Browser observer/advisory, local decision cards, manual sail/context inputs and replay already wired into normal app | E02/E03 proposal validity, review timing and coverage wording; E04/E05 essential independent alarms/audio; E07 decision timeline and basic spoken advisories; Pi bench integration still needed |
+| Pre-season recording | Recorder captures selected paths including low-rate attitude; motion/context and learning specs exist | E10 synchronized sail/environment context and bounded high-rate motion capture if justified; validate storage/rates/sensors before relying on collected data |
+| Later intelligence | First Mate, Digital Twin, proactive weather, emergency intelligence and conversational voice specified; some shared foundations exist | Incremental E08/E09/E11/E12 and strategic epics; no assumed onboard readiness, complete twin or autonomy |
+
+**Order of remaining development:** finish #49/E01 before new features. Then select E02–E03 Watchkeeper corrective work, followed by E04–E05 independent alarm/audio coverage and E07 timeline/spoken-advisory work in small slices; E06 Voyage consolidation is taken when needed for integration, not an automatic rewrite. E08–E09 forecast history and vessel/sail-state contracts support deeper predictive advice. Use fixture inputs for early timeline UX rather than waiting for full live forecast monitoring or a local LLM. Plan E10 early enough to collect useful 2027 sailing data, subject to sensor and capacity evidence. Follow the [prioritized engineering backlog](engineering-reconciliation-backlog.md) for precise ordering and checks. No new task is dispatched by this schedule; if capacity is limited, defer optional expansion and protect May stabilization.
 
 ## Delivery calendar
 
 | Window | Main work | Deliverable and completion evidence |
 | --- | --- | --- |
 | 14–31 Dec 2026 | Establish the baseline | Reproducible installation and playback, recorded current test results, one canonical Git checkout, release and rollback instructions, inventory of known and unknown HR38 inputs. Confirm the available bench kit. |
-| Jan 2027 | Reliable data and history | Consistent units, source and observation times, stale/missing/invalid states, subsystem health and a bounded local recorder. Replay recorded fixtures and demonstrate storage retention, export and recovery. |
-| Feb 2027 | Voyage Intelligence prototype | Vessel profile, configurable limits, forecast fixture, candidate routes and deterministic evaluation. Compare at least two routes with distance, ETA, exposure, constraint violations and explicit missing assumptions. |
-| Mar 2027 | Passage planning workflow | Select a forecast source after reviewing data access and caching terms. Add import/cache/expiry, departure comparison, saved scenarios and a route comparison UI. Demonstrate planning with an expired forecast and with no internet. |
-| Apr 2027 | Bench release integration | Run the core on the Pi if available. Add energy history and manual maintenance records, combine instrument and voyage screens, and exercise an advisory Watchkeeper observer using replay. Defer advanced advice if core reliability needs the time. |
+| Jan 2027 | Verify foundation and current integration | Existing data-quality, health and recorder prototypes brought forward in December. Confirm #49 end-to-end Windows integration, replay, retention, export and recovery; select the next corrective slice after verification. |
+| Feb 2027 | Correct and extend existing prototypes | Original Voyage prototype functionality already exists in source; close remaining regression/assumption gaps. Prioritize E02–E03 Watchkeeper correctness after current integration, then small E04–E05 alarm/audio slices as capacity permits. |
+| Mar 2027 | Integrated planning and early Watchkeeper UX | Complete remaining forecast/cache/expiry and alternative-route verification rather than rebuilding the planner. Target early E07 decision timeline and basic spoken advisories if prerequisites and capacity permit; reuse shared forecast/vessel contracts and fixtures, preserve provider restrictions. |
+| Apr 2027 | Bench release integration and recording readiness | Run the core on the Pi if available; exercise existing observer/advisory via replay, verify independent alarms/audio and recovery. Prepare E10 motion/context recording if feasible before sailing data collection. Energy history and manual maintenance are optional as capacity permits. Defer advanced advice if core reliability needs the time. |
 | May 2027 | Installation readiness and contingency | Freeze new features by mid-month. Complete a bench soak, fault/restart exercises, backup restoration, installation inventory and staged commissioning procedure. Resolve defects and prepare a recoverable release image. No boat-dependent acceptance is claimed. |
 | Jun 2027, earliest | Survey and dockside installation | Inspect the real network, power and equipment first. Confirm interfaces and revise the installation design and purchases. Install the minimum core, verify actual Signal K paths and document every connection. |
 | Jul–Aug 2027 | Supervised observation underway | Record representative passages, compare readings with independent instruments, tune alert behaviour with recorded evidence, and compare planned versus observed passage performance. Keep a defect and data-gap log. |
 | Sep–Oct 2027 | First onboard release | Resolve findings, prove recovery and offline use on the actual installation, and publish supported equipment, known limits and rollback instructions. Target the first usable onboard release only when these checks pass. |
 | Nov–Dec 2027 | Review the first season | Analyse recorded passages, improve vessel performance estimates, energy trends and maintenance workflows. Decide the next season’s sensors and camera trial from measured gaps. |
 | Jan–Jun 2028 | Vessel and voyage refinement | Calibrate performance where data supports it. Improve crew preferences, motion proxies, forecast sensitivity, energy estimates and route monitoring. Add a grounded assistant prototype behind a replaceable service interface. |
-| Jul–Dec 2028 | Advisory Watchkeeper and camera trials | Evaluate combined traffic/wind assessments underway with a human watch. Trial daylight video capture and detection if equipment and dataset quality permit. Publish measured limitations by condition. |
-| 2029 onward | Integrated yacht intelligence | Mature the three pillars, onboard assistant, historical learning, configuration for additional boats and operational support. Consider supervised control research only after a separate evidence review. |
+| Jul–Dec 2028 | Advanced advisory Watchkeeper and camera trials | Extend and validate already-developed advisory Watchkeeper capabilities underway with a human watch, subject to separate approvals and evidence. Trial daylight video capture and detection if equipment and dataset quality permit. Publish measured limitations by condition. Earlier supervised observation is not operational acceptance. |
+| 2029 onward | Integrated yacht intelligence | Mature the five pillars, onboard assistant, historical learning, configuration for additional boats and operational support. Consider supervised control research only after a separate evidence review. |
 
 These windows do not promise completion of every idea. The first release is intentionally bounded, and later features advance as observations justify them.
 
-## First twelve weeks
+## Original first twelve weeks and historical progress
+
+The dated cycle records below retain original evidence and estimates. They are not active dispatch instructions. Use the current maturity and remaining sequence above to avoid rebuilding already implemented prototypes.
 
 ### Cycle 1 progress · 13 December 2026
 
@@ -71,7 +88,7 @@ The [Voyage demo](voyage-demo.md) brings forward part of cycles 5 and 6 for earl
 
 An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ionian-test-point) now shows real forecasts at one fixed point. Windows checks covered manual download and offline display. This leaves route-wide coverage, issue times and onboard validation open.
 
-### Planned cycles
+### Original planned cycles (historical baseline)
 
 | Cycle | Dates | Reviewable result |
 | --- | --- | --- |
@@ -82,7 +99,7 @@ An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ioni
 | 5 | 8–21 Feb | Deterministic two-route evaluation with fixture data and transparent speed assumptions. |
 | 6 | 22 Feb–7 Mar | Route comparison screen, saved example scenarios and prototype review. |
 
-At the end of each cycle, demonstrate the result, record unfinished work and choose the next smallest deliverable. At month end, revise the forecast using actual owner time and unresolved defects. The March planning review decides how much of April’s optional work fits.
+Demonstrate the actual result in the existing Windows app whenever practical, record unresolved work and choose the next smallest owner-approved deliverable. Reassess capacity as needed. The historical cycle dates do not impose new approval gates.
 
 ## Bench environment through May
 
@@ -115,13 +132,13 @@ These are effort allowances, excluding delivery delays, weather and remediation.
 | Energy | Actual available bank measurements and history | Generation/load balance, autonomy and per-battery values need verified sources |
 | Maintenance and fuel | Manual records, equipment inventory and user-entered service history | Automatic runtime and fuel estimation wait for supported measurements |
 | Crew and comfort | Optional preferences and workload assumptions visible in comparisons | Motion and fatigue proxies require defensible models and relevant observations |
-| Watchkeeper | Experimental replay observer, with actual feed coverage shown | Combined advisory recommendations require traffic, vessel and sailing evidence plus reviewed scenarios |
+| Watchkeeper | Existing observer and advisory prototype may be exercised on replay; only separately verified scope may be used onboard, with actual coverage explicit | Proposal validity, independent alarms/audio and timeline are early bench priorities. Forecast-driven preventive advice and combined recommendations require qualified inputs, reviewed scenarios and supervised evidence; no vessel control |
 | Camera hazards | Optional recording only if installation is ready | Daylight detection depends on camera trials and labelled representative footage |
 | AI assistant | Optional desktop prototype outside release-critical work | Onboard runtime follows measured memory, power and latency requirements |
 | MOB and equipment control | Existing research remains outside this release | Read-only beacon work requires actual identities and approved test arrangements. Control needs a separate scope decision |
 | Multiple boats | Preserve configurable profiles | Validate a second boat before claiming broad compatibility |
 
-The main dependency chain is reliable observations → recording and replay → route and vessel models → observed passage comparisons → calibrated advice → integrated watch assistance. Assistant explanations and camera research can proceed separately once their inputs exist.
+The dependency chain is reliable observations → recording and replay → route and vessel models → observed passage comparisons → calibrated advice. Existing Watchkeeper observer/advisory and early timeline/voice can be refined in parallel only in the sense of shared foundations and sequential bench slices; they do not have to wait for full measured vessel models. Operational validation still depends on qualified data and independent safety evidence. Assistant explanations and camera research can proceed separately once their inputs exist.
 
 ## Decisions and purchasing
 
@@ -143,6 +160,6 @@ Track each milestone with an owner, target date, dependency, acceptance evidence
 
 ## Long-term completion
 
-The full advisory vision is reached when the three pillars work together with traceable inputs, useful offline behaviour, a measured vessel model, evidence from repeated onboard use and clear handling of uncertainty. A local assistant can then explain supported results and retrieve records.
+The full advisory vision is reached when the five pillars work together with traceable inputs, useful offline behaviour, a measured vessel model, evidence from repeated onboard use and clear handling of uncertainty. A local assistant can then explain supported results and retrieve records.
 
 Autonomous watch assistance has no credible fixed completion date at this stage. Its research can progress from simulation to separately approved supervised studies once the relevant dependencies and evidence exist. The product roadmap remains useful even if that research never leads to a deployed control feature.
