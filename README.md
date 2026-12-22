@@ -2,7 +2,7 @@
 
 **Current product direction:** [SailboatOS vision](VISION.md) · [Strategic roadmap](ROADMAP.md) · [Opportunity analysis](docs/strategic-opportunities.md). SailboatOS is a local-first intelligent operating companion for the entire sailing lifecycle, particularly short-handed and single-handed sailing. The five pillars are Voyage, Operational (First Mate), Watchkeeper, Vessel (Engineer), and Cruising & Shore Intelligence, connected by a vessel-specific digital twin. Existing technical descriptions below are retained; the observe-and-advise safety boundary is unchanged.
 
-See the [development schedule](docs/DEVELOPMENT_PLAN.md) for the full app roadmap, bench milestones through May 2027 and onboard work from June 2027.
+See the [development schedule](docs/DEVELOPMENT_PLAN.md) for current implementation maturity, prioritized remaining work, bench milestones through May 2027 and onboard work from June 2027 at the earliest. The immediate priority is existing Voyage integration/verification; early Watchkeeper corrections, timeline and spoken advisories follow through the [engineering backlog](docs/engineering-reconciliation-backlog.md).
 
 Sailboat OS is an open, boat-agnostic layer on top of [Signal K](https://signalk.org). It turns the realtime data a boat already has into a phone and tablet app: instruments, alarms, and later some advice. The first boat is a 1980 Hallberg-Rassy 38, ashore in Greece until spring. The software in this repository still runs at home, on a fake boat. A small bench kit has been ordered; the MacArthur HAT is not part of that kit yet.
 
@@ -194,8 +194,8 @@ npm run generate:log
 | `docs/autopilot-control.md` | Parked research on EV-200 status and optional manual remote control. Not implemented. |
 | `docs/mob-detection.md` | Parked research on AIS MOB detection and a possible later automatic stop. Not implemented. |
 | `docs/vision-and-jetson-concept.md` | Preliminary design for a switched Jetson Orin Nano Super vision node and forward camera (floating-hazard look-out aid), beside the Pi 4 core. Concept only. Not implemented. |
-| [Product concept](docs/product-concept.md) | Three pillars, proposed development phases and the current v0 baseline. Voyage Intelligence remains the first priority after v0. |
-| [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) | Proposed offshore watch assistance, evidence and acceptance criteria. No steering authority. |
+| [Product concept](docs/product-concept.md) | Historical three-pillar concept and v0 baseline; the five-pillar [VISION.md](VISION.md) and current roadmap supersede its sequencing. |
+| [Intelligent Watchkeeper](docs/features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) | Existing observer/advisory UI prototype, target prevention architecture and outstanding acceptance criteria. No steering authority or onboard validation. |
 | [Weather data sources](docs/weather-data-sources.md) | Historical provider research; Open-Meteo point routing is implemented in part, broader gridded sources remain research. |
 | [Voyage implementation status](docs/features/voyage-implementation-status.md) | Current supported planner, weather paths, experiment maturity, limitations and verification backlog. |
 | [Anchorage and marina data sources](docs/anchorage-data-sources.md) | Research on anchorage and marina data sources (Navily terms, OpenStreetMap/OpenSeaMap, mivport, ActiveCaptain and others), with licences, offline suitability and a sourcing recommendation. Not implemented. |
