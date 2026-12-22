@@ -20,6 +20,10 @@ Each proposal should explain the predicted development, evidence and freshness, 
 
 Use paired deterministic replay scenarios with and without preventive action, including forecast wind increase before nightfall, evolving traffic, conflicting constraints, unavailable or stale inputs, rejected/modified proposals and failure of the intelligence layer. Measure useful lead time, forecast/assessment accuracy, missed hazards, nuisance proposals, threshold crossings and exposure duration under stated assumptions, and proposal invalidation latency. Verify independent alarms still fire when required even if advice is ignored, incorrect or unavailable. A lower alarm count alone is not evidence of improved safety; distinguish genuinely prevented exposure from missed detection, suppressed alarms or scenario differences. No simulated improvement constitutes onboard safety validation.
 
+## Human interface and attention management
+
+The [human-interface design specification](watchkeeper-human-interface.md) defines the attention-centric watch brief, forward-looking decision timeline, voice-first interaction, progressive evidence disclosure and shared attention management policy. Timeline and basic spoken advisories are core early UX priorities; independent alarms and human assessment/execution remain unchanged. Validate the design in the normal Windows development app using replay before extending it.
+
 ## What the skipper would see
 
 > **Illustrative playback · Attention required**  
