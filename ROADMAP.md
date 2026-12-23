@@ -46,6 +46,8 @@ The owner requested that the source-review findings be queued for future develop
 
 Early advisory Watchkeeper and its timeline/voice MVP are elevated in the engineering sequence after the current integration; this does not authorize implementation now or move the May stabilization or June commissioning baseline. The strategic epics below remain the longer-term product direction. No separate Preview, new orchestration or upfront rewrite.
 
+The [OT sensor and instrumentation research](docs/research/ot-sensor-instrumentation.md) records preliminary HR38 hardware priorities: dedicated IMU for E10 data collection, fuel/water tank metering, read-only engine telemetry and later flow measurement. Survey and qualify before purchases; no change to current development sequence or commissioning dates.
+
 ### Strategic backlog and sequencing
 
 | Epic | First useful slice | Later / evidence |
