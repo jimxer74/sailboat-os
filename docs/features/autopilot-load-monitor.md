@@ -43,6 +43,8 @@ Signal K conventions used (checked against the specification):
 
 Every input arrives with a quality of `valid`, `stale`, `missing`, `invalid` or `estimated`. Missing is never turned into 0.
 
+**Related future resilience study:** [Independent autopilot power](../research/autopilot-power-redundancy.md) proposes a separate battery monitor for net bank SOC/current, distinct from the existing planned EV-200 branch DC energy meter. Charging can mask pilot load in net battery current. Preserve the existing overload input and thresholds; no sensor or wiring changes are authorized by the proposal.
+
 ## Sensor recommendation
 
 The pilot's supply current is not measured today. Options for a 12 V circuit that the boat file puts on a 20 A feed from the 90 A distribution. Raymarine lists the ACU-200 at a **maximum continuous drive current of 15 A at supply voltage**, 300 mA standby draw from the main supply, and drive clutch output up to 2 A ([ACU-200 page](https://www.raymarine.com/en-gb/our-products/boat-autopilots/autopilot-acu/acu-200)). Peaks, such as motor start or stall, will be higher.
