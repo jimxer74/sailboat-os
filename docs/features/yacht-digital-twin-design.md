@@ -70,6 +70,8 @@ At reviewed main [d1850d4](https://github.com/jimxer74/sailboat-os/tree/d1850d48
 
 The [Voyage polar](../../apps/web/src/voyage-polar.ts) has explicitly invented bench defaults and a configurable performance contract. [Watchkeeper](../../apps/web/src/watchkeeper-view.ts) maintains skipper-declared sail state in memory. The [Voyage weather path](voyage-implementation-status.md) caches recent matching forecasts but does not establish persistent comparable forecast history. These are inputs to incremental shared contracts, not evidence that the twin or calibrated vessel models already exist. E08–E10 in the [engineering backlog](../engineering-reconciliation-backlog.md) track forecast history, shared vessel/performance/sail state and pre-season motion/context recording. Keep these shared between Voyage, Watchkeeper, First Mate and Twin; no upfront graph infrastructure or duplicate telemetry stores. Source inspection only; no new runtime tests or onboard validation.
 
+The [OT instrumentation research](../research/ot-sensor-instrumentation.md) records fuel flow and tank level options, engine telemetry, EV-1 limitations and dedicated motion sensor candidates for future resource and behaviour models. Survey and qualify inputs before selecting hardware or treating quantities as measured.
+
 ## 5. Functional model: eight interconnected twins
 
 | Submodel | Scope | Example output |
