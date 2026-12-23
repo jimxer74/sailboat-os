@@ -224,6 +224,8 @@ interface TwinEdge {
 
 Actual schema must use discriminated unions and Zod validation, explicit SI unit and reference for quantitative properties, no arbitrary executable expressions. UTC internal; local time display. Verification does not imply current functionality. Preserve original assertion and correction with effective time (when true) and recording time (when known), supporting as-of reconstruction. Imported docs are not instructions. Secrets, serials and private identifiers local, excluded from example fixtures and Git.
 
+The [autopilot power redundancy study](../research/autopilot-power-redundancy.md) is a concrete future Twin use case: separate battery/charging paths, common cut sets, verified steering capability, measured energy reserve and independent fallback. Proposed topology is hypothetical until approved and surveyed; never infer functional steering from battery SOC alone.
+
 ## 10. Capability reasoning and observability contracts
 
 [RREI](risk-resilience-emergency-intelligence.md) consumes Twin dependency and evidence contracts for mission-specific resilience, FMEA/fault-tree/common-cause scenarios and verified recovery endurance. Twin must distinguish equipment redundancy from independent capability paths; incomplete topology never establishes fault tolerance.
