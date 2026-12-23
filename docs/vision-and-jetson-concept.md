@@ -4,6 +4,8 @@
 
 Date: 2026-12-12. Jani sent a concept note (an NVIDIA Jetson Orin Nano Super plus a forward camera for floating-hazard detection). This page keeps that concept whole, checks the technical claims against vendor and project sources, and sets it against the HR38 and the v0 Raspberry Pi 4 core. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
 
+**Research update (23 December 2026):** [Camera equipment and synchronized video evidence](research/camera-and-video-recording.md) supersedes preliminary camera selection, optical pixel/range estimates, recording sequence and advisory delivery wording in this historical concept. Collect useful footage in 2027 if ready, without requiring Jetson first. Use shared decision/attention policy for eventual vision advisories, never the independent deterministic alarm rule path. No guaranteed detection distance; no monocular CPA/TCPA or unsupported range bands. Optional compute, radar isolation, existing safety boundaries and independent human lookout remain unchanged.
+
 ## Bottom line
 
 - The idea is sound as an **advisory daylight look-out aid** for short-handed sailing. It is a research project, not a product: no off-the-shelf model reliably finds small, unlit fishing buoys, ropes, or logs in chop, and the maritime datasets that exist are small and mostly not from a sailboat's eye level.
