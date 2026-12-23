@@ -2,6 +2,8 @@
 
 Based on the owner's rough hand-made diagram, dated 2026-12-10. The owner marked that diagram **not 100% accurate, indicative only**. Figures below are approximate. Anything the diagram leaves unclear is marked unverified. Nothing has been bought.
 
+**Proposed future change (23 December 2026):** [Independent autopilot power and steering resilience](research/autopilot-power-redundancy.md) explores a dedicated 100 Ah LiFePO4 bank, selectable DC–DC charging and alternative independent pilot supply paths. This is not the present electrical layout; no installation or battery selection authorized. Survey and qualified electrical design are required.
+
 ## Batteries
 
 - House: 400 Ah LiFePO4, four Renogy 12 V 100 Ah batteries with Bluetooth. Main switches F-150A and F-200A, plus a separate F-200A switch for the inverter.
