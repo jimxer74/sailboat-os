@@ -52,6 +52,8 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
 | True wind angle (water) and speed | `environment.wind.angleTrueWater`, `environment.wind.speedTrue` | Unknown. Calculated by something on the bus, or by Signal K. | unknown | unknown | Wind dial, Watchkeeper baselines | Find out whether an instrument or a plugin calculates it. |
 | True wind angle (ground) | `environment.wind.angleTrueGround` | Not generated in the playback. Unknown on the boat. | unknown | unknown | Optional | Check availability independently of water-referenced wind. |
 
+**Future survey candidate:** [Dedicated autopilot power and steering resilience](research/autopilot-power-redundancy.md). Confirm complete power/control/network/drive/return paths of both pilots, charger and alternator topology, actual consumption and common dependencies. Proposed battery, additional monitor and control head are not assumed installed.
+
 ## Autopilot and steering (read only)
 
 | Input | Signal K path | Expected source | Gear | Signal | Used by | How to confirm |
