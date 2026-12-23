@@ -111,6 +111,8 @@ These are rough planning allowances carried forward from the research discussion
 
 Pre-season E10 priority: characterize one IMU and capture quality in a small bench slice, subject to current integration completion, owner selection and May stabilization. Survey tanks/engine/network before specifying hardware. Check available Pi/HAT version, enclosure/power, sensor driver availability, timestamp loss, achievable rate, storage, offline replay and fault isolation. During commissioning validate source-specific PGNs and units, tank calibration, measured versus estimated consumption, IMU alignment and independent equipment operation; document unresolved gaps. Do not claim onboard readiness from bench tests.
 
+Related [camera and video evidence research](camera-and-video-recording.md) extends the optional OT sensor roadmap with record-first PoE camera options, bounded SSD storage, camera/IMU calibration and synchronized session evidence. It does not change the IMU priority, current integration or procurement authority.
+
 ## 8. Evidence limits
 
 Product links identify candidate equipment, not purchase endorsements. Key EV-1 sensor/manual, YDTA-01, Maretron M1AR range and OpenPlotter/HAT references were rechecked on 23 December 2026; remaining candidate links and budget estimates are from the preceding research and require model-specific qualification. No live network capture, vessel inspection, test execution, fuel plumbing change or hardware order occurred. Current product delivery and safety requirements remain authoritative.
