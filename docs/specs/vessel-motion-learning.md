@@ -10,6 +10,8 @@ The [Watchkeeper UI](../../apps/web/src/watchkeeper-view.ts) has manual sail sta
 
 Hardware candidates and the documented EV-1 interface limitations are in the [OT instrumentation research](../research/ot-sensor-instrumentation.md). Prefer a qualified dedicated IMU for high-rate capture; MacArthur HAT/ICM-20948 is a low-cost bench candidate, not an established raw-data integration.
 
+The [camera/video recording design](../research/camera-and-video-recording.md) defines optional synchronized visual evidence (camera calibration, frame timing, mount IMU and session references) for later replay and observation of motion/sea conditions. Video capture is optional and must not block E10 or duplicate telemetry storage.
+
 ## Objective
 Extend the Signal K-based signal layer and historical data recorder to capture synchronized vessel motion, sail configuration and environmental conditions. Learn a vessel-specific, physics-based digital twin from actual sailing history, enabling forecast-driven predictions of motion comfort and potentially hazardous conditions for alternative routes, headings, speeds and sail plans.
 
