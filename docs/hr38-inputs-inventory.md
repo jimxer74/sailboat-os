@@ -14,6 +14,7 @@ Written 14 December 2026. This lists every boat input that SailboatOS uses or pl
   - **absent**: nothing provides it, or the design excludes it.
 - **Missing is never zero.** The software shows an input that is not arriving as missing, stale or invalid. It does not fill a value in.
 - **System health.** The read-only [System health page](features/data-quality-and-health.md) groups these inputs into subsystems (position, heading, wind, depth, speed through water, AIS, steering and autopilot, house electrical, starter, solar, pressure) and shows each one's state from the fitted status in the boat file and the quality of its paths.
+- **OT sensor candidates (23 December 2026).** See [fuel, tank and motion instrumentation research](research/ot-sensor-instrumentation.md) for preliminary hardware options, EV-1 PGN limitations, tank/engine survey checks and recommended acquisition priorities. No sensors assumed fitted or purchased.
 - **Survey window.** The HR38 is ashore in Greece. Boat checks wait for the spring 2027 survey and commissioning (see [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md)).
 - **Bench kit** (README): a Raspberry Pi 4 (4 GB), a SanDisk High Endurance 64 GB microSD card and a USB GPS are ordered. The MacArthur HAT and sensors are deferred. The plan of 13 December listed the Pi as in transit. It has since arrived (owner, 15 December), together with the microSD card and the USB GPS. Setup is in [raspberry-pi-setup.md](raspberry-pi-setup.md).
 
