@@ -100,6 +100,10 @@ Not built. These stay parked until there is a reason to start them.
 
 The HR38 file already names the 400 Ah LiFePO4 house bank, the SmartShunt, two Victron MPPT 100/20s, the Renogy 3000 W inverter, and the 115 A alternator. House-bank current from the shunt is already on screen. A later screen can show voltage, current, and power for each source once `signalk-victron-ble` (and an alternator path, if one is measured) is publishing. The useful question is whether the bank is charging or discharging, and by how much, not a second copy of the shunt's state of charge. The Renogy DC-DC charger has no data port. Per-battery Renogy values wait on the parked Bluetooth plugin.
 
+## Autopilot power redundancy — physical resilience study
+
+[Independent autopilot power and steering resilience](docs/research/autopilot-power-redundancy.md) records the owner proposal for a separate nominal 100 Ah LiFePO4 autopilot battery, selectable house/starter-fed DC–DC charging, and alternative independent supply arrangements. AP-R01–AP-R02: high-value pre-season survey and qualified electrical design (full steering dependency paths, measured endurance, network power, charging and common-cause failures); AP-R03: separately approved installation/commissioning, June 2027 earliest vessel access; AP-R04: incremental read-only reserve monitoring, Twin/Risk capability assessment and Watchkeeper preventive advisories. Prioritize physical steering resilience over optional camera/AI hardware when allocating offshore-preparation resources. No purchase, wiring approval, new parallel software task or change to current integration, May stabilization or safety boundaries.
+
 ## Fuel
 
 About 220 L of diesel and a Racor 500 are recorded. There is no tank sender yet, so v0 does not invent a level. Fuel tracking starts when a level or a flow path exists: liters remaining, a rough burn, and a note when the Racor needs a look. Still read-only.
