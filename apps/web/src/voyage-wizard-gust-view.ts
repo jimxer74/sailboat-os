@@ -1,5 +1,5 @@
 import { hour } from "./ionian-forecast";
-import type { GustReport, PlannerWeather } from "./voyage-planner-weather";
+import type { GustReport, PlannerWeather, WindowGusts } from "./voyage-planner-weather";
 import type { GustWindow, ScenarioRow } from "./voyage-gust-replay";
 import { reasons } from "./voyage-robustness";
 
@@ -15,6 +15,17 @@ const unavailableText: Record<Extract<GustReport, { kind: "unavailable" }>["reas
 
 function utcMinute(ms: number) {
   return new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+}
+
+export function renderWindowGusts(doc: Document, sample: WindowGusts) {
+  const panel = doc.createElement("p");
+  panel.className = "gust-advisory";
+  const peak = sample.peakKn === undefined ? "Gusts unavailable" : "Sampled peak gust " + sample.peakKn.toFixed(1) + " kn";
+  panel.textContent = peak + " · " + sample.coverage +
+    (sample.lastIntervalEnd ? ". Two-day gust forecast ends " + utcMinute(sample.lastIntervalEnd) + "." : ".") +
+    (sample.retrieved ? " Retrieved " + utcMinute(sample.retrieved) + "." : "") +
+    (sample.peakKn === undefined ? "" : " Preceding-hour maxima along the planned track. Conditions between samples are unknown. Gusts do not affect ranking.");
+  return panel;
 }
 
 function describe(window: GustWindow) {

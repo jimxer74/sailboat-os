@@ -21,7 +21,7 @@ export function desktopWeather(env: {
   waitForQuota?: (until: number, signal: AbortSignal) => Promise<boolean>;
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
 }): WeatherLoader {
-  return async (points, currents, ensemble, signal) => {
+  return async (points, currents, ensemble, signal, departureWindow = false) => {
     signal.throwIfAborted();
     const refresh = env.consent();
     const empty = (message: string) => {
@@ -35,8 +35,8 @@ export function desktopWeather(env: {
       return empty("Invalid route samples. No coordinates sent.");
     const samples = points.map(({latitude,longitude}) => ({latitude,longitude}));
     // #16 measured cost per sample: wind + waves, optional currents, 40-member ensemble,
-    // and two short-horizon requests only where gust replay is supported.
-    const baseUnits = samples.length * (2 + Number(currents) + (samples.length <= 21 ? 2 : 0));
+    // Two short-horizon requests for sampled window gusts or individual replay.
+    const baseUnits = samples.length * (2 + Number(currents) + (departureWindow || samples.length <= 21 ? 2 : 0));
     // Fit a single passage without splitting the provider request.
     const omitEnsemble = ensemble && baseUnits + samples.length * 8 >= 600;
     const includeEnsemble = ensemble && !omitEnsemble;
@@ -64,7 +64,7 @@ export function desktopWeather(env: {
     };
     const load = (cacheOnly: boolean) => pairedWeather(undefined,
       { download: downloadBatch, fetch: request, now: env.now },
-      { storage: env.storage, cacheOnly, cacheKey })(samples, currents, includeEnsemble, signal);
+      { storage: env.storage, cacheOnly, cacheKey, departureWindow })(samples, currents, includeEnsemble, signal);
     try {
       let result = await load(!refresh || !!reason);
       signal.throwIfAborted();
@@ -91,6 +91,9 @@ export function desktopWeather(env: {
       env.note([reason, omitEnsemble ? "Wind ensemble skipped to fit the provider limit." : "", source + " forecast · retrieved " + new Date(retrieved).toISOString() +
         " · model issue time unknown. Coverage varies by layer.", result.diagnostic].filter(Boolean).join(" "),
         retrieved + cacheAge);
+      if (departureWindow && !result.windowGusts) {
+        return { ...result, windowGusts: () => ({ coverage: "No matching gust data" }) };
+      }
       return result;
     } catch {
       signal.throwIfAborted();

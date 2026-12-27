@@ -1,5 +1,5 @@
 import { benchWeather, selectedGusts, type MapLibreBench, type BenchSnapshot } from "./voyage-wizard-gust";
-import { plannerWeatherNote, renderGustReport } from "./voyage-wizard-gust-view";
+import { plannerWeatherNote, renderGustReport, renderWindowGusts } from "./voyage-wizard-gust-view";
 import { createPlannerWeather, type GustReport, type PlannerWeather, type WeatherLoader } from "./voyage-planner-weather";
 import type { Route } from "./voyage-planner";
 import type { Context } from "./voyage-gust-replay";
@@ -765,12 +765,12 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     paintProgress();
     $(".wz-defaults").textContent = summary?.defaultsNote ?? "";
     const selected = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
-    const report = ordinary && selected && needsWeather ? ordinaryReport(selected.id) : undefined;
+    const report = ordinary && selected && needsWeather && !selected.windowGusts ? ordinaryReport(selected.id) : undefined;
     $(".wz-source").textContent = simulated && needsWeather
       ? "Simulated bench · Synthetic weather only. " + (snapshot?.note ?? "")
       : ordinary && needsWeather && plannerWeather
         ? plannerWeatherNote(plannerWeather.source, summary?.sourceNote ?? "",
-          report?.kind === "forecast")
+          report?.kind === "forecast" || selected?.windowGusts?.peakKn !== undefined)
         : summary?.sourceNote ?? "";
     const polar = $(".wz-polar");
     polar.hidden = !summary?.polarNote;
@@ -793,7 +793,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         toggleWindBarbs,
         showWaveMarks,
         toggleWaveMarks,
-      }, gusts(selected.id, report), !!mapLibre);
+      }, selected.windowGusts ? renderWindowGusts(doc, selected.windowGusts) : gusts(selected.id, report), !!mapLibre);
     }
 
     const tracks = (summary?.cards ?? [])
@@ -903,7 +903,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
             batch = downloaded.forecasts;
           } else if (loadWeather) {
             const downloaded = await loadWeather(points, mapped.options.forecast.includeCurrents,
-              mapped.options.forecast.includeEnsemble, signal);
+              mapped.options.forecast.includeEnsemble, signal, mapped.options.search === "window");
             if (mine !== token || signal.aborted) return;
             plannerWeather = downloaded;
             batch = downloaded.forecasts.length ? downloaded.forecasts : undefined;
@@ -980,12 +980,22 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         });
         if (mine !== token || signal.aborted) return;
         const windowSummary = summarizeDepartureWindow(compared, limitsExtras);
+        const sample = plannerWeather?.windowGusts;
+        if (sample && compared.status === "compared") {
+          const now = deps.now();
+          for (const [i, { option }] of compared.highlights.entries()) {
+            windowSummary.cards[i].windowGusts = sample(option.route, args.grid.position, Date.parse(option.midnightUtc), now);
+          }
+        }
         const preview = mapLibre?.weather && compared.status === "unavailable" ? compared.preview : undefined;
         if (preview && (preview.advisory === "exceeded" || preview.wind !== null || preview.wave !== null)) {
           const review = advisorySummary(preview);
           summary = { ...windowSummary, ...ensureSelection(review), advisory: preview,
             sourceNote: windowSummary.sourceNote + " " + review.sourceNote,
             cards: review.cards.map((card, i) => ({ ...card, selected: i === 0,
+              windowGusts: sample && preview.advisory === "exceeded"
+                ? sample(preview.options[i].route, args.grid.position, Date.parse(preview.departureUtc.slice(0, 10) + "T00:00:00Z"), deps.now())
+                : sample ? { coverage: "No complete forecast route" } : undefined,
               label: "Earliest departure · review only · " + card.label })) };
         } else summary = ensureSelection(windowSummary);
         enableDefaultWeatherOverlays();

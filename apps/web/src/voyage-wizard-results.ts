@@ -87,6 +87,7 @@ export type WindMix = {
 };
 
 export type ResultCard = {
+  windowGusts?: import("./voyage-planner-weather").WindowGusts;
   id: string;
   label: string;
   selected: boolean;

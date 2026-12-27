@@ -2,6 +2,7 @@ import { cacheAge, downloadCandidateGustBatch, hour, parseFixtureGustBatch, type
 import { runGustReplay, type Context, type GustWindow } from "./voyage-gust-replay";
 import type { Route } from "./voyage-planner";
 import { reasons } from "./voyage-robustness";
+import { maxSections } from "./voyage-detour";
 
 // Only the isolated bench supplies this dependency. Never infer it from URL or storage.
 export type VoyageBench = { request: typeof fetch; now: () => number };
@@ -32,8 +33,8 @@ function compatibleRuns(primary: unknown, candidate: unknown, count: number) {
   return true;
 }
 
-export function matchGustInput(raw: unknown, points: Point[], primary: Forecast[], primaryWind: unknown, now: number) {
-  if (!raw || points.length > 21) return undefined;
+export function matchGustInput(raw: unknown, points: Point[], primary: Forecast[], primaryWind: unknown, now: number, desktopWindow = false) {
+  if (!raw || points.length > (desktopWindow ? 3 * (maxSections + 1) : 21)) return undefined;
   try {
     if (typeof raw !== "object" || !("wind" in raw) || !compatibleRuns(primaryWind, raw.wind, points.length))
       return undefined;
