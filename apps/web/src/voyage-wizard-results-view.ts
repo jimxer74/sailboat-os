@@ -971,15 +971,29 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           ...withSignal,
           window: withSignal.window,
           stepMinutes: draft.stepMinutes,
+          onProgress(done, total) {
+            if (mine === token && !signal.aborted)
+              setPhase("route", "Forecast loaded · checked " + done + " of " + total + " departure times…");
+          },
           signal,
           now: deps.now(),
         });
         if (mine !== token || signal.aborted) return;
-        summary = ensureSelection(summarizeDepartureWindow(compared, limitsExtras));
+        const windowSummary = summarizeDepartureWindow(compared, limitsExtras);
+        const preview = mapLibre?.weather && compared.status === "unavailable" ? compared.preview : undefined;
+        if (preview && (preview.advisory === "exceeded" || preview.wind !== null || preview.wave !== null)) {
+          const review = advisorySummary(preview);
+          summary = { ...windowSummary, ...ensureSelection(review), advisory: preview,
+            sourceNote: windowSummary.sourceNote + " " + review.sourceNote,
+            cards: review.cards.map((card, i) => ({ ...card, selected: i === 0,
+              label: "Earliest departure · review only · " + card.label })) };
+        } else summary = ensureSelection(windowSummary);
         enableDefaultWeatherOverlays();
         busy = false;
         progressPhase = "idle";
-        setStatus(summary.cards.length
+        setStatus(summary.advisory
+          ? "No sampled departure met all limits. Earliest departure shown for review only."
+          : summary.cards.length
           ? "Compared leave window · " + summary.cards.length + " highlighted option" + (summary.cards.length === 1 ? "" : "s") + "."
           : (summary.emptyReason ?? "No options in this window."));
         return;

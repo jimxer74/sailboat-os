@@ -21,7 +21,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const note = document.createElement("p");
   note.className = "desktop-info";
   note.setAttribute("role", "status");
-  note.textContent = "Press and hold to place your route, or load the example. Weather downloads require your permission.";
+  note.textContent = "Press and hold on the map to place your route. Weather downloads require your permission.";
   let downloadRequested = false;
   function withDownload(run: () => void) {
     downloadRequested = true;
@@ -47,6 +47,36 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const wizard = renderVoyageWizardMapLibre(document, {
     desktopWeather: desktopWeather({
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
+      waitForQuota(until, signal) {
+        clearTimeout(timer);
+        deadline = 0;
+        const status = wizard.resultsStep.querySelector<HTMLElement>(".wz-s3-status")!;
+        return new Promise<boolean>(resolve => {
+          let tick: number;
+          const finish = (ready: boolean) => {
+            clearTimeout(tick);
+            signal.removeEventListener("abort", cancel);
+            document.removeEventListener("visibilitychange", cancel);
+            resolve(ready);
+          };
+          const cancel = () => finish(false);
+          const update = () => {
+            const remaining = until - Date.now();
+            if (signal.aborted || document.hidden || !wizard.isConnected || wizard.step !== 3 ||
+                !navigator.onLine || remaining < -5000 || remaining > 90000) return cancel();
+            if (remaining <= 0) {
+              status.textContent = "Checking weather allowance…";
+              return finish(true);
+            }
+            status.textContent = "Waiting for weather allowance · " + Math.ceil(remaining / 1000) +
+              " s. Keep this page open. Back cancels the download.";
+            tick = window.setTimeout(update, Math.min(1000, remaining));
+          };
+          signal.addEventListener("abort", cancel, { once: true });
+          document.addEventListener("visibilitychange", cancel, { once: true });
+          update();
+        });
+      },
       consent() {
         const requested = enabled && downloadRequested && navigator.onLine;
         downloadRequested = false;
@@ -106,19 +136,6 @@ export function desktopPlanner(fullService = false, enabled = true) {
       return installed;
     },
   });
-  const preset = document.createElement("button");
-  preset.type = "button";
-  preset.textContent = "Load Ionian example";
-  preset.addEventListener("click", async () => {
-    if (wizard.list.points.length) {
-      note.textContent = "Clear the existing route before loading the example.";
-      return;
-    }
-    wizard.addPoint({ latitude: 38.3, longitude: 18.9 });
-    wizard.addPoint({ latitude: 38.65, longitude: 19.1 });
-    await wizard.createRoute();
-  });
-  wizard.querySelector(".wz-step1")!.prepend(preset);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
       clearTimeout(timer);
