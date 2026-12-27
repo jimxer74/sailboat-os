@@ -1,4 +1,4 @@
-import { cacheAge, downloadCandidateGustBatch, hour, parseFixtureGustBatch, type Forecast, type Point } from "./ionian-forecast";
+import { cacheAge, compatibleRuns, downloadCandidateGustBatch, hour, parseFixtureGustBatch, type Forecast, type Point } from "./ionian-forecast";
 import { runGustReplay, type Context, type GustWindow } from "./voyage-gust-replay";
 import type { Route } from "./voyage-planner";
 import { reasons } from "./voyage-robustness";
@@ -17,26 +17,10 @@ export async function benchGustInput(points: Point[], bench: VoyageBench) {
   }
 }
 
-// Keep acquisition times independent. Compare every supplied run identifier across both wind responses.
-function compatibleRuns(primary: unknown, candidate: unknown, count: number) {
-  let run: string | undefined;
-  for (const cells of [primary, candidate]) {
-    if (!Array.isArray(cells) || cells.length !== count) return false;
-    for (const cell of cells) {
-      for (const id of [cell.model_run, cell.run_id, cell.runId]) {
-        if (id === undefined) continue;
-        if (typeof id !== "string" || !id.trim() || id.length > 128 || (run && id !== run)) return false;
-        run = id;
-      }
-    }
-  }
-  return true;
-}
-
 export function matchGustInput(raw: unknown, points: Point[], primary: Forecast[], primaryWind: unknown, now: number, desktopWindow = false) {
   if (!raw || points.length > (desktopWindow ? 3 * (maxSections + 1) : 21)) return undefined;
   try {
-    if (typeof raw !== "object" || !("wind" in raw) || !compatibleRuns(primaryWind, raw.wind, points.length))
+    if (typeof raw !== "object" || !("wind" in raw) || !compatibleRuns(points.length, primaryWind, raw.wind))
       return undefined;
     const batch = parseFixtureGustBatch(raw, points, 2);
     const retrieved = primary[0].retrieved;

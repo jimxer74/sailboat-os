@@ -31,7 +31,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
   credit.className = "desktop-info";
   credit.innerHTML = 'Five-day forecast · Derived from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> / DWD ICON Global, GWAM, optional ICON-EU ensemble and Marine currents · ' +
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. ' +
-    'Two-day gusts sampled for departure comparisons where available. Individual passage replay supports up to 21 points. Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
+    (fullService && enabled ? 'Experimental five-day gusts · Tap a wind arrow for the local hourly maximum. Exact timing is uncertain. Gusts do not affect route selection. ' : 'Two-day gusts where available. ') +
+    'Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
   if (fullService && enabled) credit.prepend("Boat data is simulated. Weather comes from real forecasts. ");
   let deadline = 0;
   let timer: number | undefined;
@@ -46,6 +47,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   window.addEventListener("pageshow", expire);
   const wizard = renderVoyageWizardMapLibre(document, {
     desktopWeather: desktopWeather({
+      experimentalGusts: fullService && enabled,
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       waitForQuota(until, signal) {
         clearTimeout(timer);

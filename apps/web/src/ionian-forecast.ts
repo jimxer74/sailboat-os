@@ -9,7 +9,7 @@ export function forecastSources(points: Point[], directional = false, days: 2 | 
     waves: `https://marine-api.open-meteo.com/v1/marine?${query}&hourly=wave_height${directional ? ",wave_direction,wave_period" : ""}&models=gwam`,
   };
 }
-/** Candidate ICON Global directional URL including preceding-hour gust maxima. Live acquisition does not use this. */
+/** Candidate ICON Global directional URL including preceding-hour gust maxima. */
 export function candidateGustSources(points: Point[], days: 2 | 3 | 5 = 2) {
   const live = forecastSources(points, true, days);
   return {
@@ -297,6 +297,33 @@ export function parseBatch(raw: unknown, points: Point[], directional = false, d
   return parseForecastBatch(raw, points, directional, days, false, routeCells);
 }
 
+// Keep acquisition times independent. Compare every supplied run identifier across wind responses.
+export function compatibleRuns(count: number, ...batches: unknown[]) {
+  let run: string | undefined;
+  for (const cells of batches) {
+    if (!Array.isArray(cells) || cells.length !== count) return false;
+    for (const cell of cells) {
+      for (const id of [cell.model_run, cell.run_id, cell.runId]) {
+        if (id === undefined) continue;
+        if (typeof id !== "string" || !id.trim() || id.length > 128 || (run && id !== run)) return false;
+        run = id;
+      }
+    }
+  }
+  return true;
+}
+
+/** Separate from ordinary reloads and qualified two-day scenario replay. */
+export function parseDesktopGustBatch(raw: unknown, points: Point[]) {
+  if (!raw || typeof raw !== "object" || !("windSource" in raw) ||
+      raw.windSource !== candidateGustSources(points, 5).wind) throw Error("Unexpected desktop gust source");
+  const parsed = parseForecastBatch(raw, points, true, 5, true, true);
+  if (!("wind" in raw) || !compatibleRuns(points.length, raw.wind)) {
+    for (const cell of parsed) cell.gust = gustUnknown(cell.wind, cell.retrieved, String(raw.windSource));
+  }
+  return parsed;
+}
+
 /** Fixture/test parser. Candidate gust caches stay off the ordinary PWA reload path. */
 export function parseFixtureGustBatch(raw: unknown, points: Point[], days: 2 | 3 | 5 = 2): Forecast[] {
   return parseForecastBatch(raw, points, true, days, true);
@@ -312,8 +339,9 @@ export function parseForecast(raw: unknown): Forecast {
   return parseBatch(raw, [centre])[0];
 }
 
-export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2, allowPartial = false, routeCells = false) {
-  const urls = forecastSources(points, directional, days);
+export async function downloadBatch(points: Point[], request = fetch, clock = Date.now, directional = false, includeCurrents = false, includeEnsemble = false, days: 2 | 3 | 5 = 2, allowPartial = false, routeCells = false, desktopGusts = false) {
+  if (desktopGusts && (!routeCells || !directional || days !== 5)) throw Error("Invalid desktop gust request");
+  const urls = desktopGusts ? candidateGustSources(points, 5) : forecastSources(points, directional, days);
   const signal = AbortSignal.timeout(12000);
   async function get(url: string) {
     const response = await request(url, { signal, credentials: "omit", cache: "no-store", referrerPolicy: "no-referrer" });
@@ -328,7 +356,7 @@ export async function downloadBatch(points: Point[], request = fetch, clock = Da
     currentSource: includeCurrents ? urls.currents : undefined, currents };
   let forecasts: Forecast[];
   try {
-    forecasts = parseBatch(raw, points, directional, days, routeCells);
+    forecasts = desktopGusts ? parseDesktopGustBatch(raw, points) : parseBatch(raw, points, directional, days, routeCells);
   } catch (error) {
     if (!allowPartial) throw error;
     // Keep independently validated columns from this live request. Empty

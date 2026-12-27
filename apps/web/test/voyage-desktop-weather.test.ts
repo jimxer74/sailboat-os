@@ -141,9 +141,86 @@ test("desktop window shows sampled gusts on highlighted and review-only routes",
     for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
     assert.ok(!view.busy, view.status);
     assert.match(view.querySelector(".gust-advisory")?.textContent ?? "", /Sampled peak gust 18.0 kn/);
+    const arrow = view.querySelector(".wz-wind-arrow-wrap");
+    assert.ok(arrow);
+    const enter = new document.defaultView.Event("keydown", { bubbles: true });
+    Object.defineProperty(enter, "key", { value: "Enter" });
+    arrow.dispatchEvent(enter);
+    assert.match(view.querySelector(".wz-wind-callout")?.textContent ?? "", /gust 18.0 kn.*Hour ending .* UTC/);
     assert.equal(view.status.includes("review only"), maxWindKn === "5");
   }
   assert.equal(urls.length,8);
+});
+
+test("experimental desktop gusts use the matching hour on day five, including offline and missing intervals", async () => {
+  const { env, urls, b } = setup();
+  const request = env.request;
+  const area = await corridor({ latitude: 39.515, longitude: 19.78 }, { latitude: 39.866, longitude: 18.47 });
+  const cells = samplingPoints(area.position);
+  env.request = async (input, init) => {
+    const response = await request(input, init);
+    if (!String(input).includes("wind_gusts_10m")) return response;
+    const data = await response.json();
+    for (const cell of data) cell.hourly.wind_gusts_10m = cell.hourly.time.map((_: number, i: number) => i === 100 ? null : i / 5);
+    return Response.json(data);
+  };
+  const now = b.now();
+  for (const download of [true, false]) {
+    const load = desktopWeather({ ...env, experimentalGusts: true, consent: () => download });
+    const weather = await load(cells, false, false, signal, download);
+    assert.equal(urls.length, 2);
+    assert.equal(urls.filter(u => u.includes("wind_gusts_10m") && u.includes("forecast_days=5")).length, 1);
+    const trip = await planPassage(area, { weather: "forecast", batch: weather.forecasts,
+      departure: { utc: new Date(now + 97 * 3600000).toISOString() }, now,
+      propulsion: { kind: "fixed", motorKn: 5 }, windLimit: 30, waveLimit: 3 });
+    const sample = weather.windowGusts!(trip.route, area.position, Date.parse(trip.midnightUtc), now);
+    assert.match(sample.coverage, /Incomplete/);
+    assert.equal(sample.days, 5);
+    assert.equal(sample.peakKn, Math.ceil(96 + trip.route.arrival) / 5);
+    for (const [i, leg] of trip.route.legs.entries()) {
+      const end = 96 + Math.ceil((leg.start + leg.end) / 2);
+      assert.equal(sample.legs?.[i]?.kn, end === 100 ? undefined : end / 5);
+    }
+    assert.ok(sample.legs?.some(v => !v));
+  }
+  assert.equal((await desktopWeather({ ...env, consent: () => false })(cells,false,false,signal,true)).forecasts.length,0);
+});
+
+test("conflicting model IDs suppress experimental gusts on download and reload without discarding wind", async () => {
+  const { env, urls, b } = setup();
+  const request = env.request;
+  env.request = async (input, init) => {
+    const response = await request(input, init);
+    if (!String(input).includes("wind_gusts_10m")) return response;
+    const data = await response.json();
+    data[0].model_run = "A";
+    data[1].run_id = "B";
+    return Response.json(data);
+  };
+  for (const download of [true, false]) {
+    const load = desktopWeather({ ...env, experimentalGusts: true, consent: () => download });
+    const weather = await load(points, false, false, signal, true);
+    assert.equal(weather.forecasts[0].wind.values.get(b.now()), 10);
+    assert.equal(weather.forecasts[0].waves.values.size, 120);
+    assert.ok(weather.forecasts.every(cell => cell.gust?.quality === "unknown"));
+    assert.equal(urls.length, 2);
+  }
+});
+
+test("individual desktop passage keeps replay and supplies arrow gusts without extra downloads on click", async () => {
+  const { env, urls, b } = setup();
+  const { document } = parseHTML("<html></html>");
+  const view = renderResultsStep(document, {
+    ...defaultResultsDeps(), loadLand: async () => [], now: b.now,
+  }, { weather: desktopWeather({ ...env, experimentalGusts: true }) });
+  view.enter({ settings: { ...defaultSettings(b.now(), "UTC"), ensemble: false, currents: false }, grid });
+  for (let i = 0; i < 800 && view.busy; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  assert.ok(!view.busy, view.status);
+  assert.match(view.querySelector(".gust-advisory")?.textContent ?? "", /Experimental five-day/);
+  assert.match(view.querySelector(".gust-advisory details")?.textContent ?? "", /Two-day gust scenario replay/);
+  assert.equal(view.summary?.cards[0].winds?.peakGustKn, 18);
+  assert.equal(view.summary?.cards[0].mapPaint?.windBarbs[0].gustKn, 18);
+  assert.equal(urls.length,4);
 });
 
 test("Desktop weather fails closed on cancellation, denied storage and provider errors", async () => {

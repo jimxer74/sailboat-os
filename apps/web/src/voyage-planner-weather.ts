@@ -17,6 +17,8 @@ export type PlannerWeather = {
 
 export type WeatherDeps = { download: typeof downloadBatch; fetch: typeof fetch; now: () => number };
 export type WindowGusts = {
+  days?: 2 | 5;
+  legs?: ({ kn: number; endUtc: string } | undefined)[];
   peakKn?: number;
   coverage: string;
   lastIntervalEnd?: number;

@@ -18,13 +18,13 @@ function utcMinute(ms: number) {
 }
 
 export function renderWindowGusts(doc: Document, sample: WindowGusts) {
-  const panel = doc.createElement("p");
+  const panel = doc.createElement("section");
   panel.className = "gust-advisory";
   const peak = sample.peakKn === undefined ? "Gusts unavailable" : "Sampled peak gust " + sample.peakKn.toFixed(1) + " kn";
   panel.textContent = peak + " · " + sample.coverage +
-    (sample.lastIntervalEnd ? ". Two-day gust forecast ends " + utcMinute(sample.lastIntervalEnd) + "." : ".") +
+    (sample.lastIntervalEnd ? (sample.days === 5 ? ". Experimental five-day gust forecast ends " : ". Two-day gust forecast ends ") + utcMinute(sample.lastIntervalEnd) + "." : ".") +
     (sample.retrieved ? " Retrieved " + utcMinute(sample.retrieved) + "." : "") +
-    (sample.peakKn === undefined ? "" : " Preceding-hour maxima along the planned track. Conditions between samples are unknown. Gusts do not affect ranking.");
+    (sample.peakKn === undefined ? "" : " Preceding-hour maxima along the planned track. Exact timing and conditions between samples are unknown. Gusts do not affect ranking or safety limits.");
   return panel;
 }
 

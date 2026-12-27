@@ -1,10 +1,10 @@
 import { maxSections } from "./voyage-detour";
 import {
-  cacheAge, candidateGustSources, forecastSources, hour, parseBatch, type Forecast, type Point,
+  bindExpectedGustBatch, cacheAge, candidateGustSources, forecastSources, hour, parseBatch, parseDesktopGustBatch, type Forecast, type Point,
 } from "./ionian-forecast";
 import { matchGustInput } from "./voyage-gust-advisory";
 import { assessRouteGustExposure } from "./voyage-gust-exposure";
-import { samplingPoints } from "./voyage-weather";
+import { nearestWindForecast, samplingPoints } from "./voyage-weather";
 import { boundedPoints, runGustReplay } from "./voyage-gust-replay";
 import type { GustReport, PlannerWeather, WeatherDeps, WeatherLoader } from "./voyage-planner-weather";
 
@@ -105,7 +105,7 @@ function checkCells(raw: unknown, points: Point[], start: number, slots: number,
   }
 }
 
-function primaryBatch(primary: Record<string, unknown>, points: Point[], currents: boolean, ensemble: boolean, now: number, routeCells = false) {
+function primaryBatch(primary: Record<string, unknown>, points: Point[], currents: boolean, ensemble: boolean, now: number, routeCells = false, desktopGusts = false) {
   if (primary.simulated !== undefined || primary.simulatedBench !== undefined || typeof primary.retrieved !== "number" ||
       !Number.isSafeInteger(now) || !Number.isSafeInteger(primary.retrieved) ||
       primary.retrieved > now || now - primary.retrieved >= cacheAge ||
@@ -116,7 +116,7 @@ function primaryBatch(primary: Record<string, unknown>, points: Point[], current
   checkCells(primary.waves, points, start, 120, routeCells);
   if (currents) checkCells(primary.currents, points, start, 120, routeCells);
   if (ensemble) checkCells(primary.ensemble, points, start, 120, routeCells);
-  const forecasts = parseBatch(primary, points, true, 5, routeCells);
+  const forecasts = desktopGusts ? parseDesktopGustBatch(primary, points) : parseBatch(primary, points, true, 5, routeCells);
   return { forecasts, wind: primary.wind, start };
 }
 
@@ -130,26 +130,44 @@ function bind(candidate: unknown, points: Point[], primary: ReturnType<typeof pr
   return input;
 }
 
+export function sampledGusts(input: Input, days: 2 | 5): NonNullable<PlannerWeather["windowGusts"]> {
+  const lastIntervalEnd = input.start + (days * 24 - 1) * hour;
+  return (route, locate, midnight, now) => {
+    if (!Number.isSafeInteger(now) || now < input.gustTime || now - input.retrieved >= cacheAge)
+      return { coverage: "Expired forecast" };
+    const meta = { days, retrieved: input.gustTime, lastIntervalEnd };
+    if (!Number.isSafeInteger(midnight) || midnight < input.start ||
+        (locate.levels ?? 12) > 2 * maxSections ||
+        !bindExpectedGustBatch(input.batch, candidateGustSources(samplingPoints(locate), days).wind).ok)
+      return { coverage: "Incompatible forecast" };
+    if (midnight + route.departure * hour >= lastIntervalEnd)
+      return { ...meta, coverage: days === 2 ? "Outside two-day forecast" : "Outside five-day forecast" };
+    const sample = assessRouteGustExposure(route, input.batch, midnight, locate);
+    if (sample.peakKn === undefined) return { ...meta, coverage: "No usable samples" };
+    const incomplete = sample.unmapped || sample.covered < sample.required || midnight + route.arrival * hour > lastIntervalEnd;
+    const legs = route.legs.map((leg, i) => {
+      if (leg.end <= leg.start) return;
+      const from = i ? route.legs[i - 1].endPoint : { row: 0, lane: 4 };
+      const at = locate((from.row + leg.endPoint.row) / 2, (from.lane + leg.endPoint.lane) / 2);
+      const cell = nearestWindForecast(input.batch, at);
+      const gust = cell?.gust;
+      if (!cell || !gust || (gust.quality !== "known" && gust.quality !== "partial") ||
+          gust.latitude !== cell.wind.latitude || gust.longitude !== cell.wind.longitude) return;
+      const end = midnight + Math.ceil((leg.start + leg.end) / 2) * hour;
+      const kn = gust.values.get(end);
+      if (kn == null || !Number.isFinite(kn) || kn < 0 || end > lastIntervalEnd) return;
+      return { kn, endUtc: new Date(end).toISOString().slice(5, 16).replace("T", " ") + " UTC" };
+    });
+    return { ...meta, legs, peakKn: sample.peakKn,
+      coverage: (incomplete ? "Incomplete · " : "Sampled · ") + sample.covered + "/" + sample.required + " cell-hours" };
+  };
+}
+
 function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["source"], desktopWindow = false): PlannerWeather {
   const lastIntervalEnd = input.start + 47 * hour;
   return {
     forecasts, source, expiresAt: input.retrieved + cacheAge,
-    windowGusts: !desktopWindow ? undefined : (route, locate, midnight, now) => {
-      if (!Number.isSafeInteger(now) || now < input.gustTime || now - input.retrieved >= cacheAge)
-        return { coverage: "Expired forecast" };
-      const meta = { retrieved: input.gustTime, lastIntervalEnd };
-      if (!Number.isSafeInteger(midnight) || midnight < input.start ||
-          (locate.levels ?? 12) > 2 * maxSections ||
-          input.batch[0].gust?.source !== candidateGustSources(samplingPoints(locate), 2).wind)
-        return { coverage: "Incompatible forecast" };
-      if (midnight + route.departure * hour >= lastIntervalEnd)
-        return { ...meta, coverage: "Outside two-day forecast" };
-      const sample = assessRouteGustExposure(route, input.batch, midnight, locate);
-      if (sample.peakKn === undefined) return { ...meta, coverage: "No usable samples" };
-      const incomplete = sample.unmapped || sample.covered < sample.required || midnight + route.arrival * hour > lastIntervalEnd;
-      return { ...meta, peakKn: sample.peakKn,
-        coverage: (incomplete ? "Incomplete · " : "Sampled · ") + sample.covered + "/" + sample.required + " cell-hours" };
-    },
+    windowGusts: desktopWindow ? sampledGusts(input, 2) : undefined,
     report(route, context, midnight, now) {
       if (!Number.isSafeInteger(now) || now < input.gustTime || now - input.retrieved >= cacheAge)
         return { kind: "unavailable", reason: "expired" };
@@ -171,7 +189,7 @@ function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["sou
 }
 
 /** Internal provider adapter. Only the gated planner entry chooses a transport. */
-export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, options?: { cacheKey: string; cacheOnly: boolean; storage: Storage; departureWindow?: boolean }): WeatherLoader {
+export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, options?: { cacheKey: string; cacheOnly: boolean; storage: Storage; departureWindow?: boolean; desktopGusts?: boolean }): WeatherLoader {
   const storageKey = options?.cacheKey ?? cacheKey;
   let memory: string | undefined;
   let generation = 0;
@@ -190,8 +208,9 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
           !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180) return unavailable("incompatible");
     }
     points = points.map(({ latitude, longitude }) => ({ latitude, longitude }));
+    const desktopGusts = options?.desktopGusts === true;
     const window = options?.departureWindow === true;
-    const eligible = points.length >= 2 && (window || points.length <= maxCells);
+    const eligible = points.length >= 2 && (desktopGusts ? !window && points.length <= maxCells : window || points.length <= maxCells);
     const key = JSON.stringify([points, currents, ensemble]);
 
     function restore(source: "cached" | "retained"): PlannerWeather | undefined {
@@ -206,18 +225,18 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
         const retrieved = decoded.retrieved;
         if (source === "cached" && Number.isSafeInteger(retrieved) && now - retrieved >= cacheAge)
           return unavailable("expired");
-        const primary = primaryBatch(decoded, points, currents, ensemble, now, !!options);
+        const primary = primaryBatch(decoded, points, currents, ensemble, now, !!options, desktopGusts);
         if (!eligible || !saved.candidate) return unavailable(eligible ? "missing" : "unsupported", primary.forecasts, source);
         try {
           const input = bind(saved.candidate, points, primary, now, window);
-          if (input) return paired(primary.forecasts, input, source, window);
+          if (input) return paired(primary.forecasts, input, source, !!options);
         } catch { /* Corrupt gusts must not erase independently valid primary data. */ }
         if (source === "cached") return unavailable("incompatible", primary.forecasts, source);
       } catch { return; }
     }
 
     if (offline) return ((eligible || options) && restore("cached")) || unavailable("offline");
-    const urls = forecastSources(points, true, 5);
+    const urls = desktopGusts ? candidateGustSources(points, 5) : forecastSources(points, true, 5);
     const candidate = candidateGustSources(points, 2);
     const allowed = new Map([[urls.wind, MiB], [urls.waves, MiB]]);
     if (eligible) {
@@ -230,7 +249,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     const request = boundedFetch(deps.fetch, allowed, signal, message => { problem ??= message; });
     let primary: Awaited<ReturnType<typeof deps.download>>;
     try {
-      primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true, !!options);
+      primary = await deps.download(points, request, deps.now, true, currents, ensemble, 5, true, !!options, desktopGusts);
     } catch (error) {
       check();
       const prior = (eligible || options) && restore("retained");
@@ -252,9 +271,9 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
     }
     if (!primary.serialized || primary.serialized.length > maxStoredChars) return fallback("missing", "Incomplete or oversized primary forecast.");
     try {
-      const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now(), !!options);
+      const parsed = primaryBatch(JSON.parse(primary.serialized), points, currents, ensemble, deps.now(), !!options, desktopGusts);
       validPrimary = true;
-      if (!eligible) return fallback("unsupported", "Gust replay supports up to 21 samples. Try a shorter passage.");
+      if (!eligible) return fallback("unsupported", desktopGusts ? "" : "Gust replay supports up to 21 samples. Try a shorter passage.");
       const timeout = AbortSignal.timeout(12000);
       const get = async (url: string) => (await request(url, { signal: timeout })).json();
       const [wind, waves] = await Promise.all([get(candidate.wind), get(candidate.waves)]);
@@ -268,7 +287,7 @@ export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, opti
         memory = raw;
         try { (options?.storage ?? doc?.defaultView?.localStorage)?.setItem(storageKey, raw); } catch { /* Memory remains usable. */ }
       }
-      return paired(primary.forecasts, input, "paired", window);
+      return paired(primary.forecasts, input, "paired", !!options);
     } catch (error) {
       check();
       return fallback("incompatible", diagnostic(error));

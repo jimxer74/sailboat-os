@@ -105,6 +105,12 @@ test("Wind arrows overlay is independent of colour mode and sits off the track",
   wraps[0].dispatchEvent(enter);
   assert.ok(map.element.querySelector(".wz-wind-callout"));
   assert.match(map.element.querySelector(".wz-wind-callout")!.textContent!, /8 kn · gusts —/);
+  map.setWaveMarks([{ at: { latitude: 39.1, longitude: 20.4 }, courseDeg: 315, fromDeg: 45,
+    towardDeg: 225, meters: 1.5, color: "blue", label: "waves" }]);
+  const xy = (selector: string) => map.element.querySelector(selector)!.getAttribute("transform")!
+    .slice("translate(".length, -1).split(" ").map(Number);
+  const wind = xy('[data-wind-arrow="0"]'), wave = xy('[data-wave-mark="0"]');
+  assert.ok(Math.hypot(wind[0] - wave[0], wind[1] - wave[1]) > 32);
   map.setColoring(undefined);
   assert.equal(map.element.querySelectorAll(".wz-wind-arrow-wrap").length, 2);
 });

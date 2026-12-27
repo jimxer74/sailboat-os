@@ -1,6 +1,6 @@
 import { cacheAge, downloadBatch, hour } from "./ionian-forecast";
 import { maxSections } from "./voyage-detour";
-import { pairedWeather } from "./voyage-gust-provider";
+import { pairedWeather, sampledGusts } from "./voyage-gust-provider";
 import type { WeatherLoader } from "./voyage-planner-weather";
 
 const cacheKey = "sailboat-dev-route-pair-v2";
@@ -17,6 +17,7 @@ export async function desktopBudget(units: number, cooldown: number, signal?: Ab
 }
 
 export function desktopWeather(env: {
+  experimentalGusts?: boolean;
   storage: Storage; budget: typeof desktopBudget; request: typeof fetch; now: () => number;
   waitForQuota?: (until: number, signal: AbortSignal) => Promise<boolean>;
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
@@ -35,8 +36,11 @@ export function desktopWeather(env: {
       return empty("Invalid route samples. No coordinates sent.");
     const samples = points.map(({latitude,longitude}) => ({latitude,longitude}));
     // #16 measured cost per sample: wind + waves, optional currents, 40-member ensemble,
-    // Two short-horizon requests for sampled window gusts or individual replay.
-    const baseUnits = samples.length * (2 + Number(currents) + (departureWindow || samples.length <= 21 ? 2 : 0));
+    // Five-day gusts ride in the existing wind request. Reserve two additional
+    // calls only for separate short-horizon replay or the legacy gust pair.
+    const desktopGusts = env.experimentalGusts === true;
+    const replayPair = desktopGusts ? !departureWindow && samples.length <= 21 : departureWindow || samples.length <= 21;
+    const baseUnits = samples.length * (2 + Number(currents) + (replayPair ? 2 : 0));
     // Fit a single passage without splitting the provider request.
     const omitEnsemble = ensemble && baseUnits + samples.length * 8 >= 600;
     const includeEnsemble = ensemble && !omitEnsemble;
@@ -64,7 +68,8 @@ export function desktopWeather(env: {
     };
     const load = (cacheOnly: boolean) => pairedWeather(undefined,
       { download: downloadBatch, fetch: request, now: env.now },
-      { storage: env.storage, cacheOnly, cacheKey, departureWindow })(samples, currents, includeEnsemble, signal);
+      { storage: env.storage, cacheOnly, cacheKey: desktopGusts ? "sailboat-dev-route-gusts-v3" : cacheKey,
+        departureWindow, desktopGusts })(samples, currents, includeEnsemble, signal);
     try {
       let result = await load(!refresh || !!reason);
       signal.throwIfAborted();
@@ -91,6 +96,10 @@ export function desktopWeather(env: {
       env.note([reason, omitEnsemble ? "Wind ensemble skipped to fit the provider limit." : "", source + " forecast · retrieved " + new Date(retrieved).toISOString() +
         " · model issue time unknown. Coverage varies by layer.", result.diagnostic].filter(Boolean).join(" "),
         retrieved + cacheAge);
+      if (desktopGusts) {
+        const start = Math.floor(retrieved / (24 * hour)) * 24 * hour;
+        return { ...result, windowGusts: sampledGusts({ batch: result.forecasts, start, retrieved, gustTime: retrieved }, 5) };
+      }
       if (departureWindow && !result.windowGusts) {
         return { ...result, windowGusts: () => ({ coverage: "No matching gust data" }) };
       }

@@ -230,9 +230,13 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
           "<title>" + m.kind + "</title></g>";
       }).join("")
       : "";
-    const barbs = windBarbs?.length
-      ? windBarbs.map((b, i) => windBarbSvg(pr, b, i, selectedWindArrow === i)).join("")
-      : "";
+    let activeWind = "";
+    const barbs = windBarbs?.map((b, i) => {
+      const arrow = windBarbSvg(pr, b, i, selectedWindArrow === i, view.w, view.h);
+      if (selectedWindArrow !== i) return arrow;
+      activeWind = arrow;
+      return "";
+    }).join("") ?? "";
     const ripples = waveMarks?.length
       ? waveMarks.map((m, i) => waveMarkSvg(pr, m, i, selectedWaveMark === i)).join("")
       : "";
@@ -253,7 +257,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const markers = ends && ends.length >= 2
       ? endMarker(pr, ends[0], "A") + endMarker(pr, ends[ends.length - 1], "B")
       : "";
-    features.innerHTML = lines + colored + barbs + ripples + turns + markers + labels;
+    features.innerHTML = lines + colored + barbs + ripples + turns + markers + labels + activeWind;
   }
 
   function syncChrome() {
@@ -261,7 +265,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const drawable = tracks.filter(t => t.positions.length >= 2);
     const selected = tracks.find(t => t.selected);
     const colorSelected = !!(coloring?.segments.length && selected);
-    const barbNote = windBarbs?.length ? " · wind arrows (toward route · tip = blow · tap for speed)" : "";
+    const barbNote = windBarbs?.length ? " · wind arrows (tap for wind and gusts)" : "";
     const waveNote = waveMarks?.length ? " · wave arrows (open chevron · tip = travel · tap for metres)" : "";
     hint.textContent = !drawable.length
       ? "No route geometry to show yet"
@@ -421,6 +425,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
   return {
     element: frame,
     setTracks(next: OptionTrack[], refit = false) {
+      if (refit || tracks.find(t => t.selected)?.id !== next.find(t => t.selected)?.id) selectedWindArrow = undefined;
       const sameIds = tracks.length === next.length && tracks.every((t, i) => t.id === next[i]?.id);
       tracks = next.map(t => ({ ...t, positions: t.positions.map(p => ({ ...p })) }));
       if (!sameIds || refit) {
@@ -496,6 +501,8 @@ function windBarbSvg(
   barb: WindBarbMark,
   index: number,
   selected: boolean,
+  width: number,
+  height: number,
 ) {
   const s = 14;
   const rad = (barb.courseDeg * Math.PI) / 180;
@@ -511,18 +518,23 @@ function windBarbSvg(
   const notch = (s * 0.12).toFixed(1);
   const speed = Math.round(barb.kn) + " kn";
   const gust = barb.gustKn !== undefined && Number.isFinite(barb.gustKn)
-    ? Math.round(barb.gustKn) + " kn gust"
+    ? "gust " + barb.gustKn.toFixed(1) + " kn"
     : "gusts —";
   const calloutText = speed + " · " + gust;
+  const time = barb.gustEndUtc ? "Hour ending " + barb.gustEndUtc : "";
+  const box = Math.max(100, calloutText.length * 7 + 16, time.length * 7 + 16);
+  const dx = Math.max(5, Math.min(+x + 16, width - box - 5)) - +x;
+  const dy = +y < 65 ? 16 : -(time ? 54 : 38);
+  const top = Math.max(4, Math.min(+y + dy, height - 42)) - +y;
   const callout = selected
-    ? '<g class="wz-wind-callout" transform="translate(16 -6)">' +
-      '<rect x="-4" y="-11" width="' + Math.max(72, calloutText.length * 6.2 + 8).toFixed(0) +
-      '" height="18" rx="4"/>' +
-      '<text x="4" y="2">' + escapeText(calloutText) + "</text></g>"
+    ? '<g class="wz-wind-callout" transform="translate(' + dx + ' ' + top + ')">' +
+      '<rect width="' + box + '" height="' + (time ? 38 : 22) + '" rx="4"/>' +
+      '<text x="7" y="15">' + escapeText(calloutText) + "</text>" +
+      (time ? '<text x="7" y="30">' + escapeText(time) + "</text>" : "") + "</g>"
     : "";
   return '<g class="wz-wind-arrow-wrap" data-wind-arrow="' + index +
     '" tabindex="0" role="button" aria-pressed="' + String(selected) +
-    '" aria-label="Wind ' + escapeAttr(speed) + (selected ? ", details shown" : ", show speed") +
+    '" aria-label="Wind ' + escapeAttr(calloutText + (time ? ", " + time : "")) + (selected ? ", details shown" : ", show details") +
     '" transform="translate(' + x + " " + y + ')">' +
     '<g class="wz-wind-arrow" transform="rotate(' + barb.towardDeg.toFixed(1) +
     ')" style="color:' + escapeAttr(barb.color) + '">' +
@@ -533,7 +545,8 @@ function windBarbSvg(
 }
 
 /** Screen-space offset for wave arrows (further out than wind arrows). */
-const WAVE_MARK_OFFSET_PX = 30;
+// Keep both 16 px hit targets distinct when wind and waves arrive from the same side.
+const WAVE_MARK_OFFSET_PX = WIND_ARROW_OFFSET_PX + 34;
 
 /**
  * Open double-chevron wave arrow — tip points where waves travel (towardDeg).
