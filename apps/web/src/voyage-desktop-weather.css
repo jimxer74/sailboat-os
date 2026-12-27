@@ -1,7 +1,11 @@
 .desktop-info { margin: .5rem auto; max-width: 80rem; line-height: 1.5; }
 .desktop-info a { color: var(--sail); }
-.desktop-consent { display: block; padding: 1rem; border: 1px solid var(--sail); border-radius: .6rem; margin-block: 1rem; }
-.desktop-consent input { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+.voyage-wizard .wz-actions .desktop-download:not(:disabled), .voyage-wizard .desktop-refresh:not(:disabled) {
+  background: var(--sail); color: var(--bg); font-weight: 700;
+}
+.desktop-refresh { min-height: 44px; padding: .5rem .85rem; border-radius: .5rem; border: 1px solid var(--line); cursor: pointer; }
+.voyage-wizard .desktop-download[hidden], .voyage-wizard .desktop-refresh[hidden] { display: none; }
+@media (max-width: 36rem) { .wz-actions2 .desktop-download { flex: 1 0 100%; } }
 html[data-desktop-weather] #app .wz-packs, html[data-desktop-weather] #app .wz-flag a {display:none}
 
 html[data-desktop-weather] #app > header { display: block; color: #172436; background: #ffe599; padding: .7rem; font-weight: 700; text-align: center; }
