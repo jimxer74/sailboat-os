@@ -18,6 +18,7 @@ export async function desktopBudget(units: number, cooldown: number, signal?: Ab
 
 export function desktopWeather(env: {
   storage: Storage; budget: typeof desktopBudget; request: typeof fetch; now: () => number;
+  waitForQuota?: (until: number, signal: AbortSignal) => Promise<boolean>;
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
 }): WeatherLoader {
   return async (points, currents, ensemble, signal) => {
@@ -36,20 +37,21 @@ export function desktopWeather(env: {
     // #16 measured cost per sample: wind + waves, optional currents, 40-member ensemble,
     // and two short-horizon requests only where gust replay is supported.
     const baseUnits = samples.length * (2 + Number(currents) + (samples.length <= 21 ? 2 : 0));
-    // Fit a single passage, never split or retry around a rolling quota refusal.
+    // Fit a single passage without splitting the provider request.
     const omitEnsemble = ensemble && baseUnits + samples.length * 8 >= 600;
     const includeEnsemble = ensemble && !omitEnsemble;
     const units = baseUnits + (includeEnsemble ? samples.length * 8 : 0);
     let reason = "";
-    if (refresh) {
+    async function reserve() {
       try {
-        reason = await env.budget(units, 0, signal);
+        return await env.budget(units, 0, signal);
       } catch {
         signal.throwIfAborted();
-        reason = "Cannot verify weather quota. Check the local service and clock.";
+        return "Cannot verify weather quota. Check the local service and clock.";
       }
     }
-    const cacheOnly = !refresh || !!reason;
+    if (refresh) reason = await reserve();
+    signal.throwIfAborted();
     const request: typeof fetch = async (url, init) => {
       const response = await env.request(url, init);
       if (response.status === 429) {
@@ -60,14 +62,29 @@ export function desktopWeather(env: {
       }
       return response;
     };
-    const load = pairedWeather(undefined, { download: downloadBatch, fetch: request, now: env.now },
-      { storage: env.storage, cacheOnly, cacheKey });
+    const load = (cacheOnly: boolean) => pairedWeather(undefined,
+      { download: downloadBatch, fetch: request, now: env.now },
+      { storage: env.storage, cacheOnly, cacheKey })(samples, currents, includeEnsemble, signal);
     try {
-      const result = await load(samples, currents, includeEnsemble, signal);
+      let result = await load(!refresh || !!reason);
+      signal.throwIfAborted();
+      // Only a short local reservation delay can queue the first download.
+      // Prefer a fresh match immediately. Never retry a provider response.
+      const localLimit = /^Weather limit reached\. Try again after (\S+)\.$/.exec(reason);
+      const until = localLimit ? Date.parse(localLimit[1]) : NaN;
+      const delay = until - env.now();
+      if (!result.forecasts.length && env.waitForQuota && delay > 0 && delay <= 86000) {
+        const ready = await env.waitForQuota(until, signal);
+        signal.throwIfAborted();
+        if (!ready) return empty("Weather download cancelled. Return to this page and choose Download weather.");
+        reason = await reserve();
+        signal.throwIfAborted();
+        if (!reason) result = await load(false);
+      }
       signal.throwIfAborted();
       const retrieved = result.forecasts[0]?.retrieved;
       if (!retrieved) return empty(reason || result.diagnostic ||
-        (cacheOnly ? "No fresh saved forecast matches this route and weather selection. Download weather below or go back and turn off weather routing for a timing estimate."
+        (!refresh ? "No fresh saved forecast matches this route and weather selection. Download weather below or go back and turn off weather routing for a timing estimate."
           : "No usable forecast. Check connectivity and provider availability."));
       const source = result.source === "retained" ? "Refresh incomplete. Using saved" :
         result.source === "cached" ? "Saved" : "Downloaded";

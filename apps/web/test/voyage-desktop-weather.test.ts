@@ -148,6 +148,38 @@ test("a distant coastal wave cell is excluded without losing the other forecasts
   assert.equal(urls.length, 6);
 });
 
+test("a short local quota wait reserves once more before the first download, with no background retries", async () => {
+  const { env, urls, b } = setup();
+  const wide = Array.from({ length: 45 }, (_, i) => ({ latitude: 38 + i * .001, longitude: 19 }));
+  assert.equal(await env.budget(495, 0), "");
+  let waits = 0;
+  const load = desktopWeather({ ...env, waitForQuota: async until => {
+    waits++;
+    assert.equal(urls.length, 0);
+    assert.equal(until - b.now(), 85000);
+    b.advance(85000);
+    return true;
+  } });
+  assert.equal((await load(wide,true,true,signal)).forecasts.length,45);
+  assert.equal(urls.length, 4);
+  assert.equal((await load(wide,true,true,signal)).source,"cached");
+  assert.equal(waits, 1);
+  assert.equal(urls.length, 4);
+});
+
+test("cancelled or blocked reservations never send a route", async () => {
+  const { env, urls, b } = setup();
+  const limited = () => Promise.resolve("Weather limit reached. Try again after " + new Date(b.now()+5000).toISOString() + ".");
+  for (const ready of [false, true]) {
+    const load = desktopWeather({ ...env, budget: limited, waitForQuota: async () => ready });
+    assert.equal((await load(points,true,true,signal)).forecasts.length, 0);
+  }
+  const control = new AbortController();
+  const load = desktopWeather({ ...env, budget: limited, waitForQuota: async () => { control.abort(); return true; } });
+  await assert.rejects(load(points,true,true,control.signal), { name: "AbortError" });
+  assert.equal(urls.length, 0);
+});
+
 test("malformed coordinates, budget corruption and cross-layer mismatch fail closed", async () => {
   const { env, urls } = setup();
   const load = desktopWeather(env);
