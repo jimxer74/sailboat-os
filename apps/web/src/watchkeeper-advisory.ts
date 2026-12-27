@@ -273,6 +273,12 @@ export type AdvisoryProvenance = {
 export type AdvisoryRecord = {
   id: string;
   seq: number;
+  /**
+   * Material-change counter for this advisory. Starts at 0 on `opened`, increments by 1 on every
+   * update where `signature()` changes. Stable across updates within the same `nowMs` (where
+   * `updatedAtMs` would collide), so consumers can safely bind decisions to a specific revision.
+   */
+  revision: number;
   kind: AdvisoryKind;
   status: AdvisoryStatus;
   lifecycle: AdvisoryLifecycle;
@@ -651,7 +657,7 @@ const BASE_CAVEATS = [
 
 type Draft = Omit<
   AdvisoryRecord,
-  "id" | "seq" | "lifecycle" | "openedAtMs" | "updatedAtMs" | "withdrawnAtMs" | "withdrawalReason" | "withdrawalDetail" | "supersedes" | "changes"
+  "id" | "seq" | "revision" | "lifecycle" | "openedAtMs" | "updatedAtMs" | "withdrawnAtMs" | "withdrawalReason" | "withdrawalDetail" | "supersedes" | "changes"
 >;
 
 function assess(
@@ -905,6 +911,7 @@ export function advise(
         ...draft,
         lifecycle: changed ? "updated" : current.lifecycle,
         updatedAtMs: changed ? nowMs : current.updatedAtMs,
+        revision: changed ? current.revision + 1 : current.revision,
         changes,
       };
       if (changed) {
@@ -920,6 +927,7 @@ export function advise(
         ...draft,
         id: s.id + "#" + s.seq,
         seq: s.seq,
+        revision: 0,
         lifecycle: "opened",
         openedAtMs: nowMs,
         updatedAtMs: nowMs,

@@ -200,13 +200,32 @@ export type ReplayAction =
 /** One point of the trend strip. Null means the input was not valid at that time: never drawn, never 0. */
 export type TrendSample = { atMs: number; twsKn: number | null; twaDeg: number | null; cpaNm: number | null; pressureHpa: number | null };
 
-/** Local, in-memory state of one decision card. Nothing here is sent anywhere. */
+/**
+ * Local, in-memory state of one decision card. Nothing here is sent anywhere.
+ *
+ * Each state carries the advisory revision it was bound to (advisoryRevision, from
+ * AdvisoryRecord.revision — a monotonic counter the advisor bumps on every material
+ * change). When the advisor bumps that revision, state bound to an older revision is
+ * stale: it is kept for inspection but cardState() and option filtering ignore it, and
+ * the renderer surfaces a "Situation revised" note so the skipper reviews again.
+ */
 export type DecisionUi = {
-  acknowledgedAtMs: number | null;
-  snoozedUntilMs: number | null;
-  /** Option ids the skipper cancelled on this card. */
-  cancelled: string[];
-  accepted: { optionId: string; atMs: number; label: string; message: string; sent: boolean } | null;
+  acknowledged: { atMs: number; advisoryRevision: number } | null;
+  snooze: { untilMs: number; advisoryRevision: number } | null;
+  /** Options the skipper cancelled, each stamped with the revision it was cancelled on. */
+  cancelled: { optionId: string; advisoryRevision: number }[];
+  accepted:
+    | {
+        optionId: string;
+        atMs: number;
+        advisoryRevision: number;
+        label: string;
+        message: string;
+        sent: boolean;
+      }
+    | null;
+  /** Latest advisoryRevision for which a "revalidated" log entry has been written. */
+  lastRevalidationLoggedAtRev: number | null;
 };
 
 export type DecisionCommand =
@@ -219,7 +238,7 @@ export type DecisionCommand =
 export type DecisionLogEntry = {
   atMs: number;
   card: string;
-  type: "accepted" | "cancelled" | "acknowledged" | "snoozed";
+  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated";
   text: string;
   /** Whether anything left this view. Always false with the display-only executor. */
   sent: boolean;
@@ -333,7 +352,13 @@ export function trendSample(observation: Observation, instant: EvidenceInstant, 
   return { atMs: observation.nowMs, twsKn, twaDeg, cpaNm, pressureHpa };
 }
 
-const emptyDecision = (): DecisionUi => ({ acknowledgedAtMs: null, snoozedUntilMs: null, cancelled: [], accepted: null });
+const emptyDecision = (): DecisionUi => ({
+  acknowledged: null,
+  snooze: null,
+  cancelled: [],
+  accepted: null,
+  lastRevalidationLoggedAtRev: null,
+});
 
 const unconfirmed = (): WatchkeeperConstraints => ({ seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
 
@@ -421,6 +446,34 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     watchStartMs = null;
     resetDecisions();
   };
+  const maybeLogRevalidation = (nowMs: number) => {
+    const current = advisor?.current;
+    if (!current) return;
+    const rev = current.revision;
+    const windConcerns = current.concerns.filter((c) => c.kind === "wind-rising" || c.kind === "wind-shift");
+    const ids = current.kind === "traffic" && windConcerns.length ? [current.id, current.id + ":wind"] : [current.id];
+    for (const id of ids) {
+      const ui = decisions[id];
+      if (!ui) continue;
+      if (ui.lastRevalidationLoggedAtRev === rev) continue;
+      const stale =
+        (ui.accepted != null && ui.accepted.advisoryRevision !== rev) ||
+        (ui.snooze != null && ui.snooze.advisoryRevision !== rev) ||
+        (ui.acknowledged != null && ui.acknowledged.advisoryRevision !== rev) ||
+        ui.cancelled.some((c) => c.advisoryRevision !== rev);
+      if (stale) {
+        const entry: DecisionLogEntry = {
+          atMs: nowMs,
+          card: id,
+          type: "revalidated",
+          text: "Situation revised — earlier choice needs review",
+          sent: false,
+        };
+        decisionLog = [entry, ...decisionLog].slice(0, 50);
+        ui.lastRevalidationLoggedAtRev = rev;
+      }
+    }
+  };
   const stepAdvisor = (seen: Observation, evidence: EvidenceInstant) => {
     if (!advisor) advisor = createAdvisor({ origin: seen.origin, id: seen.id });
     let result: GuardedAdvice;
@@ -432,6 +485,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     if (result.ok) {
       advisor = result.state;
       advisoryFailure = null;
+      maybeLogRevalidation(seen.nowMs);
     } else {
       advisoryFailure = result.failure;
       if (/back in time/.test(result.failure.message)) advisor = null;
@@ -572,27 +626,40 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       const log = (type: DecisionLogEntry["type"], text: string, sent = false) => {
         decisionLog = [{ atMs: nowMs, card: card.id, type, text, sent }, ...decisionLog].slice(0, 50);
       };
+      const rev = card.advisory.revision;
       if (command.type === "acknowledge") {
-        if (ui.acknowledgedAtMs == null) ui.acknowledgedAtMs = nowMs;
+        if (ui.acknowledged == null || ui.acknowledged.advisoryRevision !== rev) {
+          ui.acknowledged = { atMs: nowMs, advisoryRevision: rev };
+        }
         log("acknowledged", "Acknowledged · " + card.summary);
       } else if (command.type === "snooze") {
         const minutes = Number.isFinite(command.minutes) && command.minutes > 0 ? Math.min(60, command.minutes) : SNOOZE_MINUTES;
-        ui.snoozedUntilMs = nowMs + minutes * 60_000;
+        ui.snooze = { untilMs: nowMs + minutes * 60_000, advisoryRevision: rev };
         log("snoozed", "Snoozed " + minutes + " min · " + card.summary);
       } else if (command.type === "unsnooze") {
-        ui.snoozedUntilMs = null;
+        ui.snooze = null;
       } else {
         const proposal = card.proposals.find((p) => p.option.id === command.optionId);
         if (!proposal) return;
         if (command.type === "cancel") {
-          if (!ui.cancelled.includes(proposal.option.id)) ui.cancelled.push(proposal.option.id);
+          const already = ui.cancelled.some((c) => c.optionId === proposal.option.id && c.advisoryRevision === rev);
+          if (!already) ui.cancelled.push({ optionId: proposal.option.id, advisoryRevision: rev });
           log("cancelled", "Cancelled · " + actionLabel(proposal.action) + " · " + card.summary);
         } else {
           // Display-only today: the executor sends nothing and says where to make the change.
           const result = executor.execute(proposal.action, { confirmedBySkipper: true, atMs: nowMs });
-          ui.accepted = { optionId: proposal.option.id, atMs: nowMs, label: actionLabel(proposal.action), message: result.message, sent: result.sent };
-          if (ui.acknowledgedAtMs == null) ui.acknowledgedAtMs = nowMs;
-          ui.snoozedUntilMs = null;
+          ui.accepted = {
+            optionId: proposal.option.id,
+            atMs: nowMs,
+            advisoryRevision: rev,
+            label: actionLabel(proposal.action),
+            message: result.message,
+            sent: result.sent,
+          };
+          if (ui.acknowledged == null || ui.acknowledged.advisoryRevision !== rev) {
+            ui.acknowledged = { atMs: nowMs, advisoryRevision: rev };
+          }
+          ui.snooze = null;
           log("accepted", "Skipper accepted · " + actionLabel(proposal.action) + " (" + actionDetail(proposal.action) + ") · " + (result.sent ? "sent by " + result.executor : "not sent: make the change yourself"), result.sent);
         }
       }
@@ -745,6 +812,7 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.history[0]?.atMs ?? null,
     snapshot.advisory.current?.id ?? null,
     snapshot.advisory.current?.updatedAtMs ?? null,
+    snapshot.advisory.current?.revision ?? null,
     snapshot.advisory.recent.length,
     snapshot.advisory.failure?.message ?? null,
     CONSTRAINT_NAMES.map((name) => snapshot.constraints[name]),
@@ -1116,8 +1184,14 @@ export function decisionCards(snapshot: WatchkeeperSnapshot): DecisionCard[] {
       const order = [current.leadingOptionId, ...current.options.map((o) => o.id)];
       const clear = current.options.filter((o) => o.kind !== "hold" && o.outcome === "clear");
       clear.sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+      const rev = current.revision;
+      const currentlyCancelled = (optionId: string) =>
+        state.cancelled.some((c) => c.optionId === optionId && c.advisoryRevision === rev);
+      const currentlyAccepted = (optionId: string) =>
+        state.accepted != null && state.accepted.optionId === optionId && state.accepted.advisoryRevision === rev;
       for (const option of clear) {
-        if (state.cancelled.includes(option.id) && state.accepted?.optionId !== option.id) continue;
+        // Cancellations on earlier revisions are stale: the option re-appears for review.
+        if (currentlyCancelled(option.id) && !currentlyAccepted(option.id)) continue;
         const action = actionFromOption(option, own);
         if (action) proposals.push({ option, action });
       }
@@ -1155,10 +1229,30 @@ export function decisionCards(snapshot: WatchkeeperSnapshot): DecisionCard[] {
 type CardState = "open" | "acknowledged" | "snoozed" | "accepted";
 
 function cardState(card: DecisionCard, nowMs: number | null): CardState {
-  if (card.ui.accepted) return "accepted";
-  if (card.ui.snoozedUntilMs != null && nowMs != null && nowMs < card.ui.snoozedUntilMs) return "snoozed";
-  if (card.ui.acknowledgedAtMs != null) return "acknowledged";
+  // State bound to an older advisory revision is stale: the card returns to open review.
+  const rev = card.advisory.revision;
+  if (card.ui.accepted && card.ui.accepted.advisoryRevision === rev) return "accepted";
+  if (
+    card.ui.snooze &&
+    card.ui.snooze.advisoryRevision === rev &&
+    nowMs != null &&
+    nowMs < card.ui.snooze.untilMs
+  ) {
+    return "snoozed";
+  }
+  if (card.ui.acknowledged && card.ui.acknowledged.advisoryRevision === rev) return "acknowledged";
   return "open";
+}
+
+/** True when any stored decision state on this card points to an earlier advisory revision. */
+function cardHasStaleState(card: DecisionCard): boolean {
+  const rev = card.advisory.revision;
+  return (
+    (card.ui.accepted != null && card.ui.accepted.advisoryRevision !== rev) ||
+    (card.ui.snooze != null && card.ui.snooze.advisoryRevision !== rev) ||
+    (card.ui.acknowledged != null && card.ui.acknowledged.advisoryRevision !== rev) ||
+    card.ui.cancelled.some((c) => c.advisoryRevision !== rev)
+  );
 }
 
 function sailText(sail: SailState): string {
@@ -1205,7 +1299,7 @@ export function watchStatus(snapshot: WatchkeeperSnapshot): WatchStatus {
       state === "accepted"
         ? "Accepted, make the change yourself: " + (handled.ui.accepted?.label ?? "")
         : state === "snoozed"
-          ? "Snoozed until " + formatClock(handled.ui.snoozedUntilMs as number)
+          ? "Snoozed until " + formatClock(handled.ui.snooze?.untilMs as number)
           : "Acknowledged";
     return make("watch", prefix + " · " + handled.summary);
   }
@@ -1289,25 +1383,37 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
   node.dataset.card = card.id;
   node.dataset.kind = card.kind;
   node.dataset.cardState = state;
+  // Any state bound to an earlier revision means the advisor revised the advisory since the skipper acted on it.
+  if (cardHasStaleState(card)) {
+    node.dataset.cardRevalidated = "true";
+    const note = el(
+      "p",
+      "wk-revalidate",
+      "Situation revised at " + formatClock(card.advisory.updatedAtMs) + " — please review again.",
+    );
+    note.setAttribute("role", "status");
+    node.append(note);
+  }
   if (state === "snoozed") {
-    node.append(el("p", "wk-snoozed", "Snoozed until " + formatClock(card.ui.snoozedUntilMs as number) + " · " + card.summary));
+    node.append(el("p", "wk-snoozed", "Snoozed until " + formatClock(card.ui.snooze?.untilMs as number) + " · " + card.summary));
     node.append(decisionButton(snapshot, root, { type: "unsnooze", card: card.id }, "Show now"));
     return node;
   }
   const head = el("div", "wk-card-head");
   head.append(el("span", "wk-card-kind", card.kind === "traffic" ? "Traffic" : "Wind and sails"));
-  if (state === "acknowledged") head.append(el("span", "wk-card-state", "Acknowledged " + formatClock(card.ui.acknowledgedAtMs as number)));
+  if (state === "acknowledged") head.append(el("span", "wk-card-state", "Acknowledged " + formatClock(card.ui.acknowledged?.atMs as number)));
   if (state === "accepted") head.append(el("span", "wk-card-state", "Accepted " + formatClock(card.ui.accepted?.atMs as number)));
   node.append(head);
   node.append(el("p", "wk-card-what", card.what));
   node.append(el("p", "wk-card-due", card.dueS != null ? "Time to act: closest approach in " + minutes(card.dueS) + "." : "No deadline computed. Review when ready."));
-  if (card.ui.accepted) {
-    const done = el("p", "wk-accepted", card.ui.accepted.message);
+  const liveAccepted = state === "accepted" ? card.ui.accepted : null;
+  if (liveAccepted) {
+    const done = el("p", "wk-accepted", liveAccepted.message);
     done.setAttribute("role", "status");
-    done.dataset.sent = String(card.ui.accepted.sent);
+    done.dataset.sent = String(liveAccepted.sent);
     node.append(done);
   }
-  if (card.proposals.length && !card.ui.accepted) {
+  if (card.proposals.length && !liveAccepted) {
     node.append(el("h3", undefined, "Proposed changes (projections, not instructions)"));
     const list = el("ul", "wk-proposals");
     for (const { option, action } of card.proposals) {

@@ -1205,7 +1205,7 @@ test("actions: Accept sends nothing to the network or the boat, confirms locally
     assert.equal(container.querySelectorAll(".wk-proposal").length, 0, "proposals close once one is accepted");
     const snapshot = bridge.snapshot();
     assert.equal(snapshot.decisions[card.id].accepted?.sent, false);
-    assert.notEqual(snapshot.decisions[card.id].acknowledgedAtMs, null, "accepting acknowledges the card");
+    assert.notEqual(snapshot.decisions[card.id].acknowledged, null, "accepting acknowledges the card");
     assert.equal(snapshot.decisionLog[0].type, "accepted");
     assert.equal(snapshot.decisionLog[0].sent, false);
     assert.match(text(container.querySelector(".wk-decision-log")), /Skipper accepted · Change course 15° to starboard \(15° to starboard, new heading 015°\) · not sent: make the change yourself/);
@@ -1300,4 +1300,107 @@ test("layout: the status line is never All good under an active alarm or a conta
   const s = watchStatus(near.snapshot());
   assert.equal(s.level, "watch");
   assert.match(s.detail, /^Ship Aegean Star CPA 0\.\d\d NM in \d+ min, inside the 0\.5 NM review distance$/);
+});
+
+// ---- Revision binding (E02) -------------------------------------------------------------------
+
+/** Force the advisor's signature to change without fabricating new evidence. Sail state is part of the signature. */
+function bumpAdvisoryRevision(bridge: ReturnType<typeof createWatchkeeperBridge>) {
+  bridge.setSailState({ mode: "sailing", mainsail: "r1", genoa: "full" });
+}
+
+test("revision: accepted state stales when the advisor revises; renderer shows the revalidate note", () => {
+  const bridge = trafficWithOptions();
+  const original = decisionCards(bridge.snapshot())[0];
+  const originalRev = original.advisory.revision;
+  bridge.decide({ type: "accept", card: original.id, optionId: "starboard-15" });
+  const afterAccept = bridge.snapshot();
+  assert.equal(afterAccept.decisions[original.id].accepted?.advisoryRevision, originalRev,
+    "accept carries the revision it was taken on");
+  assert.equal(afterAccept.decisionLog[0].type, "accepted");
+
+  bumpAdvisoryRevision(bridge);
+  const after = bridge.snapshot();
+  const revisedRev = after.advisory.current?.revision as number;
+  assert.equal(revisedRev, originalRev + 1, "advisor bumped the revision by 1");
+  // Stored accepted keeps the earlier revision for inspection; the live state is open.
+  assert.equal(after.decisions[original.id].accepted?.advisoryRevision, originalRev);
+
+  const root = renderWatchkeeper(after, after.observation?.nowMs ?? 0);
+  const node = root.querySelector(".wk-card") as HTMLElement;
+  assert.equal(node.dataset.cardState, "open", "stale accept returns the card to open review");
+  assert.equal(node.dataset.cardRevalidated, "true");
+  assert.match(
+    text(node.querySelector(".wk-revalidate")),
+    /^Situation revised at \d\d:\d\d:\d\d — please review again\.$/,
+  );
+  assert.equal(node.querySelector(".wk-accepted"), null, "'Accepted' message hidden once stale");
+  assert.ok(node.querySelectorAll(".wk-proposal").length > 0, "proposals are re-offered after revision");
+
+  const revalidated = after.decisionLog.filter((entry) => entry.type === "revalidated" && entry.card === original.id);
+  assert.equal(revalidated.length, 1);
+  assert.equal(revalidated[0].sent, false);
+  // Nothing in the log carries sent=true from a revalidation.
+  for (const entry of revalidated) assert.equal(entry.sent, false);
+});
+
+test("revision: snooze stales when the advisor revises; card returns to Decision needed", () => {
+  const bridge = trafficWithOptions();
+  const card = decisionCards(bridge.snapshot())[0];
+  const beforeRev = card.advisory.revision;
+  bridge.decide({ type: "snooze", card: card.id, minutes: 10 });
+  assert.equal(watchStatus(bridge.snapshot()).level, "watch", "snoozed before revision");
+
+  bumpAdvisoryRevision(bridge);
+  const after = bridge.snapshot();
+  assert.equal(after.advisory.current?.revision, beforeRev + 1, "advisor bumped the revision");
+  assert.equal(watchStatus(after).level, "decision", "stale snooze returns to decision");
+
+  const root = renderWatchkeeper(after, after.observation?.nowMs ?? 0);
+  const node = root.querySelector(".wk-card") as HTMLElement;
+  assert.equal(node.dataset.cardState, "open");
+  assert.equal(node.dataset.cardRevalidated, "true");
+  assert.equal(root.querySelectorAll(".wk-snoozed").length, 0, "snoozed view not shown once stale");
+  assert.equal(after.decisionLog.filter((entry) => entry.type === "revalidated").length, 1);
+});
+
+test("revision: cancelled options re-appear after the advisor revises", () => {
+  const bridge = trafficWithOptions();
+  const before = decisionCards(bridge.snapshot())[0];
+  const twoIds = before.proposals.map((p) => p.option.id).sort();
+  assert.deepEqual(twoIds, ["reduce-speed", "starboard-15"]);
+
+  bridge.decide({ type: "cancel", card: before.id, optionId: "starboard-15" });
+  const afterCancel = decisionCards(bridge.snapshot())[0];
+  assert.deepEqual(afterCancel.proposals.map((p) => p.option.id), ["reduce-speed"],
+    "same-revision cancel filters starboard-15");
+
+  bumpAdvisoryRevision(bridge);
+  const afterRevise = decisionCards(bridge.snapshot())[0];
+  const revisedIds = afterRevise.proposals.map((p) => p.option.id).sort();
+  assert.deepEqual(revisedIds, ["reduce-speed", "starboard-15"],
+    "stale cancellation no longer filters the option");
+  assert.equal(bridge.snapshot().decisionLog.filter((entry) => entry.type === "revalidated").length, 1);
+});
+
+test("revision: a second step at the same revision does not duplicate the revalidated log entry", () => {
+  const bridge = trafficWithOptions();
+  const card = decisionCards(bridge.snapshot())[0];
+  const originalRev = card.advisory.revision;
+  bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15" });
+
+  // First revision bump logs once.
+  bumpAdvisoryRevision(bridge);
+  const revisedRev = bridge.snapshot().advisory.current?.revision as number;
+  assert.equal(revisedRev, originalRev + 1);
+  const afterFirst = bridge.snapshot();
+  assert.equal(afterFirst.decisionLog.filter((entry) => entry.type === "revalidated").length, 1);
+
+  // A second call with the same sail state produces the same signature: no further revision, no duplicate entry.
+  bumpAdvisoryRevision(bridge);
+  const afterSecond = bridge.snapshot();
+  assert.equal(afterSecond.advisory.current?.revision, revisedRev,
+    "same signature does not bump the revision");
+  assert.equal(afterSecond.decisionLog.filter((entry) => entry.type === "revalidated").length, 1,
+    "no duplicate revalidated entry at the same revision");
 });
