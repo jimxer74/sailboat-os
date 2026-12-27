@@ -224,7 +224,14 @@ export function buildCompareTable(cards: ResultCard[]): CompareTable {
       };
     })));
   }
-  if (cards.some(c => c.winds?.peakGustKn !== undefined)) {
+  if (cards.some(c => c.windowGusts)) {
+    const label = cards.some(c => c.windowGusts?.days === 5) ? "Sampled peak gust (experimental)" : "Sampled peak gust";
+    rows.push(valueRow("peak-gust", label, cards.map(c => {
+      const gust = c.windowGusts;
+      const peak = gust?.peakKn === undefined ? "Unavailable" : gust.peakKn.toFixed(1) + " kn";
+      return { text: peak + (gust ? " · " + gust.coverage : "") };
+    })));
+  } else if (cards.some(c => c.winds?.peakGustKn !== undefined)) {
     rows.push(valueRow("peak-gust", "Peak gust", cards.map(c => {
       const kn = c.winds?.peakGustKn;
       return {

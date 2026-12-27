@@ -87,6 +87,7 @@ export type WindMix = {
 };
 
 export type ResultCard = {
+  windowGusts?: import("./voyage-planner-weather").WindowGusts;
   id: string;
   label: string;
   selected: boolean;
@@ -166,8 +167,11 @@ export type WindBarbMark = {
   /** Leg course degrees true — used to offset the arrow off the track. */
   courseDeg: number;
   kn: number;
-  /** Gust speed when available; omitted until forecast gusts ship. */
+  /** Original route leg, even when the overlay skips dense or missing samples. */
+  legIndex?: number;
+  /** Forecast maximum for the hour containing this leg's midpoint. */
   gustKn?: number;
+  gustEndUtc?: string;
   /** CSS colour from `windArrowColor(kn)`. */
   color: string;
   label: string;
@@ -508,7 +512,7 @@ export function buildRouteMapPaint(
       manoeuvres.push({ at: from, kind: leg.manoeuvre });
     if (i % step === 0) {
       const barb = windBarbForLeg(from, to, leg);
-      if (barb) windBarbs.push(barb);
+      if (barb) windBarbs.push({ ...barb, legIndex: i });
       const mark = waveHeightMarkForLeg(from, to, leg);
       if (mark) waveMarks.push(mark);
     }

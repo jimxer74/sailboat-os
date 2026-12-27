@@ -7,6 +7,7 @@ export type GustReport =
   | { kind: "unavailable"; reason: "disabled" | "missing" | "incompatible" | "expired" | "outside-window" | "unsupported" | "offline" }
   | { kind: "forecast"; retrieved: number; lastIntervalEnd: number; midnight: number; rows: ScenarioRow[] };
 export type PlannerWeather = {
+  windowGusts?: (route: Route, locate: NonNullable<Context["grid"]>["position"], midnight: number, now: number) => WindowGusts;
   expiresAt?: number;
   diagnostic?: string;
   forecasts: Forecast[];
@@ -15,7 +16,15 @@ export type PlannerWeather = {
 };
 
 export type WeatherDeps = { download: typeof downloadBatch; fetch: typeof fetch; now: () => number };
-export type WeatherLoader = (points: Point[], currents: boolean, ensemble: boolean, signal: AbortSignal) => Promise<PlannerWeather>;
+export type WindowGusts = {
+  days?: 2 | 5;
+  legs?: ({ kn: number; endUtc: string } | undefined)[];
+  peakKn?: number;
+  coverage: string;
+  lastIntervalEnd?: number;
+  retrieved?: number;
+};
+export type WeatherLoader = (points: Point[], currents: boolean, ensemble: boolean, signal: AbortSignal, departureWindow?: boolean) => Promise<PlannerWeather>;
 
 // #16 and explicit owner authorization are required before changing this gate.
 const providerApproved = false;
