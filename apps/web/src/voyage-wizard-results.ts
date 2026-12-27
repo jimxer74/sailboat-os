@@ -17,13 +17,21 @@ export const PROTOTYPE_WIND_LIMIT_KN = OPEN_WIND_LIMIT_KN;
 /** @deprecated Use OPEN_WAVE_LIMIT_M — no hard 2 m crew limit in the wizard. */
 export const PROTOTYPE_WAVE_LIMIT_M = OPEN_WAVE_LIMIT_M;
 
+/**
+ * Counts from an independent weather-check batch: stress scenarios in `stress`, ensemble wind
+ * members in `ensemble` when downloaded. Each batch counts met, failed and unknown replays;
+ * missing evidence stays `unknown` and never collapses into met or failed.
+ */
+export type UncertaintyCounts = { total: number; met: number; failed: number; unknown: number };
+export type UncertaintySummary = { stress: UncertaintyCounts; ensemble?: UncertaintyCounts };
+
 export type PassageResult =
   | { weatherUsed: false; departureUtc: string; arrivalUtc: string; miles: number; legs: { nm: number; hours: number }[]; marginMinutes?: number }
   | { weatherUsed: true; departureUtc: string; arrivalUtc: string; miles: number; marginMinutes?: number;
-      route: Route; plan: { replay?: import("./voyage-gust-replay").Context; options: { label: string; route: Route }[]; preferred?: Route; failure?: { reasons: string[]; restrictions?: string[] } };
+      route: Route; plan: { replay?: import("./voyage-gust-replay").Context; options: { label: string; route: Route; uncertainty?: UncertaintySummary }[]; preferred?: Route; failure?: { reasons: string[]; restrictions?: string[] } };
       midnightUtc: string; horizonUtc: string; polarSource?: "example" | "provided";
       highlights?: (signal?: AbortSignal) => {
-        option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[] };
+        option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[]; uncertainty?: UncertaintySummary };
         labels: string[]; withinAllowance: boolean;
       }[];
     };
@@ -118,6 +126,12 @@ export type ResultCard = {
   mapPaint?: CardMapPaint;
   /** HR38 passage comfort score (1–5) or insufficient-data. Advisory only. */
   comfort?: ComfortScoreResult;
+  /**
+   * Independent-weather-check counts for this option. Stress scenarios always; wind members when an
+   * ensemble was downloaded. Missing evidence stays `unknown` — never silently a success. Shown in
+   * the Compare dialog so resilience is visible across all options, not only the selected one.
+   */
+  uncertainty?: UncertaintySummary;
 };
 
 /**
@@ -862,7 +876,7 @@ export function summarizePassage(result: PassageResult, extras: {
   bindRoute?: (id: string, route: Route) => void;
   /** Shared highlight cards from result.highlights() when present. */
   highlights?: {
-    option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[] };
+    option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[]; uncertainty?: UncertaintySummary };
     labels: string[];
     withinAllowance: boolean;
   }[];
@@ -933,7 +947,7 @@ export function summarizePassage(result: PassageResult, extras: {
 
   const highlightRows = extras.highlights;
   const rows: {
-    option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[] };
+    option: { route: Route; departureUtc: string; arrivalUtc: string; positions?: Point[]; uncertainty?: UncertaintySummary };
     labels: string[];
     withinAllowance: boolean;
   }[] = highlightRows?.length ? highlightRows : options.map((option, i) => ({
@@ -941,6 +955,7 @@ export function summarizePassage(result: PassageResult, extras: {
       route: option.route,
       departureUtc: utcFromHours(result.midnightUtc, option.route.departure),
       arrivalUtc: utcFromHours(result.midnightUtc, option.route.arrival),
+      uncertainty: option.uncertainty,
     },
     labels: [option.label || ("Option " + (i + 1))],
     withinAllowance: true,
@@ -971,6 +986,7 @@ export function summarizePassage(result: PassageResult, extras: {
       currents: passageCurrents(route),
       mapPaint: buildRouteMapPaint(positions, route),
       comfort: comfortFor(route, { midnightUtc: result.midnightUtc, positions }),
+      uncertainty: row.option.uncertainty,
     } satisfies ResultCard;
   });
 
@@ -1053,12 +1069,12 @@ export function summarizeDepartureWindow(result: {
   status: "compared" | "unavailable";
   stepMinutes: number;
   horizonUtc: string;
-  preferred?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route; polarSource?: string };
-  earliest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route };
-  fastest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route };
-  gentlest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route };
+  preferred?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route; polarSource?: string; uncertainty?: UncertaintySummary };
+  earliest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route; uncertainty?: UncertaintySummary };
+  fastest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route; uncertainty?: UncertaintySummary };
+  gentlest?: { departureUtc: string; arrivalUtc: string; durationMinutes: number; route: Route; uncertainty?: UncertaintySummary };
   highlights?: {
-    option: { route: Route; departureUtc: string; arrivalUtc: string; durationMinutes?: number; positions?: Point[] };
+    option: { route: Route; departureUtc: string; arrivalUtc: string; durationMinutes?: number; positions?: Point[]; uncertainty?: UncertaintySummary };
     labels: string[];
     withinAllowance: boolean;
   }[];
@@ -1133,6 +1149,7 @@ export function summarizeDepartureWindow(result: {
         currents: passageCurrents(row.option.route),
         mapPaint: buildRouteMapPaint(positions, row.option.route),
         comfort: comfortFor(row.option.route, { midnightUtc: undefined, positions }),
+        uncertainty: row.option.uncertainty,
       } satisfies ResultCard;
     });
   } else {
@@ -1171,6 +1188,7 @@ export function summarizeDepartureWindow(result: {
         currents: passageCurrents(row.route),
         mapPaint: buildRouteMapPaint(positions, row.route),
         comfort: comfortFor(row.route, { positions }),
+        uncertainty: row.uncertainty,
       } satisfies ResultCard;
     });
   }
