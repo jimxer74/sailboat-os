@@ -124,6 +124,7 @@
 }
 .wk-status-label { font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.15; }
 .wk-status-detail { font-size: 1.05rem; color: var(--text); }
+.wk-coverage-note { font-size: .85rem; color: var(--muted); margin-top: .1rem; }
 .wk-status[data-status="quiet"] { border-color: var(--ok); }
 .wk-status[data-status="quiet"] .wk-status-label { color: var(--ok); }
 .wk-status[data-status="watch"] { border-color: var(--wk-caution); border-style: dashed; border-left-style: solid; }

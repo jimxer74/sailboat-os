@@ -496,7 +496,15 @@ test("advisory: with nothing open the panel is calm and says when coverage is de
   const calm = renderWatchkeeper(healthy.snapshot(), T0);
   assert.equal(calm.querySelector(".wk-advice"), null);
   assert.equal((calm.querySelector(".wk-status") as HTMLElement).dataset.status, "quiet");
-  assert.match(text(calm.querySelector(".wk-status")), /^All good\s*No developing concerns · 1 contact tracked/);
+  const calmStatus = calm.querySelector(".wk-status") as HTMLElement;
+  // Label avoids "All good" (misleading when radar/visual are not surveyed); detail no longer duplicates the label.
+  assert.doesNotMatch(text(calmStatus), /All good/);
+  assert.equal(text(calmStatus.querySelector(".wk-status-label")), "No developing concerns");
+  assert.match(text(calmStatus.querySelector(".wk-status-detail")), /^1 contact tracked/,
+    "detail starts with the contacts picture, not a restatement of the label");
+  // The coverage caveat is persistent whenever observation data is present.
+  assert.match(text(calmStatus.querySelector(".wk-coverage-note")),
+    /Radar and visual lookout stay with you — Watchkeeper does not see them\./);
 });
 
 test("advisory: an advisor failure is isolated from the observer display and hides the advisory", () => {
@@ -1015,7 +1023,7 @@ test("layout: the status line has three states derived from the snapshot, with r
 
   const quiet = createWatchkeeperBridge();
   quiet.sample(instant(T0), "simulated");
-  assert.deepEqual([watchStatus(quiet.snapshot()).level, watchStatus(quiet.snapshot()).label], ["quiet", "All good"]);
+  assert.deepEqual([watchStatus(quiet.snapshot()).level, watchStatus(quiet.snapshot()).label], ["quiet", "No developing concerns"]);
 
   const watch = createWatchkeeperBridge();
   watch.sample(instant(T0, liveAt(T0), []), "observed");
@@ -1281,7 +1289,7 @@ test("repaint: open drawers, decision buttons and context boxes keep their nodes
   document.body.replaceChildren();
 });
 
-test("layout: the status line is never All good under an active alarm or a contact inside the review distance", () => {
+test("layout: the status line stays cautious under an active alarm or a contact inside the review distance", () => {
   const bridge = createWatchkeeperBridge();
   bridge.sample(instant(T0), "simulated");
   assert.equal(watchStatus(bridge.snapshot()).level, "quiet");
@@ -1293,13 +1301,92 @@ test("layout: the status line is never All good under an active alarm or a conta
   assert.equal(watchStatus(bridge.snapshot()).level, "quiet");
   const root = renderWatchkeeper(bridge.snapshot(), T0);
   assert.equal(root.querySelectorAll(".alarm-banner, [class*='alarm']").length, 0, "the banner itself is never drawn here");
+  // The reassuring "All good" wording never appears, in any level.
+  assert.doesNotMatch(text(root), /All good/);
 
-  // A single sample of a contact already close: no trend concern yet, but not All good.
+  // A single sample of a contact already close: no trend concern yet, but the status rises above quiet.
   const near = createWatchkeeperBridge();
   near.sample(instant(T0, liveAt(T0), [contact(T0, { latitude: 38.92, longitude: 20.5005, cogRad: Math.PI, sogMps: 6 * KN })]), "simulated");
   const s = watchStatus(near.snapshot());
   assert.equal(s.level, "watch");
   assert.match(s.detail, /^Ship Aegean Star CPA 0\.\d\d NM in \d+ min, inside the 0\.5 NM review distance$/);
+});
+
+// ---- Wording and coverage (E03) ---------------------------------------------------------------
+
+test("wording: card due line says closest-approach projection, never 'Time to act'", () => {
+  const bridge = trafficWithOptions();
+  const root = renderWatchkeeper(bridge.snapshot(), AT0 + 180_000);
+  const due = text(root.querySelector(".wk-card-due"));
+  assert.doesNotMatch(due, /Time to act/, "deadline wording removed");
+  assert.doesNotMatch(due, /\bdeadline\b/, "no 'deadline' word implying imposed timing");
+  assert.match(due, /^Closest approach projected in \d+ min\.$/,
+    "card due line is purely declarative");
+});
+
+test("wording: when no approach time is computed, the card does not invent a deadline", () => {
+  // Trend-only wind concern: there is no dueS to show.
+  const bridge = createWatchkeeperBridge();
+  for (let t = 0; t <= 60; t += 5) {
+    const nowMs = AT0 + t * 1000;
+    const live = new Map<string, LiveReading>(
+      Object.entries({
+        "navigation.position": { value: at(6 * KN * t, 0), at: nowMs },
+        "navigation.courseOverGroundTrue": { value: 0, at: nowMs },
+        "navigation.speedOverGround": { value: 6 * KN, at: nowMs },
+        "navigation.headingTrue": { value: 0, at: nowMs },
+        "environment.wind.speedTrue": { value: (12 + t * 0.4) * KN, at: nowMs },
+        "environment.wind.angleTrueWater": { value: -90 * DEG, at: nowMs },
+      }),
+    );
+    bridge.sample(instantFromLive({ nowMs, live, paths: {}, contacts: [], limits: DEFAULT_AIS_LIMITS }), "simulated");
+  }
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  const cards = decisionCards(bridge.snapshot());
+  const nowMs = bridge.snapshot().observation?.nowMs ?? AT0;
+  const noDueCard = cards.find((c) => c.dueS == null);
+  if (noDueCard) {
+    const root = renderWatchkeeper(bridge.snapshot(), nowMs);
+    const due = text(root.querySelector('.wk-card[data-card="' + noDueCard.id + '"] .wk-card-due'));
+    assert.equal(due, "No approach time computed. Review when ready.");
+  }
+});
+
+test("coverage: the persistent note sits inside the status block while observations exist, absent in the waiting state", () => {
+  // Waiting: no observations yet, no caveat.
+  const waiting = createWatchkeeperBridge();
+  const waitingRoot = renderWatchkeeper(waiting.snapshot(), T0);
+  assert.equal(waitingRoot.querySelector(".wk-status")?.getAttribute("data-status"), "waiting");
+  assert.equal(waitingRoot.querySelector(".wk-coverage-note"), null, "no caveat before any observation");
+
+  // Quiet: visible.
+  const quiet = createWatchkeeperBridge();
+  quiet.sample(instant(T0), "simulated");
+  const quietRoot = renderWatchkeeper(quiet.snapshot(), T0);
+  const quietNote = quietRoot.querySelector(".wk-status .wk-coverage-note");
+  assert.ok(quietNote, "coverage note is a child of the status block");
+  assert.match(text(quietNote), /Radar and visual lookout stay with you — Watchkeeper does not see them\./);
+
+  // Watch (degraded, no AIS): still visible.
+  const watch = createWatchkeeperBridge();
+  watch.sample(instant(T0, liveAt(T0), []), "observed");
+  const watchRoot = renderWatchkeeper(watch.snapshot(), T0);
+  assert.ok(watchRoot.querySelector(".wk-status .wk-coverage-note"), "caveat persists through degraded coverage");
+
+  // Decision: still visible.
+  const decision = trafficWithOptions();
+  const decisionRoot = renderWatchkeeper(decision.snapshot(), AT0 + 180_000);
+  assert.ok(decisionRoot.querySelector(".wk-status .wk-coverage-note"), "caveat persists on an open decision card");
+});
+
+test("coverage: the quiet label's text is not reassuring about unobserved hazards", () => {
+  const bridge = createWatchkeeperBridge();
+  bridge.sample(instant(T0), "simulated");
+  const status = watchStatus(bridge.snapshot());
+  assert.equal(status.level, "quiet");
+  assert.equal(status.label, "No developing concerns");
+  assert.doesNotMatch(status.label, /\b(clear|safe|good)\b/i, "label avoids maritime all-clear wording");
+  assert.doesNotMatch(status.detail, /No developing concerns/, "label and detail do not duplicate");
 });
 
 // ---- Revision binding (E02) -------------------------------------------------------------------

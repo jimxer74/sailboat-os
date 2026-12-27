@@ -1537,7 +1537,7 @@ function asPosition(value: unknown): { latitude: number; longitude: number } | n
 
 // Intelligent Watchkeeper: read-only observer panel. Samples live readings every 2 s; never acts on the boat.
 function sampleWatchkeeper(): void {
-  // Display only: lets the status line avoid "All good" while the red alarm banner is up.
+  // Display only: lets the status line stay cautious while the red alarm banner is up.
   watchkeeper.setActiveAlarms((boat?.alarms ?? []).length);
   watchkeeper.sample(
     instantFromLive({

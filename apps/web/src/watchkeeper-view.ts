@@ -289,7 +289,7 @@ export type WatchkeeperSnapshot = {
   decisionLog: DecisionLogEntry[];
   /**
    * How many deterministic alarms the app shell shows in its red banner, as told by setActiveAlarms.
-   * Used only so the status line never says "All good" under an active alarm. Never read from or sent to the alarm engine.
+   * Used only so the status line is never a reassuring summary under an active alarm. Never read from or sent to the alarm engine.
    */
   activeAlarms: number;
   /** Set by the bridge. Applies a local card command and returns the refreshed snapshot. */
@@ -1267,10 +1267,17 @@ export type WatchStatus = { level: StatusLevel; label: string; detail: string };
 
 const STATUS_LABEL: Record<StatusLevel, string> = {
   waiting: "Waiting for data",
-  quiet: "All good",
+  quiet: "No developing concerns",
   watch: "Keep an eye on this",
   decision: "Decision needed",
 };
+
+/**
+ * Persistent reminder that Watchkeeper's picture is not a complete lookout. Radar is not integrated
+ * and no camera/visual input is surveyed, so a quiet status is "nothing Watchkeeper sees is a concern",
+ * never "the water is clear". Shown whenever observation data exists.
+ */
+export const COVERAGE_CAVEAT = "Radar and visual lookout stay with you — Watchkeeper does not see them.";
 
 function lostSources(observation: Observation, instant: EvidenceInstant | null): string[] {
   return observation.sources
@@ -1326,9 +1333,10 @@ export function watchStatus(snapshot: WatchkeeperSnapshot): WatchStatus {
   }
   const closing = snapshot.trend[snapshot.trend.length - 1]?.cpaNm ?? null;
   const n = observation.contacts.length;
+  // Label already reads "No developing concerns"; the detail adds the picture behind it.
   return make(
     "quiet",
-    "No developing concerns · " + n + " contact" + (n === 1 ? "" : "s") + " tracked" + (closing != null ? " · nearest CPA " + closing.toFixed(2) + " NM" : " · none closing within " + Math.round(cfg.horizonS / 60) + " min"),
+    n + " contact" + (n === 1 ? "" : "s") + " tracked" + (closing != null ? " · nearest CPA " + closing.toFixed(2) + " NM" : " · none closing within " + Math.round(cfg.horizonS / 60) + " min"),
   );
 }
 
@@ -1338,6 +1346,11 @@ function statusLine(snapshot: WatchkeeperSnapshot): HTMLElement {
   line.dataset.status = status.level;
   line.setAttribute("role", "status");
   line.append(el("strong", "wk-status-label", status.label), el("span", "wk-status-detail", status.detail));
+  // Persist the radar/visual caveat whenever any observation is being assessed, so a quiet reading
+  // is never read as "the water is clear" — Watchkeeper only sees AIS plus own-ship instruments.
+  if (status.level !== "waiting") {
+    line.append(el("span", "wk-coverage-note", COVERAGE_CAVEAT));
+  }
   return line;
 }
 
@@ -1405,7 +1418,9 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
   if (state === "accepted") head.append(el("span", "wk-card-state", "Accepted " + formatClock(card.ui.accepted?.atMs as number)));
   node.append(head);
   node.append(el("p", "wk-card-what", card.what));
-  node.append(el("p", "wk-card-due", card.dueS != null ? "Time to act: closest approach in " + minutes(card.dueS) + "." : "No deadline computed. Review when ready."));
+  // dueS is time to closest point of approach (TCPA), not a deadline to act. The skipper owns the
+  // review window; Watchkeeper only projects when the approach would happen if both hold course.
+  node.append(el("p", "wk-card-due", card.dueS != null ? "Closest approach projected in " + minutes(card.dueS) + "." : "No approach time computed. Review when ready."));
   const liveAccepted = state === "accepted" ? card.ui.accepted : null;
   if (liveAccepted) {
     const done = el("p", "wk-accepted", liveAccepted.message);
