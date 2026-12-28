@@ -1,3 +1,4 @@
+import { validateSnapshot } from "../src/experiments/mvp-006a/snapshot.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { hour } from "../src/ionian-forecast.ts";
@@ -28,7 +29,7 @@ const route = plan.preferred;
 const locate = Object.assign(grid.position, { levels: grid.levels });
 const points = samplingPoints(grid.position);
 const confirmedFix = { ...locate(0, 4), utcMs: fixtureMidnightUtcMs + 6 * hour };
-const snapshots = buildFixtureSnapshots(route, confirmedFix, points);
+const snapshots = buildFixtureSnapshots(route, confirmedFix, points, { replay: plan.replay, locate });
 
 function context(overrides: Partial<ComparisonContext> = {}): ComparisonContext {
   return {
@@ -67,7 +68,7 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
 
   const original = assessSnapshot(snapshots.original, context());
   assert.equal(original.status, "assessed");
-  assert.equal(original.classification, "assessed-known-inputs");
+  assert.equal(original.classification, "new-known-exceedance");
   assert.equal(original.assessment?.clearance, false);
   assert.equal(original.assessment?.replayStatus, "met");
   assert.equal(original.assessment?.sustainedWindKn.value, 14);
@@ -78,10 +79,10 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
     [original.assessment?.retimedGust.covered, original.assessment?.retimedGust.required], [7, 9]);
   assert.equal(original.assessment?.retimedGust.status, "partial");
   assert.equal(original.assessment?.coveragePassed, false);
-  assert.equal(original.assessment?.knownInputsWithinLimits, true);
-  assert.match(original.reason, /not a safety clearance/);
-  assert.equal(original.priorPlanStatus, "current");
-  assert.match(original.reviewAction, /not a safety clearance, steering instruction or departure instruction/);
+  assert.equal(original.assessment?.knownInputsWithinLimits, false);
+  assert.equal(original.affected?.scenario, "sustained");
+  assert.equal(original.priorPlanStatus, "superseded");
+  assert.match(original.reviewAction, /Rerun the planner/);
   assert.doesNotMatch(original.reviewAction, /steer to|set heading|depart now|leave now/i);
 
   const worsened = compareForecastSnapshots(snapshots.original, snapshots.worsened, context());
@@ -93,14 +94,14 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
   assert.equal(worsened.deltas?.sustainedWindKn.prior, 14);
   assert.equal(worsened.deltas?.sustainedWindKn.current, 24);
   assert.equal(worsened.deltas?.sustainedWindKn.delta, 10);
-  assert.equal(worsened.deltas?.gustKn.delta, 0);
+  assert.equal(worsened.deltas?.gustKn.delta, undefined);
   assert.ok(Math.abs((worsened.deltas?.arrivalH.prior ?? 0) - 8.445316386846388) < 1e-12);
   assert.ok(Math.abs((worsened.deltas?.arrivalH.current ?? 0) - 7.746654562033133) < 1e-12);
   assert.equal(worsened.retiming?.priorOriginalCovered, 7);
   assert.equal(worsened.retiming?.priorRetimedCovered, 7);
   assert.equal(worsened.retiming?.currentOriginalCovered, 7);
   assert.equal(worsened.retiming?.currentRetimedCovered, 9);
-  assert.equal(worsened.currentAssessment?.retimedGust.peakKn ?? worsened.currentAssessment?.gustKn.value, 35);
+  assert.equal(worsened.currentAssessment?.gustKn.value, 35);
   assert.equal(worsened.currentAssessment?.replayStatus, "met");
   assert.ok((worsened.currentAssessment?.arrivalH.value ?? 99) < 8);
   assert.match(worsened.reviewAction, /Rerun the planner/);
@@ -110,9 +111,9 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
   assert.equal(worsened.currentRevision?.revisionId, "rev-2");
 
   const lost = compareForecastSnapshots(snapshots.original, snapshots.coverageLost, context());
-  assert.equal(lost.classification, "unavailable-invalid-coverage");
+  assert.equal(lost.classification, "persistent-known-exceedance");
   assert.equal(lost.trigger, true);
-  assert.equal(lost.priorPlanStatus, "outdated");
+  assert.equal(lost.priorPlanStatus, "superseded");
   assert.equal(lost.deltas?.gustKn.comparable, false);
   assert.equal(lost.deltas?.gustKn.delta, undefined);
   assert.equal(lost.currentAssessment?.gustKn.status, "unknown");
@@ -120,9 +121,9 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
   assert.equal(lost.deltas?.coverageIntervals.comparable, false);
 
   const nonmaterial = compareForecastSnapshots(snapshots.original, snapshots.nonmaterial, context());
-  assert.equal(nonmaterial.classification, "unchanged-nonmaterial");
-  assert.equal(nonmaterial.trigger, false);
-  assert.equal(nonmaterial.priorPlanStatus, "current");
+  assert.equal(nonmaterial.classification, "persistent-known-exceedance");
+  assert.equal(nonmaterial.trigger, true);
+  assert.equal(nonmaterial.priorPlanStatus, "superseded");
   assert.ok(Math.abs((nonmaterial.deltas?.sustainedWindKn.delta ?? 0) - 0.2) < 1e-12);
   assert.ok(Math.abs((nonmaterial.deltas?.sustainedWindKn.current ?? 0) - 14.2) < 1e-12);
 
@@ -152,7 +153,7 @@ test("AC3 fixture sequence: original, worsened retiming, coverage loss, nonmater
   const requiredCoverage = assessSnapshot(snapshots.original, context({
     limits: { ...fixtureLimits, requireIntervalCoverage: true },
   }));
-  assert.equal(requiredCoverage.classification, "unavailable-invalid-coverage");
+  assert.equal(requiredCoverage.classification, "new-known-exceedance");
   assert.equal(requiredCoverage.assessment?.coveragePassed, false);
 
   assert.deepEqual(freezeSnapshot(snapshots.original), before.original);
@@ -179,9 +180,7 @@ test("worsened revision keeps original-schedule coverage distinct from retimed c
 });
 
 test("malformed timestamps, provenance and retrieval/issue-time confusion fail closed", () => {
-  const uncalled = context({
-    replay: { ...plan.replay, field() { assert.fail("Weather sampled before rejecting snapshot"); } },
-  });
+  const uncalled = context();
   const badMidnight = cloneSnapshot(snapshots.original);
   badMidnight.midnightUtcMs += 1;
   assert.throws(() => assessSnapshot(badMidnight, uncalled), RangeError);
@@ -195,20 +194,15 @@ test("malformed timestamps, provenance and retrieval/issue-time confusion fail c
   inverted.validity.endUtcMs = inverted.validity.startUtcMs;
   assert.throws(() => assessSnapshot(inverted, uncalled), RangeError);
   const mismatchedUnits = cloneSnapshot(snapshots.worsened);
+  Object.assign(mismatchedUnits.units, { wind: "mph" });
+  assert.throws(() => compareForecastSnapshots(snapshots.original, mismatchedUnits, uncalled), /units/);
   mismatchedUnits.units.wind = "kn";
-  mismatchedUnits.frames.geometry = "corridor-row-lane";
-  mismatchedUnits.midnightUtcMs = snapshots.original.midnightUtcMs + 24 * hour;
-  mismatchedUnits.validity = {
-    startUtcMs: mismatchedUnits.midnightUtcMs,
-    endUtcMs: mismatchedUnits.midnightUtcMs + 48 * hour,
-  };
-  assert.throws(() => compareForecastSnapshots(snapshots.original, mismatchedUnits, uncalled), /common UTC epoch/);
+  Object.assign(mismatchedUnits.frames, { geometry: "latitude" });
+  assert.throws(() => assessSnapshot(mismatchedUnits, uncalled), /frames/);
 });
 
 test("invalid synthetic limits and thresholds are rejected", () => {
-  const uncalled = context({
-    replay: { ...plan.replay, field() { assert.fail("Weather sampled before rejecting limits"); } },
-  });
+  const uncalled = context();
   assert.throws(() => assessSnapshot(snapshots.original, context({
     ...uncalled, limits: { ...fixtureLimits, sustainedWindKn: -1 },
   })), RangeError);
@@ -224,9 +218,7 @@ test("invalid synthetic limits and thresholds are rejected", () => {
 });
 
 test("budget exhaustion and oversized inputs fail before fabricated metrics", () => {
-  const uncalled = context({
-    replay: { ...plan.replay, field() { assert.fail("Weather sampled before rejecting oversized input"); } },
-  });
+  const uncalled = context();
   assert.throws(() => assessSnapshot(snapshots.original, context({
     ...uncalled, route: { ...route, legs: Array(65).fill(route.legs[0]) },
   })), RangeError);
@@ -249,11 +241,11 @@ test("nonzero manoeuvre delay keeps retimed gust exposure unknown", () => {
   assert.ok(turned.manoeuvres > 0);
   const demoPoints = plannerPoints;
   const demoFixture = buildTwoDayFixture(demoPoints);
-  const demoFix = { latitude: 39.27, longitude: 20.33, utcMs: fixtureMidnightUtcMs + 6 * hour };
+  const demoFix = { ...position(0, 4), utcMs: fixtureMidnightUtcMs + 6 * hour };
   const snap = makeSnapshot({
     snapshotId: "syn-wx-turn", revisionId: "rev-1", revisionSeq: 1,
     retrievedUtcMs: demoFixture.forecasts[0].retrieved, route: turned, fix: demoFix,
-    pointsBatch: demoFixture.forecasts,
+    binding: { replay: turning.replay, locate: position }, pointsBatch: demoFixture.forecasts,
     replayWeather: { ...originalReplayWeather, windBeforeKn: 14, windAfterKn: 14, waveBeforeM: 0.75, waveAfterM: 0.75,
       gapAtHours: null, windFromDeg: 340, waveFromDeg: 270 },
   });
@@ -266,7 +258,7 @@ test("nonzero manoeuvre delay keeps retimed gust exposure unknown", () => {
   assert.equal(result.assessment?.retimedGust.status, "unknown");
   assert.equal(result.assessment?.gustKn.status, "unknown");
   assert.equal(result.assessment?.gustKn.value, undefined);
-  assert.equal(result.classification, "unavailable-invalid-coverage");
+  assert.equal(result.trigger, true);
 });
 
 test("deterministic comparison output is stable across repeats", () => {
@@ -276,4 +268,188 @@ test("deterministic comparison output is stable across repeats", () => {
   assert.deepEqual(first.deltas, second.deltas);
   assert.deepEqual(first.retiming, second.retiming);
   assert.equal(first.work.fieldCalls, second.work.fieldCalls);
+});
+
+test("series, revision, retrieval and model chronology are independent gates", () => {
+  const { original, worsened, older, duplicate } = snapshots;
+  for (const candidate of [
+    { ...worsened, snapshotId: "other" },
+    { ...worsened, revisionId: original.revisionId },
+    { ...worsened, snapshotId: "other", revisionId: original.revisionId },
+    ...[older, duplicate].map(s => ({ ...s, revisionId: "later", revisionSeq: 9 })),
+  ]) {
+    const result = compareForecastSnapshots(original, candidate, context());
+    assert.equal(result.status, "rejected");
+    assert.equal(result.work.fieldCalls, 0);
+  }
+  const future = cloneSnapshot(original);
+  future.provenance.modelIssueTime = future.retrievedUtcMs + 1;
+  assert.throws(() => assessSnapshot(future, context()), /after retrieval/);
+});
+
+test("origin, time, departure, physical corridor and performance bind both entrypoints", () => {
+  const { original, worsened } = snapshots;
+  for (const fix of [snapshots.movedFix, { ...confirmedFix, utcMs: confirmedFix.utcMs + hour }]) {
+    const result = assessSnapshot({ ...original, fix }, context({ confirmedFix: fix }));
+    assert.equal(result.status, "new-baseline-required");
+  }
+  assert.equal(assessSnapshot({ ...original, departureHours: 7 }, context()).status, "new-baseline-required");
+  const moved = Object.assign((row: number, lane: number) => {
+    const p = locate(row, lane);
+    return { ...p, latitude: p.latitude + row / 1000 };
+  }, { levels: grid.levels });
+  for (const changed of [
+    context({ replay: { ...plan.replay, grid: { ...grid, position: moved } }, locate: moved }),
+    context({ replay: { ...plan.replay, model: { ...polar, motorKn: 6 } } }),
+    context({ replay: { ...plan.replay, trip: { ...plan.replay.trip, arriveBy: 13 } } }),
+  ]) {
+    assert.equal(compareForecastSnapshots(original, worsened, changed).status, "new-baseline-required");
+    assert.equal(assessSnapshot(original, changed).work.fieldCalls, 0);
+  }
+});
+
+// Remove unrelated stress failures and fill the synthetic gap to isolate each decision.
+const cleanContext = context({
+  replay: { ...plan.replay, trip: { ...plan.replay.trip, waveLimit: 4, windLimit: 40 } },
+  limits: { ...fixtureLimits, sustainedWindKn: 30, gustKn: 60, hsM: 4, requireIntervalCoverage: true },
+});
+function clean(seq: number, wind = 14, partial = false) {
+  const batch = cloneSnapshot(snapshots.original).gustBatch;
+  if (!partial) for (const cell of batch) {
+    cell.gust!.values.set(fixtureMidnightUtcMs + 9 * hour, 25);
+    cell.gust!.quality = "known";
+  }
+  return makeSnapshot({ route, binding: cleanContext, fix: confirmedFix, pointsBatch: batch,
+    snapshotId: "control", revisionId: String(seq), revisionSeq: seq,
+    retrievedUtcMs: snapshots.original.retrievedUtcMs + seq * hour,
+    replayWeather: { ...originalReplayWeather, windBeforeKn: wind, windAfterKn: wind, gapAtHours: null } });
+}
+
+test("matched stress crossing, persistent breach and improvement still above limit", () => {
+  const ctx = { ...cleanContext, limits: { ...cleanContext.limits, sustainedWindKn: 24.1 } };
+  const crossed = compareForecastSnapshots(clean(1), clean(2, 14.2), ctx);
+  assert.equal(crossed.classification, "new-known-exceedance");
+  assert.equal(crossed.affected?.scenario, "sustained");
+  assert.equal(crossed.trigger, true);
+  const persistent = compareForecastSnapshots(clean(1, 15.5), clean(2, 14.2), ctx);
+  assert.equal(persistent.classification, "persistent-known-exceedance");
+  assert.equal(persistent.trigger, true);
+  assert.notEqual(persistent.priorPlanStatus, "current");
+});
+
+test("complete controls distinguish unchanged, reduced margin, material worsening and improvement", () => {
+  for (const [before, wind, classification] of [[14, 14, "unchanged-nonmaterial"], [14, 14.2, "reduced-margin"],
+    [14, 15, "material-deterioration"], [15, 14, "material-improvement"]] as const) {
+    const result = compareForecastSnapshots(clean(1, before), clean(2, wind), cleanContext);
+    assert.equal(result.classification, classification, JSON.stringify(result.currentAssessment?.rows));
+    assert.equal(result.trigger, wind !== before);
+    assert.equal(result.priorPlanStatus === "current", wind === before);
+  }
+});
+
+test("partial to partial, one missing sample, mixed breach and unknown replay", () => {
+  const partial = compareForecastSnapshots(clean(1, 14, true), clean(2, 14, true), cleanContext);
+  assert.equal(partial.classification, "unavailable-invalid-coverage");
+  assert.equal(partial.trigger, true);
+  assert.equal(partial.deltas?.gustKn.comparable, false);
+  assert.equal(partial.affected?.intervalEndUtcMs, undefined);
+  const one = clean(2);
+  const gust = one.gustBatch[16].gust!;
+  gust.values.set(fixtureMidnightUtcMs + 9 * hour, null);
+  gust.quality = "partial";
+  const loss = compareForecastSnapshots(clean(1), one, cleanContext);
+  assert.equal(loss.currentAssessment?.retimedGust.covered, 8);
+  assert.equal(loss.classification, "unavailable-invalid-coverage");
+  one.replayWeather.windBeforeKn = 31;
+  one.replayWeather.windAfterKn = 31;
+  for (const cell of one.gustBatch) {
+    for (const k of cell.gust!.values.keys()) cell.gust!.values.set(k, null);
+    cell.gust!.quality = "unknown";
+  }
+  const mixed = compareForecastSnapshots(clean(1), one, cleanContext);
+  assert.equal(mixed.classification, "new-known-exceedance");
+  assert.equal(mixed.currentAssessment?.gustKn.value, undefined);
+  assert.equal(mixed.deltas?.gustKn.delta, undefined);
+  const failed = clean(2, 41);
+  const failure = assessSnapshot(failed, cleanContext);
+  assert.deepEqual(failure.assessment?.rows[0].breaches, ["replay wind"]);
+  assert.equal(failure.assessment?.sustainedWindKn.value, undefined);
+  assert.equal(failure.assessment?.retimedGust.sampledTimeEnvelopeUtcMs, undefined);
+  failed.replayWeather.gapAtHours = 0;
+  assert.equal(assessSnapshot(failed, cleanContext).classification, "unavailable-invalid-coverage");
+});
+
+test("bounded preflight rejects malformed input before any geometry sampling or batch clone", () => {
+  const guarded = context({ locate: () => assert.fail("sampled before validation") });
+  for (const mutate of [
+    (s: ForecastSnapshot) => { s.gustBatch = Array(121).fill(s.gustBatch[0]); },
+    (s: ForecastSnapshot) => { delete s.gustBatch[1]; },
+    (s: ForecastSnapshot) => { s.gustBatch[0].members = Array(50000); },
+    (s: ForecastSnapshot) => { s.gustBatch[0].current = s.gustBatch[0].wind; },
+    (s: ForecastSnapshot) => { s.gustBatch[0].gust!.quality = "known"; },
+    (s: ForecastSnapshot) => { s.gustBatch[0].gust!.retrieved++; },
+    (s: ForecastSnapshot) => { Object.assign(s.gustBatch[0].gust!, { nativeResolution: "hourly" }); },
+    (s: ForecastSnapshot) => { s.revisionId = "x".repeat(129); },
+    (s: ForecastSnapshot) => {
+      const values = s.gustBatch[0].gust!.values;
+      values.delete(s.midnightUtcMs);
+      values.set(s.midnightUtcMs + 48 * hour, 1);
+    },
+    ...["values", "direction", "period"].map(key => (s: ForecastSnapshot) => {
+      const values = new Map(Array.from({ length: 49 }, (_, i) => [s.midnightUtcMs + i * hour, 1] as const));
+      Object.defineProperty(values, Symbol.iterator, { value() { assert.fail("iterated oversized map"); } });
+      Object.assign(s.gustBatch[0].waves, { [key]: values });
+    }),
+  ]) {
+    const bad = cloneSnapshot(snapshots.worsened);
+    mutate(bad);
+    Object.defineProperty(bad, "unused", { enumerable: true, get() { assert.fail("copied invalid snapshot"); } });
+    assert.throws(() => assessSnapshot(bad, guarded), RangeError);
+    assert.throws(() => compareForecastSnapshots(snapshots.original, bad, guarded), RangeError);
+  }
+  assert.throws(() => assessSnapshot(snapshots.original, context({ route: { ...route, legs: Array(4) } })), RangeError);
+});
+
+test("validation budget, source identity and optional map sizes are enforced before replay", () => {
+  assert.throws(() => validateSnapshot(snapshots.original, { ops: mvp006aLimits.maxComparisonOps - 20 }), /budget exceeded/);
+  const bad = cloneSnapshot(snapshots.worsened);
+  bad.gustBatch[0].gust!.source = "different";
+  assert.throws(() => compareForecastSnapshots(snapshots.original, bad, context({ maxReplayFieldCalls: 1 })), /source/);
+  const sparse = cloneSnapshot(snapshots.original);
+  Object.assign(sparse.gustBatch, { 1: 1 });
+  assert.throws(() => assessSnapshot(sparse, context()), RangeError);
+});
+
+test("a valid but different UTC epoch is incompatible even when all series move with it", () => {
+  const next = cloneSnapshot(snapshots.worsened);
+  const day = 24 * hour;
+  next.midnightUtcMs += day;
+  next.validity.startUtcMs += day;
+  next.validity.endUtcMs += day;
+  next.fix.utcMs += day;
+  for (const cell of next.gustBatch) {
+    for (const values of [cell.wind.values, cell.wind.direction, cell.waves.values,
+      cell.waves.direction, cell.waves.period, cell.gust!.values]) {
+      if (!values) continue;
+      const entries = [...values];
+      values.clear();
+      for (const [time, value] of entries) values.set(time + day, value);
+    }
+  }
+  assert.throws(() => compareForecastSnapshots(snapshots.original, next, context()), /common UTC epoch/);
+});
+
+test("equal partial counts with different gaps never establish matched evidence", () => {
+  const before = clean(1), after = clean(2);
+  for (const [s, index] of [[before, 16], [after, 19]] as const) {
+    const gust = s.gustBatch[index].gust!;
+    gust.values.set(fixtureMidnightUtcMs + 9 * hour, null);
+    gust.quality = "partial";
+  }
+  const result = compareForecastSnapshots(before, after, cleanContext);
+  assert.equal(result.priorAssessment?.retimedGust.covered, 8);
+  assert.equal(result.currentAssessment?.retimedGust.covered, 8);
+  assert.equal(result.classification, "unavailable-invalid-coverage");
+  assert.equal(result.deltas?.gustKn.delta, undefined);
+  assert.equal(result.affected?.intervalEndUtcMs, undefined);
 });

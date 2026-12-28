@@ -2,7 +2,7 @@ import { hour, type Forecast } from "../../ionian-forecast";
 import type { Route } from "../../voyage-planner";
 import { buildTwoDayFixture, fixtureMidnightUtcMs, fixtureRetrievedUtcMs } from "../mvp-003b/fixture";
 import { cloneBatch, fingerprintRoute } from "./snapshot";
-import type { ForecastSnapshot, MaterialThresholds, PointFix, ReplayWeather, SyntheticLimits } from "./types";
+import type { ComparisonContext, ForecastSnapshot, MaterialThresholds, PointFix, ReplayWeather, SyntheticLimits } from "./types";
 
 export const fixtureMidnightUtc = fixtureMidnightUtcMs;
 export const originalRetrievedUtcMs = fixtureRetrievedUtcMs;
@@ -50,6 +50,7 @@ export function makeSnapshot(args: {
   revisionSeq: number;
   retrievedUtcMs: number;
   route: Route;
+  binding: Pick<ComparisonContext, "replay" | "locate">;
   fix: PointFix;
   pointsBatch: Forecast[];
   replayWeather?: ReplayWeather;
@@ -74,7 +75,7 @@ export function makeSnapshot(args: {
     },
     units: { wind: "kn", gust: "kn", hs: "m", arrival: "h", coverage: "intervals" },
     frames: { time: "utc-hours-from-midnight", geometry: "corridor-row-lane" },
-    routeFingerprint: fingerprintRoute(args.route),
+    routeFingerprint: fingerprintRoute(args.route, args.binding),
     remainingRouteFrom: "caller-confirmed-fix",
     fix: { ...args.fix },
     departureHours: args.route.departure,
@@ -83,39 +84,40 @@ export function makeSnapshot(args: {
   };
 }
 
-export function buildFixtureSnapshots(route: Route, fix: PointFix, points: { latitude: number; longitude: number }[]) {
+export function buildFixtureSnapshots(route: Route, fix: PointFix, points: { latitude: number; longitude: number }[],
+    binding: Pick<ComparisonContext, "replay" | "locate">) {
   const built = buildTwoDayFixture(points);
   const original = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-1", revisionSeq: 2,
-    retrievedUtcMs: originalRetrievedUtcMs, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs, route, binding, fix, pointsBatch: built.forecasts,
   });
   const worsened = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-2", revisionSeq: 3,
-    retrievedUtcMs: originalRetrievedUtcMs + hour, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs + hour, route, binding, fix, pointsBatch: built.forecasts,
     replayWeather: { ...originalReplayWeather, windBeforeKn: 24, windAfterKn: 26 },
   });
   const coverageLost = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-3", revisionSeq: 4,
-    retrievedUtcMs: originalRetrievedUtcMs + 2 * hour, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs + 2 * hour, route, binding, fix, pointsBatch: built.forecasts,
     gustBatch: mapGusts(built.forecasts, () => null, "unknown"),
   });
   const nonmaterial = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-2b", revisionSeq: 3,
-    retrievedUtcMs: originalRetrievedUtcMs + hour, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs + hour, route, binding, fix, pointsBatch: built.forecasts,
     replayWeather: { ...originalReplayWeather, windBeforeKn: 14.2, windAfterKn: 16.2 },
   });
   const duplicate = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-1", revisionSeq: 2,
-    retrievedUtcMs: originalRetrievedUtcMs, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs, route, binding, fix, pointsBatch: built.forecasts,
   });
   const older = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-0", revisionSeq: 1,
-    retrievedUtcMs: originalRetrievedUtcMs - hour, route, fix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs - hour, route, binding, fix, pointsBatch: built.forecasts,
   });
   const movedFix = { ...fix, latitude: fix.latitude + 0.01 };
   const moved = makeSnapshot({
     snapshotId: "syn-wx-a", revisionId: "rev-2-moved", revisionSeq: 3,
-    retrievedUtcMs: originalRetrievedUtcMs + hour, route, fix: movedFix, pointsBatch: built.forecasts,
+    retrievedUtcMs: originalRetrievedUtcMs + hour, route, binding, fix: movedFix, pointsBatch: built.forecasts,
   });
   return { built, original, worsened, coverageLost, nonmaterial, duplicate, older, moved, movedFix };
 }

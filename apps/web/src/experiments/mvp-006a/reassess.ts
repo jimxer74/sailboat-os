@@ -3,14 +3,14 @@ import type { Route } from "../../voyage-planner";
 import { runRetimedResilience, type ScenarioRow } from "../mvp-003b/scenarios";
 import { mvp006aLimits, mvp006aQualifications } from "./limits";
 import {
-  cloneSnapshot, fieldFromWeather, fingerprintFix, fingerprintRoute, reject, sameFix, validateSnapshot,
+  fieldFromWeather, fingerprintFix, fingerprintRoute, reject, sameFix, validateSnapshot, verifySource,
 } from "./snapshot";
 import type {
   Classification, ComparisonContext, CoverageMetric, ForecastSnapshot, KnownMetric, MaterialThresholds,
   MetricDelta, PlanStatus, ReassessmentResult, SnapshotAssessment, SyntheticLimits,
 } from "./types";
 
-type Locate = ComparisonContext["locate"];
+
 type Work = ReassessmentResult["work"];
 
 const reviewAssess = "Review the assessed remaining passage against the caller synthetic limits. This is not a safety clearance, steering instruction or departure instruction.";
@@ -36,46 +36,14 @@ function known(value: number | undefined, replayStatus: ScenarioRow["status"]): 
   return { value, status: "known" };
 }
 
-function coverageFrom(row: ScenarioRow, window: ScenarioRow["retimedGust"], midnight: number, route: Route,
-    locate: Locate, work: { ops: number }): CoverageMetric {
-  const legs = window.basis === "retimed" && row.completedLegs?.length
-    ? row.completedLegs.map(leg => ({ start: leg.start, end: leg.end, from: leg.from, endPoint: leg.endPoint }))
-    : route.legs.map((leg, index) => ({
-      start: leg.start, end: leg.end,
-      from: index ? route.legs[index - 1].endPoint : { row: 0, lane: 4 },
-      endPoint: leg.endPoint,
-    }));
-  const intervalEndsUtcMs: number[] = [];
-  const missingIntervalKeys: string[] = [];
-  const seen = new Set<string>();
-  for (const [index, leg] of legs.entries()) {
-    work.ops++;
-    if (work.ops > mvp006aLimits.maxComparisonOps) reject("Comparison validation budget exceeded");
-    const startUtc = midnight + Math.round(leg.start * hour);
-    const endUtc = midnight + Math.round(leg.end * hour);
-    const from = "from" in leg && leg.from ? leg.from : (index ? legs[index - 1].endPoint : { row: 0, lane: 4 });
-    for (const fraction of [0, 0.5, 1]) {
-      work.ops++;
-      locate(from.row + fraction * (leg.endPoint.row - from.row), from.lane + fraction * (leg.endPoint.lane - from.lane));
-      for (let cursor = Math.floor(startUtc / hour) * hour; cursor < endUtc; cursor += hour) {
-        work.ops++;
-        if (work.ops > mvp006aLimits.maxComparisonOps) reject("Comparison validation budget exceeded");
-        const end = cursor + hour;
-        const key = String(end);
-        if (!seen.has(key)) {
-          seen.add(key);
-          intervalEndsUtcMs.push(end);
-        }
-      }
-    }
-  }
-  intervalEndsUtcMs.sort((a, b) => a - b);
-  if (window.covered < window.required)
-    missingIntervalKeys.push(`covered ${window.covered}/${window.required}`);
+function coverageFrom(row: ScenarioRow, window: ScenarioRow["retimedGust"], midnight: number, route: Route): CoverageMetric {
+  const end = window.basis === "retimed" ? row.arrival : route.arrival;
   return {
     status: window.status, covered: window.covered, required: window.required,
-    replayCompleted: window.replayCompleted, coverageBasis: window.coverageBasis,
-    intervalEndsUtcMs, missingIntervalKeys,
+    replayCompleted: row.status === "met", coverageBasis: window.coverageBasis,
+    sampledTimeEnvelopeUtcMs: row.status === "met" && window.coverageBasis === "full-route" &&
+      window.required > 0 && end !== undefined
+      ? [midnight + Math.round(route.departure * hour), midnight + Math.round(end * hour)] : undefined,
   };
 }
 
@@ -106,6 +74,7 @@ function validateContext(context: ComparisonContext, work: { ops: number }) {
   if (!Number.isInteger(levels) || levels < 2 || levels > mvp006aLimits.maxLocateLevels || levels % 2)
     reject("Locate levels exceed the bounded sampling budget");
   if (!context.confirmedFix) reject("Caller-confirmed fixture fix is required");
+  if (!context.limits || !context.thresholds || !context.replay?.trip || typeof context.locate !== "function") reject("Invalid context");
   validateLimits(context.limits, context.thresholds);
   if (context.maxReplayFieldCalls !== undefined &&
       (!Number.isSafeInteger(context.maxReplayFieldCalls) || context.maxReplayFieldCalls < 1 ||
@@ -123,7 +92,10 @@ function compatiblePair(prior: ForecastSnapshot, current: ForecastSnapshot) {
 }
 
 function geometryMismatch(prior: ForecastSnapshot, current: ForecastSnapshot, context: ComparisonContext) {
-  const routePrint = fingerprintRoute(context.route);
+  const routePrint = fingerprintRoute(context.route, context);
+  const origin = context.locate(0, 4);
+  if (!sameFix(context.confirmedFix, { latitude: origin.latitude, longitude: origin.longitude,
+    utcMs: prior.midnightUtcMs + Math.round(context.route.departure * hour) })) return true;
   if (prior.routeFingerprint !== routePrint || current.routeFingerprint !== routePrint) return true;
   if (!sameFix(prior.fix, context.confirmedFix) || !sameFix(current.fix, context.confirmedFix)) return true;
   if (!sameFix(prior.fix, current.fix)) return true;
@@ -141,28 +113,18 @@ function assessKnown(assessment: SnapshotAssessment, limits: SyntheticLimits) {
   return true;
 }
 
-function coveragePassed(assessment: SnapshotAssessment, limits: SyntheticLimits) {
-  if (!limits.requireIntervalCoverage) {
-    return assessment.retimedGust.replayCompleted && assessment.retimedGust.covered === assessment.retimedGust.required &&
-      assessment.retimedGust.required > 0 && assessment.retimedGust.status !== "unknown" &&
-      assessment.retimedGust.status !== "invalid" && assessment.retimedGust.status !== "failed";
-  }
-  return assessment.replayStatus === "met" && assessment.retimedGust.replayCompleted &&
-    assessment.retimedGust.covered === assessment.retimedGust.required && assessment.retimedGust.required > 0 &&
-    assessment.retimedGust.status !== "unknown" && assessment.retimedGust.status !== "invalid" &&
-    assessment.retimedGust.status !== "failed";
-}
-
 function runSnapshot(snapshot: ForecastSnapshot, context: ComparisonContext, work: Work): SnapshotAssessment {
-  const cloned = cloneSnapshot(snapshot);
+
   const parentBudget = context.maxReplayFieldCalls ?? mvp006aLimits.parent.maxReplayFieldCalls;
   const remainingCalls = mvp006aLimits.maxReplayFieldCalls - work.fieldCalls;
   if (remainingCalls < 1) reject("Replay field-evaluation budget exceeded");
+  const { trip, model, grid, manoeuvres, comfort, propulsion, directional } = context.replay;
   const matrix = runRetimedResilience(
     context.route,
-    { ...context.replay, field: fieldFromWeather(cloned.replayWeather) } as Parameters<typeof runRetimedResilience>[1],
-    cloned.gustBatch,
-    cloned.midnightUtcMs,
+    { trip, model, grid, manoeuvres, comfort, propulsion, directional, currents: undefined, forecast: undefined,
+      field: fieldFromWeather(snapshot.replayWeather) },
+    snapshot.gustBatch,
+    snapshot.midnightUtcMs,
     context.locate,
     Math.min(parentBudget, remainingCalls) as Parameters<typeof runRetimedResilience>[5],
   );
@@ -176,16 +138,13 @@ function runSnapshot(snapshot: ForecastSnapshot, context: ComparisonContext, wor
   if (work.scenarioEvaluations > mvp006aLimits.maxScenarioEvaluations)
     reject("Scenario evaluation budget exceeded");
   const baseline = matrix.rows[0];
-  const ops = { ops: work.comparisonOps };
-  const originalScheduleGust = coverageFrom(baseline, baseline.originalGust, cloned.midnightUtcMs, context.route,
-    context.locate, ops);
-  const retimedGust = coverageFrom(baseline, baseline.retimedGust, cloned.midnightUtcMs, context.route,
-    context.locate, ops);
-  work.comparisonOps = ops.ops;
+
+  const originalScheduleGust = coverageFrom(baseline, baseline.originalGust, snapshot.midnightUtcMs, context.route);
+  const retimedGust = coverageFrom(baseline, baseline.retimedGust, snapshot.midnightUtcMs, context.route);
   const assessment: SnapshotAssessment = {
-    snapshotId: cloned.snapshotId, revisionId: cloned.revisionId, revisionSeq: cloned.revisionSeq,
-    retrievedUtcMs: cloned.retrievedUtcMs, midnightUtcMs: cloned.midnightUtcMs,
-    modelIssueTime: cloned.provenance.modelIssueTime,
+    snapshotId: snapshot.snapshotId, revisionId: snapshot.revisionId, revisionSeq: snapshot.revisionSeq,
+    retrievedUtcMs: snapshot.retrievedUtcMs, midnightUtcMs: snapshot.midnightUtcMs,
+    modelIssueTime: snapshot.provenance.modelIssueTime,
     replayStatus: baseline.status,
     sustainedWindKn: known(baseline.peakSustainedKn, baseline.status),
     gustKn: baseline.retimedGust.peakKn === undefined || baseline.status !== "met"
@@ -195,15 +154,29 @@ function runSnapshot(snapshot: ForecastSnapshot, context: ComparisonContext, wor
     arrivalH: known(baseline.arrival, baseline.status),
     originalScheduleGust, retimedGust,
     knownInputsWithinLimits: false, coveragePassed: false, clearance: false,
-    rows: matrix.rows.map(row => ({
-      scenario: row.scenario.id, status: row.status, arrival: row.arrival, peakSustainedKn: row.peakSustainedKn,
-      peakHsM: row.peakHsM, retimedCovered: row.retimedGust.covered, retimedRequired: row.retimedGust.required,
-      retimedPeakKn: row.retimedGust.peakKn, firstFailure: row.firstFailure,
-    })),
+    rows: matrix.rows.map(row => {
+      const gust = row.retimedGust;
+      const breaches: string[] = [];
+      const failure = row.firstFailure?.reason;
+      if (row.status === "failed" && failure && ["wind", "waves", "deadline"].includes(failure))
+        breaches.push("replay " + failure);
+      if (row.status === "met") {
+        for (const [key, value] of readings(row))
+          if (value !== undefined && value > context.limits[key]) breaches.push(key);
+      }
+      return {
+        breaches, coverageBasis: gust.coverageBasis,
+        complete: row.status === "met" && gust.coverageBasis === "full-route" && gust.required > 0 &&
+          gust.covered === gust.required && gust.peakKn !== undefined && (gust.status === "known" || gust.status === "partial"),
+        scenario: row.scenario.id, status: row.status, arrival: row.arrival, peakSustainedKn: row.peakSustainedKn,
+        peakHsM: row.peakHsM, retimedCovered: row.retimedGust.covered, retimedRequired: row.retimedGust.required,
+        retimedPeakKn: row.retimedGust.peakKn, firstFailure: row.firstFailure,
+      };
+    }),
   };
   assessment.knownInputsWithinLimits = assessKnown(assessment, context.limits);
-  assessment.coveragePassed = coveragePassed(assessment, context.limits);
-  if (context.limits.requireIntervalCoverage && !assessment.coveragePassed)
+  assessment.coveragePassed = assessment.rows[0].complete;
+  if (!assessment.coveragePassed)
     assessment.knownInputsWithinLimits = false;
   return assessment;
 }
@@ -215,113 +188,58 @@ function delta(prior: KnownMetric | { value?: number; status: string }, current:
 }
 
 function coverageDelta(prior: CoverageMetric, current: CoverageMetric): MetricDelta {
-  if (prior.required === 0 || current.required === 0 || prior.status === "unknown" || current.status === "unknown" ||
+  if (prior.required !== current.required || prior.coverageBasis !== current.coverageBasis || prior.required === 0 || current.required === 0 || prior.status === "unknown" || current.status === "unknown" ||
       prior.status === "invalid" || current.status === "invalid" || prior.status === "failed" || current.status === "failed")
     return { comparable: false, prior: prior.covered, current: current.covered };
   return { comparable: true, prior: prior.covered, current: current.covered, delta: current.covered - prior.covered };
 }
 
-function exceeds(metric: KnownMetric, limit: number) {
-  return metric.status === "known" && metric.value !== undefined && metric.value > limit;
+type Row = SnapshotAssessment["rows"][number];
+
+function readings(row: Pick<Row, "peakSustainedKn" | "arrival" | "peakHsM"> & {
+  retimedPeakKn?: number; retimedGust?: ScenarioRow["retimedGust"];
+}) {
+  return [["sustainedWindKn", row.peakSustainedKn], ["hsM", row.peakHsM],
+    ["arrivalH", row.arrival], ["gustKn", row.retimedPeakKn ?? row.retimedGust?.peakKn]] as const;
 }
 
-function margin(metric: KnownMetric, limit: number) {
-  return metric.status === "known" && metric.value !== undefined ? limit - metric.value : undefined;
-}
-
-function classify(prior: SnapshotAssessment, current: SnapshotAssessment, limits: SyntheticLimits,
-    thresholds: MaterialThresholds): { classification: Classification; reason: string; trigger: boolean;
-    plan: PlanStatus; affected?: ReassessmentResult["affected"] } {
-  const coverageLost = current.retimedGust.status === "unknown" || current.retimedGust.status === "invalid" ||
-    current.retimedGust.status === "failed" || current.replayStatus !== "met" ||
-    (prior.retimedGust.covered > current.retimedGust.covered && current.retimedGust.required > 0) ||
-    (limits.requireIntervalCoverage && !current.coveragePassed);
-  if (coverageLost && (current.retimedGust.status === "unknown" || current.retimedGust.status === "invalid" ||
-      current.retimedGust.status === "failed" || current.replayStatus !== "met" ||
-      current.retimedGust.covered < prior.retimedGust.covered ||
-      (limits.requireIntervalCoverage && prior.coveragePassed && !current.coveragePassed))) {
-    return {
-      classification: "unavailable-invalid-coverage",
-      reason: "Changed forecast invalidated previously covered interval evidence or left required coverage unknown. Missing or partial evidence cannot pass required constraints.",
-      trigger: true, plan: "outdated",
-      affected: { scenario: "baseline", timeHours: current.arrivalH.value, intervalEndUtcMs: current.retimedGust.intervalEndsUtcMs.at(-1) },
-    };
+function classify(prior: SnapshotAssessment | undefined, current: SnapshotAssessment,
+    thresholds: MaterialThresholds) {
+  function decision(classification: Classification, reason: string, row?: Row) {
+    const trigger = !!row;
+    const plan: PlanStatus = !trigger ? "current" :
+      classification === "unavailable-invalid-coverage" ? "outdated" : "superseded";
+    return { classification, reason, trigger, plan, affected: row && { scenario: row.scenario } };
   }
-
-  const newExceedance =
-    (!exceeds(prior.sustainedWindKn, limits.sustainedWindKn) && exceeds(current.sustainedWindKn, limits.sustainedWindKn)) ||
-    (!exceeds(prior.gustKn, limits.gustKn) && exceeds(current.gustKn, limits.gustKn)) ||
-    (!exceeds(prior.hsM, limits.hsM) && exceeds(current.hsM, limits.hsM)) ||
-    (!exceeds(prior.arrivalH, limits.arrivalH) && exceeds(current.arrivalH, limits.arrivalH));
-  if (newExceedance) {
-    const metric = exceeds(current.sustainedWindKn, limits.sustainedWindKn) ? "sustained wind" :
-      exceeds(current.gustKn, limits.gustKn) ? "sampled gust" :
-      exceeds(current.hsM, limits.hsM) ? "Hs" : "arrival";
-    return {
-      classification: "new-known-exceedance",
-      reason: `Newer forecast produced a new known ${metric} exceedance against caller synthetic limits.`,
-      trigger: true, plan: "superseded",
-      affected: { scenario: "baseline", timeHours: current.arrivalH.value },
-    };
+  let persistent: Row | undefined, incomplete: Row | undefined;
+  let worse: Row | undefined, reduced: Row | undefined, improved: Row | undefined;
+  for (const row of current.rows) {
+    const old = prior?.rows.find(candidate => candidate.scenario === row.scenario);
+    const fresh = row.breaches.find(b => !old?.breaches.includes(b));
+    if (fresh) return decision("new-known-exceedance", row.scenario + " exceeds a constraint: " + fresh, row);
+    if (row.breaches.length) persistent ??= row;
+    if (!row.complete || (prior && (!old || old.coverageBasis !== row.coverageBasis ||
+        old.retimedRequired !== row.retimedRequired || !old.complete))) incomplete ??= row;
+    if (!old || old.status !== "met" || row.status !== "met") continue;
+    const previous = new Map(readings(old));
+    for (const [key, value] of readings(row)) {
+      const before = previous.get(key);
+      if (value === undefined || before === undefined || (key === "gustKn" && (!row.complete || !old.complete))) continue;
+      const change = value - before;
+      if (change > 0 && change >= thresholds[key]) worse ??= row;
+      else if (change > 0) reduced ??= row;
+      else if (change < 0 && -change >= thresholds[key]) improved ??= row;
+    }
   }
-
-  const worse = (priorMetric: KnownMetric, currentMetric: KnownMetric, threshold: number, higherIsWorse: boolean) => {
-    if (priorMetric.status !== "known" || currentMetric.status !== "known" ||
-        priorMetric.value === undefined || currentMetric.value === undefined) return false;
-    const change = currentMetric.value - priorMetric.value;
-    return higherIsWorse ? change >= threshold && threshold > 0 || (threshold === 0 && change > 0) :
-      change <= -threshold && threshold > 0 || (threshold === 0 && change < 0);
-  };
-  const materialWorse = worse(prior.sustainedWindKn, current.sustainedWindKn, thresholds.sustainedWindKn, true) ||
-    worse(prior.gustKn, current.gustKn, thresholds.gustKn, true) ||
-    worse(prior.hsM, current.hsM, thresholds.hsM, true) ||
-    worse(prior.arrivalH, current.arrivalH, thresholds.arrivalH, true);
-  if (materialWorse) {
-    return {
-      classification: "material-deterioration",
-      reason: "Newer forecast materially worsened a supported sampled value beyond the caller threshold.",
-      trigger: true, plan: "superseded",
-      affected: { scenario: "baseline", timeHours: current.arrivalH.value },
-    };
-  }
-
-  const reduced = (priorMetric: KnownMetric, currentMetric: KnownMetric, limit: number, threshold: number) => {
-    const before = margin(priorMetric, limit);
-    const after = margin(currentMetric, limit);
-    return before !== undefined && after !== undefined && after < before && (before - after) >= threshold && after >= 0;
-  };
-  if (reduced(prior.sustainedWindKn, current.sustainedWindKn, limits.sustainedWindKn, thresholds.sustainedWindKn) ||
-      reduced(prior.gustKn, current.gustKn, limits.gustKn, thresholds.gustKn) ||
-      reduced(prior.hsM, current.hsM, limits.hsM, thresholds.hsM) ||
-      reduced(prior.arrivalH, current.arrivalH, limits.arrivalH, thresholds.arrivalH)) {
-    return {
-      classification: "reduced-margin",
-      reason: "Newer forecast reduced remaining margin to a caller synthetic limit without a new known exceedance.",
-      trigger: true, plan: "superseded",
-      affected: { scenario: "baseline", timeHours: current.arrivalH.value },
-    };
-  }
-
-  const materialBetter = worse(prior.sustainedWindKn, current.sustainedWindKn, thresholds.sustainedWindKn, false) ||
-    worse(prior.gustKn, current.gustKn, thresholds.gustKn, false) ||
-    worse(prior.hsM, current.hsM, thresholds.hsM, false) ||
-    worse(prior.arrivalH, current.arrivalH, thresholds.arrivalH, false) ||
-    (current.retimedGust.covered - prior.retimedGust.covered >= thresholds.coverageIntervals &&
-      thresholds.coverageIntervals > 0 && current.retimedGust.status !== "unknown");
-  if (materialBetter) {
-    return {
-      classification: "material-improvement",
-      reason: "Newer forecast materially improved a supported sampled value. The prior plan remains visible for skipper review.",
-      trigger: true, plan: "superseded",
-      affected: { scenario: "baseline", timeHours: current.arrivalH.value },
-    };
-  }
-
-  return {
-    classification: "unchanged-nonmaterial",
-    reason: "Newer valid revision stayed within material-change thresholds on supported sampled values.",
-    trigger: false, plan: "current",
-  };
+  if (persistent) return decision("persistent-known-exceedance",
+    persistent.scenario + " still exceeds " + persistent.breaches.join(", "), persistent);
+  if (incomplete) return decision("unavailable-invalid-coverage",
+    "Replay or sampled evidence is incomplete or incomparable. This is not a safety clearance.", incomplete);
+  if (!prior) return decision("assessed-known-inputs", "Within sampled limits. This is not a safety clearance.");
+  if (worse) return decision("material-deterioration", "Material deterioration in matched replay.", worse);
+  if (reduced) return decision("reduced-margin", "A sampled margin narrowed below the material change threshold.", reduced);
+  if (improved) return decision("material-improvement", "Material improvement requires review.", improved);
+  return decision("unchanged-nonmaterial", "No adverse change in complete sampled evidence.");
 }
 
 function rejected(reason: string, prior: ForecastSnapshot | undefined, current: ForecastSnapshot | undefined,
@@ -344,29 +262,20 @@ export function assessSnapshot(snapshot: ForecastSnapshot, context: ComparisonCo
   const work = emptyWork();
   const ops = { ops: 0 };
   validateContext(context, ops);
-  const cloned = cloneSnapshot(snapshot);
-  validateSnapshot(cloned, ops);
+
+  validateSnapshot(snapshot, ops);
   work.comparisonOps = ops.ops;
-  if (cloned.routeFingerprint !== fingerprintRoute(context.route) || !sameFix(cloned.fix, context.confirmedFix)) {
+  if (geometryMismatch(snapshot, snapshot, context)) {
     return rejected("Changed position or route geometry requires a new baseline from the caller-confirmed fix.",
-      undefined, cloned, work, "new-baseline-required");
+      undefined, snapshot, work, "new-baseline-required");
   }
-  const assessment = runSnapshot(cloned, context, work);
-  const coverageBlocks = context.limits.requireIntervalCoverage && !assessment.coveragePassed;
-  const classification: Classification = coverageBlocks || assessment.replayStatus !== "met" ||
-    assessment.gustKn.status !== "known"
-    ? "unavailable-invalid-coverage"
-    : assessment.knownInputsWithinLimits ? "assessed-known-inputs" : "new-known-exceedance";
+  verifySource(snapshot, context.locate);
+  const assessment = runSnapshot(snapshot, context, work);
+  const { classification, reason, trigger, plan, affected } = classify(undefined, assessment, context.thresholds);
   return {
-    status: "assessed", classification,
-    reason: classification === "assessed-known-inputs"
-      ? "Known sampled inputs are within caller synthetic limits. Partial gust coverage is not a pass and this is not a safety clearance."
-      : classification === "unavailable-invalid-coverage"
-        ? "Required coverage or replay evidence is missing, partial or unknown and cannot pass."
-        : "Known sampled inputs exceed caller synthetic limits.",
-    trigger: classification !== "assessed-known-inputs",
-    priorPlanStatus: "current",
-    currentRevision: revisionMeta(cloned),
+    status: "assessed", classification, reason, trigger, affected,
+    priorPlanStatus: plan,
+    currentRevision: revisionMeta(snapshot),
     assessment,
     reviewAction: classification === "assessed-known-inputs" ? reviewAssess : reviewRerun,
     uncertainty: [...mvp006aQualifications],
@@ -376,33 +285,37 @@ export function assessSnapshot(snapshot: ForecastSnapshot, context: ComparisonCo
 }
 
 /** Compare two synthetic forecast snapshots on the same remaining-route geometry and caller-confirmed fix. */
-export function compareForecastSnapshots(priorInput: ForecastSnapshot, currentInput: ForecastSnapshot,
+export function compareForecastSnapshots(prior: ForecastSnapshot, current: ForecastSnapshot,
     context: ComparisonContext): ReassessmentResult {
   const work = emptyWork();
   const ops = { ops: 0 };
   validateContext(context, ops);
-  if (!priorInput || !currentInput) reject("Comparison requires two forecast snapshots");
-  const prior = cloneSnapshot(priorInput);
-  const current = cloneSnapshot(currentInput);
+  if (!prior || !current) reject("Comparison requires two forecast snapshots");
   validateSnapshot(prior, ops);
   validateSnapshot(current, ops);
   compatiblePair(prior, current);
   work.comparisonOps = ops.ops;
 
-  if (prior.snapshotId === current.snapshotId && prior.revisionId === current.revisionId)
+  if (prior.snapshotId !== current.snapshotId)
+    return rejected("Different forecast series", prior, current, work);
+  if (prior.revisionId === current.revisionId)
     return rejected("Duplicate forecast revision rejected without fabricating deltas.", prior, current, work);
-  if (current.revisionSeq <= prior.revisionSeq)
+  if (current.revisionSeq <= prior.revisionSeq || current.retrievedUtcMs <= prior.retrievedUtcMs)
     return rejected("Out-of-order or non-newer forecast revision rejected without fabricating deltas.", prior, current, work);
   if (geometryMismatch(prior, current, context))
     return rejected("Changed position or route geometry requires a new baseline rather than splicing the prior trajectory.",
       prior, current, work, "new-baseline-required");
 
+  verifySource(prior, context.locate);
+  verifySource(current, context.locate);
   const priorAssessment = runSnapshot(prior, context, work);
   const currentAssessment = runSnapshot(current, context, work);
-  const decision = classify(priorAssessment, currentAssessment, context.limits, context.thresholds);
+  const decision = classify(priorAssessment, currentAssessment, context.thresholds);
   const deltas = {
     sustainedWindKn: delta(priorAssessment.sustainedWindKn, currentAssessment.sustainedWindKn),
-    gustKn: delta(priorAssessment.gustKn, currentAssessment.gustKn),
+    gustKn: priorAssessment.coveragePassed && currentAssessment.coveragePassed &&
+        priorAssessment.retimedGust.required === currentAssessment.retimedGust.required
+      ? delta(priorAssessment.gustKn, currentAssessment.gustKn) : { comparable: false },
     hsM: delta(priorAssessment.hsM, currentAssessment.hsM),
     arrivalH: delta(priorAssessment.arrivalH, currentAssessment.arrivalH),
     coverageIntervals: coverageDelta(priorAssessment.retimedGust, currentAssessment.retimedGust),

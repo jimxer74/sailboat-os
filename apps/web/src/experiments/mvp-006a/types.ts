@@ -68,6 +68,7 @@ export type PlanStatus = "current" | "superseded" | "outdated";
 export type Classification =
   | "assessed-known-inputs"
   | "new-known-exceedance"
+  | "persistent-known-exceedance"
   | "reduced-margin"
   | "material-deterioration"
   | "material-improvement"
@@ -87,8 +88,7 @@ export type CoverageMetric = {
   required: number;
   replayCompleted: boolean;
   coverageBasis: string;
-  intervalEndsUtcMs: number[];
-  missingIntervalKeys: string[];
+  sampledTimeEnvelopeUtcMs?: [number, number];
 };
 
 export type SnapshotAssessment = {
@@ -114,6 +114,9 @@ export type SnapshotAssessment = {
     arrival?: number;
     peakSustainedKn?: number;
     peakHsM?: number;
+    coverageBasis: string;
+    complete: boolean;
+    breaches: string[];
     retimedCovered: number;
     retimedRequired: number;
     retimedPeakKn?: number;
@@ -174,16 +177,7 @@ export type ReassessmentResult = {
 
 export type ComparisonContext = {
   route: Route;
-  replay: {
-    field: (row: number, lane: number, time: number) => unknown;
-    trip: unknown;
-    grid?: unknown;
-    model?: unknown;
-    comfort?: unknown;
-    currents?: unknown;
-    manoeuvres?: unknown;
-    directional?: unknown;
-  };
+  replay: Parameters<typeof import("../mvp-003b/scenarios").runRetimedResilience>[1];
   locate: ((row: number, lane: number) => { latitude: number; longitude: number }) & { levels?: number };
   confirmedFix: PointFix;
   limits: SyntheticLimits;

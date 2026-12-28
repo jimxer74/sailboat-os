@@ -1,7 +1,8 @@
-import { hour, type Forecast } from "../../ionian-forecast";
-import type { Route } from "../../voyage-planner";
+import { candidateGustSources, hour, type Forecast } from "../../ionian-forecast";
+import { samplingPoints } from "../../voyage-weather";
+import { position, type Route } from "../../voyage-planner";
 import { mvp006aLimits } from "./limits";
-import type { ForecastSnapshot, PointFix, ReplayWeather } from "./types";
+import type { ComparisonContext, ForecastSnapshot, PointFix, ReplayWeather } from "./types";
 
 const maxEpoch = 8640000000000000;
 
@@ -17,44 +18,92 @@ export function finiteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+// Project only supported fields. Neither replay entrypoint needs a snapshot copy.
+function copyBatch(batch: Forecast[]) {
+  function series(s: Forecast["wind"]) {
+    return { latitude: s.latitude, longitude: s.longitude, values: new Map(s.values),
+      direction: s.direction && new Map(s.direction), period: s.period && new Map(s.period) };
+  }
+  return batch.map(cell => ({ retrieved: cell.retrieved, wind: series(cell.wind), waves: series(cell.waves),
+    gust: { ...cell.gust!, values: new Map(cell.gust!.values) } }));
+}
+
 export function cloneBatch(batch: Forecast[]): Forecast[] {
-  return batch.map(forecast => ({
-    retrieved: forecast.retrieved,
-    wind: { ...forecast.wind, values: new Map(forecast.wind.values),
-      direction: forecast.wind.direction ? new Map(forecast.wind.direction) : undefined },
-    waves: { ...forecast.waves, values: new Map(forecast.waves.values),
-      direction: forecast.waves.direction ? new Map(forecast.waves.direction) : undefined,
-      period: forecast.waves.period ? new Map(forecast.waves.period) : undefined },
-    current: forecast.current ? { ...forecast.current, values: new Map(forecast.current.values),
-      direction: forecast.current.direction ? new Map(forecast.current.direction) : undefined } : undefined,
-    members: forecast.members?.map(member => ({ ...member, values: new Map(member.values),
-      direction: member.direction ? new Map(member.direction) : undefined })),
-    gust: forecast.gust ? { ...forecast.gust, values: new Map(forecast.gust.values) } : undefined,
-  }));
+  validateBatch(batch, batch?.[0]?.retrieved, undefined, { ops: 0 });
+  return copyBatch(batch);
 }
 
 export function cloneSnapshot(snapshot: ForecastSnapshot): ForecastSnapshot {
-  return {
-    ...snapshot,
-    validity: { ...snapshot.validity },
-    provenance: { ...snapshot.provenance },
-    units: { ...snapshot.units },
-    frames: { ...snapshot.frames },
-    fix: { ...snapshot.fix },
-    replayWeather: { ...snapshot.replayWeather },
-    gustBatch: cloneBatch(snapshot.gustBatch),
-  };
+  validateSnapshot(snapshot, { ops: 0 });
+  const { snapshotId, revisionId, revisionSeq, retrievedUtcMs, midnightUtcMs, validity, provenance, units,
+    frames, routeFingerprint, remainingRouteFrom, fix, departureHours, replayWeather, gustBatch } = snapshot;
+  return { snapshotId, revisionId, revisionSeq, retrievedUtcMs, midnightUtcMs, routeFingerprint,
+    remainingRouteFrom, departureHours, validity: { ...validity }, provenance: { ...provenance },
+    units: { ...units }, frames: { ...frames }, fix: { ...fix }, replayWeather: { ...replayWeather },
+    gustBatch: copyBatch(gustBatch) };
 }
 
-export function fingerprintRoute(route: Route): string {
-  if (!route || !Array.isArray(route.legs)) reject("Route geometry is invalid");
-  return JSON.stringify({
-    departure: route.departure,
-    arrival: route.arrival,
-    manoeuvres: route.manoeuvres,
-    miles: route.miles,
-    legs: route.legs.map(leg => [leg.start, leg.end, leg.endPoint?.row, leg.endPoint?.lane, leg.propulsion]),
-  });
+function point(p: { latitude: number; longitude: number }) {
+  if (!p || !finiteNumber(p.latitude) || !finiteNumber(p.longitude) ||
+      Math.abs(p.latitude) > 90 || Math.abs(p.longitude) > 180) reject("Invalid fixture coordinates");
+  return [p.latitude, p.longitude];
+}
+
+export function fingerprintRoute(route: Route, binding: Pick<ComparisonContext, "locate" | "replay">): string {
+  if (!route || !Array.isArray(route.legs) || !route.legs.length || route.legs.length > mvp006aLimits.maxLegs ||
+      ![route.departure, route.arrival, route.miles, route.manoeuvres].every(finiteNumber) ||
+      route.departure < 0 || route.arrival > 48 || route.arrival <= route.departure)
+    reject("Invalid bounded route");
+  const { replay, locate } = binding;
+  const levels = locate?.levels ?? 12;
+  if (!replay?.trip || typeof locate !== "function" || !Number.isInteger(levels) ||
+      levels < 2 || levels > mvp006aLimits.maxLocateLevels || levels % 2 ||
+      (replay.grid && (replay.grid.levels !== levels || typeof replay.grid.position !== "function")) ||
+      replay.currents !== undefined || typeof replay.manoeuvres !== "boolean")
+    reject("Unsupported replay context");
+  const { trip, model, comfort } = replay;
+  const assumptions = [trip.earliest, trip.latest, trip.speed, trip.arriveBy, trip.windLimit, trip.waveLimit];
+  if (comfort) assumptions.push(comfort.height, comfort.steepness, comfort.seconds, comfort.opposing);
+  if (!assumptions.every(finiteNumber) || [model?.motorKn, model?.minSailingKn].some(v => v !== undefined && !finiteNumber(v)))
+    reject("Invalid replay assumptions");
+  const polar = model?.polar;
+  function vector(values: readonly number[]) {
+    if (!Array.isArray(values) || !values.length || values.length > 64) reject("Invalid polar vector");
+    for (const v of values) if (!finiteNumber(v)) reject("Invalid polar entry");
+    return values;
+  }
+  const performance = [];
+  if (polar) {
+    const winds = vector(polar.winds);
+    performance.push(winds);
+    if (!Array.isArray(polar.rows) || !polar.rows.length || polar.rows.length > 64) reject("Invalid polar rows");
+    for (const row of polar.rows) {
+      if (!row || !finiteNumber(row.angle) || vector(row.speeds).length !== winds.length) reject("Invalid polar row");
+      performance.push([row.angle, ...row.speeds]);
+    }
+  }
+  function coordinates(row: number, lane: number) {
+    const actual = point((replay.grid?.position ?? position)(row, lane));
+    const sampled = point(locate(row, lane));
+    if (actual[0] !== sampled[0] || actual[1] !== sampled[1]) reject("Replay and sampling geometry differ");
+    return actual;
+  }
+  const legs = [];
+  let row = 0, lane = 4;
+  for (const leg of route.legs) {
+    if (!leg?.endPoint || ![leg.start, leg.end, leg.endPoint.row, leg.endPoint.lane].every(finiteNumber) ||
+        leg.start < 0 || leg.end > 48 || leg.end < leg.start || leg.endPoint.row < 0 || leg.endPoint.row > levels ||
+        leg.endPoint.lane < 0 || leg.endPoint.lane > 8 || !["fixed", "sail", "fallback"].includes(leg.propulsion))
+      reject("Invalid route leg");
+    const end = leg.endPoint;
+    legs.push([leg.start, leg.end, end.row, end.lane, leg.propulsion,
+      coordinates((row + end.row) / 2, (lane + end.lane) / 2), coordinates(end.row, end.lane)]);
+    row = end.row;
+    lane = end.lane;
+  }
+  return JSON.stringify([route.departure, route.arrival, route.manoeuvres, route.miles, levels,
+    coordinates(0, 4), legs, assumptions, replay.manoeuvres, !!replay.grid?.ocean,
+    model?.motorKn, model?.minSailingKn, performance]);
 }
 
 export function fingerprintFix(fix: PointFix): string {
@@ -88,23 +137,28 @@ function validWeather(weather: ReplayWeather | undefined) {
     finiteNumber(weather.periodS) && weather.periodS >= 0;
 }
 
-function countSeries(values: Map<number, number | null> | undefined, work: { ops: number }) {
+function countSeries(values: Map<number, number | null> | undefined, work: { ops: number }, midnight?: number) {
   if (!(values instanceof Map) || values.size > mvp006aLimits.maxSeriesEntries) return false;
   for (const [time, value] of values) {
     work.ops++;
     if (work.ops > mvp006aLimits.maxComparisonOps) reject("Comparison validation budget exceeded");
-    if (!safeEpoch(time) || time % hour) return false;
+    if (!safeEpoch(time) || time % hour || (midnight !== undefined && (time < midnight || time >= midnight + 48 * hour))) return false;
     if (value !== null && (!finiteNumber(value) || value < 0)) return false;
   }
   return true;
+}
+
+// The parent perturbation copies cell and gust records with object spread.
+function onlyKeys(record: object, allowed: string[]) {
+  for (const key in record) if (!allowed.includes(key)) reject("Unsupported fixture field");
 }
 
 export function validateSnapshot(snapshot: ForecastSnapshot, work: { ops: number }) {
   if (!snapshot || typeof snapshot !== "object") reject("Forecast snapshot is missing");
   work.ops += 16;
   if (work.ops > mvp006aLimits.maxComparisonOps) reject("Comparison validation budget exceeded");
-  if (typeof snapshot.snapshotId !== "string" || !snapshot.snapshotId ||
-      typeof snapshot.revisionId !== "string" || !snapshot.revisionId ||
+  if (typeof snapshot.snapshotId !== "string" || snapshot.snapshotId.length > 128 || !snapshot.snapshotId.trim() ||
+      typeof snapshot.revisionId !== "string" || snapshot.revisionId.length > 128 || !snapshot.revisionId.trim() ||
       !Number.isSafeInteger(snapshot.revisionSeq) || snapshot.revisionSeq < 1)
     reject("Snapshot identity or revision is invalid");
   if (!safeEpoch(snapshot.retrievedUtcMs) || !safeEpoch(snapshot.midnightUtcMs) ||
@@ -125,6 +179,7 @@ export function validateSnapshot(snapshot: ForecastSnapshot, work: { ops: number
   if (snapshot.provenance.modelIssueTime !== "unknown") {
     if (!safeEpoch(snapshot.provenance.modelIssueTime))
       reject("Model issue time is invalid");
+    if (snapshot.provenance.modelIssueTime > snapshot.retrievedUtcMs) reject("Model issue after retrieval");
     if (snapshot.provenance.modelIssueTime === snapshot.retrievedUtcMs)
       reject("Retrieval time must not be equated with model issue time");
   }
@@ -143,19 +198,57 @@ export function validateSnapshot(snapshot: ForecastSnapshot, work: { ops: number
   if (!finiteNumber(snapshot.departureHours) || snapshot.departureHours < 0 ||
       snapshot.departureHours > mvp006aLimits.maxHorizonHours)
     reject("Snapshot departure is outside the 48-hour fixture horizon");
-  if (typeof snapshot.routeFingerprint !== "string" || !snapshot.routeFingerprint)
+  if (typeof snapshot.routeFingerprint !== "string" || !snapshot.routeFingerprint || snapshot.routeFingerprint.length > 150000)
     reject("Route fingerprint is missing");
   if (!validWeather(snapshot.replayWeather)) reject("Synthetic replay weather is invalid");
-  if (!Array.isArray(snapshot.gustBatch) || snapshot.gustBatch.length < 2 ||
-      snapshot.gustBatch.length > mvp006aLimits.maxBatchCells)
-    reject("Gust batch exceeds the bounded cell budget");
-  const retrieved = snapshot.gustBatch[0]?.retrieved;
-  if (retrieved !== snapshot.retrievedUtcMs) reject("Gust batch retrieval must match the snapshot retrieval timestamp");
-  for (const forecast of snapshot.gustBatch) {
-    work.ops++;
-    if (!forecast || forecast.retrieved !== retrieved || !countSeries(forecast.wind?.values, work) ||
-        !countSeries(forecast.waves?.values, work) || !forecast.gust || !countSeries(forecast.gust.values, work))
-      reject("Gust batch cell structure, timestamps or series are invalid");
+  onlyKeys(snapshot.validity, ["startUtcMs", "endUtcMs"]);
+  onlyKeys(snapshot.provenance, ["source", "replayWeather", "gustFixture", "modelIssueTime", "nativeResolution", "retrievalIsNotIssueTime"]);
+  onlyKeys(snapshot.units, ["wind", "gust", "hs", "arrival", "coverage"]);
+  onlyKeys(snapshot.frames, ["time", "geometry"]);
+  onlyKeys(snapshot.fix, ["latitude", "longitude", "utcMs"]);
+  onlyKeys(snapshot.replayWeather, ["windBeforeKn", "windAfterKn", "waveBeforeM", "waveAfterM", "changeAtHours",
+    "gapAtHours", "windFromDeg", "waveFromDeg", "periodS"]);
+  validateBatch(snapshot.gustBatch, snapshot.retrievedUtcMs, snapshot.midnightUtcMs, work);
+}
+
+function validateBatch(batch: Forecast[], retrieved: number, midnight: number | undefined, work: { ops: number }) {
+  if (!Array.isArray(batch) || batch.length < 2 || batch.length > mvp006aLimits.maxBatchCells || !safeEpoch(retrieved))
+    reject("Invalid bounded gust batch");
+  for (const cell of batch) {
+    if (!cell?.gust || cell.retrieved !== retrieved || cell.current !== undefined || cell.members !== undefined)
+      reject("Unsupported forecast cell or collections");
+    const g = cell.gust;
+    onlyKeys(cell, ["wind", "waves", "retrieved", "gust", "current", "members"]);
+    onlyKeys(g, ["latitude", "longitude", "values", "quality", "interval", "unit", "retrieved", "source",
+      "modelIssueTime", "nativeResolution", "runId"]);
+    if (g.retrieved !== retrieved || g.nativeResolution !== "unknown" || g.modelIssueTime !== "unknown" ||
+        g.unit !== "kn" || g.interval !== "preceding-hour-maximum" || typeof g.source !== "string" ||
+        !g.source || g.source.length > 16384 || (g.runId !== undefined && (typeof g.runId !== "string" || g.runId.length > 16384)))
+      reject("Invalid gust metadata");
+    for (const series of [cell.wind, cell.waves, g]) {
+      point(series);
+      if (!countSeries(series.values, work, midnight)) reject("Invalid series or timestamp");
+    }
+    for (const values of [cell.wind.direction, cell.wind.period, cell.waves.direction, cell.waves.period])
+      if (values !== undefined && !countSeries(values, work, midnight)) reject("Invalid optional series");
+    work.ops += g.values.size;
+    if (work.ops > mvp006aLimits.maxComparisonOps) reject("Comparison validation budget exceeded");
+    let known = 0;
+    for (const value of g.values.values()) if (value !== null) known++;
+    if (g.quality !== (!known ? "unknown" : known === g.values.size ? "known" : "partial"))
+      reject("Inconsistent gust quality");
+  }
+}
+
+export function verifySource(snapshot: ForecastSnapshot, locate: ComparisonContext["locate"]) {
+  const points = samplingPoints(locate);
+  const expected = candidateGustSources(points, 2).wind;
+  if (snapshot.gustBatch.length !== points.length) reject("Unexpected fixture cell count");
+  for (const [i, cell] of snapshot.gustBatch.entries()) {
+    if (cell.gust!.source !== expected) reject("Unexpected fixture source");
+    for (const series of [cell.wind, cell.waves, cell.gust!])
+      if (series.latitude !== points[i].latitude || series.longitude !== points[i].longitude)
+        reject("Unexpected fixture cell coordinates");
   }
 }
 
