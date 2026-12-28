@@ -97,10 +97,10 @@ export function actionFromOption(
   return null;
 }
 
-/** Short imperative label for the card, e.g. "Change course 15° to starboard". */
+/** Short label for the card, e.g. "Course 15° to starboard". Names the option; never phrased as an instruction. */
 export function actionLabel(action: WatchkeeperAction): string {
-  if (action.kind === "alter-course") return "Change course " + action.degrees + "° to " + action.direction;
-  if (action.kind === "reduce-speed") return "Reduce speed to about " + action.toSogKn.toFixed(1) + " kn";
+  if (action.kind === "alter-course") return "Course " + action.degrees + "° to " + action.direction;
+  if (action.kind === "reduce-speed") return "Speed down to about " + action.toSogKn.toFixed(1) + " kn";
   return action.description;
 }
 
@@ -118,17 +118,14 @@ export function actionDetail(action: WatchkeeperAction): string {
   return action.description;
 }
 
-/** The only executor today. Sends nothing; tells the skipper where to make the change. */
+/** The only executor today. Sends nothing, and says that carrying it out stays with the skipper. */
 export const DISPLAY_ONLY_EXECUTOR: WatchkeeperActionExecutor = {
   name: "display-only",
   connected: false,
   execute(action) {
     const message =
-      action.kind === "alter-course"
-        ? "Not connected to the autopilot yet. Make the change on the Axiom: " + actionDetail(action) + "."
-        : action.kind === "reduce-speed"
-          ? "Not connected to the boat. Make the change yourself: " + actionDetail(action) + "."
-          : "Not connected to the boat. Make the sail change yourself: " + actionDetail(action) + ".";
+      "Your choice is noted here only. Nothing was sent to the boat, and Watchkeeper does not know whether it is carried out: " +
+      actionDetail(action) + ". Check the situation again before any change.";
     return { sent: false, executor: "display-only", message };
   },
 };

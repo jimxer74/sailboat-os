@@ -696,7 +696,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         if (ui.acknowledged == null || ui.acknowledged.advisoryRevision !== rev) {
           ui.acknowledged = { atMs: nowMs, advisoryRevision: rev };
         }
-        log("acknowledged", "Acknowledged · " + card.summary);
+        log("acknowledged", "Seen · " + card.summary);
       } else if (command.type === "snooze") {
         const minutes = Number.isFinite(command.minutes) && command.minutes > 0 ? Math.min(60, command.minutes) : SNOOZE_MINUTES;
         ui.snooze = { untilMs: nowMs + minutes * 60_000, advisoryRevision: rev };
@@ -709,7 +709,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         if (command.type === "cancel") {
           const already = ui.cancelled.some((c) => c.optionId === proposal.option.id && c.advisoryRevision === rev);
           if (!already) ui.cancelled.push({ optionId: proposal.option.id, advisoryRevision: rev });
-          log("cancelled", "Cancelled · " + actionLabel(proposal.action) + " · " + card.summary);
+          log("cancelled", "Dismissed · " + actionLabel(proposal.action) + " · " + card.summary);
         } else {
           // Display-only today: the executor sends nothing and says where to make the change.
           const result = executor.execute(proposal.action, { confirmedBySkipper: true, atMs: nowMs });
@@ -725,7 +725,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
             ui.acknowledged = { atMs: nowMs, advisoryRevision: rev };
           }
           ui.snooze = null;
-          log("accepted", "Skipper accepted · " + actionLabel(proposal.action) + " (" + actionDetail(proposal.action) + ") · " + (result.sent ? "sent by " + result.executor : "not sent: make the change yourself"), result.sent);
+          log("accepted", "Skipper chose · " + actionLabel(proposal.action) + " (" + actionDetail(proposal.action) + ") · " + (result.sent ? "sent by " + result.executor : "nothing sent to the boat"), result.sent);
         }
       }
     },
@@ -785,7 +785,7 @@ const KIND_LABEL: Record<ConcernKind, string> = {
 };
 
 const REASON_LABEL: Record<string, string> = {
-  cleared: "condition cleared",
+  cleared: "no longer developing",
   "input-stale": "input went stale",
   "input-missing": "input missing",
   "input-invalid": "input invalid",
@@ -898,21 +898,21 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
 }
 
 const CONSTRAINT_LABEL: Record<ConstraintName, string> = {
-  seaRoomVerified: "Sea room clear",
-  depthClear: "Depth clear",
-  visibilityClear: "Visibility clear",
+  seaRoomVerified: "Sea room checked, enough",
+  depthClear: "Depth checked, enough",
+  visibilityClear: "Visibility checked, enough",
   windLimitsKnown: "Wind limits known",
 };
 
 const OUTCOME_LABEL: Record<OptionOutcome, string> = {
-  clear: "No conflict found",
-  insufficient: "Does not clear the contact",
+  clear: "No conflict with tracked AIS contacts",
+  insufficient: "Still inside the review distance",
   conflicted: "Second-contact conflict",
   "sailing-check": "Sailing check",
 };
 
 const WITHDRAWAL_LABEL: Record<WithdrawalReason, string> = {
-  cleared: "condition cleared",
+  cleared: "no longer developing",
   "input-stale": "input went stale",
   "input-missing": "input missing",
   "input-invalid": "input invalid",
@@ -1264,8 +1264,8 @@ export function decisionCards(snapshot: WatchkeeperSnapshot): DecisionCard[] {
         if (action) proposals.push({ option, action });
       }
       proposals = proposals.slice(0, 2);
-      if (!clear.length) withheld = "No evaluated change clears every tracked contact. See the full reasoning.";
-      else if (!proposals.length) withheld = "Every proposed change was cancelled. See the full reasoning for all options.";
+      if (!clear.length) withheld = "No evaluated change keeps every tracked AIS contact outside the review distance. See the full reasoning.";
+      else if (!proposals.length) withheld = "You dismissed every option. See the full reasoning for all options.";
     } else if (current.status === "suppressed") {
       withheld = "Can't suggest a course change: " + current.suppressedReasons.map(humanReason).join(", ") + ". Confirm context under Change setup.";
     }
@@ -1347,6 +1347,10 @@ const STATUS_LABEL: Record<StatusLevel, string> = {
  */
 export const COVERAGE_CAVEAT = "Radar and visual lookout stay with you — Watchkeeper does not see them.";
 
+/** Shown with the options themselves, so the limits of the check are read before a choice is made. */
+export const OPTION_LIMITS =
+  "Checked against tracked AIS contacts only. Not checked: vessels without AIS, who gives way under COLREGs, sea room and depth. Look around first.";
+
 function lostSources(observation: Observation, instant: EvidenceInstant | null): string[] {
   return observation.sources
     .filter((x) => x.quality !== "valid")
@@ -1372,10 +1376,10 @@ export function watchStatus(snapshot: WatchkeeperSnapshot): WatchStatus {
     const state = cardState(handled, nowMs);
     const prefix =
       state === "accepted"
-        ? "Accepted, make the change yourself: " + (handled.ui.accepted?.label ?? "")
+        ? "You chose, nothing sent: " + (handled.ui.accepted?.label ?? "")
         : state === "snoozed"
           ? "Snoozed until " + formatClock(handled.ui.snooze?.untilMs as number)
-          : "Acknowledged";
+          : "Seen, not decided";
     return make("watch", prefix + " · " + handled.summary);
   }
   if (snapshot.advisory.failure) return make("watch", "Advisory stopped: " + snapshot.advisory.failure.message + ". Deterministic alarms keep running.");
@@ -1442,7 +1446,7 @@ function decisionButton(snapshot: WatchkeeperSnapshot, root: HTMLElement, revisi
 
 function projectionLine(option: AdvisoryOption): string {
   const parts = ["Projected CPA " + nm(option.primaryCpaM) + " NM in " + minutes(option.primaryTcpaS)];
-  parts.push(option.conflicts.length ? "conflicts with " + option.conflicts.map((c) => c.label).join(", ") : "no conflict with other tracked traffic");
+  parts.push(option.conflicts.length ? "conflicts with " + option.conflicts.map((c) => c.label).join(", ") : "no conflict with other tracked AIS contacts");
   return parts.join(" · ");
 }
 
@@ -1484,8 +1488,8 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
   }
   const head = el("div", "wk-card-head");
   head.append(el("span", "wk-card-kind", card.kind === "traffic" ? "Traffic" : "Wind and sails"));
-  if (state === "acknowledged") head.append(el("span", "wk-card-state", "Acknowledged " + formatClock(card.ui.acknowledged?.atMs as number)));
-  if (state === "accepted") head.append(el("span", "wk-card-state", "Accepted " + formatClock(card.ui.accepted?.atMs as number)));
+  if (state === "acknowledged") head.append(el("span", "wk-card-state", "Seen " + formatClock(card.ui.acknowledged?.atMs as number) + ", not decided"));
+  if (state === "accepted") head.append(el("span", "wk-card-state", "You chose at " + formatClock(card.ui.accepted?.atMs as number)));
   node.append(head);
   node.append(el("p", "wk-card-what", card.what));
   // dueS is time to closest point of approach (TCPA), not a deadline to act. The skipper owns the
@@ -1499,7 +1503,7 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
     node.append(done);
   }
   if (card.proposals.length && !liveAccepted) {
-    node.append(el("h3", undefined, "Proposed changes (projections, not instructions)"));
+    node.append(el("h3", undefined, "Options to review (projections, not instructions)"));
     const list = el("ul", "wk-proposals");
     for (const { option, action } of card.proposals) {
       const row = el("li", "wk-proposal");
@@ -1512,20 +1516,21 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
       for (const note of option.notes.filter((n) => /poled out|Drifter|trim or reef|no boom|sail handling/.test(n))) row.append(el("span", "wk-proposal-line", note));
       const buttons = el("div", "wk-proposal-actions");
       buttons.append(
-        decisionButton(snapshot, root, card.advisory.revision, { type: "accept", card: card.id, optionId: option.id }, "Accept", "Records your decision here. Nothing is sent to the boat."),
-        decisionButton(snapshot, root, card.advisory.revision, { type: "cancel", card: card.id, optionId: option.id }, "Cancel"),
+        decisionButton(snapshot, root, card.advisory.revision, { type: "accept", card: card.id, optionId: option.id }, "Note as my choice", "Records your choice here. Nothing is sent to the boat."),
+        decisionButton(snapshot, root, card.advisory.revision, { type: "cancel", card: card.id, optionId: option.id }, "Dismiss"),
       );
       row.append(buttons);
       list.append(row);
     }
     node.append(list);
+    node.append(el("p", "wk-proposal-limits", OPTION_LIMITS));
   }
   if (card.withheld) node.append(el("p", "wk-withheld-line", card.withheld));
   node.append(el("p", "wk-card-basis", basisLine(snapshot, card)));
   if (state === "open") {
     const actions = el("div", "wk-card-actions");
     actions.append(
-      decisionButton(snapshot, root, card.advisory.revision, { type: "acknowledge", card: card.id }, "Acknowledge", "Marks this card as seen in this view. Does not silence any alarm."),
+      decisionButton(snapshot, root, card.advisory.revision, { type: "acknowledge", card: card.id }, "Mark as seen", "Marks this card as seen in this view. Does not silence any alarm."),
       decisionButton(snapshot, root, card.advisory.revision, { type: "snooze", card: card.id, minutes: SNOOZE_MINUTES }, "Snooze " + SNOOZE_MINUTES + " min"),
     );
     node.append(actions);

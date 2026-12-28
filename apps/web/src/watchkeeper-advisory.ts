@@ -821,7 +821,7 @@ function optionProblem(option: AdvisoryOption): string {
     const near = option.sailingFlags.includes("near-gybe") && option.sailingFlags.length === 1;
     return option.label + (near ? " now projects near a possible gybe" : " now needs a sailing check: " + flagText(option.sailingFlags)) + " (true wind angle " + fmtDeg(option.projectedTwaRad) + ").";
   }
-  return option.label + " no longer clears the primary contact: projected CPA " + fmtNm(option.primaryCpaM) + " NM.";
+  return option.label + " no longer keeps the primary contact outside the review distance: projected CPA " + fmtNm(option.primaryCpaM) + " NM.";
 }
 
 function unavailableReason(reason: string): WithdrawalReason {
@@ -877,6 +877,13 @@ function withdrawalFor(
   return null;
 }
 
+const OUTCOME_CHANGE: Record<OptionOutcome, string> = {
+  clear: "no conflict with tracked AIS contacts",
+  insufficient: "still inside the review distance",
+  conflicted: "conflict",
+  "sailing-check": "needs a sailing check",
+};
+
 function describeChanges(previous: AdvisoryRecord, draft: Draft): string[] {
   const changes: string[] = [];
   const beforeKeys = new Set(previous.concerns.map((concern) => concern.key));
@@ -889,7 +896,7 @@ function describeChanges(previous: AdvisoryRecord, draft: Draft): string[] {
   }
   for (const option of draft.options) {
     const old = previous.options.find((item) => item.id === option.id);
-    if (old && old.outcome !== option.outcome) changes.push("Option " + option.id + ": " + old.outcome + " → " + option.outcome + ".");
+    if (old && old.outcome !== option.outcome) changes.push(option.label + ": " + OUTCOME_CHANGE[old.outcome] + " → " + OUTCOME_CHANGE[option.outcome] + ".");
   }
   if (JSON.stringify(previous.provenance.sailState) !== JSON.stringify(draft.provenance.sailState)) {
     changes.push("Sail state: " + describeSailState(previous.provenance.sailState) + " → " + describeSailState(draft.provenance.sailState) + ".");
@@ -988,7 +995,7 @@ export function advise(
         withdrawalReason: null,
         withdrawalDetail: null,
         supersedes,
-        changes: withdrawn[0] ? ["Earlier advisory " + withdrawn[0].id + " withdrawn (" + withdrawn[0].withdrawalReason + "): " + withdrawn[0].withdrawalDetail] : [],
+        changes: withdrawn[0] ? ["Earlier advisory " + withdrawn[0].id + " withdrawn: " + withdrawn[0].withdrawalDetail] : [],
       };
       s.current = record;
       events.push({ atMs: nowMs, type: "advisory-opened", advisoryId: record.id, kind: record.kind, status: record.status, supersedes });
@@ -1112,8 +1119,8 @@ function outcomeText(option: AdvisoryOption): string {
   if (option.outcome === "sailing-check") {
     return "sailing check: " + flagText(option.sailingFlags) + " (true wind angle " + fmtDeg(option.projectedTwaRad) + "); " + primary + ".";
   }
-  if (option.outcome === "insufficient") return "does not clear the primary contact; " + primary + ".";
-  return "clears every tracked contact; " + primary + ".";
+  if (option.outcome === "insufficient") return "still passes the primary contact inside the review distance; " + primary + ".";
+  return "keeps every tracked AIS contact outside the review distance; " + primary + ".";
 }
 
 /** Deterministic default narrator. Phrasing follows the specification's worked example. */
@@ -1124,7 +1131,7 @@ export const templateNarrator: AdvisoryNarrator = {
     const level = advisory.kind === "traffic" ? "Attention required" : "Developing conditions";
     const headline =
       advisory.lifecycle === "withdrawn"
-        ? origin + " · Withdrawn · " + (advisory.withdrawalReason ?? "")
+        ? origin + " · Withdrawn"
         : origin + " · " + level + " · Skipper review";
     const lines: string[] = [];
     if (advisory.primary && advisory.primary.cpaM != null) {
@@ -1166,7 +1173,7 @@ export const templateNarrator: AdvisoryNarrator = {
         if (option.kind !== "hold") lines.push("Option for review — " + option.label + ": " + outcomeText(option));
       }
       const leading = advisory.options.find((option) => option.id === advisory.leadingOptionId);
-      lines.push(leading ? "Listed first for review: " + leading.label + "." : "No evaluated option clears every tracked contact.");
+      lines.push(leading ? "Listed first for review: " + leading.label + "." : "No evaluated option keeps every tracked AIS contact outside the review distance.");
     }
     lines.push(
       "Skipper review — Check the contact and surrounding traffic on independent instruments and by lookout. Confirm the sail configuration. No course change has been sent.",
