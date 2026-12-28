@@ -39,3 +39,6 @@ Energy: example 5.12 kWh usable capacity, initial 80% (4.096 kWh), 40% planning 
 - Energy calculation conditional on staying; weather exposure cannot be overridden by favorable energy. Keep essential loads outside discretionary slider. No automatic action, network or data persistence.
 - Degraded weather hides unsupported opportunity and forecast-derived energy outlook, not current example battery. Explain independent weather review.
 - Progressive disclosure, back/close, keyboard and phone readability; preserve decision context. Exact wording/layout remains exploratory. Review user comprehension before adopting design.
+
+## Strategic context extension (UX-02.2)
+A persistent [cruising intent](cruising-intent.md) can make a favorable weather window particularly relevant to the broader cruising aim. The at-anchor view remains useful without it. Goal relevance never overrides shelter, safety, rest or evidence limitations. Opportunity exploration retains the goal and tentative direction/time without committing a passage.
