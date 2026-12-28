@@ -440,7 +440,11 @@ export function observe(state: ObserverState, instant: EvidenceInstant): { state
     } else {
       const list = series("contact-closing", contact.id, { atMs: nowMs, value: track.cpaM });
       const trend = extreme(list, (sample, last) => sample.value - last.value);
-      const holds = list.length >= 2 && track.converging && trend.score >= config.cpaClosingM;
+      const tightening = trend.score >= config.cpaClosingM;
+      // Tightening opens the concern. A steady closest approach does not end it: once open, it lasts while the
+      // contact is still approaching inside the skipper's AIS warning limits.
+      const stillClose = s.concerns["contact-closing:" + contact.id].open && track.approach !== "none";
+      const holds = list.length >= 2 && track.converging && (tightening || stillClose);
       step("contact-closing", contact.id, { available: true, holds, evidence: evidence("m", trend.from, trend.to, list.length) });
     }
 

@@ -81,7 +81,7 @@ An advisory is withdrawn at the instant any of these happens, with the reason re
 
 | Reason | When |
 | --- | --- |
-| `cleared` | The primary passes its closest point or stops closing, or no concern remains. Withdrawal does not wait for the phase 2 exit hysteresis. |
+| `cleared` | The primary passes its closest point, or stops closing while outside the AIS warning limits, or no concern remains. Withdrawal does not wait for the phase 2 exit hysteresis. |
 | `input-stale`, `input-missing`, `input-invalid` | The primary's closing concern closes because an input was lost, or options become suppressed because a required input was lost (for example heading). |
 | `contact-dropped` | The primary contact drops. |
 | `option-conflicted` | The option listed first now conflicts with a contact (for example a new vessel appears). |

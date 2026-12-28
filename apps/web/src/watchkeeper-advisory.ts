@@ -846,7 +846,7 @@ function closeReasonFor(previous: AdvisoryRecord, observation: Observation): { r
       const reason: WithdrawalReason = view.quality === "stale" ? "input-stale" : view.quality === "invalid" ? "input-invalid" : "input-missing";
       return { reason, detail: "Contact " + view.label + " is " + view.quality + "." };
     }
-    return { reason: "cleared", detail: "Contact " + view.label + " is past its closest point or no longer closing." };
+    return { reason: "cleared", detail: "Contact " + view.label + " is past its closest point, or no longer closing and outside the AIS warning limits." };
   }
   return { reason: "cleared", detail: "No developing concern remains open." };
 }

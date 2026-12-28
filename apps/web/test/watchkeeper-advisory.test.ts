@@ -224,7 +224,7 @@ test("withdrawal: the target turns away and the advisory withdraws as cleared", 
   assert.equal(tAt(out, 270).current!.kind, "traffic");
   const at300 = tAt(out, 300);
   assert.equal(at300.withdrawn[0].withdrawalReason, "cleared");
-  assert.match(at300.withdrawn[0].withdrawalDetail!, /past its closest point or no longer closing/);
+  assert.match(at300.withdrawn[0].withdrawalDetail!, /past its closest point, or no longer closing and outside the AIS warning limits/);
   for (const o of out.filter((item) => item.nowMs >= T0 + 300_000)) {
     assert.ok(o.current == null || (o.current.kind === "conditions" && o.current.options.length === 0 && o.current.primary == null));
   }

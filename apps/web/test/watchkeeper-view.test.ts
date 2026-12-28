@@ -476,7 +476,7 @@ test("advisory: a withdrawn advisory leaves a calm history with the reason", () 
   const row = recent.querySelector(".wk-withdrawn") as HTMLElement;
   assert.equal(row.dataset.reason, "cleared");
   assert.match(text(row), /Withdrawn · traffic · Crosser · condition cleared/);
-  assert.match(text(row), /past its closest point or no longer closing/);
+  assert.match(text(row), /past its closest point, or no longer closing and outside the AIS warning limits/);
   // The replacement is only a conditions brief with no options.
   assert.equal(snapshot.advisory.current?.kind, "conditions");
   assert.equal(root.querySelectorAll(".wk-option").length, 0);
@@ -1643,4 +1643,24 @@ test("revision: a choice made on an older revision is refused and logged, never 
   bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15", revision: seen + 1 });
   assert.equal(bridge.snapshot().decisions[card.id].accepted?.advisoryRevision, seen + 1);
   assert.equal(bridge.snapshot().decisions[card.id].accepted?.sent, false);
+});
+
+test("escalation: a snoozed ship on a steady close approach comes back six minutes out and is cleared only after passing", () => {
+  const bridge = createWatchkeeperBridge();
+  // Start after the ship's own course change has settled, since that concern ending is a revision too.
+  runTo(bridge, 540);
+  const id = decisionCards(bridge.snapshot())[0].id;
+  bridge.decide({ type: "snooze", card: id, minutes: 60 });
+  for (let t = 570; t <= 1230; t += 30) {
+    sampleAt(bridge, t);
+    const s = bridge.snapshot();
+    const tcpaS = s.observation!.contacts[0].tcpaS!;
+    if (tcpaS < 0) {
+      assert.equal(s.advisory.recent[0].withdrawalReason, "cleared");
+      return;
+    }
+    assert.equal(s.advisory.current?.id, id, "same card at " + t + " s");
+    assert.equal(level(bridge), tcpaS <= 6 * 60 ? "decision" : "watch", "at " + Math.round(tcpaS) + " s to run");
+  }
+  assert.fail("the ship never passed");
 });

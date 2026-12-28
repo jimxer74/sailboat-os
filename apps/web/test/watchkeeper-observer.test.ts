@@ -387,3 +387,41 @@ test("the alarm engine does not depend on the watchkeeper, and the watchkeeper d
     for (const spec of imports) assert.match(spec, /^(\.\/(ais|watchkeeper-[a-z-]+)|@sailboat\/data-quality)$/, `${file} imports ${spec}`);
   }
 });
+
+/** Own ship north at 6 kn. The target turns west at 120 s for a steady CPA set by aheadM, and may turn away later. */
+function steadyInstant(t: number, aheadM: number, awayAt = Infinity): EvidenceInstant {
+  const base = crossingInstant(t);
+  const west = (s: number) => 4056 - 8 * KN * (s - 120);
+  const early = t <= 120;
+  const north = 6 * KN * 120 + aheadM - (early ? 8 * KN * Math.cos(330 * DEG) * (120 - t) : 0);
+  const east = early ? 4056 + 4 * KN * (120 - t) : t <= awayAt ? west(t) : west(awayAt) + 8 * KN * (t - awayAt);
+  return { ...base, contacts: [{ ...base.contacts[0], ...at(north, east), cogRad: (early ? 330 : t <= awayAt ? 270 : 90) * DEG, sogMps: 8 * KN }] };
+}
+function closingLife(aheadM: number, untilS: number, awayAt?: number) {
+  const instants: EvidenceInstant[] = [];
+  for (let t = 0; t <= untilS; t += 30) instants.push(steadyInstant(t, aheadM, awayAt));
+  const out = runObserver({ schema: 1, origin: "simulated", id: "steady", instants });
+  const events = out.flatMap((o) => o.events).filter((e) => "key" in e && e.key.startsWith("contact-closing:"));
+  return { out, events: events.map((e) => [e.type, (e.atMs - T0) / 1000] as const) };
+}
+
+test("a steady close approach stays a concern until the ship has passed", () => {
+  const { out, events } = closingLife(3852, 1500);
+  assert.deepEqual(events.map(([type]) => type), ["concern-opened", "concern-closed"], "opened once, closed once, no flapping");
+  const closedAt = events[1][1];
+  const contactAt = (s: number) => out.find((o) => o.nowMs === T0 + s * 1000)!.contacts[0];
+  assert.ok(contactAt(closedAt).tcpaS! < 0, "closed only once past the closest point");
+  assert.ok(contactAt(closedAt - 60).tcpaS! >= 0, "and without delay after it");
+});
+
+test("a steady approach outside the AIS warning limits still ends the concern", () => {
+  const { out, events } = closingLife(3852 + 2600, 900);
+  assert.deepEqual(events.map(([type]) => type), ["concern-opened", "concern-closed"]);
+  const contact = out.at(-1)!.contacts[0];
+  assert.ok(contact.tcpaS! > 0 && contact.cpaM! > DEFAULT_AIS_LIMITS.cpaWarnNm * 1852);
+});
+
+test("a ship that turns away ends the concern without delay", () => {
+  const { events } = closingLife(3852, 600, 270);
+  assert.deepEqual(events.at(-1), ["concern-closed", 330]);
+});
