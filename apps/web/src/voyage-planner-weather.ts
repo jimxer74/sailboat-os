@@ -20,6 +20,8 @@ export type WindowGusts = {
   days?: 2 | 5;
   legs?: ({ kn: number; endUtc: string } | undefined)[];
   peakKn?: number;
+  /** Highest sample per preceding-hour interval end (epoch ms), for capability margins. */
+  hours?: { end: number; kn: number }[];
   coverage: string;
   lastIntervalEnd?: number;
   retrieved?: number;

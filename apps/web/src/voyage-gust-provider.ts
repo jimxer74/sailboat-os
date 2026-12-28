@@ -158,7 +158,7 @@ export function sampledGusts(input: Input, days: 2 | 5): NonNullable<PlannerWeat
       if (kn == null || !Number.isFinite(kn) || kn < 0 || end > lastIntervalEnd) return;
       return { kn, endUtc: new Date(end).toISOString().slice(5, 16).replace("T", " ") + " UTC" };
     });
-    return { ...meta, legs, peakKn: sample.peakKn,
+    return { ...meta, legs, peakKn: sample.peakKn, hours: sample.hours?.filter(h => h.end <= lastIntervalEnd),
       coverage: (incomplete ? "Incomplete · " : "Sampled · ") + sample.covered + "/" + sample.required + " cell-hours" };
   };
 }

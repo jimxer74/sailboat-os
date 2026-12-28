@@ -1,3 +1,4 @@
+import { capabilityMargins, marginText, metrics, vesselLimits } from "./voyage-capability-margins";
 import { formatDurationHours, type ResultCard } from "./voyage-wizard-results";
 
 export type CompareColumn = {
@@ -15,6 +16,8 @@ export type CompareCell = {
   fraction?: number;
   /** Mix colour class, e.g. wz-mix-red. */
   cls?: string;
+  /** Known breach of a capability limit. The text says so too. */
+  breach?: boolean;
 };
 
 export type CompareRow =
@@ -60,6 +63,8 @@ const CURRENTS = [
   { key: "tailH" as const, label: "Tail current", cls: "wz-mix-green" },
   { key: "crossH" as const, label: "Cross current", cls: "wz-mix-blue" },
 ];
+
+const MARGINS = { sustained: "Sustained wind margin", gust: "Gust margin", hs: "Significant wave margin" };
 
 const stamp = (iso: string) => iso.slice(0, 16).replace("T", " ") + " UTC";
 
@@ -150,7 +155,7 @@ function mixRows<T extends Record<string, number>>(
  * Build a column-per-option comparison table from step 3 result cards.
  * Mix subfactor bars match each option’s own share; totals/peaks scale across options.
  */
-export function buildCompareTable(cards: ResultCard[]): CompareTable {
+export function buildCompareTable(cards: ResultCard[], limits: unknown = vesselLimits): CompareTable {
   const columns: CompareColumn[] = cards.map(c => ({
     id: c.id, label: c.label, selected: c.selected,
   }));
@@ -276,6 +281,15 @@ export function buildCompareTable(cards: ResultCard[]): CompareTable {
         return { text: countsText(r), share: r.total > 0 ? r.met / r.total : undefined };
       })));
     }
+  }
+
+  // Shown for every weather comparison, so an absent limit or sample reads unknown instead of vanishing.
+  if (cards.some(c => c.weatherUsed)) {
+    rows.push({ kind: "section", id: "capability", label: "Vessel capability" });
+    const margins = cards.map(c => capabilityMargins({ legs: c.exposureLegs, gustHours: c.windowGusts?.hours, leaveUtc: c.leaveUtc }, limits));
+    metrics.forEach((metric, i) => rows.push({ kind: "metric", id: "margin-" + metric, label: MARGINS[metric],
+      cells: margins.map(row => ({ text: marginText(row[i]), ...(row[i].status === "exceeded" ? { breach: true } : {}) })) }));
+    rows.push(textRow("susceptibility", "Vessel susceptibility", cards.map(() => "Unassessed")));
   }
 
   return { columns, rows };

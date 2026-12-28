@@ -18,6 +18,8 @@ export type GustWork = {
 export type GustExposure = {
   status: GustQuality;
   peakKn?: number;
+  /** Highest usable sample per preceding-hour interval end. Hours without samples are absent, never zero. */
+  hours?: { end: number; kn: number }[];
   covered: number;
   required: number;
   unmapped: number;
@@ -241,6 +243,7 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
 
   let covered = 0, invalidValues = 0, missing = 0;
   let peakKn: number | undefined;
+  const hours = new Map<number, number>();
   for (const { forecast, end } of keys.values()) {
     work.gustLookups++;
     if (work.gustLookups > gustProcessingLimits.maxGustLookups)
@@ -253,12 +256,14 @@ function assessValidated(route: Route, batch: Forecast[], midnight: number, loca
     if (!Number.isFinite(value) || value < 0) { invalidValues++; continue; }
     covered++;
     peakKn = peakKn === undefined ? value : Math.max(peakKn, value);
+    hours.set(end, Math.max(hours.get(end) ?? value, value));
   }
 
   // Sampled values can be complete while route occupancy remains unproven.
   const status: GustQuality = invalidValues ? "invalid" : !covered ? "unknown" : "partial";
   return {
-    status, peakKn: status === "invalid" ? undefined : peakKn, covered, required, unmapped, unprovenLegs,
+    status, peakKn: status === "invalid" ? undefined : peakKn,
+    hours: status === "invalid" ? undefined : [...hours].map(([end, kn]) => ({ end, kn })), covered, required, unmapped, unprovenLegs,
     visits: work.visits, work, spatial, sampledCells,
     interval: "preceding-hour-maximum", nativeResolution: "unknown", modelIssueTime: "unknown",
     note: exposureNote,
