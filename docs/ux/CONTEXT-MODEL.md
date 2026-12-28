@@ -1,0 +1,34 @@
+# Context model (exploratory)
+
+The experience is derived from parallel state dimensions, not a single exclusive mode or a menu. Reuse the proposed [Yacht Digital Twin](../features/yacht-digital-twin-design.md), [Voyage lifecycle](../features/voyage-lifecycle-management.md) and [Proactive Weather](../features/proactive-weather-intelligence.md) contracts; this is a logical UX model, not a service/schema mandate.
+
+| Dimension | Examples |
+| --- | --- |
+| Physical situation | anchored, moored (marina/quay/buoy), underway, ashore/laid up, unknown |
+| Operational phase | resting, preparing, departing, passage execution, approaching, arriving, maintenance |
+| Mission and intent | none, exploring, planned, selected, active, suspended, completed; multiple future candidates possible |
+| Environment | observed wind/sea state, forecast, changes, location/shelter, time/daylight, uncertainty |
+| Yacht | configuration, available capabilities, equipment/resource state, dependencies, operating limits |
+| Crew | confirmed aboard/ashore, experience, workload, reported fatigue, preferences and watch needs |
+| Evidence/time | origin, observation/retrieval/validity times, coverage, trust, simulation, missing/stale/contradictory inputs |
+
+A boat may be anchored while preparing a selected future passage and monitoring another weather window. Do not make those mutually exclusive. Time runs through every dimension.
+
+## Evidence and transitions
+Physical inference is separate from explicit skipper intention. Movement/anchor watch/shore power may suggest a state, never prove it alone. A stale/conflicting state is unknown or requires confirmation. GPS movement cannot start a passage; nearing a destination cannot finish it; an advisory acknowledgement is not an action report. Consequential lifecycle changes require the explicit confirmation and validity rules of the existing Voyage contract. Preserve selected/active plans across screen changes. Never erase unresolved concerns due to refresh, missing data or change in view. Keep alarm path independent.
+
+## Relevance and attention
+Derive a small view model from context plus candidate events. Each candidate has identity, affected mission/location/capability, source and validity, consequence, time horizon, uncertainty, status, proposed decision and links to evidence. Group related findings by cause and affected decision. Sort by urgency and impact, not pillar of origin; do not imply absence of concerns when evidence is unavailable. De-duplicate, expire or withdraw according to evidence; show stale and unresolved independently. Do not suppress or delay independent alarms. A stable context header and access to specialist views persist.
+
+Priority example (not a numerical risk algorithm):
+- Independent alarm: existing alert path, immediate visibility.
+- Material decision or evidence gap: prominent, clear deadline if supported.
+- Preparation: upcoming timeline, actionable at relevant time.
+- Contextual update: concise summary.
+- Optional opportunity: unobtrusive and never competes with a hazard.
+- Routine telemetry and expert details: on demand.
+
+## Example projections
+Anchored + no intent + adequate evidence → quiet briefing, weather outlook, optional opportunity. Anchored + selected future voyage → selected plan, changed forecast, departure preparation. Anchored + potential worsening exposure → review shelter, evidence and alternatives. Underway + active plan → progress, next decision, weather/traffic concerns, deviations. Underway + no confirmed active plan → underway evidence only; offer confirmation/planning without fabricating a passage. Moored + maintenance → readiness, resources, tasks. Uncertain context → clarify without losing known facts.
+
+No automatic weather polling or new provider access is authorized by this design.
