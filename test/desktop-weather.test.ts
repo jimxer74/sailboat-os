@@ -20,8 +20,9 @@ test("full service shares the weather budget only in local Windows development",
     assert.ok(port);
     const origin = "http://127.0.0.1:" + port;
     const url = origin + "/weather-budget";
-    const post = (site?: string) => fetch(url, { method: "POST",
-      headers: { ...(site ? { Origin: site } : {}), "X-Weather-Units": "300", "X-Weather-Until": "0" } });
+    const id = crypto.randomUUID();
+    const post = (site?: string, receipt = id) => fetch(url, { method: "POST",
+      headers: { ...(site ? { Origin: site } : {}), "X-Weather-Id": receipt, "X-Weather-Units": "300", "X-Weather-Until": "0" } });
     assert.equal((await fetch(url)).status, enabled === "1" ? 204 : 403);
     const inspect = (site: string) => fetch(url, { method: "POST", headers: {
       Origin: site, "X-Weather-Units": "0", "X-Weather-Until": "0", "X-Weather-Quote": "300",
@@ -33,9 +34,23 @@ test("full service shares the weather budget only in local Windows development",
     assert.equal((await post()).status, 403);
     assert.equal((await post("https://example.org")).status, 403);
     assert.equal((await post(origin)).status, enabled === "1" ? 204 : 403);
+    const usage = (site: string, value = "read") => fetch(url, { method: "POST", headers: {
+      Origin: site, "X-Weather-Units": "0", "X-Weather-Until": "0", "X-Weather-Usage": value,
+    } });
+    assert.equal((await usage("https://example.org")).status, 403);
+    assert.equal((await usage(origin)).status, enabled === "1" ? 200 : 403);
     if (enabled === "1") {
+      const row = { id, kind: "window", points: 30, currents: false, ensemble: true, replay: false,
+        requests: [{ layer: "wind", status: "limited" }], outcome: "failed", url: "private" };
+      assert.equal((await usage(origin, JSON.stringify(row))).status, 204);
+      const report = await (await usage(origin)).json();
+      assert.equal(report.recent[0].reserved, 300);
+      assert.equal(report.recent[0].dispatched, 30);
+      assert.ok(!JSON.stringify(report).includes("private"));
+      assert.equal((await usage(origin, JSON.stringify({ ...row, points: 999 }))).status, 503);
       assert.deepEqual((await (await inspect(origin)).json()).binding, ["minute"]);
-      assert.equal((await post(origin)).status, 429);
+      assert.equal((await post(origin)).status, 503); // duplicate reservation ID
+      assert.equal((await post(origin, crypto.randomUUID())).status, 429);
       assert.match(weatherBudget(resolve(dir, "desktop-weather-budget.json"))(300), /limit reached/);
     }
     assert.doesNotMatch(await (await fetch(origin)).text(), /data-desktop-weather/);

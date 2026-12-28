@@ -1,3 +1,9 @@
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { weatherBudget } from "../../../scripts/weather-budget.mjs";
+import { usagePanel } from "../src/voyage-weather-usage-view.ts";
+import type { Activity } from "../src/voyage-weather-usage.ts";
 import { acquisition, evictions, limits, lookup, type Archive, type Snapshot } from "../src/voyage-weather-cache.ts";
 import { quote } from "../../../scripts/weather-budget.mjs";
 import { budgetText, weatherQuote } from "../src/voyage-weather-quote.ts";
@@ -550,4 +556,75 @@ test("planner shows coverage, replay eligibility and local allowance without a p
     assert.equal(costs.length, 1);
     assert.equal(urls.length, calls);
   } finally { panel.reset(); }
+});
+
+function observedDesktop() {
+  const { opts, urls } = cachedDesktop();
+  const file = join(mkdtempSync(join(tmpdir(), "observed-weather-")), "test.json");
+  const controller = weatherBudget(file);
+  const env = { ...opts, budget: async (units: number, cooldown: number, _: unknown, id?: string) =>
+    controller(units, cooldown, false, id), record: async (event: Activity) => controller.record(event) };
+  return { env, urls, controller, file, report: () => weatherBudget(file)(0,0,"usage") };
+}
+
+test("actual transport, ensemble weight, cache savings and missing historical outcomes survive restart", async () => {
+  const { env, urls, report, controller, file } = observedDesktop();
+  controller(40);
+  await desktopWeather(env)(points,true,true,signal);
+  const before = readFileSync(file, "utf8");
+  await desktopWeather(env)(points,true,true,signal);
+  await desktopWeather({ ...env, consent: () => false })(points.map(p => ({ ...p, latitude: 10 })),true,false,signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(urls.length, 6);
+  const data = report();
+  const find = (key: string) => data.recent.find((r: Activity) => r.outcome === key);
+  assert.equal(find("unknown").reserved, 40);
+  assert.equal(find("download").reserved, 273);
+  assert.equal(find("download").dispatched, 273);
+  assert.equal(find("download").requests.length, 6);
+  assert.equal(find("cache").estimated, 273);
+  assert.equal(find("cache").reserved, 0);
+  assert.equal(find("miss").dispatched, 0);
+  assert.equal(readFileSync(file, "utf8"), before);
+  const { document } = parseHTML("<html></html>");
+  const panel = usagePanel(document, async () => data);
+  panel.querySelector("button")!.click();
+  await Promise.resolve();
+  assert.match(panel.textContent!, /40 reserved units have unknown/);
+  assert.match(panel.textContent!, /273 units/);
+  assert.match(panel.textContent!, /Ensemble 2xx/);
+  assert.equal(panel.querySelectorAll("tbody tr").length, 4);
+  writeFileSync(file + ".usage.json", "bad");
+  assert.equal(report().unavailable, true);
+  assert.equal(report().recent.length, 2);
+  assert.equal(report().allowances[0].remaining, 286);
+});
+
+test("rejected 2xx data never claims success or counts unsent replay calls, no quota refund", async () => {
+  const { env, report } = observedDesktop();
+  await desktopWeather({ ...env, request: async () => Response.json([]) })(points,true,false,signal);
+  await new Promise(resolve => setImmediate(resolve));
+  const row = report().recent[0];
+  assert.equal(row.outcome, "failed");
+  assert.equal(row.reserved, 105);
+  assert.equal(row.dispatched, 63);
+  assert.deepEqual(row.requests.map((r: {status:string}) => r.status), ["ok","ok","ok"]);
+});
+
+test("rate limit and failed fetches are observed, subsequent refusal does not dispatch", async () => {
+  const { env, report } = observedDesktop();
+  const load = desktopWeather({ ...env, request: async url => {
+    if (String(url).includes("marine")) throw Error("offline");
+    return new Response(null, {status:429});
+  } });
+  await load(points,false,false,signal,true);
+  await load(points,false,false,signal,true);
+  await new Promise(resolve => setImmediate(resolve));
+  const rows = report().recent;
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r: Activity) => r.outcome === "denied").reserved, 0);
+  const failed = rows.find((r: Activity) => r.outcome === "failed");
+  assert.equal(failed.dispatched, 42);
+  assert.deepEqual(failed.requests.map((r: {status:string}) => r.status).sort(), ["limited","network"]);
+  assert.ok(report().providerUntil);
 });

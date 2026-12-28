@@ -60,7 +60,7 @@ export function weatherQuote(doc: Document, archive: Archive, storage: Pick<Stor
     panel.hidden = false;
     title.textContent = "Checking stored forecasts…";
     layers.textContent = [points.length + " points", "5-day wind, direction, experimental gusts, waves and period",
-      currents && "currents", cost.ensemble && "ensemble", cost.replay && "separate 2-day pair",
+      currents && "currents", !cost.omitted && ("Wind ensemble " + (cost.ensemble ? "on" : "off") + " (+" + points.length * 8 + " units when on)"), cost.replay && "separate 2-day pair",
       cost.omitted && "Ensemble omitted to stay below the minute cap"].filter(Boolean).join(" · ");
     status.textContent = "Cache only · 0 units. Full download · " + cost.units + " estimated units.";
     budget.textContent = "";

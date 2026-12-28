@@ -1,3 +1,5 @@
+import { recordUsage } from "./voyage-weather-usage";
+import { usagePanel } from "./voyage-weather-usage-view";
 import { instantOf, instantEndOf } from "./voyage-wizard-settings";
 import { acquisition, weatherArchive } from "./voyage-weather-cache";
 import { budgetText, weatherQuote } from "./voyage-weather-quote";
@@ -79,7 +81,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const binding = desktopReassessment(
     history.wrap(desktopWeather({
       experimentalGusts: fullService, archive, supplement: () => pairId, selection: () => selectedAcquisition, fresh: () => forceFresh,
-      storage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
+      record: enabled ? recordUsage : undefined, storage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       waitForQuota(until, signal) {
         clearTimeout(timer);
         deadline = 0;
@@ -171,6 +173,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
       return installed;
     },
   });
+  wizard.settingsStep.change({ ensemble: false });
+  if (enabled) wizard.querySelector(".wz-head")!.append(usagePanel(document));
   const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
   const review = reviewPanel(document, selectedPassage, Date.now);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);

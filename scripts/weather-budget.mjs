@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { validId, weatherUsage } from "./weather-usage.mjs";
 import { dirname } from "node:path";
 
 const hour = 3600000;
@@ -6,11 +7,12 @@ const day = 24 * hour;
 const windows = [[60000, 600], [hour, 5000], [day, 10000], [31 * day, 300000]];
 
 // One loopback process serializes reservations across tabs and profiles.
-// Only costs, timestamps and provider backoff survive an app restart.
+// IDs link receipts to observations. Observations never drive admission.
 export function weatherBudget(file) {
   const started = Date.now();
   const base = performance.now();
-  return (units, cooldown = 0, quoteOnly = false) => {
+  const log = weatherUsage(file + ".usage.json");
+  const budget = (units, cooldown = 0, quoteOnly = false, id) => {
     const now = started + Math.floor(performance.now() - base);
     if (Math.abs(now - Date.now()) > 60000) throw Error("Clock changed");
     let state = { history: [], blockedUntil: 0 };
@@ -19,15 +21,20 @@ export function weatherBudget(file) {
     } catch (error) {
       if (error.code !== "ENOENT") throw error;
     }
+    if (quoteOnly === "usage") return log.summary(state.history, quote(state, now, 0));
     if (quoteOnly) return quote(state, now, units);
+    if (id !== undefined && (!validId(id) || cooldown || state.history.some(r => r.id === id)))
+      throw Error("Invalid or repeated reservation ID");
     const reason = reserve(state, now, units, cooldown);
     if (!reason) {
+      if (id !== undefined) state.history.at(-1).id = id;
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file + ".new", JSON.stringify(state), { flush: true });
       renameSync(file + ".new", file);
     }
     return reason;
   };
+  return Object.assign(budget, { record: input => log.record(input, started + Math.floor(performance.now() - base)) });
 }
 
 export function reserve(state, now, units, cooldown = 0) {
