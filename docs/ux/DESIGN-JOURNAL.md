@@ -1,0 +1,16 @@
+# UX design journal
+
+## 2026-12-28 — Foundation
+Owner direction: extremely simple/intuitive default UI; optional in-depth access to underlying weather and analytics; design around actual sailing decisions and current mission. Owner selected context-aware hybrid (option C), extending the discussion from Voyage to yacht/crew operational state. Iteration and revisiting earlier decisions explicitly welcome. Owner approved starting the UX initiative after concern that written requirements often dilute when implemented.
+
+**Direction:** one contextual experience with underlying specialist intelligence, independent physical state and planning intent, attention management, decision-first presentation, progressive disclosure, reference prototypes and lean scenario-based implementation handoffs.
+**Exploratory:** exact state vocabulary, adaptive home layout, component language, context precedence, navigation and prototype details. Do not assume approval of each screen. No production implementation approved.
+
+Alternatives considered: destination-first (efficient for known destination but poor continuity), mission-first (good intent capture but can ask redundant questions), context-aware hybrid (selected direction). Feature-centric panels remain useful as expert views but not the primary structure.
+
+## Next experiments
+UX-01 contextual home (initial reference); UX-02 life at anchor (normal, opportunity, deterioration, unknown); UX-03 opportunity discovery; UX-04 specific passage; UX-05 committed passage and preparation; UX-06 underway; UX-07 disruptions/replanning; UX-08 arrival; UX-09 moored/maintenance; UX-10 learning. Sequence may change based on findings.
+
+Open questions: when to show normal telemetry; whether to use a timeline vs a concise next event; how to handle crew ashore; how to show monitoring gaps without noise; when to prompt for state confirmation; whether one or several relevant decisions should be visible; actual phone/desktop ergonomics. Next owner review: run initial prototype, compare the three anchored situations and context changes, identify what feels unnecessary or missing.
+
+Status: initial prototype **exploratory**. No acceptance or operational claims.
