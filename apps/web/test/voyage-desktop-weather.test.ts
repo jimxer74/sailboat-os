@@ -485,10 +485,7 @@ test("read-only allowance distinguishes binding windows and provider cooldown wi
   assert.deepEqual(info.binding, ["minute"]);
   assert.equal(info.admissibleAt, state.blockedUntil);
   assert.equal(info.allowances[0].until, now + 85000);
-  const text = await budgetText(195, signal, async (_, init) => {
-    assert.equal(new Headers(init!.headers).get("X-Weather-Units"), "0");
-    return Response.json(info);
-  });
+  const text = budgetText(info);
   assert.match(text, /Provider backoff/);
   assert.match(text, /Local quota blocked/);
   assert.deepEqual(state, before);
@@ -540,14 +537,15 @@ test("planner shows coverage, replay eligibility and local allowance without a p
   const calls = urls.length;
   const { document } = parseHTML("<html></html>");
   let quotes = 0;
-  const panel = weatherQuote(document, opts.archive, opts.storage, b.now, async (url, init) => {
+  const panel = weatherQuote(document, { now: b.now, async quote(plan) {
     quotes++;
-    assert.equal(url, "/weather-budget");
-    assert.equal(new Headers(init!.headers).get("X-Weather-Quote"), "60");
-    return Response.json(quote({ history: [], blockedUntil: 0 }, b.now(), 60));
-  });
+    const cost = acquisition(plan.points.length, plan.currents, plan.ensemble, plan.window);
+    assert.equal(cost.units, 60);
+    return { now: b.now(), cost, coverage: await lookup(opts.archive, opts.storage, plan.points, plan.currents, cost.ensemble, plan.window, b.now(), signal),
+      budget: quote({ history: [], blockedUntil: 0 }, b.now(), 60) as any };
+  } }, () => true);
   try {
-    await panel.show(a, false, false, false);
+    await panel.show({ points: a, currents: false, ensemble: false, window: false });
     assert.match(panel.panel.textContent!, /Cache hit · 15\/15/);
     assert.match(panel.panel.textContent!, /0 units.*60 estimated units/);
     assert.match(panel.panel.textContent!, /minute 599/);

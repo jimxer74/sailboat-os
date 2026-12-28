@@ -1,7 +1,10 @@
 import { recordUsage } from "./voyage-weather-usage";
 import { usagePanel } from "./voyage-weather-usage-view";
 import { instantOf, instantEndOf } from "./voyage-wizard-settings";
-import { acquisition, weatherArchive } from "./voyage-weather-cache";
+import { acquisition } from "./voyage-weather-cache";
+import { accessPanel, browserForecasts } from "./voyage-weather-access-view";
+import type { Access } from "./voyage-weather-contract";
+import { serviceWeather, weatherService, type Consent, type WeatherService } from "./voyage-weather-service";
 import { budgetText, weatherQuote } from "./voyage-weather-quote";
 import { samplingPoints } from "./voyage-weather";
 import { desktopReassessment } from "./voyage-reassessment";
@@ -19,20 +22,23 @@ import "./voyage-forecast-history.css";
 import { revisionGustPanel } from "./voyage-revision-gust-replay-view";
 import "./voyage-revision-gust-replay.css";
 
-// The full service keeps its usual navigation and chart manager. Detect the
-// local Windows playback service at runtime, even with a cached app shell.
+// The server says which planner applies, for the laptop and for phones alike. The page address does not.
 export async function servicePlanner() {
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)) return renderVoyageWizardMapLibre();
-  const response = await fetch("/weather-budget", {
-    mode: "same-origin", credentials: "omit", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(3000),
-  }).catch(() => undefined);
-  if (response?.status === 204) return desktopPlanner(true);
-  if (response?.status === 403 || response?.status === 404) return renderVoyageWizardMapLibre();
-  // Never switch to the ordinary automatic downloader after an ambiguous probe.
-  return desktopPlanner(true, false);
+  const service = weatherService();
+  let access: Access | undefined;
+  try {
+    const found = await service.access();
+    if (found === "absent" || found.service === "off") return renderVoyageWizardMapLibre();
+    access = found;
+  } catch { /* Never switch to the ordinary downloader after an unclear answer. */ }
+  return desktopPlanner(service, access);
 }
 
-export function desktopPlanner(fullService = false, enabled = true) {
+/** Without a service this is the older standalone --weather trial, which downloads in the browser. */
+export function desktopPlanner(service?: WeatherService, access?: Access) {
+  const fullService = !!service;
+  const now = service?.now ?? Date.now;
+  const mayDownload = () => !service || !!access?.download;
   const note = document.createElement("p");
   note.className = "desktop-info";
   note.setAttribute("role", "status");
@@ -41,28 +47,30 @@ export function desktopPlanner(fullService = false, enabled = true) {
     getItem: (key: string) => localStorage.getItem(key),
     setItem: (key: string, value: string) => localStorage.setItem(key, value),
   };
-  const archive = fullService ? weatherArchive() : undefined;
-  const quote = archive && weatherQuote(document, archive, storage);
+  const quote = service && weatherQuote(document, service, mayDownload);
   let downloadRequested = false;
-  let forceFresh = false;
+  let refreshing = false;
   let pairId: string | undefined;
+  // The cost last shown beside the download buttons. The server refuses to exceed it.
+  let units = 0;
+  let approved = { units: 0, known: 0 };
   let selectedAcquisition: string | undefined;
   function withDownload(run: () => void) {
     downloadRequested = true;
-    forceFresh = true;
-    try { run(); } finally { downloadRequested = forceFresh = false; }
+    approved = { units, known: quote?.newest() ?? 0 };
+    try { run(); } finally { downloadRequested = false; }
   }
   const credit = document.createElement("div");
   credit.className = "desktop-info";
   credit.innerHTML = 'Five-day forecast · Derived from <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> / DWD ICON Global, GWAM, optional ICON-EU ensemble and Marine currents · ' +
     '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. ' +
-    (fullService && enabled ? 'Experimental five-day gusts · Tap a wind arrow for the local hourly maximum. Exact timing is uncertain. Gusts do not affect route selection. ' : 'Two-day gusts where available. ') +
+    (fullService ? 'Experimental five-day gusts · Tap a wind arrow for the local hourly maximum. Exact timing is uncertain. Gusts do not affect route selection. ' : 'Two-day gusts where available. ') +
     'Coastal currents are approximate. Unknown conditions cannot establish safe passage.';
-  if (fullService && enabled) credit.prepend("Boat data is simulated. Weather comes from real forecasts. ");
+  if (fullService) credit.prepend("Boat data is simulated. Weather comes from real forecasts. ");
   let deadline = 0;
   let timer: number | undefined;
   function expire() {
-    if (!deadline || Date.now() < deadline) return;
+    if (!deadline || now() < deadline) return;
     deadline = 0;
     review.expire();
     gustReplay.reset();
@@ -70,63 +78,74 @@ export function desktopPlanner(fullService = false, enabled = true) {
     historyPanel.sync();
     revisionReplay.sync();
     wizard.resultsStep.cancel();
-    refresh.disabled = !enabled;
     syncRefresh();
     note.hidden = false;
     note.textContent = "The saved forecast expired. Weather results cleared.";
   }
   document.addEventListener("visibilitychange", expire);
+  // Another device may have downloaded meanwhile. This only reads the shared service.
+  document.addEventListener("visibilitychange", () => { if (service && !document.hidden && wizard.isConnected && wizard.step === 2) syncActions(); });
   window.addEventListener("pageshow", expire);
-  const history = forecastHistory(() => (wizard.resultsStep.summary?.cards ?? []).map(card => binding.selected(card)), Date.now);
+  const history = forecastHistory(() => (wizard.resultsStep.summary?.cards ?? []).map(card => binding.selected(card)), now);
   const binding = desktopReassessment(
-    history.wrap(desktopWeather({
-      experimentalGusts: fullService, archive, supplement: () => pairId, selection: () => selectedAcquisition, fresh: () => forceFresh,
-      record: enabled ? recordUsage : undefined, storage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
-      waitForQuota(until, signal) {
-        clearTimeout(timer);
-        deadline = 0;
-        const status = wizard.resultsStep.querySelector<HTMLElement>(".wz-s3-status")!;
-        return new Promise<boolean>(resolve => {
-          let tick: number;
-          const finish = (ready: boolean) => {
-            clearTimeout(tick);
-            signal.removeEventListener("abort", cancel);
-            document.removeEventListener("visibilitychange", cancel);
-            resolve(ready);
-          };
-          const cancel = () => finish(false);
-          const update = () => {
-            const remaining = until - Date.now();
-            if (signal.aborted || document.hidden || !wizard.isConnected || wizard.step !== 3 ||
-                !navigator.onLine || remaining < -5000 || remaining > 90000) return cancel();
-            if (remaining <= 0) {
-              status.textContent = "Checking weather allowance…";
-              return finish(true);
-            }
-            status.textContent = "Waiting for weather allowance · " + Math.ceil(remaining / 1000) +
-              " s. Keep this page open. Back cancels the download.";
-            tick = window.setTimeout(update, Math.min(1000, remaining));
-          };
-          signal.addEventListener("abort", cancel, { once: true });
-          document.addEventListener("visibilitychange", cancel, { once: true });
-          update();
-        });
+    history.wrap(service ? serviceWeather({ service, waitForQuota, note: showNote, selection: () => selectedAcquisition,
+      refreshUnits: () => units,
+      refused: () => void recheck(),
+      consent(): Consent | undefined {
+        const requested = mayDownload() && downloadRequested;
+        downloadRequested = false;
+        if (!requested) return;
+        if (pairId) return { kind: "pair", units: samplingPoints(wizard.corridor!.position).length * 2, base: pairId };
+        // On the results page a refresh is always deliberate, even right after another device's download.
+        return { kind: "batch", units: approved.units, ...(refreshing ? {} : { known: approved.known }) };
       },
+    }) : desktopWeather({
+      record: recordUsage, storage, budget: desktopBudget, now, request: fetch.bind(window), waitForQuota, note: showNote,
       consent() {
-        const requested = enabled && downloadRequested && navigator.onLine;
+        const requested = downloadRequested && navigator.onLine;
         downloadRequested = false;
         return requested;
       },
-      note(text, expiresAt) {
-        clearTimeout(timer);
-        deadline = expiresAt ?? 0;
-        if (deadline) timer = window.setTimeout(expire, Math.max(0, deadline - Date.now()));
-        note.hidden = !deadline;
-        note.textContent = text;
-      },
     })));
+  function waitForQuota(until: number, signal: AbortSignal) {
+    clearTimeout(timer);
+    deadline = 0;
+    const status = wizard.resultsStep.querySelector<HTMLElement>(".wz-s3-status")!;
+    return new Promise<boolean>(resolve => {
+      let tick: number;
+      const finish = (ready: boolean) => {
+        clearTimeout(tick);
+        signal.removeEventListener("abort", cancel);
+        document.removeEventListener("visibilitychange", cancel);
+        resolve(ready);
+      };
+      const cancel = () => finish(false);
+      const update = () => {
+        const remaining = until - now();
+        if (signal.aborted || document.hidden || !wizard.isConnected || wizard.step !== 3 ||
+            (!service && !navigator.onLine) || remaining < -5000 || remaining > 90000) return cancel();
+        if (remaining <= 0) {
+          status.textContent = "Checking weather allowance…";
+          return finish(true);
+        }
+        status.textContent = "Waiting for weather allowance · " + Math.ceil(remaining / 1000) +
+          " s. Keep this page open. Back cancels the download.";
+        tick = window.setTimeout(update, Math.min(1000, remaining));
+      };
+      signal.addEventListener("abort", cancel, { once: true });
+      document.addEventListener("visibilitychange", cancel, { once: true });
+      update();
+    });
+  }
+  function showNote(text: string, expiresAt?: number) {
+    clearTimeout(timer);
+    deadline = expiresAt ?? 0;
+    if (deadline) timer = window.setTimeout(expire, Math.max(0, deadline - now()));
+    note.hidden = !deadline;
+    note.textContent = text;
+  }
   const wizard = renderVoyageWizardMapLibre(document, {
-    ...binding.deps,
+    ...binding.deps, now,
     attachPacks: fullService ? attachChartPacks : async (map, night) => {
       const coverage = document.createElement("p");
       coverage.className = "desktop-info";
@@ -174,15 +193,18 @@ export function desktopPlanner(fullService = false, enabled = true) {
     },
   });
   wizard.settingsStep.change({ ensemble: false });
-  if (enabled) wizard.querySelector(".wz-head")!.append(usagePanel(document));
+  const usage = service ? usagePanel(document, service.usage) : usagePanel(document);
+  const devices = service && accessPanel(document, service, recheck);
+  if (devices) wizard.querySelector(".wz-head")!.append(devices.panel);
+  wizard.querySelector(".wz-head")!.append(usage);
   const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
-  const review = reviewPanel(document, selectedPassage, Date.now);
+  const review = reviewPanel(document, selectedPassage, now);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);
-  const gustReplay = fiveDayGustPanel(document, selectedPassage, Date.now);
+  const gustReplay = fiveDayGustPanel(document, selectedPassage, now);
   review.element.after(gustReplay.element);
-  const historyPanel = forecastHistoryPanel(document, history, selectedPassage, Date.now);
+  const historyPanel = forecastHistoryPanel(document, history, selectedPassage, now);
   gustReplay.element.after(historyPanel.element);
-  const revisionReplay = revisionGustPanel(document, history, selectedPassage, Date.now);
+  const revisionReplay = revisionGustPanel(document, history, selectedPassage, now);
   historyPanel.element.after(revisionReplay.element);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
@@ -203,7 +225,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   download.setAttribute("aria-describedby", "wz-ml-next2-hint");
   saved.after(download);
   quote?.pair.addEventListener("click", () => {
-    if (wizard.step !== 2 || !enabled || download.disabled || quote.pair.hidden) return;
+    if (wizard.step !== 2 || !mayDownload() || download.disabled || quote.pair.hidden) return;
     pairId = quote.selection();
     if (!pairId) return;
     try { withDownload(() => wizard.goNext()); } finally { pairId = undefined; }
@@ -212,31 +234,70 @@ export function desktopPlanner(fullService = false, enabled = true) {
   saved.addEventListener("click", () => { selectedAcquisition = quote?.selection(); }, true);
   if (quote) wizard.querySelector("#wz-ml-next2-hint")!.before(quote.panel);
   let debounce: ReturnType<typeof setTimeout> | undefined;
+  let earlier = 0;
+  if (service) void browserForecasts().then(count => { earlier = count; if (count) syncActions(); });
+  let checkingAccess: Promise<void> | undefined;
+  /** Ask the server again what this device may do. Results already on screen stay. */
+  function recheck() {
+    return checkingAccess ??= (async () => {
+      let reason = "";
+      try {
+        const found = await service!.access();
+        if (found === "absent" || found.service === "off") throw Error("The weather service is off. Reload the page.");
+        access = found;
+      } catch (error) {
+        access = undefined;
+        reason = error instanceof Error ? error.message : "";
+      }
+      showAccess(reason);
+      syncActions();
+      syncRefresh();
+    })().finally(() => { checkingAccess = undefined; });
+  }
+  function showAccess(reason = "") {
+    devices?.show(access, reason);
+    usage.hidden = !!service && !access?.read;
+  }
+  showAccess();
+  function clockNote() {
+    const minutes = Math.round((service?.clockAhead() ?? 0) / 60000);
+    return Math.abs(minutes) < 2 ? "" : "This device's clock is " + Math.abs(minutes) + " min " + (minutes > 0 ? "ahead of" : "behind") +
+      " the SailboatOS computer. Weather times use the computer's clock. Check both. ";
+  }
   function syncActions() {
     selectedAcquisition = undefined;
     const weather = wizard.settings.weather;
     saved.textContent = weather ? "Use saved forecast" : "Calculate timing only";
     download.hidden = !weather;
-    download.disabled = !enabled || saved.disabled;
+    download.disabled = !mayDownload() || saved.disabled || fullService;
     clearTimeout(debounce);
     quote?.reset();
     if (quote && weather && wizard.step === 2 && wizard.corridor) {
       const points = samplingPoints(wizard.corridor.position);
       const { currents, ensemble, timingMode } = wizard.settings;
       const window = timingMode === "window";
-      const cost = acquisition(points.length, currents, ensemble, window);
       saved.textContent = "Use cached weather · 0 units";
-      download.textContent = "Download full fresh batch and calculate · " + cost.units + " units";
-      debounce = setTimeout(() => {
-        if (wizard.step === 2) void quote.show(points, currents, ensemble, window,
+      download.textContent = mayDownload() ? "Checking download cost…" : "Download not available on this device";
+      if (access?.read) debounce = setTimeout(async () => {
+        if (wizard.step !== 2) return;
+        const mine = debounce;
+        const cost = await quote.show({ points, currents, ensemble, window },
           window ? instantEndOf(wizard.settings) : instantOf(wizard.settings));
+        if (mine !== debounce || wizard.step !== 2 || !mayDownload()) return;
+        // No download can start before its cost has been shown.
+        if (cost) units = cost.units;
+        download.disabled = !cost || saved.disabled;
+        download.textContent = cost ? "Download full fresh batch and calculate · " + cost.units + " units" : "Download cost unavailable";
       }, 120);
     }
     if (!saved.disabled) {
       wizard.querySelector("#wz-ml-next2-hint")!.textContent = !weather
         ? "Weather routing is off. Only travel time will be calculated."
-        : (enabled ? "Downloading sends route samples to Open-Meteo and saves the forecast in this browser. "
-          : "Weather service unavailable. Reload to reconnect. ") +
+        : (!service ? "Downloading sends route samples to Open-Meteo and saves the forecast in this browser. "
+          : !access ? "Weather service unavailable. Reconnect above. "
+          : !access.read ? "Pair this device above to use weather. "
+          : clockNote() + "Downloading sends route samples to Open-Meteo. The forecast is saved on the SailboatOS computer for every paired device. " +
+            (earlier ? earlier + " older forecasts in this browser stay here and are not shared. The first shared download is new. " : "")) +
           "Cached weather never downloads. New or incompatible points need one full batch. No mixing forecast runs.";
     }
   }
@@ -264,7 +325,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   refresh.className = "desktop-refresh";
   refresh.textContent = "Send route to Open-Meteo and refresh weather";
   refresh.addEventListener("click", () => {
-    if (!enabled || wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
+    if (!mayDownload() || wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
     if (selectedPassage()) {
       refresh.disabled = true;
       withDownload(() => {
@@ -275,20 +336,22 @@ export function desktopPlanner(fullService = false, enabled = true) {
       return;
     }
     const grid = wizard.corridor;
-    withDownload(() => wizard.resultsStep.enter({ grid, settings: wizard.settings }));
+    refreshing = true;
+    try { withDownload(() => wizard.resultsStep.enter({ grid, settings: wizard.settings })); } finally { refreshing = false; }
   });
   function syncRefresh() {
     review.sync();
     gustReplay.sync();
     historyPanel.sync();
     revisionReplay.sync();
-    refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
+    refresh.disabled = !mayDownload() || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
     const passage = selectedPassage();
     refresh.textContent = passage ? (passage.route && passage.context ? "Refresh and compare forecast" : "Why comparison is unavailable") : wizard.resultsStep.summary
       ? "Refresh weather from Open-Meteo" : "Download weather from Open-Meteo and calculate";
-    checkQuota.hidden = refresh.hidden || !fullService;
-    if (!checkQuota.hidden && wizard.corridor) {
+    checkQuota.hidden = refresh.hidden || !access?.read;
+    if (fullService && !mayDownload()) refresh.textContent = "Refresh not available on this device";
+    else if (fullService && !refresh.hidden && wizard.corridor) {
       const comparison = !!passage;
       const { currents, ensemble, timingMode } = wizard.settings;
       const count = samplingPoints(wizard.corridor.position).length;
@@ -301,13 +364,12 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const checkQuota = document.createElement("button");
   checkQuota.type = "button";
   checkQuota.textContent = "Check local quota";
-  let units = 0;
   let checking: AbortController | undefined;
   checkQuota.addEventListener("click", async () => {
     checking?.abort();
     checking = new AbortController();
     const { signal } = checking;
-    const detail = await budgetText(units, signal);
+    const detail = await service!.budget(units, signal).then(budgetText, error => error instanceof Error ? error.message : "");
     if (!signal.aborted) refreshCost.textContent = detail;
   });
   wizard.resultsStep.onChange(() => {

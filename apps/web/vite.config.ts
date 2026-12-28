@@ -87,7 +87,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ["**/*.{js,mjs,css,html,svg,png,webmanifest,ico}"],
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [/^\/api/, /^\/signalk/, /^\/charts/],
+        navigateFallbackDenylist: [/^\/api/, /^\/signalk/, /^\/charts/, /^\/voyage-weather/],
       },
     }),
   ],
