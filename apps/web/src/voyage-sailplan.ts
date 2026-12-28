@@ -192,3 +192,22 @@ export function sailplanComparison(option: {
     motoredLegs: kept.length - sailing.length,
     partlyMotoredLegs: kept.filter(({ leg }) => leg.motorHours > 0 && !underEngine(leg)).length, unchecked: runs.some(run => run.truncated || run.unknownBranches > 0) };
 }
+
+type SailplanCard = { sailplanLegs?: SailplanLeg[]; positions?: readonly Position[]; leaveUtc: string };
+/** Shared by the route panel and the Compare dialog, so each route is compared once per forecast. */
+const memo = new WeakMap<SailplanLeg[], { windAt: WindAt; comparison: SailplanComparison }>();
+
+/** The result when it needs no search: already compared, or no legs to compare. */
+export function knownSailplans(card: SailplanCard, windAt: WindAt | undefined): SailplanComparison | undefined {
+  if (!windAt || !card.sailplanLegs) return sailplanComparison({ positions: card.positions, leaveUtc: card.leaveUtc }, windAt);
+  const entry = memo.get(card.sailplanLegs);
+  return entry?.windAt === windAt ? entry.comparison : undefined;
+}
+
+export function cardSailplans(card: SailplanCard, windAt: WindAt | undefined): SailplanComparison {
+  const known = knownSailplans(card, windAt);
+  if (known) return known;
+  const comparison = sailplanComparison({ legs: card.sailplanLegs, positions: card.positions, leaveUtc: card.leaveUtc }, windAt);
+  memo.set(card.sailplanLegs!, { windAt: windAt!, comparison });
+  return comparison;
+}
