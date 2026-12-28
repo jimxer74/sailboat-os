@@ -9,6 +9,7 @@
 | Order | Priority | Next usable outcome |
 | --- | --- | --- |
 | 1 | P0 | Verify latest integrated Windows application (E01 follow-up); fix material regressions. |
+| 1a — next selected | P0 | [WC-01: persistent weather cache and cache-first reuse](docs/features/weather-cache-and-quota-management.md). Codex next after preserving/finishing current work; address owner-reported quota block. WC-02/03 follow based on evidence; no rate-limit bypass. |
 | 2 | P1 | VL-01: saved passage library. Check for local work before taking ownership. |
 | 3 | P1 | VL-02: explicit activation and persistent active execution. |
 | 4 | P1 | VL-03: read-only Watchkeeper active-passage context. |

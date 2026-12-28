@@ -1,5 +1,7 @@
 # Marine weather models and data sources
 
+**Current engineering priority (28 December 2026):** [Weather caching and quota management](features/weather-cache-and-quota-management.md) specifies cache-first reuse, coherent acquisition, local quota visibility and safe accounting. Provider limits and entitlement remain unchanged; WC-01 selected for Codex next.
+
 **Status: historical provider research (13 December 2026); partial point-source implementation exists.** Current runtime and authorization are described in [Voyage implementation status](features/voyage-implementation-status.md). Provider facts below were recorded at the research date, not newly verified; broader gridded sources remain proposals.
 
 This page records which weather and marine data sources could feed SailboatOS, what each one offers, and under what licence. It adds no code, dependency or service. Forecasts are advisory information. Onboard alarms keep running on the live Signal K bus alone and never depend on a forecast.

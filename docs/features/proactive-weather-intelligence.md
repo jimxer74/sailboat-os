@@ -1,5 +1,7 @@
 # SailboatOS — Proactive Weather Intelligence and Weather Watchkeeping
 
+**Shared acquisition/cache dependency (28 December 2026):** [Weather caching and quota management](weather-cache-and-quota-management.md) defines WC-01–05, persistent validated snapshots, compatible cell reuse, provenance and quota controls. Reuse this foundation for forecast history/location watch; no independent weather downloader or automatic polling authorization.
+
 **Route watch integration:** [Voyage Lifecycle Management](voyage-lifecycle-management.md) supplies the confirmed active route/revision and remaining intent, or explicitly selected future passage. Weather changes can trigger proposed reassessment, never implicit activation or route replacement. Location watch remains available without an active passage.
 
 **Date:** 18 December 2026  
