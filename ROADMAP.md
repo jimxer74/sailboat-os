@@ -22,6 +22,8 @@
 
 **Temporary capacity constraint (28 December, Helsinki time):** owner reports Codex unavailable until 13:00; only Claude is available before then. Finish the current slice, inspect local status/worktrees (VL-01 may already be in progress), verify the normal app and take VL-01 only if unclaimed/nonconflicting. If VL-01 is blocked by existing work, select a bounded non-overlapping E02 residual instead, subject to owner selection. Do not assume Codex is available at 13:00 without checking; do not interrupt ongoing work or bypass required independent review. This is a dated capacity note, not a standing agent assignment or permission to launch parallel work.
 
+**Future P2 UI enhancement (28 December 2026):** [Animated Voyage Weather Visualization — AV-01–06](docs/features/animated-voyage-weather-visualization.md). Route-clipped wind particles, moving wave crests with period spacing and height coloring, combined mode and forecast/encounter playback. Concept only, after initial VL-01–03 and protected higher-priority work; no change to the current delivery sequence, provider access or implementation authorization.
+
 ## Canonical strategic roadmap — 17 December 2026
 
 **Current delivery policy (21 December 2026):** [AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct integration into the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, independent review and operational release requirements. The [historical SDLC](docs/governance/AI-SDLC.md), startup plan and templates are reference evidence, not routine workflow gates.

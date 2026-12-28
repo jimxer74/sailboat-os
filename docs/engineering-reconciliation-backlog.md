@@ -26,6 +26,12 @@ Baseline: [main c05e4da](https://github.com/jimxer74/sailboat-os/commit/c05e4da4
 
 Canonical lifecycle requirements: [VL-01–06](features/voyage-lifecycle-management.md). This ordered queue supersedes older priority labels in the detailed requirements table where they differ. Complete one end-to-end slice, verify in the normal Windows app, and update progress here with the commit/test result.
 
+## Future UI enhancement (P2, not selected)
+
+| ID | Scope | Dependency / completion |
+| --- | --- | --- |
+| AV-01–06 | [Animated Voyage Weather Visualization](features/animated-voyage-weather-visualization.md): route-clipped wind particles, wave height/period/direction visualization, combined mode, timed passage/forecast playback and later revision comparisons. | After initial VL-01–03; owner selects a bounded slice, starting AV-01. Reuse downloaded data and existing gradients; validate supported spatial/temporal coverage, static fallback, offline playback, Windows performance and unchanged routing/alarms. No extra provider access, implementation dispatch or shift of current priorities. |
+
 ## Detailed engineering requirements (retained)
 
 | ID | Priority / sequencing | Finding and smallest resolution | Evidence and completion |

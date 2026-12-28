@@ -2,6 +2,8 @@
 
 **Forward requirement (28 December 2026):** the supported MapLibre result must feed the [saved passage library and explicit activation workflow](voyage-lifecycle-management.md). Selecting a result or reusing cached weather is not activation; preserve exact selected geometry and evidence. This does not revive the legacy SVG UI.
 
+**Future results-map concept (28 December 2026):** [Animated Voyage Weather Visualization](animated-voyage-weather-visualization.md) studies route-clipped wind/wave animation and timed playback using existing forecasts, gradients and the supported results-map host. Retain classic arrows and numeric inspection; do not initiate implementation or change routing/provider policy from this concept.
+
 Historical design of the three-step SVG wizard. Advisory only. Never use for navigation.
 
 **Current support (22 December 2026):** `#voyage/maplibre` is the supported planner; `#voyage/new` and `#voyage/demo` remain accessible but deprecated. The shared wizard settings and result modules are still used by MapLibre. See [current implementation status](voyage-implementation-status.md) and [MapLibre migration](voyage-wizard-maplibre-migration.md) for current entry points, weather acquisition, gust restrictions and verification. The sections below preserve the original SVG workflow and staged implementation notes, not current runtime/provider policy.
