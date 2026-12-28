@@ -1,0 +1,28 @@
+.desktop-revision-replay {
+  min-width: 0;
+  padding: .7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  line-height: 1.45;
+}
+.desktop-revision-replay[hidden] { display: none; }
+.desktop-revision-replay summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 700; }
+.desktop-revision-replay p { margin: 0 0 .5rem; }
+.desktop-revision-choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+.voyage-wizard .desktop-revision-choices button {
+  min-height: 44px; padding: .4rem .8rem; border: 1px solid var(--line); border-radius: .5rem;
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.voyage-wizard .desktop-revision-choices button[aria-pressed="true"] { background: var(--sail); color: var(--bg); font-weight: 700; }
+.desktop-revision-replay table { width: 100%; margin: .7rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.desktop-revision-replay :is(th, td) { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.desktop-revision-replay td > span { display: block; color: var(--muted); font-size: .85rem; font-weight: 400; }
+.desktop-revision-replay tr[data-status="failed"] td:nth-child(2), .desktop-revision-breach { color: var(--warn); font-weight: 700; }
+.desktop-revision-replay small { color: var(--muted); }
+@media (max-width: 40rem) {
+  .desktop-revision-replay tr:first-child { display: none; }
+  .desktop-revision-replay :is(tr, th, td) { display: block; }
+  .desktop-revision-replay :is(th, td) { padding: .2rem 0; border: 0; }
+  .desktop-revision-replay tr { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  .desktop-revision-replay td::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+}

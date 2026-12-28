@@ -152,8 +152,15 @@ export function forecastHistory(options: () => (Passage | undefined)[], now: () 
     };
   }
 
+  /** Copies of the later forecasts kept for this passage's plan, oldest first. Reading changes nothing. */
+  function revisions(passage: Passage): { revisions: (Revision & { retrieved: number })[]; dropped: number } {
+    if (store?.plan !== passage.weather) return { revisions: [], dropped: 0 };
+    return { dropped: store.dropped, revisions: store.revisions.map(({ source, forecasts }) => (
+      { retrieved: forecasts[0].retrieved, source, forecasts: structuredClone(forecasts) })) };
+  }
+
   return {
-    wrap, report,
+    wrap, report, revisions,
     reset() { store = undefined; version++; },
     onChange(run: () => void) { listeners.push(run); },
     get version() { return version; },
