@@ -217,6 +217,7 @@ export function stackSpecs(root, env = process.env) {
         // even if the unit file or the shell sets AUTO_ANCHOR_FILE.
         AUTO_ANCHOR_FILE: simulated ? path.join(root, "deploy", "signalk", "anchor.json") : "",
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
+        WIND_SPEED_ALARM_CONFIG_FILE: path.join(dataDir, "wind-speed-alarm.json"),
         AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
         ALARM_SOUND_CONFIG_FILE: path.join(dataDir, "alarm-sound.json"),
         AUTOPILOT_OVERLOAD_CONFIG_FILE: path.join(dataDir, "autopilot-overload.json"),

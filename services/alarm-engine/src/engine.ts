@@ -25,6 +25,8 @@ export type AlarmId =
   | "starter-voltage"
   | "bilge-float"
   | "awa-range"
+  | "aws-high"
+  | "tws-high"
   | "ais-cpa"
   | "autopilot-overload";
 

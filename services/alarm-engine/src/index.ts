@@ -13,6 +13,7 @@ import { createLogbook } from "./logbook.js";
 import { createApp } from "./server.js";
 import { SignalKClient } from "./signalk.js";
 import { maxReadingAgeMs } from "./sensors.js";
+import { loadWindSpeedFile, saveWindSpeedFile } from "./wind-speed-config.js";
 import { windowsSoundPlayer } from "./sound-player.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,11 @@ audible.start();
 
 const awaFile = process.env.AWA_CONFIG_FILE;
 if (awaFile) runner.setAwa(loadAwaFile(awaFile));
+
+const windSpeedFile = process.env.WIND_SPEED_ALARM_CONFIG_FILE;
+const savedWindSpeed = windSpeedFile ? loadWindSpeedFile(windSpeedFile) : null;
+let windSpeedProblem = savedWindSpeed?.problem ?? false;
+if (savedWindSpeed) runner.setWindSpeed(savedWindSpeed.config);
 
 const aisAlarmFile = process.env.AIS_ALARM_CONFIG_FILE;
 if (aisAlarmFile) runner.setAisAlarm(loadAisAlarmFile(aisAlarmFile));
@@ -134,6 +140,13 @@ const server = createApp({
   simulated,
   signalkConnected: () => signalkConnected,
   persistAwa: awaFile ? (next) => saveAwaFile(awaFile, next) : undefined,
+  persistWindSpeed: windSpeedFile
+    ? (next) => {
+        saveWindSpeedFile(windSpeedFile, next);
+        windSpeedProblem = false;
+      }
+    : undefined,
+  windSpeedProblem: () => windSpeedProblem,
   persistAisAlarm: aisAlarmFile ? (next) => saveAisAlarmFile(aisAlarmFile, next) : undefined,
   persistAutopilotOverload: autopilotOverloadFile
     ? (next) => saveAutopilotOverloadFile(autopilotOverloadFile, next)

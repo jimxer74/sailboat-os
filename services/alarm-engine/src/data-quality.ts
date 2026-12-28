@@ -3,7 +3,8 @@
  *
  * Read only. It classifies the readings the alarm engine already holds with the shared rules in
  * @sailboat/data-quality and groups them by subsystem using what the boat file says is fitted.
- * Nothing here feeds the alarm rules, so the alarms behave exactly as before.
+ * The report feeds no alarm rule. The wind speed alarms do use boatRules and envelopeFor to decide whether a
+ * reading is usable, so a change to those limits changes when these alarms can raise or clear.
  */
 import { houseCurrentPath, houseVoltagePath, type BoatConfig } from "@sailboat/boat-config";
 import {
