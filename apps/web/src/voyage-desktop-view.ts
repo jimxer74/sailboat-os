@@ -10,6 +10,8 @@ import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
 import "./voyage-five-day-gust-replay.css";
 import "./voyage-forecast-history.css";
+import { revisionGustPanel } from "./voyage-revision-gust-replay-view";
+import "./voyage-revision-gust-replay.css";
 
 // The full service keeps its usual navigation and chart manager. Detect the
 // local Windows playback service at runtime, even with a cached app shell.
@@ -50,6 +52,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     gustReplay.reset();
     // Past expiry this clears the revisions but keeps known breaches readable.
     historyPanel.sync();
+    revisionReplay.sync();
     wizard.resultsStep.cancel();
     refresh.disabled = !enabled;
     refresh.textContent = "Download weather from Open-Meteo and calculate";
@@ -161,6 +164,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
   review.element.after(gustReplay.element);
   const historyPanel = forecastHistoryPanel(document, history, selectedPassage, Date.now);
   gustReplay.element.after(historyPanel.element);
+  const revisionReplay = revisionGustPanel(document, history, selectedPassage, Date.now);
+  historyPanel.element.after(revisionReplay.element);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
       clearTimeout(timer);
@@ -168,6 +173,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
       review.reset();
       gustReplay.reset();
       historyPanel.reset();
+      revisionReplay.reset();
       note.hidden = true;
     }
   });
@@ -203,6 +209,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     review.reset();
     gustReplay.reset();
     historyPanel.reset();
+    revisionReplay.reset();
     clearTimeout(timer);
     deadline = 0;
     note.hidden = false;
@@ -230,6 +237,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     review.sync();
     gustReplay.sync();
     historyPanel.sync();
+    revisionReplay.sync();
     refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
     const passage = selectedPassage();
