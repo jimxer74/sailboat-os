@@ -1,0 +1,20 @@
+# SailboatOS UX Lab — start here
+
+2026-12-28 · Owner approved starting the design initiative, not production implementation. All screen designs, layouts, wording and interaction hypotheses are exploratory until explicitly agreed. Existing app, roadmap, safety rules and delivery workflow are unchanged.
+
+**Goal:** an extremely simple, intuitive, state-driven yacht companion with optional access to all relevant underlying evidence and analytics. Organize around the skipper's decisions, not the software's capabilities.
+
+## Read and explore
+- [Design philosophy](DESIGN-PHILOSOPHY.md): experience principles, anti-patterns and delivery guardrails.
+- [Context model](CONTEXT-MODEL.md): parallel dimensions, transitions and relevance.
+- [Experience and design language](EXPERIENCE-MODEL.md): information hierarchy, components and interaction behavior.
+- [Scenario UX-ANCHOR-01–03](scenarios/at-anchor.md): three anchor contexts and a transition walkthrough.
+- [Interactive reference UX-01/02](reference-designs/context-lab.html): standalone offline HTML; download or open from a local checkout in a browser. No npm, build, server, credentials or provider requests. Not part of the production app.
+- [Design journal](DESIGN-JOURNAL.md): decisions, experiments and unresolved questions.
+
+## Lean handoff
+Explore → prototype → iterate → agree → implement a small slice in the normal app → experience and refine. A design artifact is not an agent assignment. Once a scenario is agreed, link its narrative, exact reference revision and acceptance examples in the one implementation task. Read only the relevant artifacts; no duplicate governance or separate deployment. See [AGENTS](../../AGENTS.md), [DELIVERY](../../DELIVERY.md), [SAFETY](../../SAFETY.md), [VISION](../../VISION.md).
+
+Use statuses **exploratory**, **agreed**, **implemented**, **validated**. Never silently promote a prototype to a production requirement. If code must deviate from an agreed interaction, record the reason and discuss with the owner. Evaluate the running UI, not just tests or a written claim. Preserve approved snapshots in git and record the next experiment in the journal.
+
+This folder is the design reference, not a second product or release process. The prototype uses fictional inputs and is not for navigation.
