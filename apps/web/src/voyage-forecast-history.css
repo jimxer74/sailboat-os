@@ -1,0 +1,24 @@
+.desktop-history {
+  min-width: 0;
+  padding: .7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  line-height: 1.45;
+}
+.desktop-history[hidden] { display: none; }
+.desktop-history summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 700; }
+.desktop-history p, .desktop-history h4 { margin: 0 0 .5rem; }
+.desktop-history ul { margin: 0 0 .7rem; padding-inline-start: 1.2rem; }
+.desktop-history table { width: 100%; margin: .7rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.desktop-history :is(th, td) { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.desktop-history :is(th, td) > span { display: block; color: var(--muted); font-size: .82rem; font-weight: 400; }
+.desktop-history tr:is([data-status="review"], [data-status="not-assessed"]) td:last-child { font-weight: 700; }
+.desktop-history-breach { color: var(--warn); font-weight: 700; }
+.desktop-history small { color: var(--muted); }
+@media (max-width: 56rem) {
+  .desktop-history tr:first-child { display: none; }
+  .desktop-history :is(tr, th, td) { display: block; }
+  .desktop-history :is(th, td) { padding: .2rem 0; border: 0; }
+  .desktop-history tr { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  .desktop-history td::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+}
