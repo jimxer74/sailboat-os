@@ -1,5 +1,7 @@
 # Voyage Intelligence — current implementation and integration status
 
+**Lifecycle gap (28 December 2026, static review at [30d4459](https://github.com/jimxer74/sailboat-os/tree/30d44592b91100dd5d957f79989b1dd6c4f12298)):** [#49](https://github.com/jimxer74/sailboat-os/issues/49) closed with recorded Windows owner route acceptance on 27 December. The supported MapLibre result selection and saved-weather cache still do not establish persistent saved plans, explicit passage activation or shared Watchkeeper intent. See [Voyage Lifecycle Management](voyage-lifecycle-management.md) for P1 VL-01–06; no implementation claim. The older baseline below remains historical.
+
 22 December 2026 · Static source baseline [43406b4](https://github.com/jimxer74/sailboat-os/tree/43406b4d3ac08756aec65a9f18fb75f81df16f90). Current-state reference for the roadmap and older Voyage documents. The normal Windows app is the delivery target; this is not a release or navigational readiness claim. Source, test definitions and PR metadata inspected; no new tests, Windows inspection, weather downloads or vessel operation performed.
 
 ## Normal product workflow and retained interfaces

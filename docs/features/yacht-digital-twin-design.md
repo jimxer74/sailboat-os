@@ -1,5 +1,7 @@
 # SailboatOS Yacht Digital Twin — functional and technical specification
 
+**Passage context:** [Voyage Lifecycle Management](voyage-lifecycle-management.md) provides execution and plan revision identities for matching actual performance, motion, sail and resource evidence to planned assumptions. The twin supplies versioned capabilities/estimates; it never changes the confirmed route.
+
 **Status:** Proposed architecture and product design · 17 December 2026. No implementation, equipment purchase, control authorization or ownership assignment is implied.
 
 Parents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [strategic opportunities](../strategic-opportunities.md), [Intelligent First Mate](intelligent-first-mate-design.md), [initial operational design](operational-intelligence.md). Baseline reviewed: [b2ffca5](https://github.com/jimxer74/sailboat-os/tree/b2ffca5769ea7b447ed4cbbd735de70cd26d60cb). This is an additive design; existing engineering contracts, safety rules and commissioning milestones remain authoritative; current delivery follows [AGENTS.md](../../AGENTS.md), not historical fixed agent assignments.

@@ -1,5 +1,7 @@
 # Intelligent Watchkeeper
 
+**Active passage context (28 December 2026):** [Voyage Lifecycle Management](voyage-lifecycle-management.md) defines the shared saved-plan and explicit activation bridge. Watchkeeper consumes confirmed route, plan/execution revision, progress, planned constraints and quality to propose review actions. Invalidate outdated route-related decisions; independent alarms and no-active operation remain intact. This is a future integration requirement, not an implemented capability.
+
 **Feature specification · 13 December 2026, status reconciled 22 December 2026 · Browser-based observer and advisory prototype in main; no steering authority or onboard validation**
 
 Watchkeeper Intelligence is one of the five pillars in the [canonical SailboatOS vision](../../VISION.md). Voyage Intelligence asks where and when to sail. Vessel Intelligence asks how this particular boat is performing. Watchkeeper asks **what is changing around us, what might matter next, and why should the skipper look now?**

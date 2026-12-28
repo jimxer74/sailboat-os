@@ -1,5 +1,7 @@
 # SailboatOS — Proactive Weather Intelligence and Weather Watchkeeping
 
+**Route watch integration:** [Voyage Lifecycle Management](voyage-lifecycle-management.md) supplies the confirmed active route/revision and remaining intent, or explicitly selected future passage. Weather changes can trigger proposed reassessment, never implicit activation or route replacement. Location watch remains available without an active passage.
+
 **Date:** 18 December 2026  
 **Status:** Proposed product and functional design; not implemented or operationally validated.  
 **Scope:** Cross-cutting capability across Voyage, First Mate, Watchkeeper, Engineer and Cruising Companion.  

@@ -1,5 +1,7 @@
 # Roadmap
 
+**Voyage Lifecycle Management (28 December 2026, owner-approved design):** [canonical specification](docs/features/voyage-lifecycle-management.md). P1 cross-pillar enabler: save candidate passages, explicitly activate one persistent execution and share confirmed route intent with Watchkeeper, First Mate, Weather, Vessel and recorder. Prioritize VL-01–03 early in existing Voyage integration after the current selected slice, before active-route reassessment; VL-04–06 add progress, revisions and debrief. No new delivery dates, assignment or operational authorization.
+
 ## Canonical strategic roadmap — 17 December 2026
 
 **Current delivery policy (21 December 2026):** [AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct integration into the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, independent review and operational release requirements. The [historical SDLC](docs/governance/AI-SDLC.md), startup plan and templates are reference evidence, not routine workflow gates.

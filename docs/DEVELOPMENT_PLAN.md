@@ -1,5 +1,7 @@
 # SailboatOS development schedule
 
+> **28 December 2026 — Voyage lifecycle:** [VL-01–06](features/voyage-lifecycle-management.md) is a P1 shared enabler. Prioritize save/reopen, activation and Watchkeeper context (VL-01–03) early in Voyage integration after the current selected slice, before active-route reassessment. Preserve one-task delivery, May stabilization and June 2027 earliest onboard access.
+
 > **Strategic direction update (17 December 2026):** See the [canonical vision](../VISION.md) and [strategic roadmap](../ROADMAP.md) for the expanded five-pillar scope. The dated delivery baseline below remains in force: protect bench readiness through May 2027 and onboard work from June at the earliest. New epics are gated, not additional date commitments; agree capacity and ownership before implementing them.
 
 > **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for the next corrective slices after current integration.

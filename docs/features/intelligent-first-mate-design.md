@@ -1,5 +1,7 @@
 # SailboatOS Intelligent First Mate — detailed product and architectural design
 
+**Passage lifecycle dependency:** the [canonical Voyage Lifecycle Management specification](voyage-lifecycle-management.md) defines candidate plans, selected next intention, active execution and explicit completion. First Mate consumes this context for preparations, phase, arrival and debrief rather than maintaining a second route library.
+
 17 December 2026 · Proposed design, not implementation or release authorization.
 
 Parent documents: [canonical vision](../../VISION.md), [strategic roadmap](../../ROADMAP.md), [initial Operational Intelligence design](operational-intelligence.md), [strategic opportunities](../strategic-opportunities.md). This specification expands the initial design without superseding validated contracts, existing safety boundaries or delivery milestones. Follow current [AGENTS.md](../../AGENTS.md); historical agent assignments are not active. All examples are hypothetical; no real voyage advice is implied.

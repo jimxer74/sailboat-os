@@ -1,5 +1,7 @@
 # Rolling ocean weather routing
 
+**Active execution integration:** [Voyage Lifecycle Management](voyage-lifecycle-management.md) defines the durable active passage/revision, actual fix and remaining intent for future rolling assessments. Stage results are proposals; do not silently replace the confirmed plan.
+
 Engine handover for the voyage wizard · 14 December 2026
 
 The [rolling planner](../../apps/web/src/voyage-rolling.ts) is an advisory engine API. See [current Voyage implementation status](voyage-implementation-status.md) for the supported MapLibre workflow and distinction between this engine foundation and unmerged continuous reassessment work. The wizard still needs controls, freshness indicators and map rendering. No service starts a timer or fetches position or weather in the background.

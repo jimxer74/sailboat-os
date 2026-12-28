@@ -1,5 +1,7 @@
 # Intelligent Watchkeeper — human interface and attention management
 
+**Passage-aware decisions:** consume the [shared active passage contract](voyage-lifecycle-management.md). Bind route-related decision validity to execution, confirmed plan revision and evidence revision; display progress, upcoming reviews and degraded/no-active state. Acknowledgement does not activate or alter route intent.
+
 **Design specification · 22 December 2026 · Owner-endorsed concept, especially decision timeline and voice interaction.** Not implementation approval, onboard validation or a change to the advisory-only safety boundary.
 
 Companion to the [three-layer Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), [First Mate](intelligent-first-mate-design.md), [Proactive Weather Intelligence](proactive-weather-intelligence.md), [Risk and Emergency Intelligence](risk-resilience-emergency-intelligence.md) and [SAFETY.md](../../SAFETY.md).
