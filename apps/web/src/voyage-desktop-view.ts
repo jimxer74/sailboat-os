@@ -213,7 +213,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
     review.sync();
     refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
-    refresh.textContent = selectedPassage() ? "Refresh and compare forecast" : wizard.resultsStep.summary
+    const passage = selectedPassage();
+    refresh.textContent = passage ? (passage.route && passage.context ? "Refresh and compare forecast" : "Why comparison is unavailable") : wizard.resultsStep.summary
       ? "Refresh weather from Open-Meteo" : "Download weather from Open-Meteo and calculate";
   }
   wizard.resultsStep.onChange(syncRefresh);

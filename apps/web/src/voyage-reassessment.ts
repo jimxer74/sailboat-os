@@ -12,13 +12,13 @@ import type { PlannerWeather } from "./voyage-planner-weather";
 import { reasons, replayRouteWithTrace } from "./voyage-robustness";
 import { currentField, forecastField, samplingPoints } from "./voyage-weather";
 
-type Row = SnapshotAssessment["rows"][number];
+type Row = SnapshotAssessment["rows"][number] & { limitation?: string };
 export type Passage = {
-  route?: Route; context?: Context;
+  route?: Route; context?: Context; hasDeadline?: boolean;
   card: { id: string; label: string; leaveUtc: string; arriveUtc: string; miles: number };
   weather: PlannerWeather;
 };
-export type Revision = Pick<PlannerWeather, "source" | "forecasts">;
+export type Revision = Pick<PlannerWeather, "source" | "forecasts" | "diagnostic">;
 const day = 24 * hour;
 
 // Change sensitivities from MVP-006A, never vessel limits. The planner enforces
@@ -71,7 +71,7 @@ function validateBatch(batch: Forecast[], ctx: Context, now: number) {
   return retrieved;
 }
 
-function replay(batch: Forecast[], route: Route, ctx: Context, midnight: number, now: number): Row[] {
+function replay(batch: Forecast[], route: Route, ctx: Context, midnight: number, now: number, hasDeadline = false): Row[] {
   const locate = ctx.grid!.position;
   const weather = forecastField(batch, midnight, now, locate);
   const flow = ctx.currents && currentField(batch, midnight, now, locate);
@@ -88,6 +88,10 @@ function replay(batch: Forecast[], route: Route, ctx: Context, midnight: number,
     const row: Row = { scenario: scenario.id, status: result.status, complete: false,
       coverageBasis: "unavailable", breaches: [], retimedCovered: 0, retimedRequired: 0 };
     if (result.status !== "met") {
+      if (result.reason === "deadline" && !hasDeadline) {
+        row.limitation = "Replay extends beyond the forecast horizon.";
+        return row;
+      }
       if (result.status === "failed" && ["wind", "waves", "night", "night-arrival", "deadline", "period"].includes(result.reason))
         row.breaches.push(reasons[result.reason as keyof typeof reasons]);
       return row;
@@ -95,7 +99,10 @@ function replay(batch: Forecast[], route: Route, ctx: Context, midnight: number,
     row.arrival = result.arrival;
     row.peakSustainedKn = result.peakWind;
     row.peakHsM = result.peakWave;
-    if (result.completedLegs.some(leg => leg.manoeuvreDelay)) return row;
+    if (result.completedLegs.some(leg => leg.manoeuvreDelay)) {
+      row.limitation = "Tack or gybe delay leaves gust exposure unknown.";
+      return row;
+    }
     const shifted = { ...route, departure: route.departure + shift, arrival: result.arrival + shift,
       legs: result.completedLegs.map((leg, i) => ({ ...route.legs[i], start: leg.start + shift, end: leg.end + shift })) };
     const gust = assessRouteGustExposure(shifted, batch, midnight, locate);
@@ -140,6 +147,18 @@ function validatePassage(route: Route, ctx: Context, leave: number, now: number)
   return midnight;
 }
 
+export type History = Map<string, Set<string>>;
+export function unresolvedReasons(history: History) {
+  return Array.from(history, ([id, issues]) => labels.get(id) + " · " + [...issues].join(", "));
+}
+
+function remember(history: History, row: Row) {
+  if (!row.breaches.length) return;
+  const issues = history.get(row.scenario) ?? new Set<string>();
+  for (const reason of row.breaches) issues.add(reason);
+  history.set(row.scenario, issues);
+}
+
 export type Review = {
   status: "not-assessed" | "review" | "no-change";
   reason: string;
@@ -151,20 +170,20 @@ export type Review = {
 // The selected plan remains the comparison baseline across successive refreshes.
 // Remember unresolved failures by scenario even through multiple failed downloads.
 export function reassessPassage(passage: Passage, update: Revision | undefined, now: number,
-    outstanding = new Map<string, string>()): Review {
+    outstanding: History = new Map()): Review {
   const { route, context, card, weather } = passage;
   const report: Review = { status: "not-assessed", reason: "No matching weather route.", outstanding: [] };
   try {
-    if (!route || !context) throw Error("No replayable forecast route for this option.");
+    if (!route || !context) throw Error("This option cannot be compared. No weather was downloaded. Go Back to recalculate.");
     const midnight = validatePassage(route, context, Date.parse(card.leaveUtc), now);
     check(Math.abs(midnight + route.arrival * hour - Date.parse(card.arriveUtc)) <= 1 &&
       card.miles === route.miles, "Selected route no longer matches the plan.");
     report.retrieved = validateBatch(weather.forecasts, context, now);
-    const prior = replay(weather.forecasts, route, context, midnight, now);
+    const prior = replay(weather.forecasts, route, context, midnight, now, passage.hasDeadline);
     report.prior = prior[0];
-    for (const row of prior) if (row.breaches.length) outstanding.set(row.scenario, row.breaches[0]);
+    for (const row of prior) remember(outstanding, row);
     if (!update || (update.source !== "primary" && update.source !== "paired") || !update.forecasts.length)
-      throw Error("No new forecast received. Check the connection and download allowance.");
+      throw Error(update?.diagnostic || "No new forecast received. Check the connection and download allowance.");
     const retrieved = validateBatch(update.forecasts, context, now);
     check(retrieved > report.retrieved, "No newer forecast received.");
     for (const [i, cell] of update.forecasts.entries()) {
@@ -175,11 +194,11 @@ export function reassessPassage(passage: Passage, update: Revision | undefined, 
       }
     }
     report.updated = retrieved;
-    const current = replay(update.forecasts, route, context, midnight, now);
+    const current = replay(update.forecasts, route, context, midnight, now, passage.hasDeadline);
     report.next = current[0];
     for (const row of current) {
       if (row.complete) outstanding.delete(row.scenario);
-      if (row.breaches.length) outstanding.set(row.scenario, row.breaches[0]);
+      remember(outstanding, row);
     }
     const decision = classify({ rows: prior }, { rows: current }, thresholds);
     report.status = decision.classification === "unavailable-invalid-coverage" ? "not-assessed" :
@@ -189,10 +208,12 @@ export function reassessPassage(passage: Passage, update: Revision | undefined, 
       const id = decision.affected.scenario;
       report.reason = labels.get(id) + " · " + report.reason;
     }
+    const limitations = new Set([...prior, ...current].map(row => row.limitation).filter(Boolean));
+    for (const limitation of limitations) report.reason += " " + limitation;
   } catch (error) {
     report.reason = error instanceof Error && !(error instanceof TypeError) ? error.message : "Invalid forecast or route.";
   }
-  report.outstanding = Array.from(outstanding, ([id, reason]) => labels.get(id) + " · " + reason);
+  report.outstanding = unresolvedReasons(outstanding);
   return report;
 }
 
@@ -202,6 +223,7 @@ export function desktopReassessment(load: WeatherLoader) {
   const routes = new WeakMap<WindowGusts, { route: Route; weather: PlannerWeather }>();
   const exact = new WeakMap<Forecast[], Context>();
   const windows = new WeakMap<Route, Context>();
+  const deadlines = new WeakSet<Context>();
   let active: PlannerWeather | undefined;
 
   const desktopWeather: WeatherLoader = async (...args) => {
@@ -220,18 +242,24 @@ export function desktopReassessment(load: WeatherLoader) {
   };
   const plan: typeof planWithAdvisories = async (grid, request, speed) => {
     const result = await planWithAdvisories(grid, request, speed);
-    if (request.weather === "forecast" && request.batch && !("advisory" in result) && result.weatherUsed)
+    if (request.weather === "forecast" && request.batch && !("advisory" in result) && result.weatherUsed) {
       exact.set(request.batch, result.plan.replay);
+      if (request.arrival) deadlines.add(result.plan.replay);
+    }
     return result;
   };
   const compare: typeof compareDepartures = (grid, request) => compareDepartures(grid, {
-    ...request, onReplay: (route, ctx) => windows.set(route, ctx),
+    ...request, onReplay(route, ctx) {
+      windows.set(route, ctx);
+      if (request.arrival) deadlines.add(ctx);
+    },
   });
   function selected(card?: Passage["card"] & { windowGusts?: WindowGusts }): Passage | undefined {
     if (!card || !active) return;
     const match = card.windowGusts && routes.get(card.windowGusts);
     const route = match?.weather === active ? match.route : undefined;
-    return { card, weather: active, route, context: route && (windows.get(route) ?? exact.get(active.forecasts)) };
+    const context = route && (windows.get(route) ?? exact.get(active.forecasts));
+    return { card, weather: active, route, context, hasDeadline: !!context && deadlines.has(context) };
   }
   return { deps: { desktopWeather, plan, compare }, selected };
 }
