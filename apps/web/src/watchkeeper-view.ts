@@ -61,6 +61,7 @@ import {
   type WithdrawalReason,
 } from "./watchkeeper-advisory";
 import type { ContactObservation, EvidenceInstant, Origin } from "./watchkeeper-evidence";
+import { watchTimeline } from "./watchkeeper-timeline";
 import {
   createObserver,
   expire,
@@ -1566,6 +1567,66 @@ function decisionSection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
   return section;
 }
 
+// ---- Coming up --------------------------------------------------------------------------------
+
+function utcOffset(ms: number): string {
+  const min = -new Date(ms).getTimezoneOffset();
+  const abs = Math.abs(min);
+  return "UTC" + (min < 0 ? "−" : "+") + Math.floor(abs / 60) + (abs % 60 ? ":" + String(abs % 60).padStart(2, "0") : "");
+}
+
+/** What the evidence says is ahead. Projected times are shown as estimates and never as a time to act by. */
+function comingUp(snapshot: WatchkeeperSnapshot, observation: Observation): HTMLElement {
+  const section = el("section", "wk-timeline");
+  section.append(el("h2", undefined, "Coming up"));
+  if (snapshot.failure) {
+    section.append(el("p", "wk-empty", "Not available while the observer is stopped."));
+    return section;
+  }
+  const { nowMs } = observation;
+  const valid = (id: SourceId) => observation.sources.find((x) => x.source === id)?.quality === "valid";
+  const ownValid = valid("own-fix") && valid("own-motion");
+  const timeline = watchTimeline({
+    nowMs,
+    ownValid,
+    contacts: observation.contacts,
+    cards: decisionCards(snapshot).map((card) => ({
+      id: card.id,
+      summary: card.summary,
+      state: cardState(card, nowMs),
+      snoozedUntilMs: card.ui.snooze?.untilMs ?? null,
+      contactId: card.kind === "traffic" ? (card.advisory.primary?.id ?? null) : null,
+    })),
+    // Bench confirmations run on the live clock, not on the replayed time shown here.
+    confirmations: snapshot.replay ? [] : CONSTRAINT_NAMES.flatMap((name) => {
+      const untilMs = snapshot.contextUntil[name];
+      return untilMs == null ? [] : [{ label: CONSTRAINT_LABEL[name], untilMs }];
+    }),
+  });
+  if (timeline.items.length) {
+    const list = el("ol", "wk-timeline-list");
+    for (const item of timeline.items) {
+      const row = el("li", "wk-timeline-item");
+      row.dataset.kind = item.kind;
+      row.dataset.item = item.id;
+      const when = item.atMs == null
+        ? "Review now"
+        : (item.estimate ? "About " : "") + formatClock(item.atMs).slice(0, 5) + " · in " + minutes((item.atMs - nowMs) / 1000);
+      row.append(el("strong", "wk-timeline-when", when), el("span", "wk-timeline-what", item.text));
+      list.append(row);
+    }
+    section.append(list);
+  } else section.append(el("p", "wk-empty", "Nothing ahead in what Watchkeeper sees. That is not a sign that the surroundings are empty."));
+  if (timeline.more) section.append(el("p", "wk-timeline-note", timeline.more + " more not shown."));
+  const gaps: string[] = [];
+  if (!ownValid) gaps.push("Ship approaches are unknown: own position or motion is not valid.");
+  else if (timeline.unassessed) gaps.push(timeline.unassessed + " AIS contact" + (timeline.unassessed === 1 ? " is" : "s are") + " not assessed, so " + (timeline.unassessed === 1 ? "its" : "their") + " approach is unknown.");
+  if (!valid("ais")) gaps.push("No current AIS reports.");
+  if (gaps.length) section.append(el("p", "wk-timeline-gap", gaps.join(" ")));
+  section.append(el("p", "wk-timeline-note", "Local time, " + utcOffset(nowMs) + ". Estimates move with the evidence and are not deadlines. Tracked AIS contacts only; forecast weather is not included."));
+  return section;
+}
+
 // ---- Setup strip ------------------------------------------------------------------------------
 
 function contextFieldset(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLElement {
@@ -1947,6 +2008,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
 
   const decisions = decisionSection(snapshot, root);
   if (decisions) root.append(decisions);
+  root.append(comingUp(snapshot, observation));
   root.append(setupStrip(snapshot, root));
   root.append(trendsSection(snapshot));
   root.append(withheldDrawer(observation));
