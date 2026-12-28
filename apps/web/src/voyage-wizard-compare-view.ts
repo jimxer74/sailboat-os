@@ -3,6 +3,8 @@ import {
   type CompareCell, type CompareTable,
 } from "./voyage-wizard-compare";
 import type { ResultCard } from "./voyage-wizard-results";
+import { cardSailplans, knownSailplans, sailInventory, type WindAt } from "./voyage-sailplan";
+import { sailplanRows } from "./voyage-sailplan-compare";
 
 function appendBar(doc: Document, cell: CompareCell) {
   if (cell.fraction === undefined) return null;
@@ -101,7 +103,8 @@ function renderTable(doc: Document, table: CompareTable, onSelect: (id: string) 
 
 export type CompareView = HTMLElement & {
   open: boolean;
-  setCards(cards: ResultCard[]): void;
+  /** With wind, the table also compares placeholder sailplans per option. */
+  setCards(cards: ResultCard[], windAt?: WindAt): void;
   show(): void;
   hide(): void;
   onSelect(listener: (id: string) => void): void;
@@ -111,7 +114,9 @@ export type CompareView = HTMLElement & {
 /** Full-panel comparison table opened from step 3. */
 export function renderCompareView(doc: Document): CompareView {
   let cards: ResultCard[] = [];
+  let windAt: WindAt | undefined;
   let open = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   const selectListeners: ((id: string) => void)[] = [];
   const closeListeners: (() => void)[] = [];
 
@@ -126,12 +131,33 @@ export function renderCompareView(doc: Document): CompareView {
     "</div>" +
     '<p class="wz-cmp-note">Advisory only · Bars compare one measure at a time and do not rank a route. Never use for navigation.</p>' +
     '<p class="wz-cmp-note">Vessel capability margins need verified HR38 limits. None are recorded, so they read Unknown. Your maximum wind and wave settings are trip limits and are not used here.</p>' +
+    '<p class="wz-cmp-note wz-cmp-sailplan-note" hidden></p>' +
     '<div class="wz-cmp-body"></div>';
 
   const body = root.querySelector(".wz-cmp-body")!;
+  const sailplanNote = root.querySelector<HTMLElement>(".wz-cmp-sailplan-note")!;
+  sailplanNote.textContent = "Sailplans use invented placeholder boat speeds, wind ranges and sail-change times, not measured HR38 data. Do not use them to choose a route or sails. Sails aboard: " + sailInventory.join(" · ") + ".";
   const closeBtn = root.querySelector<HTMLButtonElement>(".wz-cmp-close")!;
 
+  /** One option per turn, updating text in place so focus and scroll stay put. */
+  function calculate() {
+    const next = cards.find(card => !knownSailplans(card, windAt));
+    body.querySelector(".wz-cmp-scroll")?.setAttribute("aria-busy", String(!!next));
+    if (!next) return;
+    timer = setTimeout(() => {
+      cardSailplans(next, windAt);
+      for (const row of sailplanRows(cards.map(card => knownSailplans(card, windAt)))) {
+        if (row.kind !== "metric") continue;
+        body.querySelectorAll("[data-row='" + row.id + "'] .wz-cmp-value").forEach((cell, i) => { cell.textContent = row.cells[i].text; });
+      }
+      calculate();
+    }, 30);
+  }
+
   function paint() {
+    clearTimeout(timer);
+    const sailplans = !!windAt && cards.some(card => card.weatherUsed);
+    sailplanNote.hidden = !sailplans;
     body.replaceChildren();
     if (!cards.length) {
       const empty = doc.createElement("p");
@@ -141,7 +167,9 @@ export function renderCompareView(doc: Document): CompareView {
       return;
     }
     const table = buildCompareTable(cards);
+    if (sailplans) table.rows.push(...sailplanRows(cards.map(card => knownSailplans(card, windAt))));
     body.append(renderTable(doc, table, id => selectListeners.forEach(l => l(id))));
+    if (sailplans) calculate();
   }
 
   function show() {
@@ -153,6 +181,7 @@ export function renderCompareView(doc: Document): CompareView {
 
   function hide() {
     open = false;
+    clearTimeout(timer);
     root.hidden = true;
   }
 
@@ -162,8 +191,9 @@ export function renderCompareView(doc: Document): CompareView {
   });
 
   return Object.defineProperties(Object.assign(root, {
-    setCards(next: ResultCard[]) {
+    setCards(next: ResultCard[], wind?: WindAt) {
       cards = next;
+      windAt = wind;
       if (open) paint();
     },
     show,

@@ -1,7 +1,7 @@
-import { sailInventory, sailplanComparison, type PlanResult, type SailplanComparison, type SailplanLeg, type WindAt } from "./voyage-sailplan";
+import { cardSailplans, sailInventory, type PlanResult, type Strategy, type WindAt } from "./voyage-sailplan";
 import type { ResultCard } from "./voyage-wizard-results";
 
-const reasons: Record<string, string> = {
+export const sailplanReasons: Record<string, string> = {
   "configuration envelope": "wind outside the placeholder range",
   "transition envelope": "wind outside the placeholder range during a change",
   "missing sailing weather": "forecast missing",
@@ -17,13 +17,16 @@ const stamp = (utcMs: number) => new Date(utcMs).toISOString().slice(5, 16).repl
 
 function describe(result: PlanResult) {
   if (result.status !== "complete")
-    return (result.status === "unknown" ? "Unknown" : "Not usable for the whole passage") + " · " + (reasons[result.reason] ?? result.reason);
+    return (result.status === "unknown" ? "Unknown" : "Not usable for the whole passage") + " · " + (sailplanReasons[result.reason] ?? result.reason);
   return duration(result.minutes) + (result.changes
     ? " · " + result.changes + " sail change" + (result.changes === 1 ? "" : "s") + ", " + result.changeMinutes + " min" : "");
 }
 
-/** Repaints are frequent, so each route is compared once per forecast. */
-const memo = new WeakMap<SailplanLeg[], { windAt: WindAt | undefined; comparison: SailplanComparison }>();
+/** Some combinations have no speed table, so finding no plan never shows that none exists. */
+export function describeStrategy(result: Strategy) {
+  return result.status === "infeasible" ? "Unknown · no plan checked covers the whole route" : describe(result);
+}
+
 let expanded = false;
 
 /** Collapsed panel under the selected route. Compared only once opened. Advisory only. */
@@ -48,11 +51,7 @@ export function renderSailplans(doc: Document, card: ResultCard, windAt: WindAt 
     for (const item of sailInventory) add("li", item, inventory);
     body.append(inventory);
 
-    const legs = card.sailplanLegs!;
-    let entry = memo.get(legs);
-    if (!entry || entry.windAt !== windAt)
-      memo.set(legs, entry = { windAt, comparison: sailplanComparison({ legs, positions: card.positions, leaveUtc: card.leaveUtc }, windAt) });
-    const { comparison } = entry;
+    const comparison = cardSailplans(card, windAt);
     add("h4", "Time for this whole route", body);
     if (comparison.status === "unknown") {
       add("p", "Unknown · " + comparison.reason, body);
@@ -67,8 +66,8 @@ export function renderSailplans(doc: Document, card: ResultCard, windAt: WindAt 
       table.append(tr);
     };
     for (const { label, result } of comparison.held) row(label + ", throughout", describe(result));
-    row("Fastest plan checked", describe(comparison.fastest));
-    row("Least sail handling", describe(comparison.fewestChanges));
+    row("Fastest plan checked", describeStrategy(comparison.fastest));
+    row("Least sail handling", describeStrategy(comparison.fewestChanges));
     body.append(table);
     const { steps } = comparison.fastest;
     if (steps && steps.length > 1) {
