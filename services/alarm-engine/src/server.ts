@@ -17,6 +17,7 @@ import { aisAlarmConfigSchema, type AisAlarmConfig } from "./ais-alarm-config.js
 import { awaConfigSchema } from "./awa-config.js";
 import { autopilotOverloadConfigSchema, type AutopilotOverloadConfig } from "./autopilot-overload-config.js";
 import type { AwaConfig } from "./awa-config.js";
+import { windSpeedConfigSchema, type WindSpeedConfig } from "./wind-speed-config.js";
 import type { AlarmId } from "./engine.js";
 import { captureSnapshot, parseEntryInput, type LogbookStore } from "./logbook.js";
 import { LocalNotifier } from "./notifiers.js";
@@ -33,6 +34,10 @@ const ALARM_IDS: readonly AlarmId[] = [
   "starter-voltage",
   "bilge-float",
   "awa-range",
+  "aws-high",
+  "tws-high",
+  "aws-lost",
+  "tws-lost",
   "ais-cpa",
   "autopilot-overload",
 ];
@@ -44,6 +49,9 @@ export type AppDeps = {
   simulated: boolean;
   signalkConnected: () => boolean;
   persistAwa?: (config: AwaConfig) => void;
+  persistWindSpeed?: (config: WindSpeedConfig) => void;
+  /** The saved wind speed settings could not be read at start, so those alarms are off. */
+  windSpeedProblem?: () => boolean;
   persistAisAlarm?: (config: AisAlarmConfig) => void;
   persistAutopilotOverload?: (config: AutopilotOverloadConfig) => void;
   notifierPending?: () => Promise<number>;
@@ -175,6 +183,27 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     }
     deps.runner.setAwa(parsed.data);
     deps.persistAwa?.(parsed.data);
+    sendJson(response, 200, state(deps));
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/wind-speed-alarm") {
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, deps.runner.windSpeedConfig);
+    return;
+  }
+  if (method === "GET" && url.pathname === "/api/wind-speed-alarm/status") {
+    response.setHeader("cache-control", "no-store");
+    sendJson(response, 200, { ...deps.runner.windSpeedStatus(), settingsProblem: deps.windSpeedProblem?.() ?? false });
+    return;
+  }
+  if (method === "PUT" && url.pathname === "/api/wind-speed-alarm") {
+    const parsed = windSpeedConfigSchema.safeParse(await readJson(request));
+    if (!parsed.success) {
+      sendJson(response, 400, { error: parsed.error.issues[0]?.message ?? "Invalid wind speed alarm." });
+      return;
+    }
+    deps.persistWindSpeed?.(parsed.data);
+    deps.runner.setWindSpeed(parsed.data);
     sendJson(response, 200, state(deps));
     return;
   }
@@ -346,6 +375,8 @@ function state(deps: AppDeps) {
     },
     simulated: deps.simulated,
     signalkConnected: deps.signalkConnected(),
+    /** Shown on every page: the wind speed alarms are off because their saved settings were damaged. */
+    windSpeedSettingsProblem: deps.windSpeedProblem?.() ?? false,
     paths: deps.config.signalk.paths,
     house: {
       soc: deps.config.signalk.paths.houseSoc,

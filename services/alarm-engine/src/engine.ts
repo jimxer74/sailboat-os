@@ -25,8 +25,18 @@ export type AlarmId =
   | "starter-voltage"
   | "bilge-float"
   | "awa-range"
+  | "aws-high"
+  | "tws-high"
+  | "aws-lost"
+  | "tws-lost"
   | "ais-cpa"
   | "autopilot-overload";
+
+/**
+ * Alarms that can fall back to a warning for hours without ending. Each new rise to alarm is news again:
+ * it notifies, sounds and needs its own acknowledgement. Their own delay and margin keep this from chattering.
+ */
+export const REARMS_AFTER_EASING: ReadonlySet<AlarmId> = new Set<AlarmId>(["aws-high", "tws-high"]);
 
 export type ActiveAlarm = {
   id: AlarmId;

@@ -3,6 +3,7 @@ import { HEADER_POINT_IDS, headerPointLabel, type HeaderPointId } from "./header
 import { renderLocalSound } from "./local-alarm-sound";
 import { renderRecorderHealth } from "./recorder-health";
 import { loadWindAis, type WindAisSettings } from "./wind-ais";
+import { renderWindSpeedAlarmSection } from "./wind-speed-alarm";
 
 export type ConfigModel = {
   points: readonly HeaderPointId[];
@@ -20,6 +21,7 @@ export function renderConfig(model: ConfigModel, ais: WindAisSettings = loadWind
   root.append(headerSection(model.points));
   root.append(soundSection(model.soundOn));
   root.append(displaySection(model.night));
+  root.append(renderWindSpeedAlarmSection());
   root.append(aisSection(ais));
   root.append(renderAisAlarmSection());
   root.append(systemHealthLink());

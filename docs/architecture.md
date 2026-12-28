@@ -53,10 +53,12 @@ Original v0 rule descriptions, with later rule IDs added below. The current [ala
 | Starter voltage | Voltage is under the warning or alarm threshold. |
 | Bilge float | The configured switch path is on. |
 | Apparent wind angle (`awa-range`) | Valid apparent wind angle remains outside its configured range for the configured delay. |
+| Wind speed (`aws-high`, `tws-high`) | Measured apparent or true wind stays at or above a limit set by the skipper. Off until a limit is set. Missing, stale or invalid wind holds a raised alarm and raises no wind speed alarm. |
+| Wind data lost (`aws-lost`, `tws-lost`) | A wind speed alarm is on, but usable wind has been absent, or has kept dropping out, for the configured stream age. |
 | AIS closest approach (`ais-cpa`) | Qualified AIS and own-boat observations meet configured CPA/TCPA threat criteria. |
 | Autopilot overload (`autopilot-overload`) | Configured overload monitoring reports a qualifying condition; actual vessel source availability remains unverified. |
 
-Absolute wind speed, rapid wind increase, wind shift, excessive motion/heel and shallow-depth alarms remain E04 engineering backlog candidates, not an exhaustive independent alarm implementation. [E04/E05](engineering-reconciliation-backlog.md) track essential additional rules and reliable independent audible delivery.
+Rapid wind increase, wind shift, excessive motion/heel and shallow-depth alarms remain E04 engineering backlog candidates, not an exhaustive independent alarm implementation. [E04/E05](engineering-reconciliation-backlog.md) track essential additional rules and reliable independent audible delivery.
 
 The anchor circle is centered on the drop point, which is the fix at the moment the watch is set. Its radius is the horizontal reach of the rode at the current depth, `sqrt(rode² − depth²)` when the rode is longer than the depth, otherwise the rode itself when depth is unknown. The boat file adds a swing tolerance on top of that, for GPS wander, catenary, and the fact that the drop point is the boat and not the anchor. A stale fix does not raise drag. The stale-GPS rule covers that case.
 

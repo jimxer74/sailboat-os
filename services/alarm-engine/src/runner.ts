@@ -17,6 +17,7 @@ import {
   latestBoatDataAt,
   readingTime,
   stepAwa,
+  REARMS_AFTER_EASING,
   severityRank,
   type ActiveAlarm,
   type AisCpaLatch,
@@ -30,6 +31,11 @@ import {
   type World,
 } from "./engine.js";
 import { asNumber } from "./values.js";
+import { DEFAULT_WIND_SPEED_CONFIG, type WindSpeedConfig } from "./wind-speed-config.js";
+import {
+  IDLE_WIND_LOST_LATCH, IDLE_WIND_SPEED_LATCH, stepWindLost, stepWindSpeed, WIND_KINDS,
+  type WindKind, type WindLostLatch, type WindSpeedLatch, type WindSpeedStatus,
+} from "./wind-speed.js";
 
 export type Notification = {
   kind: "raised" | "cleared";
@@ -53,6 +59,10 @@ const TITLES: Record<AlarmId, string> = {
   "starter-voltage": "Starter battery",
   "bilge-float": "Bilge float",
   "awa-range": "Apparent wind",
+  "aws-high": "Apparent wind speed",
+  "tws-high": "True wind speed",
+  "aws-lost": "Apparent wind data lost",
+  "tws-lost": "True wind data lost",
   "ais-cpa": "AIS CPA",
   "autopilot-overload": "Autopilot overload",
 };
@@ -80,6 +90,9 @@ export class AlarmRunner {
   private anchor: AnchorWatch | null = null;
   private awa: AwaConfig = DEFAULT_AWA_CONFIG;
   private awaLatch: AwaLatch = { outsideSince: null, alarming: false };
+  private windSpeed: WindSpeedConfig = DEFAULT_WIND_SPEED_CONFIG;
+  private windLatch: Record<WindKind, WindSpeedLatch> = { apparent: IDLE_WIND_SPEED_LATCH, true: IDLE_WIND_SPEED_LATCH };
+  private windLost: Record<WindKind, WindLostLatch> = { apparent: IDLE_WIND_LOST_LATCH, true: IDLE_WIND_LOST_LATCH };
   private aisAlarm: AisAlarmConfig = DEFAULT_AIS_ALARM_CONFIG;
   private aisLatch: AisCpaLatch = IDLE_AIS_CPA_LATCH;
   private aisStatus: AisAlarmStatus = {
@@ -127,6 +140,24 @@ export class AlarmRunner {
 
   get awaConfig(): AwaConfig {
     return this.awa;
+  }
+
+  /** Editing one rule leaves an active alarm of the other alone. New limits do not bring lost data back, so that alarm stays. */
+  setWindSpeed(config: WindSpeedConfig): void {
+    for (const kind of WIND_KINDS) {
+      if (JSON.stringify(config[kind]) !== JSON.stringify(this.windSpeed[kind])) this.windLatch[kind] = IDLE_WIND_SPEED_LATCH;
+    }
+    this.windSpeed = config;
+    this.recompute();
+  }
+
+  get windSpeedConfig(): WindSpeedConfig {
+    return this.windSpeed;
+  }
+
+  windSpeedStatus(): Record<WindKind, WindSpeedStatus> {
+    const status = (kind: WindKind) => ({ ...this.stepWind(kind).status, lost: this.windLost[kind].lost });
+    return { apparent: status("apparent"), true: status("true") };
   }
 
   setAisAlarm(config: AisAlarmConfig): void {
@@ -231,6 +262,17 @@ export class AlarmRunner {
     const next = evaluate(this.config, world);
     const awa = this.apparentWindAlarm(world);
     if (awa) next.push(awa);
+    for (const kind of WIND_KINDS) {
+      const wind = this.stepWind(kind);
+      this.windLatch[kind] = wind.latch;
+      if (wind.alarm) next.push(wind.alarm);
+      const lost = stepWindLost({
+        kind, rule: this.windSpeed[kind], status: wind.status, reading: world.readings[wind.status.path], now: world.now,
+        maxAgeMs: this.config.alarms.stale.streamMaxAgeS * 1000, latch: this.windLost[kind],
+      });
+      this.windLost[kind] = lost.latch;
+      if (lost.alarm) next.push(lost.alarm);
+    }
     const ais = this.aisCpaAlarm(world);
     if (ais) next.push(ais);
     const autopilot = this.autopilotOverloadAlarm(world);
@@ -261,6 +303,11 @@ export class AlarmRunner {
       if (severityRank(alarm.severity) > severityRank(episode.severity)) {
         episode.severity = alarm.severity;
         this.notify({ kind: "raised", id: alarm.id, severity: alarm.severity, message: alarm.message, at });
+      } else if (alarm.severity !== episode.severity && REARMS_AFTER_EASING.has(alarm.id)) {
+        // Eased, quietly. An acknowledgement now covers the warning only, so the next rise is announced.
+        episode.severity = alarm.severity;
+        const ack = this.acks.get(alarm.id);
+        if (ack) ack.severity = alarm.severity;
       }
     }
 
@@ -281,6 +328,16 @@ export class AlarmRunner {
     });
     this.awaLatch = stepped.latch;
     return stepped.alarm;
+  }
+
+  /** Pure read of the latest values. Only recompute keeps the resulting latch. */
+  private stepWind(kind: WindKind) {
+    const { aws, tws } = this.config.signalk.paths;
+    return stepWindSpeed({
+      kind, rule: this.windSpeed[kind], config: this.config, latch: this.windLatch[kind],
+      reading: this.world?.readings[kind === "apparent" ? aws : tws],
+      now: this.world?.now ?? 0,
+    });
   }
 
   private aisCpaAlarm(world: World): ActiveAlarm | null {

@@ -30,6 +30,8 @@ test("warning strip: shown only when sound is on and cannot be relied on", () =>
   }
   paintSoundWarning(strip, on);
   assert.equal(strip.hidden, true);
+  paintSoundWarning(strip, { ...on, enabled: false }, "Wind speed alarms are off.");
+  assert.deepEqual([strip.hidden, strip.textContent], [false, "Wind speed alarms are off."], "another problem shows with sound off");
 });
 
 test("settings: switch and test call the alarm engine, and a refusal is shown", async () => {

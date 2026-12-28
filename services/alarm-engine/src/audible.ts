@@ -6,7 +6,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { severityRank, type AlarmId, type Severity } from "./engine.js";
+import { REARMS_AFTER_EASING, severityRank, type AlarmId, type Severity } from "./engine.js";
 import type { PlayResult, ProbeResult, SoundPlayer } from "./sound-player.js";
 
 /** Provisional. An unacknowledged alarm repeats until it is acknowledged or ends. */
@@ -107,7 +107,9 @@ export class AudibleAlarms {
     for (const id of this.announced.keys()) if (!ids.has(id)) this.announced.delete(id);
     for (const alarm of this.pending) {
       const rank = severityRank(alarm.severity);
-      if (rank <= (this.announced.get(alarm.id) ?? 0)) continue;
+      const announced = this.announced.get(alarm.id) ?? 0;
+      if (rank < announced && REARMS_AFTER_EASING.has(alarm.id)) this.announced.set(alarm.id, rank);
+      if (rank <= announced) continue;
       this.announced.set(alarm.id, rank);
       this.fresh = true;
     }

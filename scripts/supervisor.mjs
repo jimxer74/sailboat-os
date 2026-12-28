@@ -217,6 +217,8 @@ export function stackSpecs(root, env = process.env) {
         // even if the unit file or the shell sets AUTO_ANCHOR_FILE.
         AUTO_ANCHOR_FILE: simulated ? path.join(root, "deploy", "signalk", "anchor.json") : "",
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
+        // One file per source: limits tried on the simulation must never replace the live ones.
+        WIND_SPEED_ALARM_CONFIG_FILE: path.join(dataDir, `wind-speed-alarm-${mode}.json`),
         AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
         // One file per source: silencing the simulation must never silence live alarms.
         ALARM_SOUND_CONFIG_FILE: path.join(dataDir, `alarm-sound-${mode}.json`),

@@ -98,6 +98,7 @@ type BoatState = {
   alarms: { id: string; severity: string; message: string; acknowledged: boolean; details?: Record<string, unknown> }[];
   /** Sound played by the alarm engine on the boat computer. */
   alarmSound?: LocalAlarmSound;
+  windSpeedSettingsProblem?: boolean;
   anchor: ScreenModel["anchor"];
   notifications: { message: string; at: string }[];
   maxRode_m?: number | null;
@@ -476,7 +477,8 @@ function paint(): void {
   syncConfigureButton();
   paintStatus();
   paintAlarmBanner();
-  paintSoundWarning(byId<HTMLElement>("sound-warning"), boat?.alarmSound);
+  paintSoundWarning(byId<HTMLElement>("sound-warning"), boat?.alarmSound,
+    boat?.windSpeedSettingsProblem ? "Wind speed alarms are off: their saved settings could not be read. Enter them again in Configure." : null);
   alarmSound.sync(boat?.alarms ?? []);
   paintHeaderStrip();
   if (!isSpecialPage(activePageId) && !layout.pages.some((page) => page.id === activePageId)) {

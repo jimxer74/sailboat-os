@@ -1116,6 +1116,9 @@ article.widget[data-type="miniMap"] { display: flex; flex-direction: column; }
 .ais-alarm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.4rem 0.75rem; }
 .ais-alarm-grid label { display: grid; gap: 0.25rem; }
 #ais-alarm-status.error { color: #ff5c5c; }
+.wind-speed-alarm fieldset { margin: 0.7rem 0; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.6rem; }
+.wind-speed-alarm .error { color: #ff5c5c; }
+#wind-speed-problem[hidden] { display: none; }
 
 /* System health page (read only). Not fitted is dashed and grey, down is solid red, simulated data is labelled. */
 .system-health { display: grid; gap: 0.75rem; padding-bottom: 1rem; }
