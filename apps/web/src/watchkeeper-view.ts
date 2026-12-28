@@ -61,6 +61,7 @@ import {
   type WithdrawalReason,
 } from "./watchkeeper-advisory";
 import type { ContactObservation, EvidenceInstant, Origin } from "./watchkeeper-evidence";
+import { FOLLOW_UP_MAX, observedSince, REPORT_TEXT, situation, type FollowUp, type FollowUpReport, type Situation } from "./watchkeeper-followup";
 import { watchTimeline } from "./watchkeeper-timeline";
 import {
   createObserver,
@@ -236,12 +237,14 @@ export type DecisionCommand = (
   | { type: "unsnooze"; card: string }
   | { type: "accept"; card: string; optionId: string }
   | { type: "cancel"; card: string; optionId: string }
+  /** What the skipper says was done about a noted choice. card is the follow-up id. */
+  | { type: "report-done" | "report-different" | "report-none" | "report-undo" | "follow-close"; card: string }
 ) & { revision?: number };
 
 export type DecisionLogEntry = {
   atMs: number;
   card: string;
-  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated" | "refused";
+  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated" | "refused" | "reported" | "closed";
   text: string;
   /** Whether anything left this view. Always false with the display-only executor. */
   sent: boolean;
@@ -299,6 +302,8 @@ export type WatchkeeperSnapshot = {
   watchStartMs: number | null;
   /** Local card state by card id. */
   decisions: Record<string, DecisionUi>;
+  /** Noted choices still followed up, newest first. They outlive the card, which often goes once the boat turns. */
+  followUps: FollowUp[];
   /** Most recent first. */
   decisionLog: DecisionLogEntry[];
   /**
@@ -407,10 +412,12 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let pressure: LiveReading | null = null;
   let decisions: Record<string, DecisionUi> = {};
   let decisionLog: DecisionLogEntry[] = [];
+  let followUps: FollowUp[] = [];
   let activeAlarms = 0;
   const resetDecisions = () => {
     decisions = {};
     decisionLog = [];
+    followUps = [];
   };
   const pushTrend = (seen: Observation, evidence: EvidenceInstant) => {
     const point = trendSample(seen, evidence, pressure);
@@ -558,6 +565,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     activeAlarms,
     decisions: structuredClone(decisions),
     decisionLog: [...decisionLog],
+    followUps: structuredClone(followUps),
     onDecision(command: DecisionCommand) {
       bridge.decide(command);
       return bridge.snapshot();
@@ -682,6 +690,25 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       const shown = bridge.snapshot();
       const nowMs = shown.observation?.nowMs;
       if (nowMs == null) return;
+      const closeFollowUp = (item: FollowUp, why: string) => {
+        followUps = followUps.filter((f) => f !== item);
+        const seen = observedSince(item, situationOf(shown, item.contactId)).join("; ");
+        const text = why + " · " + item.label + " · " + (item.report ? "you reported you " + REPORT_TEXT[item.report.what] : "not reported whether it was done") + " · " + seen;
+        decisionLog = [{ atMs: nowMs, card: item.id, type: "closed" as const, text, sent: false }, ...decisionLog].slice(0, 50);
+      };
+      const followed = followUps.find((f) => f.id === command.card);
+      if (followed) {
+        if (command.type === "follow-close") return closeFollowUp(followed, "Follow-up closed");
+        const what = REPORT_COMMAND[command.type];
+        if (what === undefined) return;
+        if (what === null && !followed.report) return;
+        followed.report = what && { what, atMs: nowMs };
+        const text = what
+          ? "You reported you " + REPORT_TEXT[what] + " · " + followed.label + " · your own report, not verified"
+          : "Report taken back · " + followed.label;
+        decisionLog = [{ atMs: nowMs, card: followed.id, type: "reported" as const, text, sent: false }, ...decisionLog].slice(0, 50);
+        return;
+      }
       const card = decisionCards(shown).find((c) => c.id === command.card);
       if (!card) return;
       const ui = (decisions[card.id] ??= emptyDecision());
@@ -704,7 +731,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         log("snoozed", "Snoozed " + minutes + " min · " + card.summary);
       } else if (command.type === "unsnooze") {
         ui.snooze = null;
-      } else {
+      } else if (command.type === "accept" || command.type === "cancel") {
         const proposal = card.proposals.find((p) => p.option.id === command.optionId);
         if (!proposal) return;
         if (command.type === "cancel") {
@@ -727,6 +754,17 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
           }
           ui.snooze = null;
           log("accepted", "Skipper chose · " + actionLabel(proposal.action) + " (" + actionDetail(proposal.action) + ") · " + (result.sent ? "sent by " + result.executor : "nothing sent to the boat"), result.sent);
+          const contactId = card.advisory.primary?.id ?? null;
+          followUps = [{
+            id: "follow:" + card.id + ":" + rev,
+            label: actionLabel(proposal.action),
+            chosenAtMs: nowMs,
+            contactId,
+            contactLabel: card.advisory.primary?.label ?? null,
+            before: situationOf(shown, contactId),
+            report: null,
+          }, ...followUps.filter((f) => f.id !== "follow:" + card.id + ":" + rev)];
+          while (followUps.length > FOLLOW_UP_MAX) closeFollowUp(followUps[followUps.length - 1], "Follow-up closed to make room");
         }
       }
     },
@@ -889,6 +927,7 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.allowReplay,
     snapshot.replay ? [snapshot.replay.scenarioId, snapshot.replay.stepIndex, snapshot.replay.playing] : null,
     snapshot.decisions,
+    snapshot.followUps,
     snapshot.decisionLog.length,
     snapshot.trend.length,
     snapshot.trend[snapshot.trend.length - 1] ?? null,
@@ -1567,6 +1606,62 @@ function decisionSection(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
   return section;
 }
 
+// ---- Follow-up --------------------------------------------------------------------------------
+
+const REPORT_COMMAND: Partial<Record<DecisionCommand["type"], FollowUpReport | null>> = {
+  "report-done": "done",
+  "report-different": "different",
+  "report-none": "none",
+  "report-undo": null,
+};
+
+function situationOf(snapshot: WatchkeeperSnapshot, contactId: string | null): Situation {
+  const { observation, instant } = snapshot;
+  const valid = (id: SourceId) => !snapshot.failure && observation?.sources.find((x) => x.source === id)?.quality === "valid";
+  return situation({
+    ownFixValid: valid("own-fix"),
+    ownMotionValid: valid("own-motion"),
+    cogRad: instant?.own.cogRad ?? null,
+    sogMps: instant?.own.sogMps ?? null,
+    contacts: observation?.contacts ?? [],
+    contactId,
+  });
+}
+
+/** Asks what was actually done about a noted choice. The answer is the skipper's word and changes nothing else. */
+function followUpSection(snapshot: WatchkeeperSnapshot, root: HTMLElement, observation: Observation): HTMLElement | null {
+  // Stepping a replay back to before the choice hides it.
+  const items = snapshot.followUps.filter((f) => f.chosenAtMs <= observation.nowMs);
+  if (!items.length) return null;
+  const section = el("section", "wk-followups");
+  section.append(el("h2", undefined, "After your choice"));
+  const list = el("ul", "wk-followup-list");
+  for (const item of items) {
+    const row = el("li", "wk-followup");
+    row.dataset.card = item.id;
+    row.dataset.report = item.report?.what ?? "open";
+    row.append(el("strong", "wk-followup-label", item.label + " · chosen " + formatClock(item.chosenAtMs)));
+    const button = (type: "report-done" | "report-different" | "report-none" | "report-undo" | "follow-close", label: string) =>
+      decisionButton(snapshot, root, 0, { type, card: item.id }, label);
+    const actions = el("div", "wk-followup-actions");
+    if (item.report) {
+      const said = el("p", "wk-followup-report", "You reported at " + formatClock(item.report.atMs) + " that you " + REPORT_TEXT[item.report.what] + ". Your own report, not verified by Watchkeeper.");
+      said.setAttribute("role", "status");
+      row.append(said);
+      actions.append(button("report-undo", "Correct this"));
+    } else {
+      row.append(el("p", "wk-followup-report", "What did you do?"));
+      actions.append(button("report-done", "I made this change"), button("report-different", "I did something else"), button("report-none", "I made no change"));
+    }
+    actions.append(button("follow-close", "Close"));
+    row.append(el("p", "wk-followup-seen", "Seen since: " + observedSince(item, situationOf(snapshot, item.contactId)).join(". ") + "."));
+    row.append(actions);
+    list.append(row);
+  }
+  section.append(list, el("p", "wk-timeline-note", "Observed values only; they do not show what caused a change. Kept until you close it or a new watch starts. Changes no card or alarm, and nothing is sent."));
+  return section;
+}
+
 // ---- Coming up --------------------------------------------------------------------------------
 
 function utcOffset(ms: number): string {
@@ -2008,6 +2103,8 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
 
   const decisions = decisionSection(snapshot, root);
   if (decisions) root.append(decisions);
+  const followUp = followUpSection(snapshot, root, observation);
+  if (followUp) root.append(followUp);
   root.append(comingUp(snapshot, observation));
   root.append(setupStrip(snapshot, root));
   root.append(trendsSection(snapshot));

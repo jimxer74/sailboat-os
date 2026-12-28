@@ -1720,3 +1720,19 @@ test("wording: no bench scenario, step or choice reads as an instruction or as a
   }
   assert.ok(withOptions > 0);
 });
+
+test("follow-up: only the latest few choices stay open, and one closed to make room is logged", () => {
+  const bridge = trafficWithOptions();
+  for (let i = 0; i < 4; i += 1) {
+    const card = decisionCards(bridge.snapshot())[0];
+    bridge.decide({ type: "accept", card: card.id, optionId: card.proposals[0].option.id });
+    // Withdrawing and renewing a confirmation makes a new revision, so the next choice is a separate one.
+    bridge.setConstraint("depthClear", false);
+    bridge.setConstraint("depthClear", true);
+  }
+  const { followUps, decisionLog } = bridge.snapshot();
+  assert.equal(new Set(followUps.map((f) => f.id)).size, 3);
+  const closed = decisionLog.filter((entry) => entry.type === "closed");
+  assert.equal(closed.length, 1);
+  assert.match(closed[0].text, /^Follow-up closed to make room · .* · not reported whether it was done/);
+});
