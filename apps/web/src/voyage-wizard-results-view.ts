@@ -620,7 +620,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     if (mapColorMode && !segmentsForMode(next?.mapPaint, mapColorMode).length) mapColorMode = undefined;
     if (showWindBarbs && !(next?.mapPaint?.windBarbs.length)) showWindBarbs = false;
     if (showWaveMarks && !(next?.mapPaint?.waveMarks.length)) showWaveMarks = false;
-    compare.setCards(summary.cards);
+    compare.setCards(summary.cards, mapLibre ? windAt : undefined);
     paint();
     listeners.forEach(l => l());
   }
@@ -632,7 +632,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
 
   function openCompare() {
     if (!canCompareOptions(summary?.cards)) return;
-    compare.setCards(summary!.cards);
+    compare.setCards(summary!.cards, mapLibre ? windAt : undefined);
     compare.show();
     paint();
   }
@@ -847,7 +847,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     compareOpen.title = comparable
       ? "Open a side-by-side comparison of all route options"
       : "Need at least two route options to compare";
-    if (summary?.cards) compare.setCards(summary.cards);
+    if (summary?.cards) compare.setCards(summary.cards, mapLibre ? windAt : undefined);
     if (!comparable && compare.open) {
       compare.hide();
     }

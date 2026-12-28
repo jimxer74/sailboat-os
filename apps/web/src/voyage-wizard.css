@@ -527,6 +527,7 @@
 .wz-cmp-bar-fill.wz-mix-violet { background: var(--mix-violet); }
 .wz-cmp-bar-fill.wz-mix-gray { background: var(--mix-gray); }
 .wz-cmp-value { font-variant-numeric: tabular-nums; color: var(--text); }
+[data-row^="sail-"] .wz-cmp-value { display: block; max-width: 13rem; white-space: normal; }
 .wz-cmp-breach { color: var(--warn); font-weight: 700; }
 @media (min-width: 60rem) {
   .wz-s3-body { grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 24rem); align-items: start; }
