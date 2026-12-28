@@ -66,6 +66,14 @@ export function fingerprintRoute(route: Route, binding: Pick<ComparisonContext, 
   if (comfort) assumptions.push(comfort.height, comfort.steepness, comfort.seconds, comfort.opposing);
   if (!assumptions.every(finiteNumber) || [model?.motorKn, model?.minSailingKn].some(v => v !== undefined && !finiteNumber(v)))
     reject("Invalid replay assumptions");
+  const rules = trip.rules;
+  if (rules !== undefined && (!rules || !safeEpoch(rules.midnight) || rules.midnight % (24 * hour) ||
+      !finiteNumber(rules.referenceHeight) || rules.referenceHeight < 0 ||
+      (rules.minWavePeriodS !== undefined && (!finiteNumber(rules.minWavePeriodS) || rules.minWavePeriodS <= 0)) ||
+      [rules.noNightSailing, rules.noNightArrival].some(v => v !== undefined && typeof v !== "boolean")))
+    reject("Invalid replay rules");
+  const restrictions = rules && [rules.midnight, rules.referenceHeight, rules.minWavePeriodS,
+    rules.noNightSailing, rules.noNightArrival];
   const polar = model?.polar;
   function vector(values: readonly number[]) {
     if (!Array.isArray(values) || !values.length || values.length > 64) reject("Invalid polar vector");
@@ -103,7 +111,7 @@ export function fingerprintRoute(route: Route, binding: Pick<ComparisonContext, 
   }
   return JSON.stringify([route.departure, route.arrival, route.manoeuvres, route.miles, levels,
     coordinates(0, 4), legs, assumptions, replay.manoeuvres, !!replay.grid?.ocean,
-    model?.motorKn, model?.minSailingKn, performance]);
+    model?.motorKn, model?.minSailingKn, performance, restrictions]);
 }
 
 export function fingerprintFix(fix: PointFix): string {

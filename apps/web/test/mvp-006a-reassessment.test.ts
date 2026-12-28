@@ -313,13 +313,13 @@ const cleanContext = context({
   replay: { ...plan.replay, trip: { ...plan.replay.trip, waveLimit: 4, windLimit: 40 } },
   limits: { ...fixtureLimits, sustainedWindKn: 30, gustKn: 60, hsM: 4, requireIntervalCoverage: true },
 });
-function clean(seq: number, wind = 14, partial = false) {
+function clean(seq: number, wind = 14, partial = false, binding = cleanContext) {
   const batch = cloneSnapshot(snapshots.original).gustBatch;
   if (!partial) for (const cell of batch) {
     cell.gust!.values.set(fixtureMidnightUtcMs + 9 * hour, 25);
     cell.gust!.quality = "known";
   }
-  return makeSnapshot({ route, binding: cleanContext, fix: confirmedFix, pointsBatch: batch,
+  return makeSnapshot({ route, binding, fix: confirmedFix, pointsBatch: batch,
     snapshotId: "control", revisionId: String(seq), revisionSeq: seq,
     retrievedUtcMs: snapshots.original.retrievedUtcMs + seq * hour,
     replayWeather: { ...originalReplayWeather, windBeforeKn: wind, windAfterKn: wind, gapAtHours: null } });
@@ -452,4 +452,82 @@ test("equal partial counts with different gaps never establish matched evidence"
   assert.equal(result.classification, "unavailable-invalid-coverage");
   assert.equal(result.deltas?.gustKn.delta, undefined);
   assert.equal(result.affected?.intervalEndUtcMs, undefined);
+});
+
+// Keep the high-wind stress rows within the synthetic performance table.
+const extended = { ...cleanContext, replay: { ...cleanContext.replay,
+  trip: { ...cleanContext.replay.trip, windLimit: 60 },
+  model: { polar: { winds: [...polar.polar.winds, 60],
+    rows: polar.polar.rows.map(row => ({ ...row, speeds: [...row.speeds, 7] })) } },
+} };
+
+test("retiming between two fully sampled passages can change the denominator", () => {
+  const ctx = { ...extended, limits: { ...cleanContext.limits, sustainedWindKn: 60 } };
+  const prior = clean(1, 14, false, ctx);
+  for (const [wind, count] of [[18, 10], [20, 11]]) {
+    const result = compareForecastSnapshots(prior, clean(2, wind, false, ctx), ctx);
+    assert.ok(result.priorAssessment?.rows.every(row => row.complete));
+    assert.ok(result.currentAssessment?.rows.every(row => row.complete));
+    assert.equal(result.priorAssessment?.retimedGust.required, 9);
+    assert.equal(result.currentAssessment?.retimedGust.required, count);
+    assert.equal(result.classification, "material-deterioration");
+    assert.equal(result.deltas?.gustKn.comparable, true);
+    assert.equal(result.deltas?.coverageIntervals.comparable, false);
+  }
+});
+
+test("incomplete prior samples alone prevent an unchanged decision", () => {
+  const result = compareForecastSnapshots(clean(1, 14, true), clean(2), cleanContext);
+  assert.equal(result.priorAssessment?.coveragePassed, false);
+  assert.ok(result.currentAssessment?.rows.every(row => row.complete));
+  assert.equal(result.classification, "unavailable-invalid-coverage");
+  assert.equal(result.trigger, true);
+  assert.equal(result.deltas?.gustKn.delta, undefined);
+});
+
+test("a rejected duplicate cannot reset a breached plan to current", () => {
+  const breached = clean(1, 31, false, extended);
+  assert.equal(assessSnapshot(breached, extended).priorPlanStatus, "superseded");
+  const duplicate = compareForecastSnapshots(breached, breached, extended);
+  assert.equal(duplicate.status, "rejected");
+  assert.equal(duplicate.priorPlanStatus, "not-assessed");
+  assert.equal(duplicate.work.fieldCalls, 0);
+});
+
+test("a replay gap leaves the earlier breach unresolved without a fabricated current peak", () => {
+  const next = clean(2, 31, false, extended);
+  next.replayWeather.gapAtHours = 0;
+  const result = compareForecastSnapshots(clean(1, 31, false, extended), next, extended);
+  assert.equal(result.classification, "unavailable-invalid-coverage");
+  assert.match(result.reason, /Prior breach unresolved: baseline sustainedWindKn/);
+  assert.equal(result.currentAssessment?.sustainedWindKn.value, undefined);
+  assert.equal(result.trigger, true);
+});
+
+test("a later retrieval cannot roll back a known model issue time", () => {
+  const before = clean(1), after = clean(2);
+  before.provenance.modelIssueTime = before.retrievedUtcMs - hour;
+  after.provenance.modelIssueTime = before.provenance.modelIssueTime - 24 * hour;
+  const result = compareForecastSnapshots(before, after, cleanContext);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.priorPlanStatus, "not-assessed");
+  assert.equal(result.work.fieldCalls, 0);
+  after.provenance.modelIssueTime = before.provenance.modelIssueTime;
+  assert.equal(compareForecastSnapshots(before, after, cleanContext).status, "compared");
+});
+
+test("replay restrictions are part of the baseline identity", () => {
+  const rules = { midnight: fixtureMidnightUtcMs, referenceHeight: 1, minWavePeriodS: 4 };
+  const withRules = (patch: Partial<typeof rules> & { noNightSailing?: boolean; noNightArrival?: boolean }) => ({
+    ...cleanContext, replay: { ...cleanContext.replay, trip: { ...cleanContext.replay.trip, rules: { ...rules, ...patch } } },
+  });
+  const ctx = withRules({});
+  const before = clean(1, 14, false, ctx), after = clean(2, 14, false, ctx);
+  assert.equal(compareForecastSnapshots(before, after, ctx).status, "compared");
+  for (const changed of [cleanContext, withRules({ minWavePeriodS: 6 }), withRules({ referenceHeight: 2 }),
+    withRules({ noNightArrival: true }), withRules({ noNightSailing: true }), withRules({ midnight: rules.midnight + 24 * hour })]) {
+    const result = compareForecastSnapshots(before, after, changed);
+    assert.equal(result.status, "new-baseline-required");
+    assert.equal(result.work.fieldCalls, 0);
+  }
 });

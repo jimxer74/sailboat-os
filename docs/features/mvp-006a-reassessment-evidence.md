@@ -15,7 +15,17 @@ Maturity: prototype / fixture bench evidence only. Not live-provider, dockside o
 
 Original implementer: Cursor cloud agent, model Grok 4.7. Owner authorized a 3-engineering-hour ceiling including at most one corrective cycle. Effort and cost were not metered separately. Independent exact-head review remains required. The author does not self-approve.
 
-## Corrective cycle by Codex
+## Follow-up to the independent review of 95985b7
+
+The [six findings](https://github.com/jimxer74/sailboat-os/pull/33#issuecomment-8141395992) are covered by the owner-requested follow-up. Complete retimed sampling can require a different number of intervals. With the fixture polar extended to 60 kn, wind rising from 14 to 18 or 20 kn changes 9/9 to 10/10 or 11/11. Both comparisons show material deterioration. Sampled peaks can be compared, but differing denominators do not establish matched cell-hour gains. A gap in either revision still requires review.
+
+Rejected updates report `not-assessed` and leave the prior decision to the caller. A replay gap retains earlier breaches as unresolved in the reason without assigning a current peak. A known model issue time cannot move backwards. The fingerprint includes the reference height, minimum period, night restrictions and rules midnight.
+
+The legacy inputs `requireIntervalCoverage` and `thresholds.coverageIntervals` remain validated for compatibility and have no effect on classification. Any incomplete sampled window requires review, regardless of those settings.
+
+Windows verification passed all 23 MVP-006A tests and 36 tests including MVP-003B and gust exposure. Typecheck and build passed with the existing Vite chunk-size warning. During a concurrent build, the first full suite reported one Signal K startup timeout. A standalone rerun of npm test passed 894 tests with 8 skips and zero failures.
+
+## Initial corrective cycle by Codex
 
 Starting head `3a2714e41690c355eb5a7a21bc52c5367ef6a095`. The [independent review](https://github.com/jimxer74/sailboat-os/pull/33#issuecomment-7882865917) identified hidden stress breaches, incomplete evidence, identity gaps and unbounded copying. This correction stays in the fixture bench.
 
@@ -68,7 +78,7 @@ Neither entrypoint clones a snapshot. Before replay, each cell allows three valu
 
 ## Fixture sequence
 
-Caller synthetic limits: sustained wind 20 kn, sampled gust 40 kn, Hs 2 m, arrival 12 h, interval coverage not required for the original numeric assessment. Material-change thresholds: 1 kn, 1 kn, 0.2 m, 0.25 h, 1 interval. These are not HR38 operating limits and not a safety clearance.
+Caller synthetic limits: sustained wind 20 kn, sampled gust 40 kn, Hs 2 m, arrival 12 h, legacy interval flag false (ignored). Material-change thresholds: 1 kn, 1 kn, 0.2 m, 0.25 h, 1 interval. These are not HR38 operating limits and not a safety clearance.
 
 Common UTC epoch: `2026-12-19T00:00:00.000Z`. Original retrieval `2026-12-18T22:00:00.000Z`. Model issue time remains `unknown`. Replay weather is a separately synthesized field, not the parsed gust fixture. Comparison starts from the caller-confirmed fixture fix at departure 06:00 UTC, not a projected endpoint.
 
@@ -86,7 +96,7 @@ The envelope describes the sampled passage time range only. Counts cannot identi
 
 Hand-checkable worsened deltas: sustained wind `24 − 14 = 10` kn, which exceeds the 20 kn synthetic limit; gust delta withheld due to incomplete prior coverage; Hs `1.25 − 1.25 = 0`; arrival `7.746654562033133 − 8.445316386846388 = −0.6986618248132546` h; retimed coverage `9 − 7 = 2` intervals. Original-schedule coverage stays `7/9` on both revisions. Retiming matters because the faster remaining passage finishes before the `08:00–09:00Z` gust gap, changing retimed coverage from `7/9` to `9/9` while the planned schedule geometry is unchanged. Sampled peak remains 35 kn. `row.status` is `met` on both completing baseline rows; that status is replay completion, not gust-coverage authority.
 
-If the caller requires complete interval coverage, the original `7/9` partial window cannot pass. Nonzero manoeuvre delay keeps retimed gust exposure `unknown`.
+The original `7/9` partial window cannot pass. Nonzero manoeuvre delay keeps retimed gust exposure `unknown`.
 
 ## Acceptance trace
 
@@ -98,7 +108,7 @@ If the caller requires complete interval coverage, the original `7/9` partial wi
 | AC4 Bounds and adversarial tests | Bounds in the table above are enforced. Tests cover malformed timestamps, retrieval/issue-time confusion, missing evidence, incompatible epoch, changed fix/route, invalid limits/thresholds, budget exhaustion, oversized legs, manoeuvre-unknown exposure, deterministic repeats and input preservation. |
 | AC5 Verification | Commands and actual results are below. Independent exact-head review remains required. |
 
-## Corrective verification
+## Initial corrective verification
 
 The isolated Windows worktree passed all 17 focused tests, typecheck and build (existing Vite chunk-size warning). The full local suite passed 886 tests with 8 skips and zero failures. The last two focused controls for epoch mismatch and equal counts with different gaps were added after that suite started. Exact-head CI covers the final test file. See the draft PR for commit and run links.
 

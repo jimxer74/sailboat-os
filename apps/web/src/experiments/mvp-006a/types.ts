@@ -52,6 +52,7 @@ export type SyntheticLimits = {
   gustKn: number;
   hsM: number;
   arrivalH: number;
+  /** Compatibility only. Any incomplete sampled window always requires review. */
   requireIntervalCoverage: boolean;
 };
 
@@ -60,10 +61,11 @@ export type MaterialThresholds = {
   gustKn: number;
   hsM: number;
   arrivalH: number;
+  /** Compatibility only. Retiming can change the number of required samples. */
   coverageIntervals: number;
 };
 
-export type PlanStatus = "current" | "superseded" | "outdated";
+export type PlanStatus = "not-assessed" | "current" | "superseded" | "outdated";
 
 export type Classification =
   | "assessed-known-inputs"

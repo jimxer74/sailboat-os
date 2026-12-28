@@ -93,6 +93,8 @@ function compatiblePair(prior: ForecastSnapshot, current: ForecastSnapshot) {
 
 function geometryMismatch(prior: ForecastSnapshot, current: ForecastSnapshot, context: ComparisonContext) {
   const routePrint = fingerprintRoute(context.route, context);
+  const rules = context.replay.trip.rules;
+  if (rules && rules.midnight !== prior.midnightUtcMs) return true;
   const origin = context.locate(0, 4);
   if (!sameFix(context.confirmedFix, { latitude: origin.latitude, longitude: origin.longitude,
     utcMs: prior.midnightUtcMs + Math.round(context.route.departure * hour) })) return true;
@@ -158,7 +160,7 @@ function runSnapshot(snapshot: ForecastSnapshot, context: ComparisonContext, wor
       const gust = row.retimedGust;
       const breaches: string[] = [];
       const failure = row.firstFailure?.reason;
-      if (row.status === "failed" && failure && ["wind", "waves", "deadline"].includes(failure))
+      if (row.status === "failed" && failure && ["wind", "waves", "deadline", "period", "night", "night-arrival"].includes(failure))
         breaches.push("replay " + failure);
       if (row.status === "met") {
         for (const [key, value] of readings(row))
@@ -205,7 +207,15 @@ function readings(row: Pick<Row, "peakSustainedKn" | "arrival" | "peakHsM"> & {
 
 function classify(prior: SnapshotAssessment | undefined, current: SnapshotAssessment,
     thresholds: MaterialThresholds) {
+  // A replay gap cannot clear a prior breach. Keep it separate from current observations.
+  const unresolved = prior?.rows.flatMap(old => {
+    const row = current.rows.find(candidate => candidate.scenario === old.scenario);
+    return old.breaches.filter(b => !row?.breaches.includes(b) &&
+      (row?.status !== "met" || (b === "gustKn" && !row.complete)))
+      .map(b => old.scenario + " " + b);
+  });
   function decision(classification: Classification, reason: string, row?: Row) {
+    if (unresolved?.length) reason += " Prior breach unresolved: " + unresolved.join(", ") + ".";
     const trigger = !!row;
     const plan: PlanStatus = !trigger ? "current" :
       classification === "unavailable-invalid-coverage" ? "outdated" : "superseded";
@@ -218,8 +228,7 @@ function classify(prior: SnapshotAssessment | undefined, current: SnapshotAssess
     const fresh = row.breaches.find(b => !old?.breaches.includes(b));
     if (fresh) return decision("new-known-exceedance", row.scenario + " exceeds a constraint: " + fresh, row);
     if (row.breaches.length) persistent ??= row;
-    if (!row.complete || (prior && (!old || old.coverageBasis !== row.coverageBasis ||
-        old.retimedRequired !== row.retimedRequired || !old.complete))) incomplete ??= row;
+    if (!row.complete || (prior && (!old || old.coverageBasis !== row.coverageBasis || !old.complete))) incomplete ??= row;
     if (!old || old.status !== "met" || row.status !== "met") continue;
     const previous = new Map(readings(old));
     for (const [key, value] of readings(row)) {
@@ -247,7 +256,7 @@ function rejected(reason: string, prior: ForecastSnapshot | undefined, current: 
   return {
     status: classification === "new-baseline-required" ? "new-baseline-required" : "rejected",
     classification, reason, trigger: classification === "new-baseline-required",
-    priorPlanStatus: classification === "new-baseline-required" ? "outdated" : "current",
+    priorPlanStatus: classification === "new-baseline-required" ? "outdated" : "not-assessed",
     priorRevision: prior ? revisionMeta(prior) : undefined,
     currentRevision: current ? revisionMeta(current) : undefined,
     reviewAction: classification === "new-baseline-required" ? reviewBaseline : reviewReject,
@@ -302,6 +311,10 @@ export function compareForecastSnapshots(prior: ForecastSnapshot, current: Forec
     return rejected("Duplicate forecast revision rejected without fabricating deltas.", prior, current, work);
   if (current.revisionSeq <= prior.revisionSeq || current.retrievedUtcMs <= prior.retrievedUtcMs)
     return rejected("Out-of-order or non-newer forecast revision rejected without fabricating deltas.", prior, current, work);
+  const previousIssue = prior.provenance.modelIssueTime;
+  const nextIssue = current.provenance.modelIssueTime;
+  if (previousIssue !== "unknown" && nextIssue !== "unknown" && nextIssue < previousIssue)
+    return rejected("Older model issue time rejected.", prior, current, work);
   if (geometryMismatch(prior, current, context))
     return rejected("Changed position or route geometry requires a new baseline rather than splicing the prior trajectory.",
       prior, current, work, "new-baseline-required");
@@ -313,8 +326,7 @@ export function compareForecastSnapshots(prior: ForecastSnapshot, current: Forec
   const decision = classify(priorAssessment, currentAssessment, context.thresholds);
   const deltas = {
     sustainedWindKn: delta(priorAssessment.sustainedWindKn, currentAssessment.sustainedWindKn),
-    gustKn: priorAssessment.coveragePassed && currentAssessment.coveragePassed &&
-        priorAssessment.retimedGust.required === currentAssessment.retimedGust.required
+    gustKn: priorAssessment.coveragePassed && currentAssessment.coveragePassed
       ? delta(priorAssessment.gustKn, currentAssessment.gustKn) : { comparable: false },
     hsM: delta(priorAssessment.hsM, currentAssessment.hsM),
     arrivalH: delta(priorAssessment.arrivalH, currentAssessment.arrivalH),
