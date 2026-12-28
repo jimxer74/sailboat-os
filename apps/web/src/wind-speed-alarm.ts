@@ -58,7 +58,8 @@ export function windSpeedStatusText(status: WindSpeedAlarmStatus[Kind] | null): 
       : status.quality === "invalid" ? "Wind speed reading is not valid." : "No wind speed received.";
   if (!status.enabled) return "Off. " + reading;
   if (status.windKn === null) return (status.held ? "Earlier " + status.severity + " kept. " : "") + reading + " This alarm cannot work until it returns." + (status.lost ? " Wind data lost alarm active." : "");
-  return "On. " + reading + (status.severity ? " " + (status.severity === "alarm" ? "Alarm" : "Warning") + " active." : "");
+  return "On. " + reading + (status.severity ? " " + (status.severity === "alarm" ? "Alarm" : "Warning") + " active." : "") +
+    (status.lost ? " Wind data lost alarm stays until the wind has lasted." : "");
 }
 
 /** Unsaved edits survive a rebuild of the page. */
@@ -109,7 +110,7 @@ export async function loadWindSpeedStatus(section: HTMLElement, fetchImpl: Fetch
     if (response.ok) status = (await response.json()) as WindSpeedAlarmStatus;
   } catch { /* shown as unknown */ }
   for (const kind of KINDS) section.querySelector<HTMLElement>("#" + fieldId(kind, "now"))!.textContent = windSpeedStatusText(status?.[kind] ?? null);
-  section.querySelector<HTMLElement>("#wind-speed-problem")!.hidden = !status?.settingsProblem;
+  section.querySelector<HTMLElement>("#wind-speed-problem")!.hidden = status ? !status.settingsProblem : section.querySelector<HTMLElement>("#wind-speed-problem")!.hidden;
 }
 
 export async function loadWindSpeedAlarm(section: HTMLElement, fetchImpl: FetchLike): Promise<void> {
@@ -168,6 +169,7 @@ export function renderWindSpeedAlarmSection(options: { fetchImpl?: FetchLike; au
         '" id="' + fieldId(kind, field.key) + '"></label>').join("") + '</div><p class="hint" id="' + fieldId(kind, "now") + '"></p></fieldset>').join("") +
     '<p class="hint">The wind must stay at or above a limit for the whole time to raise it, and below the limit minus the clear margin for the same time to clear it. Use 0 seconds to react to every reading. ' +
     'If an alarm is on and its wind data is lost for about 20 seconds, that raises its own alarm. ' +
+    'Saving a changed limit restarts that alarm, so an active one ends and must last the full time again. ' +
     'True wind is worked out from other instruments, so check that it arrives before relying on it.</p>' +
     '<p id="wind-speed-status" class="hint" role="status">Loading from the alarm engine…</p>' +
     '<button type="submit" id="wind-speed-save" class="action" disabled>Save wind speed alarms</button></form>';

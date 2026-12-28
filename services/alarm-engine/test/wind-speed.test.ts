@@ -7,7 +7,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { parseBoatConfig } from "@sailboat/boat-config";
 import { loadPlayback } from "../../../scripts/playback-feed.mjs";
-import type { Reading } from "../src/engine.ts";
+import { AudibleAlarms } from "../src/audible.ts";
+import type { Reading, Severity } from "../src/engine.ts";
 import { LocalNotifier } from "../src/notifiers.ts";
 import { AlarmRunner, type Notification } from "../src/runner.ts";
 import { createApp } from "../src/server.ts";
@@ -84,6 +85,31 @@ test("escalation: an acknowledged warning needs acknowledging again as an alarm,
   assert.deepEqual(b.run(11, { aws: 25 }), ["aws-high warning"]);
   assert.equal(b.runner.alarms()[0]!.acknowledged, true);
   assert.deepEqual(b.notes(), ["raised aws-high warning", "raised aws-high alarm"]);
+});
+
+test("escalation: after easing to warning, a new rise notifies, sounds and needs a new acknowledgement", async () => {
+  for (const acknowledge of [true, false]) {
+    const b = boat({ apparent: rule, true: DEFAULT_WIND_SPEED_CONFIG.true });
+    const played: Severity[] = [];
+    // The clock stands still, so every tone here is an announcement and never a repeat.
+    const audible = new AudibleAlarms({ play: async (s) => { played.push(s); return { ok: true, volume: 1, muted: false, peak: 1 }; }, probe: async () => ({ ok: true, volume: 1, muted: false }), stop() {} }, true, () => 0);
+    b.runner.onChange(() => audible.sync(b.runner.alarms()));
+    const feed = async (seconds: number, kn: number) => { for (let i = 0; i < seconds; i++) { b.run(1, { aws: kn }); await new Promise((r) => setImmediate(r)); } };
+    await feed(11, 35);
+    if (acknowledge) b.runner.acknowledge("aws-high");
+    for (let round = 0; round < 2; round++) {
+      const before = [played.length, b.notes().length];
+      await feed(11, 25);
+      assert.deepEqual(b.wind(), ["aws-high warning"]);
+      assert.equal(b.runner.alarms()[0]!.acknowledged, acknowledge, "easing keeps an acknowledgement");
+      assert.deepEqual([played.length, b.notes().length], before, "easing is quiet");
+      await feed(11, 35);
+      assert.deepEqual([b.runner.alarms()[0]!.severity, b.runner.alarms()[0]!.acknowledged], ["alarm", false]);
+      assert.equal(b.notes().at(-1), "raised aws-high alarm");
+      assert.deepEqual([played.length, b.notes().length, played.at(-1)], [before[0]! + 1, before[1]! + 1, "alarm"]);
+      if (acknowledge) b.runner.acknowledge("aws-high");
+    }
+  }
 });
 
 test("recovery: clears only after the whole delay below the margin, and a new rise is a new alarm", () => {
@@ -206,6 +232,8 @@ test("clocks: a sender's wrong clock does not blind the alarm, and a clock set b
     kind: "true", rule, config, now: at, latch, reading: { value: 40 * MPS, receivedAt: at, observedAt, origin: "stream" } });
   const ahead = step(T0 + 10_000, step(T0, undefined, T0 + 9e9).latch, T0 + 9e9);
   assert.equal(ahead.alarm?.severity, "alarm");
+  const future = stepWindSpeed({ kind: "true", rule, config, now: T0 - 3_600_000, latch: IDLE_WIND_SPEED_LATCH, reading: { value: 5, receivedAt: T0, origin: "stream" } });
+  assert.deepEqual([future.status.windKn, future.status.quality], [null, "invalid"], "a reading from before the clock was set back is not current");
   const back = step(T0 - 3_600_000, step(T0).latch);
   assert.equal(back.alarm, null);
   assert.equal(step(T0 - 3_590_000, back.latch).alarm?.severity, "alarm");

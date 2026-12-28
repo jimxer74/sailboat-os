@@ -145,6 +145,13 @@ test("the systemd unit and the service doc point to the live settings and the Pi
   assert.match(readFileSync(path.join(repoRoot, "docs", "service.md"), "utf8"), /raspberry-pi-setup\.md/);
 });
 
+test("wind speed limits: simulated and live keep separate files", () => {
+  const root = fakeRoot();
+  const file = (env) => stackSpecs(root, env).find((spec) => spec.name === "alarm").env.WIND_SPEED_ALARM_CONFIG_FILE;
+  assert.match(file({}), /wind-speed-alarm-simulated\.json$/);
+  assert.match(file({ SAILBOAT_SOURCE: "live" }), /wind-speed-alarm-live\.json$/);
+});
+
 test("alarm sound: simulated and live keep separate settings, so silencing one never silences the other", () => {
   const root = fakeRoot();
   const file = (env) => stackSpecs(root, env).find((spec) => spec.name === "alarm").env.ALARM_SOUND_CONFIG_FILE;

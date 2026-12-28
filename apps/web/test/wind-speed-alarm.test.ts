@@ -4,7 +4,7 @@ import { parseHTML } from "linkedom";
 import { windSpeedConfigSchema } from "../../../services/alarm-engine/src/wind-speed-config.ts";
 import type { FetchLike } from "../src/ais-alarm-config.ts";
 import {
-  loadWindSpeedAlarm, renderWindSpeedAlarmSection, resetWindSpeedDraft, saveWindSpeedAlarm, validateWindSpeedAlarm, windSpeedStatusText,
+  loadWindSpeedAlarm, loadWindSpeedStatus, renderWindSpeedAlarmSection, resetWindSpeedDraft, saveWindSpeedAlarm, validateWindSpeedAlarm, windSpeedStatusText,
 } from "../src/wind-speed-alarm.ts";
 
 const { document, Event } = parseHTML("<!doctype html><html><body></body></html>");
@@ -32,6 +32,7 @@ test("status says when an armed alarm cannot work", () => {
   assert.match(windSpeedStatusText({ ...reading, quality: "missing", windKn: null }), /No wind speed received\. This alarm cannot work/);
   assert.match(windSpeedStatusText({ ...reading, quality: "stale", windKn: null, ageS: 31, severity: "alarm", held: true }), /^Earlier alarm kept\. .*31 s old/);
   assert.match(windSpeedStatusText({ ...reading, quality: "missing", windKn: null, lost: true }), /Wind data lost alarm active\.$/);
+  assert.match(windSpeedStatusText({ ...reading, lost: true }), /^On\. Now 12\.3 kn\. Wind data lost alarm stays/);
   assert.equal(windSpeedStatusText({ ...reading, enabled: false }), "Off. Now 12.3 kn.");
   assert.equal(windSpeedStatusText(null), "Status unknown.");
 });
@@ -63,4 +64,6 @@ test("card: loads, refuses an alarm without a limit, saves, and shows a refusal"
   status = 500;
   await saveWindSpeedAlarm(section, fetchImpl);
   assert.equal($("status").textContent, "Not saved. disk full");
+  await loadWindSpeedStatus(section, async () => { throw new Error("offline"); });
+  assert.equal($("problem").hidden, false, "a failed check does not hide a known problem");
 });

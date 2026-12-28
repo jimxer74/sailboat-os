@@ -60,7 +60,8 @@ export function stepWindSpeed(input: {
   const { kind, rule, config, reading, now, latch: prev } = input;
   const path = kind === "apparent" ? config.signalk.paths.aws : config.signalk.paths.tws;
   // Stream data ages from receipt, as in every other alarm. A sender's wrong clock must not blind this one.
-  const timed = reading?.origin === "stream" ? { ...reading, observedAt: undefined } : reading;
+  // Giving receipt as the observation time also refuses a reading "from the future" after this computer's clock is set back.
+  const timed = reading?.origin === "stream" ? { ...reading, observedAt: reading.receivedAt } : reading;
   const envelope = envelopeFor(config, boatRules(config), path, timed, now);
   const usable = (envelope.quality === "valid" || envelope.quality === "estimated") && typeof envelope.value === "number";
   const kn = usable ? roundTo((envelope.value as number) * KN_PER_MPS, 3) : null;

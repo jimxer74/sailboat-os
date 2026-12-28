@@ -17,6 +17,7 @@ import {
   latestBoatDataAt,
   readingTime,
   stepAwa,
+  REARMS_AFTER_EASING,
   severityRank,
   type ActiveAlarm,
   type AisCpaLatch,
@@ -302,6 +303,11 @@ export class AlarmRunner {
       if (severityRank(alarm.severity) > severityRank(episode.severity)) {
         episode.severity = alarm.severity;
         this.notify({ kind: "raised", id: alarm.id, severity: alarm.severity, message: alarm.message, at });
+      } else if (alarm.severity !== episode.severity && REARMS_AFTER_EASING.has(alarm.id)) {
+        // Eased, quietly. An acknowledgement now covers the warning only, so the next rise is announced.
+        episode.severity = alarm.severity;
+        const ack = this.acks.get(alarm.id);
+        if (ack) ack.severity = alarm.severity;
       }
     }
 

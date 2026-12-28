@@ -375,6 +375,8 @@ function state(deps: AppDeps) {
     },
     simulated: deps.simulated,
     signalkConnected: deps.signalkConnected(),
+    /** Shown on every page: the wind speed alarms are off because their saved settings were damaged. */
+    windSpeedSettingsProblem: deps.windSpeedProblem?.() ?? false,
     paths: deps.config.signalk.paths,
     house: {
       soc: deps.config.signalk.paths.houseSoc,

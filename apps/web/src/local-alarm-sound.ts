@@ -39,8 +39,9 @@ export function soundStatusText(sound: LocalAlarmSound | undefined): string {
   return parts.join(" ");
 }
 
-export function paintSoundWarning(host: HTMLElement, sound: LocalAlarmSound | undefined): void {
-  const text = soundProblem(sound) ?? "";
+/** `other` is another reason an alarm may not come, shown in the same strip. */
+export function paintSoundWarning(host: HTMLElement, sound: LocalAlarmSound | undefined, other: string | null = null): void {
+  const text = [other, soundProblem(sound)].filter(Boolean).join(" ");
   if (host.textContent !== text) host.textContent = text;
   host.hidden = text === "";
 }
