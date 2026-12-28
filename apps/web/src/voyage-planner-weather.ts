@@ -7,6 +7,9 @@ export type GustReport =
   | { kind: "unavailable"; reason: "disabled" | "missing" | "incompatible" | "expired" | "outside-window" | "unsupported" | "offline" }
   | { kind: "forecast"; retrieved: number; lastIntervalEnd: number; midnight: number; rows: ScenarioRow[] };
 export type PlannerWeather = {
+  /** Immutable desktop acquisition, shared by the planner, animation and history. */
+  acquisitionId?: string;
+  retainRevision?: () => Promise<void>;
   /** Full desktop only. Reuse the exact request on an explicit refresh, without planning. */
   refreshForReview?: (signal: AbortSignal) => Promise<PlannerWeather>;
   windowGusts?: (route: Route, locate: NonNullable<Context["grid"]>["position"], midnight: number, now: number) => WindowGusts;

@@ -29,3 +29,9 @@ html[data-desktop-weather] #app > header { display: block; color: #172436; backg
   .desktop-review table { font-size: .8rem; table-layout: fixed; overflow-wrap: anywhere; }
   .desktop-review :is(th, td) { padding: .3rem .1rem; }
 }
+
+.desktop-quote { padding: .8rem 1rem; margin-block: .6rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--bg-raise); line-height: 1.45; }
+.desktop-quote p { margin: .35rem 0; font-size: .9rem; }
+.desktop-quote select { max-width: 100%; }
+.desktop-quote small { color: var(--muted); }
+.desktop-quote [hidden], .desktop-quote[hidden] { display: none; }

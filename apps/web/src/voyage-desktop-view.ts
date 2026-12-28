@@ -1,3 +1,7 @@
+import { instantOf, instantEndOf } from "./voyage-wizard-settings";
+import { acquisition, weatherArchive } from "./voyage-weather-cache";
+import { budgetText, weatherQuote } from "./voyage-weather-quote";
+import { samplingPoints } from "./voyage-weather";
 import { desktopReassessment } from "./voyage-reassessment";
 import { reviewPanel } from "./voyage-reassessment-view";
 import { fiveDayGustPanel } from "./voyage-five-day-gust-replay-view";
@@ -31,10 +35,20 @@ export function desktopPlanner(fullService = false, enabled = true) {
   note.className = "desktop-info";
   note.setAttribute("role", "status");
   note.textContent = "Press and hold on the map to place your route. Weather downloads require your permission.";
+  const storage = {
+    getItem: (key: string) => localStorage.getItem(key),
+    setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  };
+  const archive = fullService ? weatherArchive() : undefined;
+  const quote = archive && weatherQuote(document, archive, storage);
   let downloadRequested = false;
+  let forceFresh = false;
+  let pairId: string | undefined;
+  let selectedAcquisition: string | undefined;
   function withDownload(run: () => void) {
     downloadRequested = true;
-    try { run(); } finally { downloadRequested = false; }
+    forceFresh = true;
+    try { run(); } finally { downloadRequested = forceFresh = false; }
   }
   const credit = document.createElement("div");
   credit.className = "desktop-info";
@@ -55,7 +69,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     revisionReplay.sync();
     wizard.resultsStep.cancel();
     refresh.disabled = !enabled;
-    refresh.textContent = "Download weather from Open-Meteo and calculate";
+    syncRefresh();
     note.hidden = false;
     note.textContent = "The saved forecast expired. Weather results cleared.";
   }
@@ -64,8 +78,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const history = forecastHistory(() => (wizard.resultsStep.summary?.cards ?? []).map(card => binding.selected(card)), Date.now);
   const binding = desktopReassessment(
     history.wrap(desktopWeather({
-      experimentalGusts: fullService && enabled,
-      storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
+      experimentalGusts: fullService, archive, supplement: () => pairId, selection: () => selectedAcquisition, fresh: () => forceFresh,
+      storage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       waitForQuota(until, signal) {
         clearTimeout(timer);
         deadline = 0;
@@ -184,20 +198,46 @@ export function desktopPlanner(fullService = false, enabled = true) {
   download.textContent = "Download weather and calculate";
   download.setAttribute("aria-describedby", "wz-ml-next2-hint");
   saved.after(download);
+  quote?.pair.addEventListener("click", () => {
+    if (wizard.step !== 2 || !enabled || download.disabled || quote.pair.hidden) return;
+    pairId = quote.selection();
+    if (!pairId) return;
+    try { withDownload(() => wizard.goNext()); } finally { pairId = undefined; }
+  });
+  // Capture before the results step clears the quote while starting a calculation.
+  saved.addEventListener("click", () => { selectedAcquisition = quote?.selection(); }, true);
+  if (quote) wizard.querySelector("#wz-ml-next2-hint")!.before(quote.panel);
+  let debounce: ReturnType<typeof setTimeout> | undefined;
   function syncActions() {
+    selectedAcquisition = undefined;
     const weather = wizard.settings.weather;
     saved.textContent = weather ? "Use saved forecast" : "Calculate timing only";
     download.hidden = !weather;
     download.disabled = !enabled || saved.disabled;
+    clearTimeout(debounce);
+    quote?.reset();
+    if (quote && weather && wizard.step === 2 && wizard.corridor) {
+      const points = samplingPoints(wizard.corridor.position);
+      const { currents, ensemble, timingMode } = wizard.settings;
+      const window = timingMode === "window";
+      const cost = acquisition(points.length, currents, ensemble, window);
+      saved.textContent = "Use cached weather · 0 units";
+      download.textContent = "Download full fresh batch and calculate · " + cost.units + " units";
+      debounce = setTimeout(() => {
+        if (wizard.step === 2) void quote.show(points, currents, ensemble, window,
+          window ? instantEndOf(wizard.settings) : instantOf(wizard.settings));
+      }, 120);
+    }
     if (!saved.disabled) {
       wizard.querySelector("#wz-ml-next2-hint")!.textContent = !weather
         ? "Weather routing is off. Only travel time will be calculated."
         : (enabled ? "Downloading sends route samples to Open-Meteo and saves the forecast in this browser. "
           : "Weather service unavailable. Reload to reconnect. ") +
-          "Use saved forecast only for a matching route and layers less than six hours old.";
+          "Cached weather never downloads. New or incompatible points need one full batch. No mixing forecast runs.";
     }
   }
   wizard.settingsStep.onChange(syncActions);
+  wizard.querySelector(".wz-back")!.addEventListener("click", () => quote?.reset());
   wizard.querySelector(".wz-next")!.addEventListener("click", syncActions);
   wizard.querySelector(".wz-back3")!.addEventListener("click", syncActions);
   syncActions();
@@ -243,8 +283,36 @@ export function desktopPlanner(fullService = false, enabled = true) {
     const passage = selectedPassage();
     refresh.textContent = passage ? (passage.route && passage.context ? "Refresh and compare forecast" : "Why comparison is unavailable") : wizard.resultsStep.summary
       ? "Refresh weather from Open-Meteo" : "Download weather from Open-Meteo and calculate";
+    checkQuota.hidden = refresh.hidden || !fullService;
+    if (!checkQuota.hidden && wizard.corridor) {
+      const comparison = !!passage;
+      const { currents, ensemble, timingMode } = wizard.settings;
+      const count = samplingPoints(wizard.corridor.position).length;
+      units = acquisition(count, currents, !comparison && ensemble, comparison || timingMode === "window").units;
+      if (!comparison || passage?.context)
+        refresh.textContent += " · " + units + " units";
+    }
   }
-  wizard.resultsStep.onChange(syncRefresh);
+  const refreshCost = document.createElement("small");
+  const checkQuota = document.createElement("button");
+  checkQuota.type = "button";
+  checkQuota.textContent = "Check local quota";
+  let units = 0;
+  let checking: AbortController | undefined;
+  checkQuota.addEventListener("click", async () => {
+    checking?.abort();
+    checking = new AbortController();
+    const { signal } = checking;
+    const detail = await budgetText(units, signal);
+    if (!signal.aborted) refreshCost.textContent = detail;
+  });
+  wizard.resultsStep.onChange(() => {
+    syncRefresh();
+    quote?.reset();
+    checking?.abort();
+    refreshCost.textContent = "";
+  });
+  wizard.resultsStep.querySelector(".wz-s3-tools")!.append(checkQuota, refreshCost);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.prepend(refresh);
   wizard.prepend(note);
   wizard.append(credit);

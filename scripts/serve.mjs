@@ -70,6 +70,12 @@ const server = createServer((request, response) => {
         !/^\d{1,5}$/.test(request.headers["x-weather-units"]) || !/^\d{1,15}$/.test(request.headers["x-weather-until"]))
       return response.writeHead(403).end();
     try {
+      if (request.headers["x-weather-quote"] !== undefined) {
+        if (!/^\d{1,5}$/.test(request.headers["x-weather-quote"]) || request.headers["x-weather-units"] !== "0" || request.headers["x-weather-until"] !== "0")
+          return response.writeHead(403).end();
+        const status = reserveWeather(Number(request.headers["x-weather-quote"]), 0, true);
+        return response.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(status));
+      }
       const reason = reserveWeather(Number(request.headers["x-weather-units"]), Number(request.headers["x-weather-until"]));
       response.writeHead(reason ? 429 : 204, { "content-type": "text/plain" }).end(reason);
     } catch {

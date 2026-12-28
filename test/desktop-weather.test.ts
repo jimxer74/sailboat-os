@@ -23,10 +23,18 @@ test("full service shares the weather budget only in local Windows development",
     const post = (site?: string) => fetch(url, { method: "POST",
       headers: { ...(site ? { Origin: site } : {}), "X-Weather-Units": "300", "X-Weather-Until": "0" } });
     assert.equal((await fetch(url)).status, enabled === "1" ? 204 : 403);
+    const inspect = (site: string) => fetch(url, { method: "POST", headers: {
+      Origin: site, "X-Weather-Units": "0", "X-Weather-Until": "0", "X-Weather-Quote": "300",
+    } });
+    assert.equal((await inspect("https://example.org")).status, 403);
+    const status = await inspect(origin);
+    assert.equal(status.status, enabled === "1" ? 200 : 403);
+    if (enabled === "1") assert.equal((await status.json()).allowances[0].remaining, 599);
     assert.equal((await post()).status, 403);
     assert.equal((await post("https://example.org")).status, 403);
     assert.equal((await post(origin)).status, enabled === "1" ? 204 : 403);
     if (enabled === "1") {
+      assert.deepEqual((await (await inspect(origin)).json()).binding, ["minute"]);
       assert.equal((await post(origin)).status, 429);
       assert.match(weatherBudget(resolve(dir, "desktop-weather-budget.json"))(300), /limit reached/);
     }
