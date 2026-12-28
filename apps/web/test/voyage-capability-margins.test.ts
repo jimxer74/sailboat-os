@@ -103,6 +103,55 @@ test("passages beyond the engine's 48 hour and 64 interval bounds still report a
   assert.deepEqual([short.wind.status, short.wind.complete], ["exceeded", true]);
 });
 
+test("an unusable departure or leg time keeps later breaches and is never complete", () => {
+  const { wind, gusts } = run({ legs: [{ start: NaN, end: 9, wind: 10, wave: 1 }, leg(9, 35, 1)] });
+  assert.deepEqual([wind.status, wind.margin, wind.peak, wind.complete], ["exceeded", -5, 35, false]);
+  assert.deepEqual([gusts.status, gusts.peak], ["unknown", 33]);
+  const untimed = run({ legs: [{ start: NaN, end: 9, wind: 10, wave: 1 }], gustHours: [{ end: at(1), kn: 55 }] }).gusts;
+  assert.deepEqual([untimed.status, untimed.peak, untimed.reason], ["unknown", 55, "sample over limit, passage timing unusable"]);
+  // Out-of-order legs: an hour beyond the last leg's end is still in the peak.
+  const disordered = run({ legs: [leg(8, 20, 1, 4), leg(9, 20, 1)], gustHours: [{ end: at(4), kn: 55 }] }).gusts;
+  assert.deepEqual([disordered.status, disordered.peak, disordered.reason], ["unknown", 55, "sample over limit, passage timing unusable"]);
+  for (const first of [{ start: NaN, end: NaN }, { start: 9, end: 8 }, { start: 8, end: Infinity }, undefined])
+    assert.equal(run({ legs: [first && { ...first, wind: 10, wave: 1 }, leg(9, 35, 1)] as ExposureLeg[] }).wind.status, "exceeded");
+  // Zero duration cannot be complete, alone or inside a passage.
+  for (const legsIn of [[leg(8, 20, 1, 0)], [leg(8, 20, 1), leg(9, 20, 1, 0), leg(9, 20, 1)]]) {
+    const row = run({ legs: legsIn }).wind;
+    assert.deepEqual([row.status, row.complete, row.margin], ["unknown", false, undefined]);
+  }
+});
+
+test("an unbounded passage stays cheap and keeps its samples without claiming completeness", () => {
+  const started = performance.now();
+  const { wind, waves } = run({ legs: [leg(8, 35, 1, 1e12), leg(8 + 1e12, 20, 1)] });
+  assert.ok(performance.now() - started < 500);
+  assert.deepEqual([wind.status, wind.margin, wind.complete], ["exceeded", -5, false]);
+  assert.equal(waves.status, "unknown");
+});
+
+test("gust overlap is exact to the millisecond at both ends of the passage", () => {
+  const second = 1 / 3600;
+  const late = { legs: [leg(8, 20, 1, 1 + 30 * second)], gustHours: [{ end: at(1), kn: 20 }, { end: at(2), kn: 55 }] };
+  assert.equal(run(late, []).gusts.peak, 55, "the last 30 seconds count without a limit too");
+  assert.deepEqual([run(late).gusts.status, run(late).gusts.peak, run(late).gusts.reason],
+    ["unknown", 55, "sample over limit in an hour only partly on passage"]);
+  const early = { leaveUtc: "2026-12-15T07:59:30.000Z", legs: [leg(8, 20, 1, 1 + 30 * second)],
+    gustHours: [{ end: at(0), kn: 55 }, { end: at(1), kn: 20 }] };
+  assert.deepEqual([run(early).gusts.status, run(early).gusts.peak], ["unknown", 55]);
+  // Exact boundaries: the hour on passage counts in full, its neighbours do not touch it.
+  const exact = run({ legs: [leg(8, 20, 1)], gustHours: [{ end: at(0), kn: 60 }, { end: at(1), kn: 45 }, { end: at(2), kn: 60 }] }).gusts;
+  assert.deepEqual([exact.status, exact.margin, exact.peak], ["exceeded", -5, 45]);
+  // One millisecond short of the hour is only partly on passage.
+  assert.equal(run({ legs: [leg(8, 20, 1, 1 - 1 / 3600000)], gustHours: [{ end: at(1), kn: 45 }] }).gusts.status, "unknown");
+});
+
+test("incomplete evidence never exposes a nonnegative margin, a breach keeps its negative one", () => {
+  const { gusts } = run({ gustHours: [{ end: at(1), kn: 20 }, { end: at(2), kn: 35 }] });
+  assert.deepEqual([gusts.status, gusts.margin, gusts.peak], ["unknown", undefined, 35]);
+  assert.equal(run({ legs: [leg(8, 20, NaN), leg(9, NaN, 2)] }).wind.margin, undefined);
+  assert.equal(run({ gustHours: [{ end: at(1), kn: 20 }, { end: at(2), kn: 43 }] }).gusts.margin, -3);
+});
+
 function card(id: string, patch: Partial<ResultCard> = {}): ResultCard {
   return { id, label: id, selected: id === "a", leaveUtc, arriveUtc: "2026-12-15T10:00:00.000Z", miles: 10, hours: 2, weatherUsed: true, ...patch };
 }

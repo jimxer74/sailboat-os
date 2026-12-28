@@ -23,7 +23,7 @@ export type Margin = {
   status: "exceeded" | "at-limit" | "positive" | "unknown";
   /** False when any part of the passage lacks supported evidence, even if a breach is known. */
   complete: boolean;
-  /** Smallest sampled margin. Present only when a usable limit exists. */
+  /** Smallest sampled margin. Absent while the status is unknown, so partial evidence cannot look like a margin. */
   margin?: number;
   /** Highest usable sampled exposure. Never defaults to zero. */
   peak?: number;
@@ -37,6 +37,9 @@ const contract = {
   hs: { unit: "m", frame: "significant-wave-height", max: 40 },
 } as const;
 const maxIntervals = 64, maxMinutes = 48 * 60;
+/** Software bound on one passage, checked before any interval is built. Not a vessel limit. */
+const maxPassageMinutes = 60 * 24 * 60;
+const hourMs = 3600000;
 
 const text = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= 160;
 const usable = (value: unknown, max: number): value is number =>
@@ -77,16 +80,21 @@ function legIntervals(legs: readonly ExposureLeg[]) {
   const intervals: Exposure[] = [];
   let contiguous = legs.length > 0;
   let cursor = 0;
-  const departure = legs[0]?.start;
-  let previousEnd = departure;
-  for (const leg of legs) {
-    const sound = !!leg && Number.isFinite(leg.start) && Number.isFinite(leg.end) && leg.end >= leg.start &&
-      Math.abs(leg.start - previousEnd!) < 1e-6;
+  // Route hours and clock minute of the first leg with usable times.
+  let anchor: { hours: number; minute: number } | undefined;
+  let previousEnd: number | undefined;
+  for (const [index, leg] of legs.entries()) {
+    let target = NaN;
+    if (leg && Number.isFinite(leg.start) && Number.isFinite(leg.end) && leg.end > leg.start) {
+      anchor ??= { hours: leg.start, minute: cursor };
+      target = anchor.minute + Math.round((leg.end - anchor.hours) * 60);
+    }
+    // Unusable or unbounded times get a one-minute slot: the samples stay, completeness does not.
+    const sound = target <= maxPassageMinutes &&
+      (index === 0 || (previousEnd !== undefined && Math.abs(leg.start - previousEnd) < 1e-6));
     if (!sound) contiguous = false;
-    if (Number.isFinite(leg?.end)) previousEnd = leg.end;
-    // A leg shorter than a minute, or with unusable times, still keeps its samples.
-    const target = sound ? Math.round((leg.end - departure!) * 60) : cursor + 1;
-    const end = Math.max(cursor + 1, target);
+    previousEnd = Number.isFinite(leg?.end) ? leg.end : undefined;
+    const end = Math.max(cursor + 1, sound ? target : 0);
     while (cursor < end) {
       const next = Math.min(end, cursor + maxMinutes);
       intervals.push({ ...evidence, startMinute: cursor, endMinute: next,
@@ -99,27 +107,29 @@ function legIntervals(legs: readonly ExposureLeg[]) {
 
 /**
  * Hourly gust maxima on a UTC-hour clock. Samples cannot prove what happens between cells, so the
- * evidence is always partial: it can establish a breach but never a clear margin. An hour only
- * partly on passage is clipped, which the engine reports as unknown.
+ * evidence is always partial: it can establish a breach but never a clear margin. Only hours wholly
+ * on passage reach the engine. Every overlapping hour, however briefly, counts towards the peak.
  */
-function gustIntervals(hours: readonly GustHour[], departureMs: number, durationHours: number) {
-  const origin = Math.floor(departureMs / 3600000) * 3600000;
-  const from = (departureMs - origin) / 60000;
-  const departure = Math.ceil(from - 1e-6);
-  const arrival = Math.floor(from + durationHours * 60 + 1e-6);
+function gustExposure(hours: readonly GustHour[], departureMs: number, durationHours: number, contiguous: boolean) {
+  const timed = Number.isFinite(departureMs) && Number.isFinite(durationHours) && durationHours > 0;
+  const arrivalMs = departureMs + Math.round(durationHours * hourMs);
+  const origin = Math.floor(departureMs / hourMs) * hourMs;
   const byEnd = new Map<number, number>();
   for (const sample of hours) {
-    const end = (sample?.end - origin) / 60000;
-    if (!Number.isSafeInteger(end) || end % 60 !== 0 || !usable(sample.kn, contract.gust.max)) continue;
-    byEnd.set(end, Math.max(byEnd.get(end) ?? 0, sample.kn));
+    if (!Number.isSafeInteger(sample?.end) || sample.end % hourMs !== 0 || !usable(sample.kn, contract.gust.max)) continue;
+    // With broken leg timing the overlap is unknown, so no sample is dropped from the peak.
+    if (timed && contiguous && (sample.end <= departureMs || sample.end - hourMs >= arrivalMs)) continue;
+    byEnd.set(sample.end, Math.max(byEnd.get(sample.end) ?? 0, sample.kn));
   }
   const intervals: Exposure[] = [];
+  let peak: number | undefined;
   for (const [end, kn] of [...byEnd].sort((a, b) => a[0] - b[0])) {
-    const startMinute = Math.max(departure, end - 60), endMinute = Math.min(arrival, end);
-    if (endMinute <= startMinute) continue;
-    intervals.push({ ...evidence, startMinute, endMinute, gustWindowEndMinute: end, gust: reading("gust", kn, "partial") });
+    peak = Math.max(peak ?? kn, kn);
+    if (!timed || end - hourMs < departureMs || end > arrivalMs) continue;
+    const endMinute = (end - origin) / 60000;
+    intervals.push({ ...evidence, startMinute: endMinute - 60, endMinute, gustWindowEndMinute: endMinute, gust: reading("gust", kn, "partial") });
   }
-  return intervals;
+  return { intervals, peak, timed: timed && contiguous };
 }
 
 /** The engine accepts 64 intervals and 48 hours at a time. Longer passages are screened in pieces. */
@@ -151,27 +161,28 @@ export function capabilityMargins(option: {
   const { intervals: sampled, contiguous } = legIntervals(legs);
   const departureMs = Date.parse(option.leaveUtc);
   const duration = legs.length ? legs[legs.length - 1]?.end - legs[0]?.start : NaN;
-  const gusts = Number.isFinite(departureMs) && Number.isFinite(duration) && Array.isArray(option.gustHours)
-    ? gustIntervals(option.gustHours, departureMs, duration) : [];
+  const gusts = gustExposure(Array.isArray(option.gustHours) ? option.gustHours : [], departureMs, duration, contiguous);
 
   return metrics.map(metric => {
-    const intervals = metric === "gust" ? gusts : sampled;
-    const values = intervals.flatMap(row => row[metric] ? [row[metric]!.value] : []);
-    const peak = values.length ? Math.max(...values) : undefined;
+    const gust = metric === "gust";
+    const intervals = gust ? gusts.intervals : sampled;
+    let peak = gust ? gusts.peak : undefined;
+    if (!gust) for (const row of sampled) if (row[metric]) peak = Math.max(peak ?? 0, row[metric]!.value);
     const limit = accepted.get(metric);
     if (!limit) return { metric, status: "unknown", complete: false, peak,
       reason: rejected.has(metric) ? "vessel limit record not usable" : "no verified vessel limit" };
     if (peak === undefined) return { metric, status: "unknown", complete: false, limit: limit.upper, reason: "no usable forecast samples" };
 
     const rows = screen(metric, intervals, limit);
-    const complete = rows.every(row => row.complete) && (metric === "gust" || contiguous);
+    const complete = !gust && contiguous && rows.every(row => row.complete);
     const known = rows.flatMap(row => row.sampledMinimum === undefined ? [] : [row.sampledMinimum]);
     const status = rows.some(row => row.status === "exceeded") ? "exceeded" : !complete ? "unknown" :
       rows.some(row => row.status === "at-limit") ? "at-limit" : "positive";
     return { metric, status, complete, peak, limit: limit.upper,
-      margin: known.length ? Math.min(...known) : undefined,
+      margin: status !== "unknown" && known.length ? Math.min(...known) : undefined,
       reason: status !== "unknown" ? undefined : peak > limit.upper
-        ? "sample over limit in an hour only partly on passage" : "coverage incomplete" };
+        ? gusts.timed ? "sample over limit in an hour only partly on passage" : "sample over limit, passage timing unusable"
+        : "coverage incomplete" };
   });
 }
 
