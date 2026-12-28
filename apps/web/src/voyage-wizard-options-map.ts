@@ -231,8 +231,9 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
       }).join("")
       : "";
     let activeWind = "";
+    const gustsKnown = hasGusts(windBarbs);
     const barbs = windBarbs?.map((b, i) => {
-      const arrow = windBarbSvg(pr, b, i, selectedWindArrow === i, view.w, view.h);
+      const arrow = windBarbSvg(pr, b, i, selectedWindArrow === i, view.w, view.h, gustsKnown);
       if (selectedWindArrow !== i) return arrow;
       activeWind = arrow;
       return "";
@@ -265,7 +266,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const drawable = tracks.filter(t => t.positions.length >= 2);
     const selected = tracks.find(t => t.selected);
     const colorSelected = !!(coloring?.segments.length && selected);
-    const barbNote = windBarbs?.length ? " · wind arrows (tap for wind and gusts)" : "";
+    const barbNote = windBarbs?.length ? " · wind arrows (" + (hasGusts(windBarbs) ? "G = gust kn, tap for details" : "no gust data, tap for wind") + ")" : "";
     const waveNote = waveMarks?.length ? " · wave arrows (open chevron · tip = travel · tap for metres)" : "";
     hint.textContent = !drawable.length
       ? "No route geometry to show yet"
@@ -489,6 +490,9 @@ function endMarker(pr: ReturnType<typeof projector>, p: Point, letter: string) {
     ')"><circle r="6" fill="var(--text)"/><text y="18" text-anchor="middle">' + letter + "</text></g>";
 }
 
+const gustUsable = (barb: WindBarbMark) => barb.gustKn !== undefined && Number.isFinite(barb.gustKn);
+const hasGusts = (barbs: WindBarbMark[] | undefined) => !!barbs?.some(gustUsable);
+
 /** Screen-space offset (px) on the windward side so the tip points toward the route. */
 const WIND_ARROW_OFFSET_PX = 22;
 
@@ -503,6 +507,7 @@ function windBarbSvg(
   selected: boolean,
   width: number,
   height: number,
+  showGust: boolean,
 ) {
   const s = 14;
   const rad = (barb.courseDeg * Math.PI) / 180;
@@ -517,8 +522,8 @@ function windBarbSvg(
   const half = (s * 0.4).toFixed(1);
   const notch = (s * 0.12).toFixed(1);
   const speed = Math.round(barb.kn) + " kn";
-  const gust = barb.gustKn !== undefined && Number.isFinite(barb.gustKn)
-    ? "gust " + barb.gustKn.toFixed(1) + " kn"
+  const gust = gustUsable(barb)
+    ? "gust " + barb.gustKn!.toFixed(1) + " kn"
     : "gusts —";
   const calloutText = speed + " · " + gust;
   const time = barb.gustEndUtc ? "Hour ending " + barb.gustEndUtc : "";
@@ -532,6 +537,12 @@ function windBarbSvg(
       '<text x="7" y="15">' + escapeText(calloutText) + "</text>" +
       (time ? '<text x="7" y="30">' + escapeText(time) + "</text>" : "") + "</g>"
     : "";
+  // Label on the side away from the track. A missing gust shows as a dash, never as zero.
+  const right = side * -alongY >= 0;
+  const gustLabel = showGust && !selected
+    ? '<text class="wz-wind-gust" x="' + (right ? 15 : -15) + '" y="4" text-anchor="' + (right ? "start" : "end") + '">G' +
+      (gustUsable(barb) ? Math.round(barb.gustKn!) : "—") + "</text>"
+    : "";
   return '<g class="wz-wind-arrow-wrap" data-wind-arrow="' + index +
     '" tabindex="0" role="button" aria-pressed="' + String(selected) +
     '" aria-label="Wind ' + escapeAttr(calloutText + (time ? ", " + time : "")) + (selected ? ", details shown" : ", show details") +
@@ -540,7 +551,7 @@ function windBarbSvg(
     ')" style="color:' + escapeAttr(barb.color) + '">' +
     '<circle class="hit" r="16" fill="transparent"/>' +
     '<path d="M0,' + tip + " L" + half + "," + base + " L0," + notch + " L-" + half + "," + base + ' Z"/>' +
-    "</g>" + callout +
+    "</g>" + gustLabel + callout +
     "<title>" + escapeText(barb.label) + " · " + escapeText(calloutText) + "</title></g>";
 }
 

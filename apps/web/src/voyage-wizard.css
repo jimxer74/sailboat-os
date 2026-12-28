@@ -377,6 +377,16 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+.wz-wind-gust {
+  pointer-events: none;
+  font-size: 11px;
+  font-weight: 800;
+  fill: var(--text);
+  stroke: var(--bg);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
 .wz-wind-callout, .wz-wave-callout {
   pointer-events: none;
   font-size: 11px;

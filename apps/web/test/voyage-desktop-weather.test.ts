@@ -220,6 +220,7 @@ test("individual desktop passage keeps replay and supplies arrow gusts without e
   assert.match(view.querySelector(".gust-advisory details")?.textContent ?? "", /Two-day gust scenario replay/);
   assert.equal(view.summary?.cards[0].winds?.peakGustKn, 18);
   assert.equal(view.summary?.cards[0].mapPaint?.windBarbs[0].gustKn, 18);
+  assert.equal(view.querySelector(".wz-wind-gust")?.textContent, "G18");
   assert.equal(urls.length,4);
 });
 
