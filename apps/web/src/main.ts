@@ -15,6 +15,7 @@ import { registerSW } from "virtual:pwa-register";
 import { DEFAULT_AIS_LIMITS, type AisContact, type AisLimits } from "./ais";
 import { CATALOG } from "./catalog";
 import { alarmBanner, noteAlarmTimes, type BannerAlarm } from "./alarm-banner";
+import { paintLocalSound, paintSoundWarning, type LocalAlarmSound } from "./local-alarm-sound";
 import { elementFromClick } from "./click-target";
 import { paintConfigStatus, renderConfig } from "./config-view";
 import { alarmedAisTargets, loadWindAis, saveWindAis, windAisFromInput } from "./wind-ais";
@@ -95,6 +96,8 @@ type BoatState = {
   units?: { speed: "kn" | "m/s"; depth: "m" | "ft" };
   depthReference?: "belowTransducer" | "belowSurface";
   alarms: { id: string; severity: string; message: string; acknowledged: boolean; details?: Record<string, unknown> }[];
+  /** Sound played by the alarm engine on the boat computer. */
+  alarmSound?: LocalAlarmSound;
   anchor: ScreenModel["anchor"];
   notifications: { message: string; at: string }[];
   maxRode_m?: number | null;
@@ -183,6 +186,7 @@ app.innerHTML = `
     </button>
     <button type="button" id="alarm-banner-ack" class="action">Acknowledge</button>
   </div>
+  <p id="sound-warning" class="banner" role="status" hidden></p>
   <p id="link-banner" class="banner bad" hidden aria-live="assertive"></p>
   <div id="edit-bar" class="edit-bar" hidden></div>
   <div id="page-root"></div>
@@ -472,6 +476,7 @@ function paint(): void {
   syncConfigureButton();
   paintStatus();
   paintAlarmBanner();
+  paintSoundWarning(byId<HTMLElement>("sound-warning"), boat?.alarmSound);
   alarmSound.sync(boat?.alarms ?? []);
   paintHeaderStrip();
   if (!isSpecialPage(activePageId) && !layout.pages.some((page) => page.id === activePageId)) {
@@ -641,8 +646,10 @@ function paintConfig(): void {
         simulated: boat?.simulated ?? false,
       }),
     );
+    paintLocalSound(pageRoot, boat?.alarmSound);
     return;
   }
+  paintLocalSound(pageRoot, boat?.alarmSound);
   paintConfigStatus(label.text, label.className);
 }
 

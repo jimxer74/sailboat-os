@@ -1,5 +1,6 @@
 import { renderAisAlarmSection } from "./ais-alarm-config";
 import { HEADER_POINT_IDS, headerPointLabel, type HeaderPointId } from "./header-points";
+import { renderLocalSound } from "./local-alarm-sound";
 import { renderRecorderHealth } from "./recorder-health";
 import { loadWindAis, type WindAisSettings } from "./wind-ais";
 
@@ -96,11 +97,11 @@ function soundSection(on: boolean): HTMLElement {
   button.id = "config-sound";
   button.className = "action secondary";
   button.setAttribute("aria-pressed", on ? "true" : "false");
-  button.textContent = on ? "Alarm sound on" : "Alarm sound off";
+  button.textContent = on ? "Browser sound on" : "Browser sound off";
   const note = document.createElement("p");
   note.className = "hint";
-  note.textContent = "Sound starts from this tap and lasts for this visit.";
-  section.append(button, note);
+  note.textContent = "This device, one beep per alarm. Starts from this tap and lasts for this visit.";
+  section.append(renderLocalSound(document), button, note);
   return section;
 }
 
