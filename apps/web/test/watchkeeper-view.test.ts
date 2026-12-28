@@ -8,6 +8,7 @@ import { manageButtonVisible } from "../src/manage-panel.ts";
 import { launcherItems, pageFromHash, WATCHKEEPER_PAGE } from "../src/home.ts";
 import {
   CONTEXT_VALID_MS,
+  OPTION_LIMITS,
   createWatchkeeperBridge,
   decisionCards,
   MAX_DECISION_CARDS,
@@ -423,11 +424,11 @@ test("advisory: confirming the four local toggles evaluates and renders review o
   assert.equal(byId("reduce-speed").dataset.outcome, "clear");
   assert.equal(byId("port-15").dataset.outcome, "insufficient");
   assert.match(text(live.querySelector(".wk-options h3")), /projections, not instructions/);
-  assert.match(text(live), /Proposed changes \(projections, not instructions\)/);
+  assert.match(text(live), /Options to review \(projections, not instructions\)/);
   // The card shows at most two proposals, each a structured action, clear options only.
   const proposals = [...live.querySelectorAll(".wk-proposal")] as HTMLElement[];
   assert.deepEqual(proposals.map((p) => p.dataset.option), ["starboard-15", "reduce-speed"]);
-  assert.match(text(proposals[0]), /Change course 15° to starboard/);
+  assert.match(text(proposals[0]), /^Course 15° to starboard/);
   assert.match(text(proposals[0]), /new heading 015°/);
 
   // Clearing one box withdraws the options again and goes back to the exact reason.
@@ -475,7 +476,7 @@ test("advisory: a withdrawn advisory leaves a calm history with the reason", () 
   assert.match(text(recent.querySelector("h3")), /Recent advisories and withdrawals/);
   const row = recent.querySelector(".wk-withdrawn") as HTMLElement;
   assert.equal(row.dataset.reason, "cleared");
-  assert.match(text(row), /Withdrawn · traffic · Crosser · condition cleared/);
+  assert.match(text(row), /Withdrawn · traffic · Crosser · no longer developing/);
   assert.match(text(row), /past its closest point, or no longer closing and outside the AIS warning limits/);
   // The replacement is only a conditions brief with no options.
   assert.equal(snapshot.advisory.current?.kind, "conditions");
@@ -1208,7 +1209,7 @@ test("actions: Accept sends nothing to the network or the boat, confirms locally
     assert.equal(executed.length, 1);
     assert.deepEqual((executed[0] as [unknown, { confirmedBySkipper: boolean }])[1].confirmedBySkipper, true);
     const done = container.querySelector(".wk-accepted") as HTMLElement;
-    assert.equal(text(done), "Not connected to the autopilot yet. Make the change on the Axiom: 15° to starboard, new heading 015°.");
+    assert.equal(text(done), "Your choice is noted here only. Nothing was sent to the boat, and Watchkeeper does not know whether it is carried out: 15° to starboard, new heading 015°. Check the situation again before any change.");
     assert.equal(done.dataset.sent, "false");
     assert.equal((container.querySelector(".wk-card") as HTMLElement).dataset.cardState, "accepted");
     assert.equal(container.querySelectorAll(".wk-proposal").length, 0, "proposals close once one is accepted");
@@ -1217,9 +1218,9 @@ test("actions: Accept sends nothing to the network or the boat, confirms locally
     assert.notEqual(snapshot.decisions[card.id].acknowledged, null, "accepting acknowledges the card");
     assert.equal(snapshot.decisionLog[0].type, "accepted");
     assert.equal(snapshot.decisionLog[0].sent, false);
-    assert.match(text(container.querySelector(".wk-decision-log")), /Skipper accepted · Change course 15° to starboard \(15° to starboard, new heading 015°\) · not sent: make the change yourself/);
+    assert.match(text(container.querySelector(".wk-decision-log")), /Skipper chose · Course 15° to starboard \(15° to starboard, new heading 015°\) · nothing sent to the boat/);
     assert.equal(watchStatus(snapshot).level, "watch");
-    assert.match(watchStatus(snapshot).detail, /^Accepted, make the change yourself: Change course 15° to starboard · Ship Crosser/);
+    assert.match(watchStatus(snapshot).detail, /^You chose, nothing sent: Course 15° to starboard · Ship Crosser/);
     // The advisory itself is untouched: accepting is not a change of state anywhere else.
     assert.equal(snapshot.advisory.current?.status, "options");
   } finally {
@@ -1236,7 +1237,7 @@ test("actions: Cancel drops one proposal, Snooze hides the card for ten minutes,
   const id = decisionCards(bridge.snapshot())[0].id;
   bridge.decide({ type: "cancel", card: id, optionId: "starboard-15" });
   assert.deepEqual(decisionCards(bridge.snapshot())[0].proposals.map((p) => p.option.id), ["reduce-speed"]);
-  assert.match(bridge.snapshot().decisionLog[0].text, /^Cancelled · Change course 15° to starboard/);
+  assert.match(bridge.snapshot().decisionLog[0].text, /^Dismissed · Course 15° to starboard/);
   assert.equal(watchStatus(bridge.snapshot()).level, "decision", "cancelling one option leaves the decision open");
 
   bridge.decide({ type: "snooze", card: id, minutes: 10 });
@@ -1602,7 +1603,7 @@ test("validity: context confirmations run out after 15 minutes and withdraw the 
   assert.equal(s.advisory.current?.status, "suppressed", "the ship stays in view; only the options go");
   assert.deepEqual(decisionCards(s).flatMap((c) => c.proposals), []);
   const root = renderWatchkeeper(s, s.observation!.nowMs);
-  assert.match(text(root.querySelector(".wk-context-expired")), /^Expired after 15 minutes: Sea room clear, Visibility clear, Wind limits known\. Look again/);
+  assert.match(text(root.querySelector(".wk-context-expired")), /^Expired after 15 minutes: Sea room checked, enough, Visibility checked, enough, Wind limits known\. Look again/);
   assert.match(text(root.querySelector('[data-setup="context"]')), /1\/4 confirmed · 3 expired/);
   bridge.setConstraint("seaRoomVerified", true);
   assert.deepEqual(bridge.snapshot().contextExpired, ["visibilityClear", "windLimitsKnown"]);
@@ -1689,4 +1690,33 @@ test("validity: before any observation the live boxes are off and say why, while
   bridge.selectScenario(null);
   assert.equal(boxes().off, 0);
   assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null], "nothing carried into the live watch");
+});
+
+test("wording: no bench scenario, step or choice reads as an instruction or as a safe manoeuvre", () => {
+  const loaded = /\bclears?\b(?! water)|\bcleared\b|\bsafe\b|Change course|Make the (sail )?change|\bAccept(ed)?\b|\bAcknowledged?\b/i;
+  const bridge = createWatchkeeperBridge();
+  let withOptions = 0;
+  for (const { id } of bridge.snapshot().scenarios) {
+    bridge.selectScenario(id);
+    for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+    const steps = bridge.snapshot().replay!.stepCount;
+    for (let i = 0; i < steps; i += 1, bridge.stepReplay(1)) {
+      const check = (what: string) => {
+        const root = renderWatchkeeper(bridge.snapshot(), bridge.snapshot().observation!.nowMs);
+        assert.doesNotMatch(text(root).replaceAll("target-clears", ""), loaded, id + " step " + i + " " + what);
+        return root;
+      };
+      const root = check("open");
+      const card = decisionCards(bridge.snapshot())[0];
+      if (root.querySelector(".wk-proposal")) {
+        withOptions += 1;
+        assert.equal(text(root.querySelector(".wk-proposal-limits")), OPTION_LIMITS, "the limits sit with the options");
+        bridge.decide({ type: "acknowledge", card: card.id });
+        check("seen");
+        bridge.decide({ type: "accept", card: card.id, optionId: card.proposals[0].option.id });
+        check("chosen");
+      } else assert.equal(root.querySelector(".wk-proposal-limits"), null);
+    }
+  }
+  assert.ok(withOptions > 0);
 });

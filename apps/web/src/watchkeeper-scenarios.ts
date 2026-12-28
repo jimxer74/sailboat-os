@@ -133,14 +133,14 @@ export const WATCHKEEPER_SCENARIOS: readonly WatchkeeperScenario[] = [
     id: "second-contact",
     title: "Crossing + second-contact conflict",
     summary:
-      "The same crosser, plus a southbound vessel “Second” 1500 m to starboard. Starboard 30° would clear the crosser but conflicts with Second; starboard 15° and half speed stay clear until Second has passed.",
+      "The same crosser, plus a southbound vessel “Second” 1500 m to starboard. Starboard 30° opens the distance to the crosser but conflicts with Second; starboard 15° and half speed show no conflict until Second has passed.",
     origin: "simulated",
     steps: steps({ second: true }, 360),
   },
   {
     id: "target-clears",
     title: "Crossing target turns away (withdrawal)",
-    summary: "The crosser opens a traffic advisory, then turns away to the east. The advisory is withdrawn as cleared and the history says why.",
+    summary: "The crosser opens a traffic advisory, then turns away to the east. The advisory is withdrawn and the history says why.",
     origin: "simulated",
     steps: steps({ turnAwayAt: 270 }, 420),
   },

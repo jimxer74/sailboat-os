@@ -189,7 +189,7 @@ test("worked example: traffic plus rising, backing wind gives one coherent skipp
   assert.match(text, /Wind has risen from 17 to 2\d knots\./);
   assert.match(text, /Wind has shifted 1\d°\./);
   assert.match(text, /Radar tracks are unavailable\./);
-  assert.match(text, /What changed — Earlier advisory advisory-scenario#1 withdrawn \(option-invalid\)/);
+  assert.match(text, /What changed — Earlier advisory advisory-scenario#1 withdrawn: Alter course/);
   assert.match(text, /Listed first for review: Alter course 15° to starboard\./);
   assert.match(text, /No course change has been sent\./);
   assert.equal(text, renderAdvisorySummary(final), "template narration is deterministic");

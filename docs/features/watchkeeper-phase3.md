@@ -134,7 +134,7 @@ The initial panel behavior below is retained for implementation history. Subsequ
 | Stepping | Every `sample` and `tick` (`expire`) feeds the new observation and its instant to `adviseGuarded`. |
 | Reset | A new watch (first sample, switch between simulated and observed, or a clock that steps backwards) starts a fresh advisor and clears the confirmations. |
 | Failure | If the advisor step fails the panel shows "Advisory stopped: … Deterministic alarms keep running independently." and hides the advisory instead of showing it as current. The observer sections keep rendering. If the observer itself has stopped, the advisory is withheld too. |
-| Context | Four checkboxes under "Skipper-confirmed context (local view only)": Sea room clear, Depth clear, Visibility clear, Wind limits known. They map to `seaRoomVerified`, `depthClear`, `visibilityClear`, `windLimitsKnown`. Unchecked means unconfirmed (null). They live in memory only, start unchecked on every load, are never set automatically and are cleared by a new watch. A change re-assesses the last evidence at once. They only unlock option evaluation in this view. |
+| Context | Four checkboxes under "Skipper-confirmed context (local view only)": Sea room checked, enough; Depth checked, enough; Visibility checked, enough; Wind limits known. They map to `seaRoomVerified`, `depthClear`, `visibilityClear`, `windLimitsKnown`. Unchecked means unconfirmed (null). They live in memory only, start unchecked on every load, are never set automatically and are cleared by a new watch. A change re-assesses the last evidence at once. They only unlock option evaluation in this view. |
 | Section | "Advisory (skipper review)" with a "Review only — nothing is sent to the boat" badge, drawn with dashed outlines and the observer's theme variables for day and night, no alarm colours or classes. |
 | Active advisory | `narrateAdvisory` headline and lines, a provenance line (origin, advisory id, opened, assessed, evidence span, concern count, degraded), then either the six options (hold baseline, outcome chip, primary CPA/TCPA, each second-contact conflict with its contact, projected CPA/TCPA and the course-held figure, sailing flags, the option listed first) headed "projections, not instructions", or the exact suppression reasons. |
 | Nothing open | "No advisory open." and, when any source is not valid, "Coverage is degraded, so absence is not reassurance." |
@@ -221,11 +221,11 @@ Each proposal on a card carries a structured \`WatchkeeperAction\` (\`apps/web/s
 
 | Kind | Built from | Example label and detail |
 | --- | --- | --- |
-| \`alter-course\` | \`starboard-15/30\`, \`port-15/30\` options: direction, degrees, present heading when valid, projected COG | "Change course 15° to starboard" · "15° to starboard, new heading 015°". Without a valid heading it gives the new COG and says that heading is not available. It never makes up a heading. |
+| \`alter-course\` | \`starboard-15/30\`, \`port-15/30\` options: direction, degrees, present heading when valid, projected COG | "Course 15° to starboard" · "15° to starboard, new heading 015°". Without a valid heading it gives the new COG and says that heading is not available. It never makes up a heading. |
 | \`reduce-speed\` | \`reduce-speed\` option: ratio, present and projected SOG | "Reduce speed to about 3.0 kn" |
 | \`sail-plan\` | Defined for the executor seam only. The advisor does not propose sail changes yet, so none are built. | — |
 
-\`hold\` produces no action. Each proposal has **Accept** and **Cancel**:
+\`hold\` produces no action. Each option has **Note as my choice** (accept) and **Dismiss** (cancel):
 
 - **Accept** runs the action through a \`WatchkeeperActionExecutor\`. The only executor is \`DISPLAY_ONLY_EXECUTOR\` (\`connected: false\`). It sends nothing and returns a local confirmation, for example "Not connected to the autopilot yet. Make the change on the Axiom: 15° to starboard, new heading 015°." The card is marked accepted and acknowledged, and the history drawer records "Skipper accepted · … · not sent: make the change yourself" with \`sent: false\`.
 - **Cancel** drops that proposal from the card and records it in the history drawer.
