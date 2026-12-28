@@ -23,6 +23,9 @@ import {
 } from "./voyage-wizard-model";
 import { wizardSteps, ENGINE_WAYPOINTS, ENGINE_DEFAULT_CLEARANCE } from "./voyage-wizard-view";
 import "maplibre-gl/dist/maplibre-gl.css";
+import { capturePassage, desktopStore, type Capture } from "./voyage-saved-passages";
+import { savedPassagesView } from "./voyage-saved-passages-view";
+import "./voyage-saved-passages.css";
 
 export type WizardMlDeps = SettingsDeps & ResultsDeps & {
   gustBench?: MapLibreBench;
@@ -306,7 +309,56 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
   settings.onChange(syncNext2);
   syncNext2();
 
+  // Bind the desktop forecast by batch identity. Preserve the objects used
+  // by reassessment, even when a cancelled calculation finishes late.
+  const { desktopWeather, plan, compare } = deps;
+  const playback = desktopWeather && !deps.gustBench && doc.defaultView;
+  let capture: Capture | undefined;
+  if (playback && desktopWeather) {
+    const batches = new WeakMap<object, NonNullable<Capture["weather"]>>();
+    deps.desktopWeather = async (...args) => {
+      const loaded = await desktopWeather(...args);
+      if (!args[3].aborted) batches.set(loaded.forecasts, loaded);
+      return loaded;
+    };
+    function remember(result: Capture["result"], routeGrid: Corridor, batch?: object, signal?: AbortSignal) {
+      if (signal?.aborted || routeGrid !== grid || step !== 3) return;
+      capture = { result, grid: routeGrid, calculated: deps.now(), settings: { ...settings.settings },
+        points: list.points.slice(), weather: batch && batches.get(batch) };
+      signal?.addEventListener("abort", () => {
+        if (capture?.result === result) {
+          capture = undefined;
+          library?.sync(false);
+        }
+      }, { once: true });
+    }
+    deps.plan = async (...args) => {
+      const result = await plan(...args);
+      const [routeGrid, request] = args;
+      remember(result, routeGrid, request.weather === "forecast" ? request.batch : undefined, request.signal);
+      return result;
+    };
+    deps.compare = async (routeGrid, request) => {
+      const result = await compare(routeGrid, request);
+      remember(result, routeGrid, request.batch, request.signal);
+      return result;
+    };
+  }
   const results = renderResultsStep(doc, deps, { bench: deps.gustBench, weather: deps.desktopWeather });
+  const library = playback ? savedPassagesView(doc, desktopStore(playback, deps.now), () => {
+    if (step !== 3 || results.busy || !capture || !results.summary)
+      throw Error("No calculated result selected. Nothing was saved.");
+    return capturePassage(capture, results.summary);
+  }, deps.now) : undefined;
+  if (library) {
+    root.querySelector(".wz-head")!.append(library.root);
+    results.querySelector(".wz-s3-tools")!.append(library.save);
+    results.onChange(() => {
+      const selected = results.summary?.cards.find(card => card.selected);
+      library.sync(step === 3 && !results.busy && !!capture && !!selected,
+        selected && selected.label + " · " + selected.leaveUtc);
+    });
+  }
   results.hidden = true;
   const bar3 = doc.createElement("div");
   bar3.className = "wz-actions wz-actions3";
@@ -462,6 +514,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     goNext: () => goTo(step === 1 ? 2 : 3),
     goBack: () => goTo(step === 3 ? 2 : 1),
     destroy() {
+      library?.destroy();
       planMap?.destroy();
       planMap = undefined;
       host?.destroy();
