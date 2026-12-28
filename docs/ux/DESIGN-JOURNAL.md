@@ -17,3 +17,6 @@ Status: initial prototype **exploratory**. No acceptance or operational claims.
 
 ## 2026-12-29 — UX-02.1 anchor outlook
 Owner emphasis: simple visual weather for today/tomorrow/next days, expected duration of anchorage protection, positive direction/time sailing windows, and forward energy balance driven by solar weather and planned consumption. Example: conserve optional induction cooking today when cloudy days follow. Design hypothesis: one connected outlook, conditional exposure and energy forecasts, optional what-if detail. [Scenario and numerical fixture](scenarios/anchor-weather-energy.md) · [interactive reference](reference-designs/anchor-outlook.html). All data fictional, no production implementation approved. Revisit primary density, reserve model and weather detail after owner feedback.
+
+## 2026-12-29 — UX-02.2 cruising intent
+Owner example: a flexible summer aim to reach the Ionian from Motril, with no predefined itinerary, choosing legs by weather windows. Add an independent strategic intent above tactical opportunities and individual passages. Timeframe optional/soft by default; rest, waiting, detours and changing intent valid; no goal pressure or invented arrival ETA. [Scenario](scenarios/cruising-intent.md) · [interactive reference](reference-designs/cruising-intent.html). Exploratory; no production implementation approved.
