@@ -20,3 +20,5 @@ Use statuses **exploratory**, **agreed**, **implemented**, **validated**. Never 
 This folder is the design reference, not a second product or release process. The prototype uses fictional inputs and is not for navigation.
 
 - [UX-02.1 anchor weather and energy scenario](scenarios/anchor-weather-energy.md) · [interactive outlook](reference-designs/anchor-outlook.html): combined weather, shelter, opportunities and forward energy planning; illustrative and exploratory.
+
+- [UX-02.2 cruising intent](scenarios/cruising-intent.md) · [interactive reference](reference-designs/cruising-intent.html): persistent flexible strategic goal, weather-led tactical opportunities, independent operational passage lifecycle.
