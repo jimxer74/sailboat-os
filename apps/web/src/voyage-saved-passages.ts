@@ -65,7 +65,7 @@ function validateSettings(s: Settings) {
     !Object.keys(settingsErrors(s, 0)).length);
 }
 
-function validatePassage(p: Passage) {
+export function validatePassage(p: Passage) {
   check(time(p.calculated) && time(p.departure) && time(p.arrival) && p.arrival > p.departure &&
     p.coordinates === "WGS84 degrees" && bounded(p.waypoints, 2, 10) && bounded(p.legs, 1, maxLegs) &&
     bounded(p.track, 2, maxLegs + 1) && p.track.length === p.legs.length + 1 &&

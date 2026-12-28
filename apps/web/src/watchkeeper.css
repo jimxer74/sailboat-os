@@ -206,3 +206,10 @@
 .wk-history-drawer section { margin-top: .6rem; }
 .wk-decision-log time { color: var(--muted); margin-right: .35rem; }
 .wk-bench > summary { color: var(--muted); font-size: .88rem; }
+
+.wk-passage { margin: .8rem 0; padding: .55rem .8rem; border: 1px solid var(--line); border-radius: .6rem; overflow-wrap: anywhere; }
+.wk-passage-attention { color: var(--wk-caution); font-weight: 600; }
+.wk-passage-list { display: grid; grid-template-columns: minmax(7rem, 28%) 1fr; gap: .3rem .8rem; margin: .5rem 0; font-variant-numeric: tabular-nums; }
+.wk-passage-list dt { color: var(--muted); }
+.wk-passage-list dd { margin: 0; }
+.wk-passage-link { display: inline-flex; align-items: center; min-height: 44px; color: var(--wk-accent); }

@@ -21,6 +21,12 @@ import "./voyage-five-day-gust-replay.css";
 import "./voyage-forecast-history.css";
 import { revisionGustPanel } from "./voyage-revision-gust-replay-view";
 import "./voyage-revision-gust-replay.css";
+import "./voyage-active-passage.css";
+import { activePassagePanel } from "./voyage-active-passage-view";
+import { sharedPassageRuntime } from "./voyage-passage-runtime";
+import { corridor } from "./voyage-corridor";
+import { instantToLocal, nextFullHour } from "./voyage-wizard-settings";
+import type { Passage } from "./voyage-saved-passages";
 
 // The server says which planner applies, for the laptop and for phones alike. The page address does not.
 export async function servicePlanner() {
@@ -144,8 +150,37 @@ export function desktopPlanner(service?: WeatherService, access?: Access) {
     note.hidden = !deadline;
     note.textContent = text;
   }
+  // The same track rebuilt from its own points gives the same forecast locations, so saved weather matches.
+  const passagePlan = async ({ waypoints, settings }: Passage) => {
+    const grid = await corridor(waypoints[0], waypoints[waypoints.length - 1], waypoints.slice(1, -1));
+    return { points: samplingPoints(grid.position), currents: settings.currents, ensemble: false, window: true };
+  };
+  const passages = service && activePassagePanel(document, {
+    runtime: sharedPassageRuntime(),
+    async weather(passage, cost) {
+      if (cost !== undefined && !mayDownload()) throw Error("Downloads are off for this device.");
+      const { points, currents } = await passagePlan(passage);
+      return serviceWeather({ service, note() {}, selection: () => undefined, refreshUnits: () => 0, refused: () => void recheck(),
+        consent: () => cost === undefined ? undefined : { kind: "batch", units: cost } })(points, currents, false, new AbortController().signal, true);
+    },
+    async cost(passage) {
+      if (!mayDownload()) return null;
+      return (await service.quote(await passagePlan(passage), new AbortController().signal)).cost.units;
+    },
+    planRest(passage, from, passed) {
+      const { waypoints, settings } = passage, end = waypoints[waypoints.length - 1];
+      const rest = waypoints.slice(1 + passed);
+      wizard.list.clear();
+      for (const point of [from, ...(rest.length ? rest : [end])]) wizard.addPoint(point);
+      // An arrival deadline stays. Otherwise plan from the next full hour.
+      const deadline = settings.timingMode === "exact" && settings.timeKind === "arrive" && instantOf(settings)! > now();
+      wizard.settingsStep.change({ ...settings, ensemble: false, timingMode: "exact", timeKind: deadline ? "arrive" : "depart",
+        local: deadline ? settings.local : instantToLocal(nextFullHour(now()), settings.zone) });
+    },
+  });
   const wizard = renderVoyageWizardMapLibre(document, {
     ...binding.deps, now,
+    activePassage: passages && { start: passages.start, next: (plan, index) => void passages.next(plan, index), changed: () => passages.paint() },
     attachPacks: fullService ? attachChartPacks : async (map, night) => {
       const coverage = document.createElement("p");
       coverage.className = "desktop-info";
@@ -196,7 +231,7 @@ export function desktopPlanner(service?: WeatherService, access?: Access) {
   const usage = service ? usagePanel(document, service.usage) : usagePanel(document);
   const devices = service && accessPanel(document, service, recheck);
   // Below the step header, which stays on screen and would cover a phone's settings.
-  wizard.querySelector(".wz-head")!.after(...(devices ? [devices.panel] : []), usage);
+  wizard.querySelector(".wz-head")!.after(...(passages ? [passages.element] : []), ...(devices ? [devices.panel] : []), usage);
   const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
   const review = reviewPanel(document, selectedPassage, now);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);

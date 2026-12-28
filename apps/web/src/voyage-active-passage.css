@@ -1,0 +1,17 @@
+.vl-passage { grid-column: 1 / -1; min-width: 0; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .65rem; line-height: 1.5; overflow-wrap: anywhere; }
+.vl-passage > summary { min-height: 1.75rem; color: var(--sail); font-weight: 700; cursor: pointer; }
+.vl-passage :is(h3, h4, p, ul, ol) { margin: .45rem 0; }
+.vl-passage p:empty, .vl-passage [hidden], .vl-passage[hidden] { display: none; }
+.vl-passage button { min-height: 44px; margin: .25rem .4rem .25rem 0; padding: .4rem .9rem; }
+.vl-passage label { display: block; margin: .5rem 0; }
+.vl-passage :is(input:not([type=checkbox], [type=range]), select) { max-width: 100%; min-height: 44px; font-size: 1rem; box-sizing: border-box; }
+.vl-passage input[type=checkbox] { width: 1.5rem; height: 1.5rem; vertical-align: middle; }
+.vl-passage input[type=range] { width: min(100%, 24rem); min-height: 44px; display: block; }
+.vl-passage table { width: 100%; margin: .5rem 0; border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
+.vl-passage :is(th, td) { padding: .35rem .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.vl-passage th:first-child { width: 32%; color: var(--muted); font-weight: 500; }
+.vl-passage :is(.vl-attention, .vl-error) { color: var(--warn); font-weight: 600; }
+.vl-passage .vl-form:not(:empty), .vl-passage section { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--sail); border-radius: .6rem; }
+.vl-passage details { margin: .5rem 0; padding-inline-start: .6rem; border-inline-start: 2px solid var(--line); }
+.vl-passage details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+.vl-passage fieldset { margin: .6rem 0; border: 1px dashed var(--line); border-radius: .6rem; min-width: 0; }

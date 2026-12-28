@@ -77,6 +77,8 @@ import {
   type SourceId,
 } from "./watchkeeper-observer";
 
+import type { PassageBrief } from "./watchkeeper-passage";
+
 export type LiveReading = { value: unknown; at: number };
 
 export type LivePaths = {
@@ -311,6 +313,8 @@ export type WatchkeeperSnapshot = {
    * Used only so the status line is never a reassuring summary under an active alarm. Never read from or sent to the alarm engine.
    */
   activeAlarms: number;
+  /** The skipper's confirmed passage, read only. Null when there is none to show, as with real boat data. */
+  passage: PassageBrief | null;
   /** Set by the bridge. Applies a local card command and returns the refreshed snapshot. */
   onDecision?: (command: DecisionCommand) => WatchkeeperSnapshot;
 };
@@ -322,6 +326,8 @@ export type WatchkeeperBridge = {
   decide(command: DecisionCommand): void;
   /** The number of active deterministic alarms the app shell already shows. Display only. */
   setActiveAlarms(count: number): void;
+  /** The active passage as text. A changed passage withdraws choices and confirmations made under the earlier one. */
+  setPassage(brief: PassageBrief): void;
   /** Re-age the last evidence when nothing new can be built, so a stopped feed turns stale. */
   tick(nowMs: number): void;
   /** Confirm or clear one piece of local context. Unconfirmed is the default and is never inferred. */
@@ -414,6 +420,8 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let decisionLog: DecisionLogEntry[] = [];
   let followUps: FollowUp[] = [];
   let activeAlarms = 0;
+  let passage: PassageBrief | null = null;
+  let passageKey: string | null = null;
   const resetDecisions = () => {
     decisions = {};
     decisionLog = [];
@@ -563,6 +571,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   };
   const replayExtras = () => ({
     activeAlarms,
+    passage,
     decisions: structuredClone(decisions),
     decisionLog: [...decisionLog],
     followUps: structuredClone(followUps),
@@ -685,6 +694,29 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     },
     setActiveAlarms(count) {
       activeAlarms = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+    },
+    setPassage(brief) {
+      passage = brief.state === "off" ? null : brief;
+      const before = passageKey;
+      // An unreadable record says nothing about a change, so the last known passage stays the reference.
+      if (brief.state !== "unreadable" && brief.state !== "off") passageKey = brief.key;
+      if (before === null || before === passageKey) return;
+      for (const name of CONSTRAINT_NAMES) {
+        if (!watch.constraints[name]) continue;
+        watch.constraints = { ...watch.constraints, [name]: null };
+        delete watch.until[name];
+        watch.expired = [...watch.expired.filter((n) => n !== name), name];
+      }
+      // A replay's choices belong to the bench, not to this passage.
+      if (!replay) {
+        for (const ui of Object.values(decisions)) {
+          ui.snooze = null;
+          for (const made of [ui.acknowledged, ui.accepted, ...ui.cancelled]) if (made) made.advisoryRevision = -1;
+        }
+      }
+      const atMs = clockMs ?? observation?.nowMs;
+      if (atMs != null) decisionLog = [{ atMs, card: "passage", type: "revalidated" as const, text: "Passage changed — earlier choices and confirmations need review", sent: false }, ...decisionLog].slice(0, 50);
+      if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
     decide(command) {
       const shown = bridge.snapshot();
@@ -933,6 +965,7 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.trend[snapshot.trend.length - 1] ?? null,
     snapshot.watchStartMs,
     snapshot.activeAlarms,
+    snapshot.passage,
     Math.floor(nowMs / 1000),
   ]);
 }
@@ -1443,6 +1476,8 @@ export function watchStatus(snapshot: WatchkeeperSnapshot): WatchStatus {
   if (snapshot.activeAlarms > 0) {
     return make("watch", "Deterministic alarm active: see the red banner above. Watchkeeper itself sees no developing concerns.");
   }
+  // Never a quiet line above a passage that needs a look.
+  if (snapshot.passage?.attention.length) return make("watch", "Passage: " + snapshot.passage.attention[0]);
   const closing = snapshot.trend[snapshot.trend.length - 1]?.cpaNm ?? null;
   const n = observation.contacts.length;
   // Label already reads "No developing concerns"; the detail adds the picture behind it.
@@ -1719,6 +1754,24 @@ function comingUp(snapshot: WatchkeeperSnapshot, observation: Observation): HTML
   if (!valid("ais")) gaps.push("No current AIS reports.");
   if (gaps.length) section.append(el("p", "wk-timeline-gap", gaps.join(" ")));
   section.append(el("p", "wk-timeline-note", "Local time, " + utcOffset(nowMs) + ". Estimates move with the evidence and are not deadlines. Tracked AIS contacts only; forecast weather is not included."));
+  return section;
+}
+
+/** What the skipper confirmed in the Voyage planner. Read only here. */
+function passageSection(snapshot: WatchkeeperSnapshot): HTMLElement | null {
+  const passage = snapshot.passage;
+  if (!passage) return null;
+  const section = el("section", "wk-passage");
+  section.dataset.state = passage.state;
+  section.append(el("h2", undefined, passage.state === "none" ? "Passage" : "Passage · " + passage.title));
+  if (passage.state === "none") section.append(el("p", "wk-empty", "No active passage. Watchkeeper does not know where you intend to go."));
+  for (const line of passage.attention) section.append(el("p", "wk-passage-attention", line));
+  const list = el("dl", "wk-passage-list");
+  for (const [label, value] of passage.rows) list.append(el("dt", undefined, label), el("dd", undefined, value));
+  if (passage.rows.length) section.append(list);
+  const link = el("a", "wk-passage-link", "Open in the Voyage planner");
+  link.setAttribute("href", passage.link);
+  section.append(el("p", "wk-timeline-note", passage.note + (snapshot.replay ? " The bench replay above is not this passage." : "")), link);
   return section;
 }
 
@@ -2094,8 +2147,10 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
   }
 
   const observation = snapshot.observation;
+  const passage = passageSection(snapshot);
   if (!observation) {
     root.append(el("p", "wk-empty", "Waiting for the first observation."));
+    if (passage) root.append(passage);
     root.append(setupStrip(snapshot, root));
     if (snapshot.allowReplay) root.append(benchDrawer(snapshot, root));
     return root;
@@ -2105,6 +2160,7 @@ export function renderWatchkeeper(snapshot: WatchkeeperSnapshot, nowMs: number):
   if (decisions) root.append(decisions);
   const followUp = followUpSection(snapshot, root, observation);
   if (followUp) root.append(followUp);
+  if (passage) root.append(passage);
   root.append(comingUp(snapshot, observation));
   root.append(setupStrip(snapshot, root));
   root.append(trendsSection(snapshot));
