@@ -1,0 +1,21 @@
+.desktop-gust-replay {
+  min-width: 0;
+  padding: .7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: .6rem;
+  line-height: 1.45;
+}
+.desktop-gust-replay[hidden] { display: none; }
+.desktop-gust-replay summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; font-weight: 700; }
+.desktop-gust-replay p { margin: 0 0 .5rem; }
+.desktop-gust-replay table { width: 100%; margin: .7rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.desktop-gust-replay :is(th, td) { padding: .4rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.desktop-gust-replay tr[data-status="failed"] td:nth-child(2) { color: var(--warn); font-weight: 700; }
+.desktop-gust-replay small { color: var(--muted); }
+@media (max-width: 40rem) {
+  .desktop-gust-replay tr:first-child { display: none; }
+  .desktop-gust-replay :is(tr, th, td) { display: block; }
+  .desktop-gust-replay :is(th, td) { padding: .2rem 0; border: 0; }
+  .desktop-gust-replay tr { padding: .5rem 0; border-bottom: 1px solid var(--line); }
+  .desktop-gust-replay td::before { content: attr(data-label) ": "; color: var(--muted); font-weight: 400; }
+}

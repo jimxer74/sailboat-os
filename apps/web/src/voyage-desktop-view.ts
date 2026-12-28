@@ -1,10 +1,12 @@
 import { desktopReassessment } from "./voyage-reassessment";
 import { reviewPanel } from "./voyage-reassessment-view";
+import { fiveDayGustPanel } from "./voyage-five-day-gust-replay-view";
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import { attachChartPacks, packsCoveringPoint } from "./sail-map-host";
 import { coastline } from "./voyage-corridor";
 import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
+import "./voyage-five-day-gust-replay.css";
 
 // The full service keeps its usual navigation and chart manager. Detect the
 // local Windows playback service at runtime, even with a cached app shell.
@@ -42,6 +44,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
     if (!deadline || Date.now() < deadline) return;
     deadline = 0;
     review.expire();
+    gustReplay.reset();
     wizard.resultsStep.cancel();
     refresh.disabled = !enabled;
     refresh.textContent = "Download weather from Open-Meteo and calculate";
@@ -148,11 +151,14 @@ export function desktopPlanner(fullService = false, enabled = true) {
   const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
   const review = reviewPanel(document, selectedPassage, Date.now);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);
+  const gustReplay = fiveDayGustPanel(document, selectedPassage, Date.now);
+  review.element.after(gustReplay.element);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
       clearTimeout(timer);
       deadline = 0;
       review.reset();
+      gustReplay.reset();
       note.hidden = true;
     }
   });
@@ -186,6 +192,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
 
   wizard.list.onChange(() => {
     review.reset();
+    gustReplay.reset();
     clearTimeout(timer);
     deadline = 0;
     note.hidden = false;
@@ -211,6 +218,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   });
   function syncRefresh() {
     review.sync();
+    gustReplay.sync();
     refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
     const passage = selectedPassage();
