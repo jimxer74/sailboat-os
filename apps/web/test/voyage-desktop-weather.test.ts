@@ -1,3 +1,13 @@
+import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { weatherBudget } from "../../../scripts/weather-budget.mjs";
+import { usagePanel } from "../src/voyage-weather-usage-view.ts";
+import type { Activity } from "../src/voyage-weather-usage.ts";
+import { acquisition, evictions, limits, lookup, type Archive, type Snapshot } from "../src/voyage-weather-cache.ts";
+import { quote } from "../../../scripts/weather-budget.mjs";
+import { budgetText, weatherQuote } from "../src/voyage-weather-quote.ts";
+
 import { reserve } from "../../../scripts/weather-budget.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -334,4 +344,287 @@ test("malformed coordinates, budget corruption and cross-layer mismatch fail clo
   env.budget = async () => reserve({ history: "invalid", blockedUntil: 0 }, Date.now(), 4);
   await load(points,false,false,signal);
   assert.equal(urls.length,0);
+});
+
+function cachedDesktop() {
+  const { env, urls, b } = setup();
+  const records = new Map<string, Snapshot>();
+  const costs: number[] = [];
+  const archive: Archive = {
+    async list() { return [...records.values()]; },
+    async add(row) {
+      for (const id of evictions([...records.values()], row)) records.delete(id);
+      records.set(row.id, row);
+    },
+    async touch(id, used) { records.get(id)!.used = used; },
+  };
+  let message = "";
+  const opts = { ...env, archive, experimentalGusts: true, note: (text: string) => { message = text; },
+    budget: async (units: number, cooldown: number) => {
+      costs.push(units);
+      return env.budget(units, cooldown);
+    } };
+  return { opts, costs, b, urls, records, message: () => message };
+}
+
+test("A → B → offline A after restart reuses the original batch and route at zero cost", async () => {
+  const { opts, b, costs, urls, records } = cachedDesktop();
+  const load = desktopWeather(opts);
+  const a = points.slice(0, 15);
+  const first = await load(a, true, true, signal);
+  assert.equal(first.forecasts.length, 15);
+  assert.deepEqual(costs, [195]);
+  const other = a.map((p, i) => i ? p : { ...p, longitude: p.longitude + .000001 });
+  const partial = await lookup(opts.archive, opts.storage, other, true, true, false, b.now(), signal);
+  assert.equal(partial.covered, 14);
+  assert.equal(partial.hit, undefined);
+  assert.match(partial.reason, /coherent/);
+  const second = await load(other, true, true, signal);
+  assert.equal(records.size, 2);
+  assert.notEqual(first.acquisitionId, second.acquisitionId);
+  const calls = urls.length;
+  b.disconnect();
+  const again = await desktopWeather(opts)(a, true, true, signal);
+  assert.equal(again.source, "cached");
+  assert.equal(again.acquisitionId, first.acquisitionId);
+  assert.deepEqual(again.forecasts, first.forecasts);
+  assert.equal(urls.length, calls);
+  assert.deepEqual(costs, [195, 195]);
+  assert.equal(acquisition(15, true, true, false).units, 195);
+  const sub = await desktopWeather({ ...opts, consent: () => false })(a.slice(2, 8).reverse(), false, false, signal, true);
+  assert.equal(sub.forecasts.length, 6);
+  assert.equal(sub.forecasts[0].members, undefined);
+  assert.equal(sub.forecasts[0].current, undefined);
+  assert.deepEqual(sub.forecasts[0].wind, first.forecasts[7].wind);
+  assert.equal(sub.forecasts[0].gust?.source, first.forecasts[7].gust?.source);
+  assert.equal(sub.refreshForReview, undefined);
+  assert.equal(urls.length, calls);
+  assert.deepEqual(costs, [195, 195]);
+});
+
+test("saved selection preserves original retrieval, exact track, replay and zero debit across planning changes", async () => {
+  const { opts, b, costs, records } = cachedDesktop();
+  const original = await desktopWeather(opts)(points, false, false, signal);
+  b.advance(1000);
+  await desktopWeather({ ...opts, fresh: () => true })(points, false, false, signal);
+  assert.equal(records.size, 2);
+  const offline = desktopWeather({ ...opts, consent: () => false, selection: () => original.acquisitionId });
+  const restored = await offline(points, false, false, signal);
+  assert.deepEqual(original.forecasts, restored.forecasts);
+  for (const h of [1, 2]) {
+    const plan = (batch: typeof original.forecasts) => planPassage(grid, {
+      weather: "forecast", batch, now: b.now(), departure: { utc: new Date(b.now() - 1000 + h * 3600000).toISOString() },
+      propulsion: { kind: "fixed", motorKn: 5 }, windLimit: 30, waveLimit: 2,
+    });
+    const first = await plan(original.forecasts), next = await plan(restored.forecasts);
+    assert.ok(first.weatherUsed && next.weatherUsed);
+    assert.deepEqual(next.route, first.route);
+    assert.equal(restored.report(next.route, next.plan.replay, Date.parse(next.midnightUtc), b.now()).kind, "forecast");
+  }
+  assert.equal(costs.length, 2);
+  records.delete(original.acquisitionId!);
+  assert.equal((await offline(points, false, false, signal)).forecasts.length, 0);
+  assert.equal(costs.length, 2);
+});
+
+test("invalid saved evidence, stale times and unsupported layers fail closed with no debit", async () => {
+  const { opts, b, costs, records } = cachedDesktop();
+  const a = points.slice(0, 6);
+  await desktopWeather(opts)(a, false, false, signal);
+  const offline = desktopWeather({ ...opts, consent: () => false });
+  assert.equal((await offline(a, true, false, signal)).forecasts.length, 0);
+  const row = [...records.values()][0], original = row.raw;
+  for (const corrupt of [
+    (d: any) => { d.wind[1].location_id = 0; },
+    (d: any) => { delete d.waves[0].hourly.wave_period; },
+    (d: any) => { delete d.wind[2].hourly.wind_direction_10m; },
+    (d: any) => { d.retrieved += 1; },
+    (d: any) => { d.windSource += "&other=1"; },
+    (d: any) => { d.wind[0].run_id = "A"; d.wind[1].run_id = "B"; },
+    (d: any) => { d.simulated = true; },
+    (d: any) => { d.wind[0].hourly.time[0] -= 3600; },
+  ]) {
+    const envelope = JSON.parse(original), primary = JSON.parse(envelope.primary);
+    corrupt(primary);
+    envelope.primary = JSON.stringify(primary);
+    row.raw = JSON.stringify(envelope);
+    assert.equal((await offline(a, false, false, signal)).forecasts.length, 0);
+  }
+  row.raw = original;
+  b.advance(cacheAge);
+  const expired = await offline(a, false, false, signal);
+  assert.match(expired.diagnostic!, /expired/);
+  assert.equal(costs.length, 1);
+});
+
+test("eviction is bounded, storage failure keeps the last good record and refresh bypasses cache", async () => {
+  const { opts, b, records, costs, message } = cachedDesktop();
+  const original = await desktopWeather(opts)(points, false, false, signal);
+  const raw = [...records.values()][0].raw;
+  const rows = Array.from({ length: limits.count }, (_, i) => ({ id: String(i), used: i,
+    retrieved: b.now() - (i === 3 ? cacheAge : 0), raw }));
+  assert.deepEqual(evictions(rows, { ...rows[0], used: b.now() }), ["3"]);
+  b.advance(1000);
+  const revision = await original.refreshForReview!(signal);
+  assert.equal(revision.forecasts[0].retrieved, b.now());
+  assert.equal(records.size, 1);
+  assert.equal(costs[1], points.length * 2);
+  opts.archive.add = async () => { throw Error("quota"); };
+  const retry = await desktopWeather({ ...opts, fresh: () => true })(points, false, false, signal);
+  assert.ok(retry.forecasts.length);
+  assert.match(message(), /not saved/);
+  assert.equal([...records.values()][0].raw, raw);
+});
+
+test("read-only allowance distinguishes binding windows and provider cooldown with no reservation", async () => {
+  const now = Date.UTC(2026, 11, 19);
+  const state = { history: [{ at: now, units: 405 }], blockedUntil: now + 3600000 };
+  const before = structuredClone(state);
+  const info = quote(state, now, 195);
+  assert.equal(info.allowances[0].remaining, 194);
+  assert.deepEqual(info.binding, ["minute"]);
+  assert.equal(info.admissibleAt, state.blockedUntil);
+  assert.equal(info.allowances[0].until, now + 85000);
+  const text = await budgetText(195, signal, async (_, init) => {
+    assert.equal(new Headers(init!.headers).get("X-Weather-Units"), "0");
+    return Response.json(info);
+  });
+  assert.match(text, /Provider backoff/);
+  assert.match(text, /Local quota blocked/);
+  assert.deepEqual(state, before);
+  assert.throws(() => quote(state, now - 1, 195));
+});
+
+test("missing pair only uses two requests with explicit matching runs, never substitutes a full download", async () => {
+  for (const run of ["matching", "unknown", "changed", "too late"]) {
+    const { opts, b, records, costs, urls } = cachedDesktop();
+    opts.archive.supplement = async (id, before, raw) => {
+      assert.equal(records.get(id)?.raw, before);
+      records.get(id)!.raw = raw;
+    };
+    const transport = opts.request;
+    let supplement = false;
+    opts.request = async (url, init) => {
+      const cells = await (await transport(url, init)).json();
+      if (run !== "unknown") for (const cell of cells)
+        cell.model_run = (String(url).includes("marine-api") ? "wave-" : "wind-") + (supplement && run === "changed" ? "2" : "1");
+      return Response.json(cells);
+    };
+    const a = points.slice(0, 15);
+    const original = await desktopWeather(opts)(a, false, false, signal, true);
+    assert.equal(urls.length, 2);
+    const record = records.get(original.acquisitionId!)!;
+    const before = record.raw;
+    supplement = true;
+    b.advance(run === "too late" ? 12001 : 1000);
+    const next = await desktopWeather({ ...opts, supplement: () => original.acquisitionId })(a, false, false, signal);
+    const eligible = run === "matching" || run === "changed";
+    assert.equal(urls.length, eligible ? 4 : 2);
+    assert.ok(urls.slice(2).every(url => url.includes("forecast_days=2")));
+    assert.deepEqual(costs, eligible ? [30, 30] : [30]);
+    if (run === "matching") {
+      assert.equal(next.forecasts[0].retrieved, original.forecasts[0].retrieved);
+      assert.equal(JSON.parse(record.raw).primary, JSON.parse(before).primary);
+      assert.equal(JSON.parse(record.raw).candidate.retrieved, b.now());
+    } else {
+      assert.equal(next.forecasts.length, 0);
+      assert.equal(record.raw, before);
+    }
+  }
+});
+
+test("planner shows coverage, replay eligibility and local allowance without a provider request", async () => {
+  const { opts, b, costs, urls } = cachedDesktop();
+  const a = points.slice(0, 15);
+  await desktopWeather(opts)(a, false, false, signal);
+  const calls = urls.length;
+  const { document } = parseHTML("<html></html>");
+  let quotes = 0;
+  const panel = weatherQuote(document, opts.archive, opts.storage, b.now, async (url, init) => {
+    quotes++;
+    assert.equal(url, "/weather-budget");
+    assert.equal(new Headers(init!.headers).get("X-Weather-Quote"), "60");
+    return Response.json(quote({ history: [], blockedUntil: 0 }, b.now(), 60));
+  });
+  try {
+    await panel.show(a, false, false, false);
+    assert.match(panel.panel.textContent!, /Cache hit · 15\/15/);
+    assert.match(panel.panel.textContent!, /0 units.*60 estimated units/);
+    assert.match(panel.panel.textContent!, /minute 599/);
+    assert.equal(panel.pair.hidden, true);
+    assert.equal(quotes, 1);
+    assert.equal(costs.length, 1);
+    assert.equal(urls.length, calls);
+  } finally { panel.reset(); }
+});
+
+function observedDesktop() {
+  const { opts, urls } = cachedDesktop();
+  const file = join(mkdtempSync(join(tmpdir(), "observed-weather-")), "test.json");
+  const controller = weatherBudget(file);
+  const env = { ...opts, budget: async (units: number, cooldown: number, _: unknown, id?: string) =>
+    controller(units, cooldown, false, id), record: async (event: Activity) => controller.record(event) };
+  return { env, urls, controller, file, report: () => weatherBudget(file)(0,0,"usage") };
+}
+
+test("actual transport, ensemble weight, cache savings and missing historical outcomes survive restart", async () => {
+  const { env, urls, report, controller, file } = observedDesktop();
+  controller(40);
+  await desktopWeather(env)(points,true,true,signal);
+  const before = readFileSync(file, "utf8");
+  await desktopWeather(env)(points,true,true,signal);
+  await desktopWeather({ ...env, consent: () => false })(points.map(p => ({ ...p, latitude: 10 })),true,false,signal);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(urls.length, 6);
+  const data = report();
+  const find = (key: string) => data.recent.find((r: Activity) => r.outcome === key);
+  assert.equal(find("unknown").reserved, 40);
+  assert.equal(find("download").reserved, 273);
+  assert.equal(find("download").dispatched, 273);
+  assert.equal(find("download").requests.length, 6);
+  assert.equal(find("cache").estimated, 273);
+  assert.equal(find("cache").reserved, 0);
+  assert.equal(find("miss").dispatched, 0);
+  assert.equal(readFileSync(file, "utf8"), before);
+  const { document } = parseHTML("<html></html>");
+  const panel = usagePanel(document, async () => data);
+  panel.querySelector("button")!.click();
+  await Promise.resolve();
+  assert.match(panel.textContent!, /40 reserved units have unknown/);
+  assert.match(panel.textContent!, /273 units/);
+  assert.match(panel.textContent!, /Ensemble 2xx/);
+  assert.equal(panel.querySelectorAll("tbody tr").length, 4);
+  writeFileSync(file + ".usage.json", "bad");
+  assert.equal(report().unavailable, true);
+  assert.equal(report().recent.length, 2);
+  assert.equal(report().allowances[0].remaining, 286);
+});
+
+test("rejected 2xx data never claims success or counts unsent replay calls, no quota refund", async () => {
+  const { env, report } = observedDesktop();
+  await desktopWeather({ ...env, request: async () => Response.json([]) })(points,true,false,signal);
+  await new Promise(resolve => setImmediate(resolve));
+  const row = report().recent[0];
+  assert.equal(row.outcome, "failed");
+  assert.equal(row.reserved, 105);
+  assert.equal(row.dispatched, 63);
+  assert.deepEqual(row.requests.map((r: {status:string}) => r.status), ["ok","ok","ok"]);
+});
+
+test("rate limit and failed fetches are observed, subsequent refusal does not dispatch", async () => {
+  const { env, report } = observedDesktop();
+  const load = desktopWeather({ ...env, request: async url => {
+    if (String(url).includes("marine")) throw Error("offline");
+    return new Response(null, {status:429});
+  } });
+  await load(points,false,false,signal,true);
+  await load(points,false,false,signal,true);
+  await new Promise(resolve => setImmediate(resolve));
+  const rows = report().recent;
+  assert.equal(rows.length, 2);
+  assert.equal(rows.find((r: Activity) => r.outcome === "denied").reserved, 0);
+  const failed = rows.find((r: Activity) => r.outcome === "failed");
+  assert.equal(failed.dispatched, 42);
+  assert.deepEqual(failed.requests.map((r: {status:string}) => r.status).sort(), ["limited","network"]);
+  assert.ok(report().providerUntil);
 });

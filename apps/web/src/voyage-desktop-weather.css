@@ -29,3 +29,25 @@ html[data-desktop-weather] #app > header { display: block; color: #172436; backg
   .desktop-review table { font-size: .8rem; table-layout: fixed; overflow-wrap: anywhere; }
   .desktop-review :is(th, td) { padding: .3rem .1rem; }
 }
+
+.desktop-quote { padding: .8rem 1rem; margin-block: .6rem; border: 1px solid var(--line); border-radius: .65rem; background: var(--bg-raise); line-height: 1.45; }
+.desktop-quote p { margin: .35rem 0; font-size: .9rem; }
+.desktop-quote select { max-width: 100%; }
+.desktop-quote small { color: var(--muted); }
+.desktop-quote [hidden], .desktop-quote[hidden] { display: none; }
+
+.weather-usage { margin-block: .6rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .65rem; font-variant-numeric: tabular-nums; }
+.weather-usage summary { color: var(--sail); font-weight: 700; cursor: pointer; }
+.weather-usage button { float: right; margin-top: .35rem; padding: .35rem .7rem; }
+.weather-usage p { margin: .55rem 0; line-height: 1.5; }
+.weather-usage dl { clear: both; display: grid; grid-template-columns: repeat(4, 1fr); gap: .25rem .75rem; }
+.weather-usage dt { grid-row: 1; color: var(--muted); }
+.weather-usage dd { margin: 0; font-size: 1.25rem; font-weight: 700; }
+.weather-usage .usage-scroll { max-height: 18rem; overflow: auto; }
+.weather-usage table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.weather-usage :is(th,td) { text-align: left; padding: .45rem; border-bottom: 1px solid var(--line); }
+.weather-usage th { position: sticky; top: 0; background: var(--bg); }
+@media(max-width: 42rem) {
+  .weather-usage dl { grid-template-columns: repeat(2, 1fr); }
+  .weather-usage dt:nth-of-type(n+3) { grid-row: 3; }
+}

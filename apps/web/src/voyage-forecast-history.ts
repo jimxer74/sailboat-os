@@ -9,6 +9,8 @@ export const historyLimits = { revisions: 5, notRetained: 5 } as const;
 type Entry = {
   retrieved: number;
   source: Revision["source"];
+  acquisitionId?: string;
+  persistence?: string;
   /** Baseline replay of the selected passage. Absent when this forecast cannot be replayed for it. */
   row?: Review["next"];
 };
@@ -22,7 +24,7 @@ export type HistoryReport =
 type Store = {
   /** Identity only. Plan values are always read from the selected passage. */
   plan: PlannerWeather;
-  revisions: Revision[];
+  revisions: (Revision & Pick<Entry, "acquisitionId" | "persistence">)[];
   dropped: number;
   newest: number;
   notRetained: { at: number; reason: string }[];
@@ -89,10 +91,25 @@ export function forecastHistory(options: () => (Passage | undefined)[], now: () 
       kept.notRetained.push({ at: time, reason });
       if (kept.notRetained.length > historyLimits.notRetained) { kept.notRetained.shift(); kept.omitted++; }
     } else {
+
       kept.newest = result!.forecasts[0].retrieved;
       // Deterministic layers only. Ensemble members and loader closures are not kept alive.
-      kept.revisions.push({ source: result!.source, forecasts: result!.forecasts.map(
-        ({ retrieved, wind, waves, current, gust }) => ({ retrieved, wind, waves, current, gust })) });
+      const revision: Store["revisions"][number] = { source: result!.source, forecasts: result!.forecasts.map(
+        ({ retrieved, wind, waves, current, gust }) => ({ retrieved, wind, waves, current, gust })) };
+      kept.revisions.push(revision);
+      // Persist only after the existing assessment accepts this revision.
+      if (result?.retainRevision) {
+        const accepted = result;
+        revision.persistence = "Saving…";
+        void result.retainRevision().then(() => {
+          revision.acquisitionId = accepted.acquisitionId;
+          revision.persistence = "Added to weather cache";
+        }, () => { revision.persistence = "Session only · storage unavailable"; }).then(() => {
+          if (store !== kept || !kept.revisions.includes(revision)) return;
+          version++;
+          for (const run of listeners) run();
+        });
+      }
       if (kept.revisions.length > historyLimits.revisions) { kept.revisions.shift(); kept.dropped++; }
     }
     version++;
@@ -142,10 +159,11 @@ export function forecastHistory(options: () => (Passage | undefined)[], now: () 
     if (!baseline.prior) return stop("unavailable", baseline.reason);
     track(kept, passage, time);
     return {
-      status: "ready", plan: { retrieved, source: weather.source, row: baseline.prior },
+      status: "ready", plan: { retrieved, source: weather.source, acquisitionId: weather.acquisitionId, row: baseline.prior },
       later: kept.revisions.map(revision => {
         const { status, reason, next } = reassessPassage(passage, revision, time);
-        return { retrieved: revision.forecasts[0].retrieved, source: revision.source, row: next, status, reason };
+        return { retrieved: revision.forecasts[0].retrieved, source: revision.source,
+          acquisitionId: revision.acquisitionId, persistence: revision.persistence, row: next, status, reason };
       }),
       dropped: kept.dropped, notRetained: [...kept.notRetained], omitted: kept.omitted, outstanding: outstanding(),
       until: Math.min(leave + 1, retrieved + cacheAge),

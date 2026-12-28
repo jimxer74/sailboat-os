@@ -16,7 +16,7 @@ import { defaultResultsDeps, renderResultsStep } from "../src/voyage-wizard-resu
 const grid = await corridor({ latitude: 38.4, longitude: 18.8 }, { latitude: 38.72, longitude: 19.2 });
 const minute = 60000;
 
-async function setup({ local = "2026-12-22T02:00", localEnd = "", rough = false } = {}) {
+async function setup({ local = "2026-12-22T02:00", localEnd = "", rough = false } = {}, archive?: import("../src/voyage-weather-cache.ts").Archive) {
   const b = bench(), saved = new Map<string, string>();
   const { document } = parseHTML("<html></html>");
   const sky = { wind: 10, gust: 18, wave: 1, missingGust: false };
@@ -24,7 +24,7 @@ async function setup({ local = "2026-12-22T02:00", localEnd = "", rough = false 
   // What the wrapped loader hands back, to compare with what callers of the wrapper receive.
   const originals: Promise<PlannerWeather>[] = [];
   const load = desktopWeather({
-    experimentalGusts: true, now: b.now, consent: () => true, note() {}, budget: async () => quota,
+    archive, experimentalGusts: true, now: b.now, consent: () => true, note() {}, budget: async () => quota,
     storage: { getItem: key => saved.get(key) ?? null, setItem: (key, value) => { saved.set(key, value); } },
     request: async (url, init) => {
       const cells = await (await b.request(url, init)).json();
@@ -306,4 +306,28 @@ test("the wrapper returns the original result, never refreshes by itself, and fe
   // A loader without a review refresh passes straight through.
   const plain = { forecasts: [], source: "primary", report: () => ({ kind: "unavailable", reason: "missing" }) } as PlannerWeather;
   assert.equal(await forecastHistory(() => [], b.now).wrap(async () => plain)([], false, false, new AbortController().signal), plain);
+});
+
+test("accepted refresh shares an immutable offline acquisition with history, rejected refresh saves nothing", async () => {
+  const rows: import("../src/voyage-weather-cache.ts").Snapshot[] = [];
+  let denied = false;
+  const { ready, refresh, passage, b } = await setup({}, {
+    list: async () => rows, touch: async () => {},
+    add: async row => { if (denied) throw Error("quota"); rows.push(row); },
+  });
+  assert.equal(rows.length, 1);
+  const original = rows[0].raw;
+  await refresh({}, 0);
+  assert.equal(rows.length, 1);
+  await refresh({ wind: 14 });
+  const later = ready().later;
+  assert.equal(rows.length, 2);
+  assert.equal(later[0].acquisitionId, rows[1].id);
+  assert.equal(ready().plan.acquisitionId, passage.weather.acquisitionId);
+  assert.equal(JSON.parse(JSON.parse(rows[1].raw).primary).retrieved, b.now());
+  denied = true;
+  await refresh({ wind: 17 });
+  assert.match(ready().later[1].persistence!, /Session only/);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].raw, original);
 });

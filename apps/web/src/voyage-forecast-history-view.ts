@@ -67,7 +67,8 @@ export function renderForecastHistory(doc: Document, body: HTMLElement, passage:
       if (note) add(element, "span", note);
     };
     cell(i ? "Revision " + (report.dropped + i) : "Plan forecast", undefined,
-      "Retrieved " + utc(entry.retrieved, 19) + " · " + age(now - entry.retrieved) + " · " + sources[entry.source]);
+      "Retrieved " + utc(entry.retrieved, 19) + " · " + age(now - entry.retrieved) + " · " + sources[entry.source] +
+      (entry.persistence ? " · " + entry.persistence : "") + (entry.acquisitionId ? " · " + entry.acquisitionId.slice(0, 8) : ""));
     // The revision before the oldest kept one is gone once any were dropped.
     const previous = i === 1 && report.dropped ? undefined : entries[i - 1]?.row;
     for (const { name, digits, unit, value, text } of columns) {

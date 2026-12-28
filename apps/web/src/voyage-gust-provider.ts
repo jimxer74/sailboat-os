@@ -1,6 +1,6 @@
 import { maxSections } from "./voyage-detour";
 import {
-  bindExpectedGustBatch, cacheAge, candidateGustSources, forecastSources, hour, parseBatch, parseDesktopGustBatch, type Forecast, type Point,
+  bindExpectedGustBatch, compatibleRuns, cacheAge, candidateGustSources, forecastSources, hour, parseBatch, parseDesktopGustBatch, type Forecast, type Point,
 } from "./ionian-forecast";
 import { matchGustInput } from "./voyage-gust-advisory";
 import { assessRouteGustExposure } from "./voyage-gust-exposure";
@@ -186,6 +186,36 @@ function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["sou
       }
     },
   };
+}
+
+// Independently acquired replay layers require explicit per-model run IDs on
+// every cell, in addition to the existing 12 second and value-by-value checks.
+export function knownCohort(count: number, ...layers: unknown[]) {
+  return compatibleRuns(count, ...layers) && layers.every(layer => Array.isArray(layer) &&
+    layer.every(cell => typeof (cell.model_run ?? cell.run_id ?? cell.runId) === "string"));
+}
+
+export async function addReplayPair(raw: string, points: Point[], currents: boolean, ensemble: boolean,
+    now: () => number, fetcher: typeof fetch, signal: AbortSignal) {
+  const saved = JSON.parse(raw);
+  if (saved.key !== JSON.stringify([points, currents, ensemble]) || saved.candidate ||
+      saved.origin !== "open-meteo/icon_global/v1" || points.length > maxCells) throw Error("Ineligible acquisition");
+  const original = JSON.parse(saved.primary);
+  const primary = primaryBatch(original, points, currents, ensemble, now(), true, true);
+  if (now() - original.retrieved > 12000 || !knownCohort(points.length, original.wind) ||
+      !knownCohort(points.length, original.waves)) throw Error("Replay pairing window or run unavailable");
+  const urls = candidateGustSources(points, 2);
+  const request = boundedFetch(fetcher, new Map([[urls.wind, MiB], [urls.waves, MiB]]), signal, () => {});
+  const timeout = AbortSignal.timeout(12000);
+  const get = async (url: string) => (await request(url, { signal: timeout })).json();
+  const [wind, waves] = await Promise.all([get(urls.wind), get(urls.waves)]);
+  signal.throwIfAborted();
+  const sidecar = { windSource: urls.wind, waveSource: urls.waves, retrieved: now(), wind, waves };
+  const input = bind(sidecar, points, primary, now(), true);
+  if (!input || !knownCohort(points.length, original.wind, wind) || !knownCohort(points.length, original.waves, waves))
+    throw Error("Incompatible replay acquisition");
+  return { raw: JSON.stringify({ ...saved, candidate: sidecar }),
+    weather: paired(primary.forecasts, input, "cached", true) };
 }
 
 /** Internal provider adapter. Only the gated planner entry chooses a transport. */
