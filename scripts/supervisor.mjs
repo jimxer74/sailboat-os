@@ -219,7 +219,8 @@ export function stackSpecs(root, env = process.env) {
         AWA_CONFIG_FILE: path.join(dataDir, "awa-alarm.json"),
         WIND_SPEED_ALARM_CONFIG_FILE: path.join(dataDir, "wind-speed-alarm.json"),
         AIS_ALARM_CONFIG_FILE: path.join(dataDir, "ais-alarm.json"),
-        ALARM_SOUND_CONFIG_FILE: path.join(dataDir, "alarm-sound.json"),
+        // One file per source: silencing the simulation must never silence live alarms.
+        ALARM_SOUND_CONFIG_FILE: path.join(dataDir, `alarm-sound-${mode}.json`),
         AUTOPILOT_OVERLOAD_CONFIG_FILE: path.join(dataDir, "autopilot-overload.json"),
         SIMULATED: simulated ? "1" : "0",
         QUEUE_PATH: path.join(dataDir, "ntfy-queue.jsonl"),

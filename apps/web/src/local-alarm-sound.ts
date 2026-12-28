@@ -9,7 +9,7 @@ export type LocalAlarmSound = {
   volumePercent: number | null;
   checkedAt: string | null;
   failure: string | null;
-  last: { at: string; severity: "warning" | "alarm"; test: boolean; ok: boolean } | null;
+  last: { at: string; severity: "warning" | "alarm"; test: boolean; ok: boolean; confirmed?: boolean } | null;
 };
 type FetchLike = (url: string, init?: { method: string; headers?: Record<string, string>; body?: string }) => Promise<{ ok: boolean; json(): Promise<unknown> }>;
 
@@ -29,11 +29,11 @@ export function soundStatusText(sound: LocalAlarmSound | undefined): string {
   if (problem) parts.push(problem);
   else if (!sound.enabled) parts.push(sound.output === "unavailable" ? sound.detail ?? "Not available." : "Off. The boat computer stays silent when an alarm starts.");
   else if (sound.output === "ready") {
-    parts.push("On. Sound output found" + (sound.volumePercent === null ? "" : ", volume " + sound.volumePercent + " %") + ".");
+    parts.push("On. Sound output found" + (sound.volumePercent === null ? ", volume unknown" : ", volume " + sound.volumePercent + " %") + ".");
   } else parts.push("On. Checking the sound output…");
   if (sound.last) {
     const time = new Date(sound.last.at).toLocaleTimeString("en-GB", { hour12: false });
-    parts.push("Last " + (sound.last.test ? "test " : "") + sound.last.severity + " tone " + time + ": " + (sound.last.ok ? "played." : "not heard at the output."));
+    parts.push("Last " + (sound.last.test ? "test " : "") + sound.last.severity + " tone " + time + ": " + (!sound.last.ok ? "not heard at the output." : sound.last.confirmed === false ? "played, but not confirmed at the output." : "played."));
     if (!problem && sound.failure) parts.push(sound.failure);
   }
   return parts.join(" ");

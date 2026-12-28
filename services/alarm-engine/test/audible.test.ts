@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter, once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -176,8 +176,11 @@ test("setting: survives a restart, and an unreadable file uses the default", (t)
   assert.equal(loadAlarmSoundFile(file, true), true);
   saveAlarmSoundFile(file, false);
   assert.equal(loadAlarmSoundFile(file, true), false);
+  assert.deepEqual(readdirSync(join(dir, "a")), ["alarm-sound.json"]);
+  const logged = t.mock.method(console, "error", () => {});
   writeFileSync(file, "{broken");
   assert.equal(loadAlarmSoundFile(file, true), true);
+  assert.equal(logged.mock.callCount(), 1);
 });
 
 test("tones: valid sound files, different for each severity, without clipping", () => {
@@ -220,9 +223,39 @@ test("helper: a crash, silence or nonsense is a failure, and the next command st
   assert.deepEqual(await player.play("alarm"), { ok: false, detail: "The sound helper did not answer." });
   assert.equal(started[0]!.killed, true);
   assert.match(((await player.probe()) as { detail: string }).detail, /unreadable/);
-  started[1]!.emit("exit", 1);
+  assert.equal(started[1]!.killed, true, "a helper that talks nonsense is not kept");
   assert.deepEqual(await player.play("alarm"), { ok: true, volume: 0.4, muted: false, peak: 0.2 });
   assert.equal(started.length, 3);
+});
+
+test("helper: a slow start has one time limit, and a helper that takes no more input is replaced", async () => {
+  let starts = 0;
+  const slow = new HelperPlayer(() => {
+    starts++;
+    const child = helper(() => null);
+    child.stdin.on("data", () => setTimeout(() => child.stdout.write('{"ok":true}\n'), 60));
+    return child as unknown as ChildProcess;
+  }, { startMs: 100, commandMs: 1_000 });
+  assert.deepEqual(await slow.play("alarm"), { ok: false, detail: "The sound helper did not answer." });
+  const good = '{"ok":true,"volume":0.4,"muted":false,"peak":0.2}';
+  const children: ReturnType<typeof helper>[] = [];
+  const player = new HelperPlayer(() => { children.push(helper(() => good)); return children.at(-1) as unknown as ChildProcess; }, { startMs: 500, commandMs: 500 });
+  assert.equal((await player.play("alarm")).ok, true);
+  children[0]!.stdin.end();
+  assert.equal((await player.play("alarm")).ok, false);
+  assert.equal(children[0]!.killed, true);
+  assert.equal((await player.play("alarm")).ok, true);
+  assert.deepEqual([starts, children.length], [1, 2]);
+});
+
+test("an unreadable output level still sounds the alarm, but is not reported as confirmed", async () => {
+  const r = rig();
+  r.player.result = { ok: true, volume: null, muted: null, peak: null };
+  r.audible.sync([bilge()]);
+  await settle();
+  assert.deepEqual(r.played, ["alarm"]);
+  const { last, failure, volumePercent } = r.audible.status();
+  assert.deepEqual([last!.ok, last!.confirmed, failure, volumePercent], [true, false, null, null]);
 });
 
 test("API: status in the app state, checked input, saved before it takes effect", async (t) => {
