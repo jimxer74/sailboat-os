@@ -34,7 +34,13 @@ export function weatherBudget(file) {
     }
     return reason;
   };
-  return Object.assign(budget, { record: input => log.record(input, started + Math.floor(performance.now() - base)) });
+  const now = () => started + Math.floor(performance.now() - base);
+  return Object.assign(budget, { record: input => log.record(input, now()),
+    // A receipt already debited, in this process or before a restart. Fails closed on a damaged ledger.
+    known(id) {
+      try { return JSON.parse(readFileSync(file, "utf8")).history.some(row => row.id === id); }
+      catch (error) { if (error.code === "ENOENT") return false; throw error; }
+    } });
 }
 
 export function reserve(state, now, units, cooldown = 0) {

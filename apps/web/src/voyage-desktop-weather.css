@@ -51,3 +51,16 @@ html[data-desktop-weather] #app > header { display: block; color: #172436; backg
   .weather-usage dl { grid-template-columns: repeat(2, 1fr); }
   .weather-usage dt:nth-of-type(n+3) { grid-row: 3; }
 }
+
+.weather-access { margin-block: .6rem; padding: .6rem .9rem; border: 1px solid var(--line); border-radius: .65rem; line-height: 1.5; }
+.weather-access summary { min-height: 1.75rem; color: var(--sail); font-weight: 700; cursor: pointer; }
+.weather-access p { margin: .5rem 0; overflow-wrap: anywhere; }
+.weather-access p:empty { display: none; }
+.weather-access button { min-height: 44px; margin: .3rem .5rem .3rem 0; padding: .4rem .9rem; }
+.weather-access label { display: block; margin: .5rem 0; }
+.weather-access input:not([type=checkbox]) { width: 10ch; min-height: 44px; font-size: 1.25rem; letter-spacing: .1em; }
+.weather-access input[type=checkbox] { width: 1.25rem; height: 1.25rem; vertical-align: middle; }
+.weather-access code { display: block; font-size: 2rem; font-weight: 700; letter-spacing: .12em; }
+.weather-access ul { margin: .4rem 0; padding-inline-start: 1.2rem; }
+.weather-access, .weather-usage { grid-column: 1 / -1; min-width: 0; margin-block: 0; }
+.weather-usage[hidden] { display: none; }

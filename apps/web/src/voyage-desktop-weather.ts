@@ -19,6 +19,8 @@ export async function desktopBudget(units: number, cooldown: number, signal?: Ab
 
 type DesktopEnv = {
   record?: (event: Activity) => Promise<void>;
+  /** Receipt chosen by the caller, so a repeated request finds its own reservation. */
+  activityId?: string;
   experimentalGusts?: boolean;
   archive?: Archive;
   selection?: () => string | undefined;
@@ -32,7 +34,7 @@ type DesktopEnv = {
 
 export function desktopWeather(env: DesktopEnv): WeatherLoader {
   return async (...args) => {
-    const observation = env.record ? new Observation() : undefined;
+    const observation = env.record ? new Observation(env.activityId) : undefined;
     try {
       return await loadDesktop(env, observation)(...args);
     } finally {

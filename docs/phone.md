@@ -65,6 +65,15 @@ Chrome on Android trusts a CA you install as a user credential for pages you ope
 
 A certificate warning you click through is not a secure context. The service worker and the install button stay unavailable until the CA is trusted.
 
+### Voyage weather on the phone
+
+Windows playback only. The phone uses forecasts saved on the PC, once you have paired it:
+
+1. On the PC, open Voyage planner → **Phone access**. Tick downloads only if the phone may spend the shared allowance. Press **Create pairing code**.
+2. On the phone, open the Voyage planner at the address shown and enter the code.
+
+Remove a phone under **Phone access** on the PC. Prefer the HTTPS address: on plain HTTP another device on the Wi-Fi may be able to intercept the phone's key.
+
 ## 5. ntfy on the boat computer
 
 The alarm engine already queues notifications when the notifier is down, and it keeps doing that. Two things changed:

@@ -3,6 +3,7 @@ import { createServer, request as httpRequest } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import path from "node:path";
 import { weatherBudget } from "./weather-budget.mjs";
+import { weatherService } from "./weather-service.mjs";
 import { parseByteRange } from "./byte-range.mjs";
 import { isRecorderApi } from "./recorder-route.mjs";
 import { recorderEnabled } from "./supervisor.mjs";
@@ -21,7 +22,9 @@ const port = Number(process.env.WEB_PORT ?? 8080);
 const httpsPort = Number(process.env.WEB_HTTPS_PORT ?? 8443);
 const desktopWeather = process.argv.includes("--weather");
 const serviceWeather = process.env.WINDOWS_DEV_WEATHER === "1";
-const reserveWeather = (desktopWeather || serviceWeather) && weatherBudget(path.resolve(process.env.WEATHER_DATA_DIR || "data", "desktop-weather-budget.json"));
+const weatherDir = path.resolve(process.env.WEATHER_DATA_DIR || "data");
+// Only the older standalone --weather trial still downloads in the browser.
+const reserveWeather = desktopWeather && weatherBudget(path.join(weatherDir, "desktop-weather-budget.json"));
 const host = desktopWeather ? "127.0.0.1" : process.env.WEB_HOST || "::";
 const apiPort = Number(process.env.API_PORT ?? 8787);
 const recorderPort = Number(process.env.RECORDER_PORT ?? 8790);
@@ -52,20 +55,26 @@ const MIME = {
   ".pmtiles": "application/octet-stream",
 };
 
+const voyageWeather = weatherService({ enabled: serviceWeather && !desktopWeather, dataDir: weatherDir,
+  port: () => server.address().port, httpsPort: tlsCert && tlsKey && existsSync(tlsCert) && existsSync(tlsKey) ? httpsPort : 0 });
+
 const server = createServer((request, response) => {
   const url = request.url ?? "/";
   const pathname = url.split("?")[0];
+  if (!desktopWeather && voyageWeather(request, response)) return;
+  // An app cached before the shared service existed must not download on its own. This stops it.
+  if (url === "/weather-budget" && serviceWeather && !desktopWeather)
+    return response.writeHead(410, { "cache-control": "no-store" }).end();
   if (url === "/weather-budget") {
     const { remoteAddress, localPort, encrypted } = request.socket;
     const local = ["127.0.0.1", "::ffff:127.0.0.1", "::1"].includes(remoteAddress);
     const authority = request.headers.host;
     const scheme = encrypted ? "https://" : "http://";
-    const names = desktopWeather ? ["127.0.0.1"] : ["127.0.0.1", "localhost", "[::1]"];
+    const names = ["127.0.0.1"];
     response.setHeader("cache-control", "no-store");
     if (!reserveWeather || !local || !names.some(name => authority === name + ":" + localPort) ||
         request.headers["service-worker"] || (request.headers.origin && request.headers.origin !== scheme + authority))
       return response.writeHead(403).end();
-    if (request.method === "GET" && !desktopWeather) return response.writeHead(204).end();
     if (request.method !== "POST" || request.headers.origin !== scheme + authority ||
         !/^\d{1,5}$/.test(request.headers["x-weather-units"]) || !/^\d{1,15}$/.test(request.headers["x-weather-until"]))
       return response.writeHead(403).end();

@@ -7,8 +7,9 @@ import { tmpdir } from "node:os";
 import { weatherBudget } from "../scripts/weather-budget.mjs";
 import { resolve } from "node:path";
 
-test("full service shares the weather budget only in local Windows development", { timeout: 15000 }, async t => {
+test("full service offers shared weather only in Windows playback and retires the old endpoint", { timeout: 30000 }, async t => {
   const dir = mkdtempSync(resolve(tmpdir(), "service-weather-"));
+  weatherBudget(resolve(dir, "desktop-weather-budget.json"))(300);
   for (const enabled of ["0", "1"]) {
     const child = spawn(process.execPath, ["scripts/serve.mjs"], {
       windowsHide: true, env: { ...process.env, WEB_PORT: "0", WEB_HOST: "127.0.0.1", WEB_DIST: resolve("apps/web"),
@@ -19,39 +20,25 @@ test("full service shares the weather budget only in local Windows development",
     const port = String(message).match(/localhost:(\d+)/)?.[1];
     assert.ok(port);
     const origin = "http://127.0.0.1:" + port;
-    const url = origin + "/weather-budget";
-    const id = crypto.randomUUID();
-    const post = (site?: string, receipt = id) => fetch(url, { method: "POST",
-      headers: { ...(site ? { Origin: site } : {}), "X-Weather-Id": receipt, "X-Weather-Units": "300", "X-Weather-Until": "0" } });
-    assert.equal((await fetch(url)).status, enabled === "1" ? 204 : 403);
-    const inspect = (site: string) => fetch(url, { method: "POST", headers: {
-      Origin: site, "X-Weather-Units": "0", "X-Weather-Until": "0", "X-Weather-Quote": "300",
-    } });
-    assert.equal((await inspect("https://example.org")).status, 403);
-    const status = await inspect(origin);
-    assert.equal(status.status, enabled === "1" ? 200 : 403);
-    if (enabled === "1") assert.equal((await status.json()).allowances[0].remaining, 599);
-    assert.equal((await post()).status, 403);
-    assert.equal((await post("https://example.org")).status, 403);
-    assert.equal((await post(origin)).status, enabled === "1" ? 204 : 403);
-    const usage = (site: string, value = "read") => fetch(url, { method: "POST", headers: {
-      Origin: site, "X-Weather-Units": "0", "X-Weather-Until": "0", "X-Weather-Usage": value,
-    } });
-    assert.equal((await usage("https://example.org")).status, 403);
-    assert.equal((await usage(origin)).status, enabled === "1" ? 200 : 403);
+    const found = await (await fetch(origin + "/voyage-weather/capability")).json();
+    assert.equal(found.service, enabled === "1" ? "playback" : "off");
+    assert.equal(found.download, enabled === "1");
+    const post = (action: string, body: object, site = origin) => fetch(origin + "/voyage-weather/" + action, { method: "POST",
+      headers: { Origin: site, "Content-Type": "application/json", "X-Voyage-Weather": "1" }, body: JSON.stringify(body) });
+    // An app cached before this version stops here instead of downloading on its own.
+    assert.equal((await fetch(origin + "/weather-budget")).status, enabled === "1" ? 410 : 403);
+    const usage = await post("usage", {});
+    assert.equal(usage.status, enabled === "1" ? 200 : 404);
     if (enabled === "1") {
-      const row = { id, kind: "window", points: 30, currents: false, ensemble: true, replay: false,
-        requests: [{ layer: "wind", status: "limited" }], outcome: "failed", url: "private" };
-      assert.equal((await usage(origin, JSON.stringify(row))).status, 204);
-      const report = await (await usage(origin)).json();
+      // Usage recorded before the shared service still counts.
+      const report = await usage.json();
       assert.equal(report.recent[0].reserved, 300);
-      assert.equal(report.recent[0].dispatched, 30);
-      assert.ok(!JSON.stringify(report).includes("private"));
-      assert.equal((await usage(origin, JSON.stringify({ ...row, points: 999 }))).status, 503);
-      assert.deepEqual((await (await inspect(origin)).json()).binding, ["minute"]);
-      assert.equal((await post(origin)).status, 503); // duplicate reservation ID
-      assert.equal((await post(origin, crypto.randomUUID())).status, 429);
-      assert.match(weatherBudget(resolve(dir, "desktop-weather-budget.json"))(300), /limit reached/);
+      assert.equal(report.allowances[0].remaining, 299);
+      assert.equal((await post("usage", {}, "https://example.org")).status, 403);
+      const points = [{ latitude: 38, longitude: 19 }, { latitude: 38.1, longitude: 19 }];
+      const quote = await (await post("quote", { points, currents: false, ensemble: false, window: true })).json();
+      assert.equal(quote.cost.units, 4);
+      assert.equal(quote.coverage.matches.length, 0);
     }
     assert.doesNotMatch(await (await fetch(origin)).text(), /data-desktop-weather/);
   }

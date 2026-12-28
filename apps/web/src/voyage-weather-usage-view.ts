@@ -44,7 +44,7 @@ export function usagePanel(doc: Document, read = readUsage) {
     function line(text: string) {
       const p = doc.createElement("p"); p.textContent = text; body.append(p);
     }
-    line("Local units left · " + data.allowances.map(a => a.window + " " + a.remaining).join(" · "));
+    line("Shared units left · " + data.allowances.map(a => a.window + " " + a.remaining).join(" · "));
     if (data.providerUntil) line("Provider cooldown until " + new Date(data.providerUntil).toLocaleString());
     if (unknown) line(unknown + " reserved units have unknown request outcomes (older or unreported activity).");
     if (data.unavailable || data.truncated) line(data.unavailable ? "Activity log unavailable." : "Activity limited to the last 1,024 reports.");
@@ -78,14 +78,14 @@ export function usagePanel(doc: Document, read = readUsage) {
     if (button.disabled) return;
     button.disabled = true;
     body.replaceChildren();
-    status.textContent = "Reading local activity…";
+    status.textContent = "Reading shared activity…";
     try {
       const data = await read();
       paint(data);
       status.textContent = "Rolling 24 h + 25 s · updated " + new Date(data.now).toLocaleTimeString();
     } catch {
       body.replaceChildren();
-      status.textContent = "Weather usage unavailable. Check the local service and clock.";
+      status.textContent = "Weather usage unavailable. Check SailboatOS and its clock.";
     } finally { button.disabled = false; }
   }
   button.addEventListener("click", update);

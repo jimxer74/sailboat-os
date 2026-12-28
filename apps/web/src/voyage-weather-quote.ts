@@ -1,37 +1,27 @@
-import { cacheAge, type Point } from "./ionian-forecast";
-import { acquisition, lookup, type Archive } from "./voyage-weather-cache";
-
-type Status = { units: number; now: number; providerUntil: number | null; admissibleAt: number | null;
-  allowances: { window: string; remaining: number }[]; binding: string[] };
+import { cacheAge } from "./ionian-forecast";
+import type { Budget, Cost, WeatherRequest } from "./voyage-weather-contract";
+import type { WeatherService } from "./voyage-weather-service";
 
 const stamp = (ms: number) => new Date(ms).toLocaleString(undefined, { timeZoneName: "short" }) +
   " (" + new Date(ms).toISOString() + ")";
 
-export async function budgetText(units: number, signal: AbortSignal, request = fetch) {
-  try {
-    // Zero debit headers also fail closed against an older loopback server.
-    const response = await request("/weather-budget", {
-      method: "POST", mode: "same-origin", credentials: "omit", redirect: "error", cache: "no-store",
-      headers: { "X-Weather-Quote": String(units), "X-Weather-Units": "0", "X-Weather-Until": "0" },
-      signal: AbortSignal.any([signal, AbortSignal.timeout(3000)]),
-    });
-    if (response.status !== 200) throw Error();
-    const status: Status = await response.json();
-    if (status.units !== units || status.allowances.length !== 4 ||
-      !status.allowances.every(a => Number.isSafeInteger(a.remaining) && a.remaining >= 0)) throw Error();
-    const left = status.allowances.map(a => a.window + " " + a.remaining).join(" · ");
-    const reason = [
-      status.providerUntil ? "Provider backoff until " + stamp(status.providerUntil) : "",
-      status.binding.length ? "Local quota blocked · " + status.binding.join(", ") : "",
-      status.admissibleAt === null ? "Too large for one minute" :
-        status.admissibleAt > status.now ? "Earliest retry " + stamp(status.admissibleAt) : "",
-    ].filter(Boolean);
-    return [...reason, "Local units remaining · " + left + ". Rechecked at download."].join(". ");
-  } catch { return "Quota Unknown · local service or clock unavailable. Cached calculations remain free."; }
+export function budgetText(status: Budget | null) {
+  if (!status || !Array.isArray(status.allowances) || status.allowances.length !== 4 ||
+      !status.allowances.every(a => Number.isSafeInteger(a.remaining) && a.remaining >= 0))
+    return "Quota Unknown · service or clock unavailable. Cached calculations remain free.";
+  const left = status.allowances.map(a => a.window + " " + a.remaining).join(" · ");
+  const reason = [
+    status.providerUntil ? "Provider backoff until " + stamp(status.providerUntil) : "",
+    status.binding.length ? "Local quota blocked · " + status.binding.join(", ") : "",
+    status.admissibleAt === null ? "Too large for one minute" :
+      status.admissibleAt > status.now ? "Earliest retry " + stamp(status.admissibleAt) : "",
+  ].filter(Boolean);
+  return [...reason, "Shared units remaining · " + left + ". Rechecked at download."].join(". ");
 }
 
-export function weatherQuote(doc: Document, archive: Archive, storage: Pick<Storage, "getItem">,
-    now = Date.now, request = fetch) {
+/** Cost and saved coverage for one plan, from the shared service. Never requests weather. */
+export function weatherQuote(doc: Document, service: Pick<WeatherService, "now" | "quote">, mayDownload: () => boolean) {
+  const { now } = service;
   const panel = doc.createElement("section");
   panel.className = "desktop-quote";
   panel.innerHTML = '<strong></strong><p></p><label>Saved acquisition <select></select></label>' +
@@ -46,28 +36,30 @@ export function weatherQuote(doc: Document, archive: Archive, storage: Pick<Stor
   panel.append(pair);
   let pending: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let newest = 0;
   function reset() {
     pending?.abort();
     clearTimeout(timer);
     panel.hidden = pair.hidden = true;
     select.replaceChildren();
   }
-  async function show(points: Point[], currents: boolean, ensemble: boolean, window: boolean, requested?: number) {
+  /** Resolves with the server's cost, or undefined when it cannot be shown. */
+  async function show(plan: WeatherRequest, requested?: number): Promise<Cost | undefined> {
     reset();
     pending = new AbortController();
     const signal = pending.signal;
-    const cost = acquisition(points.length, currents, ensemble, window);
+    const { points, currents } = plan;
     panel.hidden = false;
     title.textContent = "Checking stored forecasts…";
-    layers.textContent = [points.length + " points", "5-day wind, direction, experimental gusts, waves and period",
-      currents && "currents", !cost.omitted && ("Wind ensemble " + (cost.ensemble ? "on" : "off") + " (+" + points.length * 8 + " units when on)"), cost.replay && "separate 2-day pair",
-      cost.omitted && "Ensemble omitted to stay below the minute cap"].filter(Boolean).join(" · ");
-    status.textContent = "Cache only · 0 units. Full download · " + cost.units + " estimated units.";
-    budget.textContent = "";
+    layers.textContent = status.textContent = budget.textContent = "";
     select.parentElement!.hidden = true;
     try {
-      const match = await lookup(archive, storage, points, currents, cost.ensemble, window, now(), signal);
+      const { cost, coverage: match, budget: allowance } = await service.quote(plan, signal);
       if (signal.aborted) return;
+      newest = Math.max(0, ...match.matches.filter(hit => !hit.projected).map(hit => hit.retrieved));
+      layers.textContent = [points.length + " points", "5-day wind, direction, experimental gusts, waves and period",
+      currents && "currents", !cost.omitted && ("Wind ensemble " + (cost.ensemble ? "on" : "off") + " (+" + points.length * 8 + " units when on)"), cost.replay && "separate 2-day pair",
+      cost.omitted && "Ensemble omitted to stay below the minute cap"].filter(Boolean).join(" · ");
       const paint = () => {
         const hit = match.matches.find(h => h.id === select.value) ?? match.hit;
         const expired = hit && now() >= hit.retrieved + cacheAge;
@@ -78,8 +70,8 @@ export function weatherQuote(doc: Document, archive: Archive, storage: Pick<Stor
         status.textContent = [hit ? hit.message : match.reason,
           hit && "Retrieved " + stamp(hit.retrieved) + " · expires " + stamp(hit.retrieved + cacheAge),
           "Cache only · 0 units. Full fresh batch · " + cost.units + " estimated units.",
-          hit && "Latest usable sample " + stamp(hit.horizon) + ". Hourly coverage checked during planning.", match.unavailable && "Storage access limited."].filter(Boolean).join(" ");
-        pair.hidden = !hit?.pairUntil || now() >= hit.pairUntil;
+          hit && "Latest usable sample " + stamp(hit.horizon) + ". Hourly coverage checked during planning.", match.unavailable && "Forecast storage on the SailboatOS computer unavailable."].filter(Boolean).join(" ");
+        pair.hidden = !mayDownload() || !hit?.pairUntil || now() >= hit.pairUntil;
         pair.textContent = "Add missing 2-day replay pair and calculate · " + points.length * 2 + " units";
         clearTimeout(timer);
         if (hit && !expired) timer = setTimeout(paint,
@@ -96,12 +88,16 @@ export function weatherQuote(doc: Document, archive: Archive, storage: Pick<Stor
       select.onchange = paint;
       select.parentElement!.hidden = match.matches.length < 2;
       paint();
-      const quote = await budgetText(cost.units, signal, request);
-      if (!signal.aborted) budget.textContent = quote;
-    } catch {
-      if (!signal.aborted) title.textContent = "Cache Unknown · storage or coordinates unavailable";
+      budget.textContent = budgetText(allowance);
+      return cost;
+    } catch (error) {
+      if (signal.aborted) return;
+      title.textContent = "Saved weather Unknown";
+      status.textContent = error instanceof Error ? error.message : "";
     }
   }
   reset();
-  return { panel, pair, show, reset, selection: () => select.value || undefined };
+  return { panel, pair, show, reset, selection: () => select.value || undefined,
+    /** Newest matching forecast shown with the cost, so a newer one from another device is not bought twice. */
+    newest: () => newest };
 }

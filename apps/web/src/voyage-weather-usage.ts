@@ -30,7 +30,7 @@ function layerOf(input: RequestInfo | URL): Call["layer"] {
 // Count fetch attempts and HTTP outcomes independently of forecast validation.
 // A sibling request can still be settling when the loader returns.
 export class Observation {
-  readonly id = crypto.randomUUID();
+  constructor(readonly id: string = crypto.randomUUID()) {}
   plan?: Plan;
   outcome: Activity["outcome"] = "failed";
   private calls: Promise<Call>[] = [];
