@@ -1,12 +1,15 @@
 import { desktopReassessment } from "./voyage-reassessment";
 import { reviewPanel } from "./voyage-reassessment-view";
 import { fiveDayGustPanel } from "./voyage-five-day-gust-replay-view";
+import { forecastHistory } from "./voyage-forecast-history";
+import { forecastHistoryPanel } from "./voyage-forecast-history-view";
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import { attachChartPacks, packsCoveringPoint } from "./sail-map-host";
 import { coastline } from "./voyage-corridor";
 import { desktopBudget, desktopWeather } from "./voyage-desktop-weather";
 import "./voyage-desktop-weather.css";
 import "./voyage-five-day-gust-replay.css";
+import "./voyage-forecast-history.css";
 
 // The full service keeps its usual navigation and chart manager. Detect the
 // local Windows playback service at runtime, even with a cached app shell.
@@ -45,6 +48,8 @@ export function desktopPlanner(fullService = false, enabled = true) {
     deadline = 0;
     review.expire();
     gustReplay.reset();
+    // Past expiry this clears the revisions but keeps known breaches readable.
+    historyPanel.sync();
     wizard.resultsStep.cancel();
     refresh.disabled = !enabled;
     refresh.textContent = "Download weather from Open-Meteo and calculate";
@@ -53,8 +58,9 @@ export function desktopPlanner(fullService = false, enabled = true) {
   }
   document.addEventListener("visibilitychange", expire);
   window.addEventListener("pageshow", expire);
+  const history = forecastHistory(() => (wizard.resultsStep.summary?.cards ?? []).map(card => binding.selected(card)), Date.now);
   const binding = desktopReassessment(
-    desktopWeather({
+    history.wrap(desktopWeather({
       experimentalGusts: fullService && enabled,
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       waitForQuota(until, signal) {
@@ -99,7 +105,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
         note.hidden = !deadline;
         note.textContent = text;
       },
-    }));
+    })));
   const wizard = renderVoyageWizardMapLibre(document, {
     ...binding.deps,
     attachPacks: fullService ? attachChartPacks : async (map, night) => {
@@ -153,12 +159,15 @@ export function desktopPlanner(fullService = false, enabled = true) {
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);
   const gustReplay = fiveDayGustPanel(document, selectedPassage, Date.now);
   review.element.after(gustReplay.element);
+  const historyPanel = forecastHistoryPanel(document, history, selectedPassage, Date.now);
+  gustReplay.element.after(historyPanel.element);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
       clearTimeout(timer);
       deadline = 0;
       review.reset();
       gustReplay.reset();
+      historyPanel.reset();
       note.hidden = true;
     }
   });
@@ -193,6 +202,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   wizard.list.onChange(() => {
     review.reset();
     gustReplay.reset();
+    historyPanel.reset();
     clearTimeout(timer);
     deadline = 0;
     note.hidden = false;
@@ -219,6 +229,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   function syncRefresh() {
     review.sync();
     gustReplay.sync();
+    historyPanel.sync();
     refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
     const passage = selectedPassage();
