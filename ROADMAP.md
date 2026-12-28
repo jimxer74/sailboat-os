@@ -2,6 +2,26 @@
 
 **Voyage Lifecycle Management (28 December 2026, owner-approved design):** [canonical specification](docs/features/voyage-lifecycle-management.md). P1 cross-pillar enabler: save candidate passages, explicitly activate one persistent execution and share confirmed route intent with Watchkeeper, First Mate, Weather, Vessel and recorder. Prioritize VL-01–03 early in existing Voyage integration after the current selected slice, before active-route reassessment; VL-04–06 add progress, revisions and debrief. No new delivery dates, assignment or operational authorization.
 
+## Current delivery sequence — 28 December 2026
+
+**Owner-approved priority:** consolidate the newly integrated Voyage capabilities in the existing Windows application, then make the saved-plan → activation → Watchkeeper workflow work end to end. Do not start another planning experiment or duplicate work already in progress. This sequence supersedes older priority ordering below; detailed completion checks and residuals are in the [engineering backlog](docs/engineering-reconciliation-backlog.md).
+
+| Order | Priority | Next usable outcome |
+| --- | --- | --- |
+| 1 | P0 | Verify latest integrated Windows application (E01 follow-up); fix material regressions. |
+| 2 | P1 | VL-01: saved passage library. Check for local work before taking ownership. |
+| 3 | P1 | VL-02: explicit activation and persistent active execution. |
+| 4 | P1 | VL-03: read-only Watchkeeper active-passage context. |
+| 5 | P1 | Complete E02 validity corrections; retain E03 coverage/wording safeguards. |
+| 6 | P1 | VL-04: progress, deviation and updated ETA. |
+| 7 | P1 | E08/VL-05: durable comparable forecast history and active-passage reassessment, with explicit skipper-approved revisions. |
+| 8 | P2 | E09: configurable, versioned vessel/sail inventory, performance and reviewed limits; do not rank routes on invented polars. |
+| 9 | P1, protected pre-season | E04/E05: independent deterministic alarms and dependable local audio. Bring forward if readiness or a safety defect requires it. |
+| 10 | P2 | E07: shared decision timeline and basic spoken advisories. |
+| Following | P2/P3 | VL-06 debrief, proactive weather/location watch and First Mate; protect E10 recorder/motion-context readiness before 2027 sailing data collection. E06/E11 only as needed; E12 later. |
+
+**Temporary capacity constraint (28 December, Helsinki time):** owner reports Codex unavailable until 13:00; only Claude is available before then. Finish the current slice, inspect local status/worktrees (VL-01 may already be in progress), verify the normal app and take VL-01 only if unclaimed/nonconflicting. If VL-01 is blocked by existing work, select a bounded non-overlapping E02 residual instead, subject to owner selection. Do not assume Codex is available at 13:00 without checking; do not interrupt ongoing work or bypass required independent review. This is a dated capacity note, not a standing agent assignment or permission to launch parallel work.
+
 ## Canonical strategic roadmap — 17 December 2026
 
 **Current delivery policy (21 December 2026):** [AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct integration into the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, independent review and operational release requirements. The [historical SDLC](docs/governance/AI-SDLC.md), startup plan and templates are reference evidence, not routine workflow gates.
@@ -36,17 +56,9 @@ Stages A–C may proceed as small bench-only slices alongside existing work if c
 
 The owner requested that the source-review findings be queued for future development. See the [prioritized engineering reconciliation backlog](docs/engineering-reconciliation-backlog.md) for individual findings, source evidence and completion checks. The [separate documentation reconciliation plan](docs/documentation-reconciliation-plan.md) tracks text corrections only.
 
-| Order | Priority | Roadmap work |
-| --- | --- | --- |
-| Current | P0 | E01: complete and verify the existing Voyage integration in the full Windows app (#49). |
-| Next | P1 | E02–E03: correct Watchkeeper proposal validity, snoozing, manual confirmations, TCPA wording and coverage status before expanding advisory behavior. |
-| Early / pre-season | P1 | E04–E05: essential independent alarm coverage and reliable local audible alarm path. |
-| Following small slices | P2 | E06–E07: consolidate Voyage paths where needed; evolve existing Watchkeeper UI into decision timeline and basic spoken advisories. |
-| Shared enablers | P2 | E08–E09: forecast history/reassessment and shared vessel performance/sail-state model; integrate existing experiments. |
-| Before sailing data collection | P2 | E10: synchronized motion/context recording, with a bounded high-rate path if justified. |
-| Incremental later work | P3 | E11–E12: reuse common decision/evidence contracts, grounded voice, further First Mate and advanced intelligence. |
+The **Current delivery sequence — 28 December 2026** above replaces the original 22 December ordering. Existing E01–E12 requirements remain in the engineering backlog; no acceptance or scope is inferred from this reprioritization.
 
-Early advisory Watchkeeper and its timeline/voice MVP are elevated in the engineering sequence after the current integration; this does not authorize implementation now or move the May stabilization or June commissioning baseline. The strategic epics below remain the longer-term product direction. No separate Preview, new orchestration or upfront rewrite.
+Early Watchkeeper correctness, the Voyage lifecycle bridge and subsequent timeline/voice MVP are sequenced above. This does not move the May stabilization or June commissioning baseline. The strategic epics below remain the longer-term product direction. No separate Preview, new orchestration or upfront rewrite.
 
 The [OT sensor and instrumentation research](docs/research/ot-sensor-instrumentation.md) records preliminary HR38 hardware priorities: dedicated IMU for E10 data collection, fuel/water tank metering, read-only engine telemetry and later flow measurement. Survey and qualify before purchases; no change to current development sequence or commissioning dates.
 
