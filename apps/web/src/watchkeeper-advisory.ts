@@ -174,6 +174,14 @@ export type AdvisoryConfig = {
   /** External constraints that must be explicitly true before options are shown. */
   requiredConstraints: ConstraintName[];
   historyLimit: number;
+  /** A projected CPA this much closer than when the advisory was last revised is a material escalation. */
+  escalationCpaM: number;
+  /** A closest approach projected this much earlier than when the advisory was last revised is a material escalation. */
+  escalationEarlierS: number;
+  /** Passing below this time to closest approach is a material escalation. A review sensitivity, not a deadline or an alarm limit. */
+  escalationTcpaS: number;
+  /** True wind this much stronger than when the advisory was last revised is a material escalation. */
+  escalationWindMps: number;
 };
 
 /** Advisory sensitivities. Separate from the AIS display limits and the alarm engine, which are not read or changed. */
@@ -194,6 +202,10 @@ export const DEFAULT_ADVISORY_CONFIG: AdvisoryConfig = {
   optionOrder: ["starboard-30", "starboard-15", "reduce-speed", "port-30", "port-15"],
   requiredConstraints: [...CONSTRAINT_NAMES],
   historyLimit: 200,
+  escalationCpaM: 0.1 * 1852,
+  escalationEarlierS: 3 * 60,
+  escalationTcpaS: 6 * 60,
+  escalationWindMps: 5 * KN,
 };
 
 export type Side = "ahead" | "starboard" | "port" | "astern";
@@ -270,15 +282,20 @@ export type AdvisoryProvenance = {
   sailState: SailState;
 };
 
+/** Null means the value was not available, so it can neither escalate nor stand for zero. */
+export type EscalationBaseline = { cpaM: number | null; cpaAtMs: number | null; tcpaS: number | null; windMps: number | null };
+
 export type AdvisoryRecord = {
   id: string;
   seq: number;
   /**
    * Material-change counter for this advisory. Starts at 0 on `opened`, increments by 1 on every
-   * update where `signature()` changes. Stable across updates within the same `nowMs` (where
+   * update where `signature()` changes or the situation escalates materially. Stable across updates within the same `nowMs` (where
    * `updatedAtMs` would collide), so consumers can safely bind decisions to a specific revision.
    */
   revision: number;
+  /** What the skipper could see when this revision was made. Escalation is measured from here. */
+  revisedFrom: EscalationBaseline;
   kind: AdvisoryKind;
   status: AdvisoryStatus;
   lifecycle: AdvisoryLifecycle;
@@ -353,6 +370,10 @@ export function createAdvisor(input: { origin: Origin; id: string; config?: Part
     "offWindTwaRad",
     "poweringUpHeadUpRad",
     "historyLimit",
+    "escalationCpaM",
+    "escalationEarlierS",
+    "escalationTcpaS",
+    "escalationWindMps",
   ] as const) {
     const value = config[key];
     if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
@@ -657,7 +678,7 @@ const BASE_CAVEATS = [
 
 type Draft = Omit<
   AdvisoryRecord,
-  "id" | "seq" | "revision" | "lifecycle" | "openedAtMs" | "updatedAtMs" | "withdrawnAtMs" | "withdrawalReason" | "withdrawalDetail" | "supersedes" | "changes"
+  "id" | "seq" | "revision" | "revisedFrom" | "lifecycle" | "openedAtMs" | "updatedAtMs" | "withdrawnAtMs" | "withdrawalReason" | "withdrawalDetail" | "supersedes" | "changes"
 >;
 
 function assess(
@@ -763,6 +784,34 @@ const fmtNm = (m: number) => (m / METERS_PER_NM).toFixed(2);
 const fmtMin = (s: number | null) => (s == null ? "no relative motion" : Math.max(0, Math.round(s / 60)) + " min");
 const fmtDeg = (rad: number) => Math.round(Math.abs(rad) / DEG) + "°";
 
+function escalationBaseline(draft: Draft, nowMs: number): EscalationBaseline {
+  const { cpaM = null, tcpaS = null } = draft.primary ?? {};
+  const wind = draft.concerns.find((concern) => concern.kind === "wind-rising");
+  return { cpaM, tcpaS, cpaAtMs: tcpaS == null ? null : nowMs + tcpaS * 1000, windMps: wind ? wind.evidence.to : null };
+}
+
+/**
+ * Material worsening since the last revision that leaves the signature unchanged: the same contact
+ * closing tighter, sooner or soon, or the wind rising further. Only worsening counts, and the baseline
+ * moves only with a revision, so slow drift adds up and jitter around one value does not repeat.
+ */
+function escalations(from: EscalationBaseline, now: EscalationBaseline, config: AdvisoryConfig): string[] {
+  const out: string[] = [];
+  if (from.cpaM != null && now.cpaM != null && from.cpaM - now.cpaM >= config.escalationCpaM) {
+    out.push("Projected closest approach tightened to " + fmtNm(now.cpaM) + " NM, was " + fmtNm(from.cpaM) + " NM.");
+  }
+  if (from.cpaAtMs != null && now.cpaAtMs != null && from.cpaAtMs - now.cpaAtMs >= config.escalationEarlierS * 1000) {
+    out.push("Closest approach is now projected " + fmtMin((from.cpaAtMs - now.cpaAtMs) / 1000) + " earlier.");
+  }
+  if (from.tcpaS != null && now.tcpaS != null && from.tcpaS > config.escalationTcpaS && now.tcpaS <= config.escalationTcpaS) {
+    out.push("Closest approach is now projected in " + fmtMin(now.tcpaS) + ".");
+  }
+  if (from.windMps != null && now.windMps != null && now.windMps - from.windMps >= config.escalationWindMps) {
+    out.push("True wind rose further to " + Math.round(now.windMps / KN) + " knots, was " + Math.round(from.windMps / KN) + " knots.");
+  }
+  return out;
+}
+
 function optionProblem(option: AdvisoryOption): string {
   if (option.outcome === "conflicted") {
     const c = option.conflicts[0];
@@ -797,7 +846,7 @@ function closeReasonFor(previous: AdvisoryRecord, observation: Observation): { r
       const reason: WithdrawalReason = view.quality === "stale" ? "input-stale" : view.quality === "invalid" ? "input-invalid" : "input-missing";
       return { reason, detail: "Contact " + view.label + " is " + view.quality + "." };
     }
-    return { reason: "cleared", detail: "Contact " + view.label + " is past its closest point or no longer closing." };
+    return { reason: "cleared", detail: "Contact " + view.label + " is past its closest point, or no longer closing and outside the AIS warning limits." };
   }
   return { reason: "cleared", detail: "No developing concern remains open." };
 }
@@ -902,8 +951,10 @@ export function advise(
   if (draft) {
     const current = s.current;
     if (current) {
-      const changed = signature(current) !== signature(draft);
-      const fresh = changed ? describeChanges(current, draft) : [];
+      const now = escalationBaseline(draft, nowMs);
+      const worse = escalations(current.revisedFrom, now, s.config);
+      const changed = worse.length > 0 || signature(current) !== signature(draft);
+      const fresh = changed ? [...worse, ...describeChanges(current, draft)] : [];
       // Changes accumulate for the life of an advisory, so the reason for an earlier withdrawal stays visible.
       const changes = changed ? [...current.changes, ...fresh].slice(-12) : current.changes;
       s.current = {
@@ -912,6 +963,7 @@ export function advise(
         lifecycle: changed ? "updated" : current.lifecycle,
         updatedAtMs: changed ? nowMs : current.updatedAtMs,
         revision: changed ? current.revision + 1 : current.revision,
+        revisedFrom: changed ? now : current.revisedFrom,
         changes,
       };
       if (changed) {
@@ -928,6 +980,7 @@ export function advise(
         id: s.id + "#" + s.seq,
         seq: s.seq,
         revision: 0,
+        revisedFrom: escalationBaseline(draft, nowMs),
         lifecycle: "opened",
         openedAtMs: nowMs,
         updatedAtMs: nowMs,

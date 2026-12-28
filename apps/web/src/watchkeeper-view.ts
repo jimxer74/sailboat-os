@@ -228,23 +228,30 @@ export type DecisionUi = {
   lastRevalidationLoggedAtRev: number | null;
 };
 
-export type DecisionCommand =
+/** revision is the advisory revision on screen when the skipper chose. A choice made on an older one is refused. */
+export type DecisionCommand = (
   | { type: "acknowledge"; card: string }
   | { type: "snooze"; card: string; minutes: number }
   | { type: "unsnooze"; card: string }
   | { type: "accept"; card: string; optionId: string }
-  | { type: "cancel"; card: string; optionId: string };
+  | { type: "cancel"; card: string; optionId: string }
+) & { revision?: number };
 
 export type DecisionLogEntry = {
   atMs: number;
   card: string;
-  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated";
+  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated" | "refused";
   text: string;
   /** Whether anything left this view. Always false with the display-only executor. */
   sent: boolean;
 };
 
 export const SNOOZE_MINUTES = 10;
+/**
+ * How long a skipper confirmation (sea room, depth, visibility, wind limits) holds before it must be
+ * made again. The boat moves and conditions change, so an old tick must not keep unlocking options.
+ */
+export const CONTEXT_VALID_MS = 15 * 60_000;
 /** How much trend the strip keeps and draws. */
 export const TREND_WINDOW_MS = 30 * 60_000;
 const TREND_MAX_SAMPLES = 1200;
@@ -261,6 +268,12 @@ export type WatchkeeperSnapshot = {
   advisory: AdvisorySnapshot;
   /** What the skipper has confirmed in this view. Null means unconfirmed. */
   constraints: WatchkeeperConstraints;
+  /** When each standing confirmation runs out. */
+  contextUntil: Partial<Record<ConstraintName, number>>;
+  /** Confirmations that ran out and have not been made again. */
+  contextExpired: ConstraintName[];
+  /** False while a live confirmation could not be timed, because no observation has arrived yet. */
+  canConfirm: boolean;
   /** Set by the bridge. Records a local confirmation and returns the refreshed snapshot. */
   onConstraint?: (name: ConstraintName, confirmed: boolean) => WatchkeeperSnapshot;
   /** Skipper-declared sail state for this view. Defaults to unknown; reset by a new watch. */
@@ -362,6 +375,26 @@ const emptyDecision = (): DecisionUi => ({
 
 const unconfirmed = (): WatchkeeperConstraints => ({ seaRoomVerified: null, depthClear: null, visibilityClear: null, windLimitsKnown: null });
 
+/** Skipper-declared context. The live watch and the bench replay each hold their own, so neither unlocks the other. */
+type DeclaredContext = {
+  constraints: WatchkeeperConstraints;
+  until: Partial<Record<ConstraintName, number>>;
+  expired: ConstraintName[];
+  sailState: SailState;
+};
+const undeclared = (): DeclaredContext => ({ constraints: unconfirmed(), until: {}, expired: [], sailState: { ...DEFAULT_SAIL_STATE } });
+
+/** Drop confirmations that have run out, or that a clock step back would stretch. */
+function expireContext(context: DeclaredContext, nowMs: number): void {
+  for (const name of CONSTRAINT_NAMES) {
+    const until = context.until[name];
+    if (until == null || (nowMs < until && until - nowMs <= CONTEXT_VALID_MS)) continue;
+    delete context.until[name];
+    context.constraints = { ...context.constraints, [name]: null };
+    context.expired = [...context.expired, name];
+  }
+}
+
 export function createWatchkeeperBridge(options: number | BridgeOptions = {}): WatchkeeperBridge {
   const opts: BridgeOptions = typeof options === "number" ? { historyShown: options } : options;
   const historyShown = opts.historyShown ?? 12;
@@ -391,10 +424,30 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
   let failure: WatchkeeperFailure | null = null;
   let advisor: AdvisoryState | null = null;
   let advisoryFailure: WatchkeeperFailure | null = null;
-  let constraints = unconfirmed();
-  let sailState: SailState = { ...DEFAULT_SAIL_STATE };
+  let watch = undeclared();
+  let bench = undeclared();
+  /** Time of the latest live sample or tick, which confirmations are timed against, even during a replay. */
+  let clockMs: number | null = null;
   let liveOrigin: Origin | null = null;
   let replay: { scenarioId: string; stepIndex: number; playing: boolean } | null = null;
+  const shownContext = () => (replay ? bench : watch);
+  const contextView = (context: DeclaredContext) => ({
+    constraints: { ...context.constraints },
+    contextUntil: { ...context.until },
+    contextExpired: [...context.expired],
+    canConfirm: context === bench || clockMs != null,
+    sailState: { ...context.sailState },
+  });
+  const passTime = (nowMs: number) => {
+    if (!Number.isFinite(nowMs)) return;
+    // Bench confirmations made before any live clock existed are timed from its first reading.
+    if (clockMs == null) {
+      for (const name of CONSTRAINT_NAMES) if (bench.constraints[name]) bench.until[name] ??= nowMs + CONTEXT_VALID_MS;
+    }
+    clockMs = nowMs;
+    expireContext(watch, nowMs);
+    expireContext(bench, nowMs);
+  };
   let replayCache: { key: string; frame: ScenarioFrame; trend: TrendSample[] } | null = null;
   const replayFrame = (): { frame: ScenarioFrame; info: ReplayInfo; trend: TrendSample[] } | null => {
     if (!replay) return null;
@@ -403,6 +456,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       replay = null;
       return null;
     }
+    const { constraints, sailState } = bench;
     const key = JSON.stringify([replay.scenarioId, replay.stepIndex, constraints, sailState]);
     if (replayCache?.key !== key) {
       const frames = replayScenario(scenario, { constraints, sailState }, replay.stepIndex);
@@ -440,8 +494,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     observation = null;
     advisor = createAdvisor({ origin, id: "live" });
     advisoryFailure = null;
-    constraints = unconfirmed();
-    sailState = { ...DEFAULT_SAIL_STATE };
+    watch = undeclared();
     trend = [];
     watchStartMs = null;
     resetDecisions();
@@ -478,7 +531,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     if (!advisor) advisor = createAdvisor({ origin: seen.origin, id: seen.id });
     let result: GuardedAdvice;
     try {
-      result = adviseStep(advisor, seen, evidence, { constraints: { ...constraints }, sailState: { ...sailState } });
+      result = adviseStep(advisor, seen, evidence, { constraints: { ...watch.constraints }, sailState: { ...watch.sailState } });
     } catch (error) {
       result = { ok: false, state: advisor, failure: { atMs: seen.nowMs, message: error instanceof Error ? error.message : String(error) } };
     }
@@ -531,8 +584,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         failure: null,
         history: [...frame.observer.events].reverse().slice(0, historyShown),
         advisory: { current: frame.advisor.current, recent: [...frame.advisor.history].reverse().slice(0, recentShown), failure: null },
-        constraints: { ...constraints },
-        sailState: { ...sailState },
+        ...contextView(bench),
         onConstraint(name, confirmed) {
           bridge.setConstraint(name, confirmed);
           return bridge.snapshot();
@@ -562,12 +614,11 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       recent: advisor ? [...advisor.history].reverse().slice(0, recentShown) : [],
       failure: advisoryFailure,
     },
-    constraints: { ...constraints },
+    ...contextView(watch),
     onConstraint(name, confirmed) {
       bridge.setConstraint(name, confirmed);
       return bridge.snapshot();
     },
-    sailState: { ...sailState },
     onSail(patch) {
       bridge.setSailState(patch);
       return bridge.snapshot();
@@ -581,6 +632,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       if (origin === "observed") replay = null;
       else if (replay?.playing) moveReplay(replay.stepIndex + 1);
       if (!state || state.origin !== origin) startWatch(origin);
+      passTime(next.nowMs);
       const result = observeGuarded(state as ObserverState, next);
       if (result.ok) {
         accept(result.state, result.observation, next);
@@ -595,6 +647,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     },
     tick(nowMs) {
       if (!state?.lastInstant) return;
+      passTime(nowMs);
       try {
         const result = expire(state, nowMs);
         accept(result.state, result.observation, { ...state.lastInstant, nowMs });
@@ -604,13 +657,21 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     },
     setConstraint(name, confirmed) {
       if (!CONSTRAINT_NAMES.includes(name)) return;
-      constraints = { ...constraints, [name]: confirmed ? true : null };
+      const context = shownContext();
+      // Without a live clock a live confirmation could not be timed, so it is not taken and the view says why.
+      // The bench is simulated and needs no feed: its confirmation is timed once a clock exists.
+      const confirm = confirmed && (context === bench || clockMs != null);
+      context.constraints = { ...context.constraints, [name]: confirm ? true : null };
+      context.expired = context.expired.filter((n) => n !== name);
+      if (confirm && clockMs != null) context.until[name] = clockMs + CONTEXT_VALID_MS;
+      else delete context.until[name];
       // Re-assess the last evidence at the same instant so the view reflects the change at once.
       if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
     setSailState(patch) {
-      const merged = { ...sailState, ...patch };
-      sailState = normalizeSailState({ ...merged, source: merged.mode === "unknown" ? "unknown" : "skipper-manual" });
+      const context = shownContext();
+      const merged = { ...context.sailState, ...patch };
+      context.sailState = normalizeSailState({ ...merged, source: merged.mode === "unknown" ? "unknown" : "skipper-manual" });
       if (observation && instant && !failure) stepAdvisor(observation, instant);
     },
     setActiveAlarms(count) {
@@ -627,6 +688,10 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         decisionLog = [{ atMs: nowMs, card: card.id, type, text, sent }, ...decisionLog].slice(0, 50);
       };
       const rev = card.advisory.revision;
+      if (command.revision != null && command.revision !== rev) {
+        log("refused", "Situation revised before your choice was recorded — nothing recorded, review again");
+        return;
+      }
       if (command.type === "acknowledge") {
         if (ui.acknowledged == null || ui.acknowledged.advisoryRevision !== rev) {
           ui.acknowledged = { atMs: nowMs, advisoryRevision: rev };
@@ -670,6 +735,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
         return;
       }
       resetDecisions();
+      bench = undeclared();
       replay = id && scenarioById(id) ? { scenarioId: id, stepIndex: 0, playing: false } : null;
     },
     stepReplay(delta) {
@@ -815,7 +881,9 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.advisory.current?.revision ?? null,
     snapshot.advisory.recent.length,
     snapshot.advisory.failure?.message ?? null,
-    CONSTRAINT_NAMES.map((name) => snapshot.constraints[name]),
+    CONSTRAINT_NAMES.map((name) => [snapshot.constraints[name], snapshot.contextUntil[name]]),
+    snapshot.contextExpired,
+    snapshot.canConfirm,
     snapshot.sailState,
     snapshot.allowReplay,
     snapshot.replay ? [snapshot.replay.scenarioId, snapshot.replay.stepIndex, snapshot.replay.playing] : null,
@@ -1354,18 +1422,20 @@ function statusLine(snapshot: WatchkeeperSnapshot): HTMLElement {
   return line;
 }
 
-function decisionButton(snapshot: WatchkeeperSnapshot, root: HTMLElement, command: DecisionCommand, label: string, title?: string): HTMLButtonElement {
+function decisionButton(snapshot: WatchkeeperSnapshot, root: HTMLElement, revision: number, command: DecisionCommand, label: string, title?: string): HTMLButtonElement {
   const b = el("button", "wk-decision-button", label);
   b.type = "button";
   b.dataset.watchkeeperDecision = command.type;
   b.dataset.card = command.card;
+  // Kept on the element: a repaint keeps the button and refreshes this, so it is always the revision on screen.
+  b.dataset.revision = String(revision);
   if ("optionId" in command) b.dataset.option = command.optionId;
   if (title) b.title = title;
   const selector = '[data-watchkeeper-decision="' + command.type + '"][data-card="' + command.card + '"]' + ("optionId" in command ? '[data-option="' + command.optionId + '"]' : "");
   b.addEventListener("click", () => {
     const panel = panelOf(b, root);
     const live = mounts.get(panel)?.snapshot ?? snapshot;
-    rerender(panel, live.onDecision?.(command), selector);
+    rerender(panel, live.onDecision?.({ ...command, revision: Number(b.dataset.revision) }), selector);
   });
   return b;
 }
@@ -1409,7 +1479,7 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
   }
   if (state === "snoozed") {
     node.append(el("p", "wk-snoozed", "Snoozed until " + formatClock(card.ui.snooze?.untilMs as number) + " · " + card.summary));
-    node.append(decisionButton(snapshot, root, { type: "unsnooze", card: card.id }, "Show now"));
+    node.append(decisionButton(snapshot, root, card.advisory.revision, { type: "unsnooze", card: card.id }, "Show now"));
     return node;
   }
   const head = el("div", "wk-card-head");
@@ -1442,8 +1512,8 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
       for (const note of option.notes.filter((n) => /poled out|Drifter|trim or reef|no boom|sail handling/.test(n))) row.append(el("span", "wk-proposal-line", note));
       const buttons = el("div", "wk-proposal-actions");
       buttons.append(
-        decisionButton(snapshot, root, { type: "accept", card: card.id, optionId: option.id }, "Accept", "Records your decision here. Nothing is sent to the boat."),
-        decisionButton(snapshot, root, { type: "cancel", card: card.id, optionId: option.id }, "Cancel"),
+        decisionButton(snapshot, root, card.advisory.revision, { type: "accept", card: card.id, optionId: option.id }, "Accept", "Records your decision here. Nothing is sent to the boat."),
+        decisionButton(snapshot, root, card.advisory.revision, { type: "cancel", card: card.id, optionId: option.id }, "Cancel"),
       );
       row.append(buttons);
       list.append(row);
@@ -1455,8 +1525,8 @@ function renderCard(snapshot: WatchkeeperSnapshot, root: HTMLElement, card: Deci
   if (state === "open") {
     const actions = el("div", "wk-card-actions");
     actions.append(
-      decisionButton(snapshot, root, { type: "acknowledge", card: card.id }, "Acknowledge", "Marks this card as seen in this view. Does not silence any alarm."),
-      decisionButton(snapshot, root, { type: "snooze", card: card.id, minutes: SNOOZE_MINUTES }, "Snooze " + SNOOZE_MINUTES + " min"),
+      decisionButton(snapshot, root, card.advisory.revision, { type: "acknowledge", card: card.id }, "Acknowledge", "Marks this card as seen in this view. Does not silence any alarm."),
+      decisionButton(snapshot, root, card.advisory.revision, { type: "snooze", card: card.id, minutes: SNOOZE_MINUTES }, "Snooze " + SNOOZE_MINUTES + " min"),
     );
     node.append(actions);
   }
@@ -1503,20 +1573,28 @@ function contextFieldset(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     input.type = "checkbox";
     input.checked = snapshot.constraints[name] === true;
     input.dataset.watchkeeperConstraint = name;
+    input.disabled = !snapshot.canConfirm;
     input.addEventListener("change", () => {
       const panel = panelOf(input, root);
       const live = mounts.get(panel)?.snapshot ?? snapshot;
       rerender(panel, live.onConstraint?.(name, input.checked), '[data-watchkeeper-constraint="' + name + '"]');
     });
-    label.append(input, document.createTextNode(" " + CONSTRAINT_LABEL[name]));
+    const until = snapshot.contextUntil[name];
+    label.append(input, document.createTextNode(" " + CONSTRAINT_LABEL[name] + (until != null ? " · until " + formatClock(until).slice(0, 5) : snapshot.contextExpired.includes(name) ? " · expired, check again" : "")));
     boxes.append(label);
   }
   context.append(boxes);
+  if (!snapshot.canConfirm) context.append(el("p", "wk-context-waiting", "Can't confirm yet: waiting for the first observation."));
+  if (snapshot.contextExpired.length) {
+    const note = el("p", "wk-context-expired", "Expired after " + CONTEXT_VALID_MS / 60_000 + " minutes: " + snapshot.contextExpired.map((n) => CONSTRAINT_LABEL[n]).join(", ") + ". Look again before confirming.");
+    note.setAttribute("role", "status");
+    context.append(note);
+  }
   context.append(
     el(
       "p",
       "wk-context-note",
-      "Confirming these only unlocks option evaluation in this view. It sends no commands, changes no alarms and is forgotten when the page reloads.",
+      "Confirming these only unlocks option evaluation in this view, for " + CONTEXT_VALID_MS / 60_000 + " minutes. It sends no commands, changes no alarms and is forgotten when the page reloads.",
     ),
   );
   return context;
@@ -1542,7 +1620,7 @@ function setupStrip(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTMLEleme
   row.append(item("course", "Course", course.join(" · ")));
   row.append(item("watch", "Watch", snapshot.watchStartMs != null ? "since " + formatClock(snapshot.watchStartMs).slice(0, 5) : "not started"));
   const confirmed = CONSTRAINT_NAMES.filter((n) => snapshot.constraints[n] === true).length;
-  row.append(item("context", "Context", confirmed + "/" + CONSTRAINT_NAMES.length + " confirmed"));
+  row.append(item("context", "Context", confirmed + "/" + CONSTRAINT_NAMES.length + " confirmed" + (snapshot.contextExpired.length ? " · " + snapshot.contextExpired.length + " expired" : "")));
   section.append(row);
   const drawer = el("details", "wk-setup-drawer");
   drawer.append(el("summary", undefined, "Change setup"), contextFieldset(snapshot, root), sailSelector(snapshot, root));
@@ -1972,6 +2050,7 @@ function patchElement(current: Element, next: Element): void {
     const a = current as HTMLInputElement;
     const b = next as HTMLInputElement;
     if (a.checked !== b.checked) a.checked = b.checked;
+    if (a.disabled !== b.disabled) a.disabled = b.disabled;
   } else if (tag === "button") {
     const a = current as HTMLButtonElement;
     const b = next as HTMLButtonElement;

@@ -7,6 +7,7 @@ import { DEFAULT_AIS_LIMITS, type AisContact } from "../src/ais.ts";
 import { manageButtonVisible } from "../src/manage-panel.ts";
 import { launcherItems, pageFromHash, WATCHKEEPER_PAGE } from "../src/home.ts";
 import {
+  CONTEXT_VALID_MS,
   createWatchkeeperBridge,
   decisionCards,
   MAX_DECISION_CARDS,
@@ -380,7 +381,7 @@ test("advisory: default unconfirmed context withholds options with the exact rea
   assert.equal(drawer.tagName.toLowerCase(), "details");
   assert.equal(drawer.hasAttribute("open"), false);
   assert.match(text(drawer), /Skipper-confirmed context \(local view only\)/);
-  assert.match(text(drawer.querySelector(".wk-context-note")), /only unlocks option evaluation in this view\. It sends no commands, changes no alarms/);
+  assert.match(text(drawer.querySelector(".wk-context-note")), /only unlocks option evaluation in this view, for 15 minutes\. It sends no commands, changes no alarms/);
   // One withheld line on the card, and no proposals.
   assert.match(text(section.querySelector(".wk-withheld-line")), /^Can't suggest a course change: sea room not confirmed, depth not confirmed, visibility not confirmed, wind limits not confirmed\./);
   assert.equal(section.querySelectorAll(".wk-proposal").length, 0);
@@ -475,7 +476,7 @@ test("advisory: a withdrawn advisory leaves a calm history with the reason", () 
   const row = recent.querySelector(".wk-withdrawn") as HTMLElement;
   assert.equal(row.dataset.reason, "cleared");
   assert.match(text(row), /Withdrawn · traffic · Crosser · condition cleared/);
-  assert.match(text(row), /past its closest point or no longer closing/);
+  assert.match(text(row), /past its closest point, or no longer closing and outside the AIS warning limits/);
   // The replacement is only a conditions brief with no options.
   assert.equal(snapshot.advisory.current?.kind, "conditions");
   assert.equal(root.querySelectorAll(".wk-option").length, 0);
@@ -1490,4 +1491,202 @@ test("revision: a second step at the same revision does not duplicate the revali
     "same signature does not bump the revision");
   assert.equal(afterSecond.decisionLog.filter((entry) => entry.type === "revalidated").length, 1,
     "no duplicate revalidated entry at the same revision");
+});
+
+// ---- Validity and escalation (E02) ------------------------------------------------------------
+
+type Tweak = { cogDeg?: number; sogKn?: number; windKn?: number; alone?: boolean };
+function sampleAt(bridge: ReturnType<typeof createWatchkeeperBridge>, t: number, tweak: Tweak = {}) {
+  const e = encounter(t);
+  const contacts = tweak.alone ? [] : e.contacts.map((c) => ({
+    ...c, cogRad: tweak.cogDeg != null ? tweak.cogDeg * DEG : c.cogRad, sogMps: tweak.sogKn != null ? tweak.sogKn * KN : c.sogMps,
+  }));
+  if (tweak.windKn != null) e.live.set("environment.wind.speedTrue", { value: tweak.windKn * KN, at: e.nowMs });
+  bridge.sample(instantFromLive({ nowMs: e.nowMs, live: e.live, paths: {}, contacts, limits: DEFAULT_AIS_LIMITS }), "simulated");
+}
+const level = (bridge: ReturnType<typeof createWatchkeeperBridge>) => watchStatus(bridge.snapshot()).level;
+
+test("escalation: a tighter closest approach interrupts a snooze; the same picture does not", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 180);
+  const card = decisionCards(bridge.snapshot())[0];
+  bridge.decide({ type: "snooze", card: card.id, minutes: 60 });
+  sampleAt(bridge, 210);
+  sampleAt(bridge, 240);
+  assert.equal(level(bridge), "watch", "holding course and speed stays snoozed");
+  const before = bridge.snapshot().advisory.current!;
+  sampleAt(bridge, 270, { cogDeg: 264 });
+  const after = bridge.snapshot().advisory.current!;
+  assert.equal(after.id, before.id, "still the same advisory");
+  assert.ok(before.primary!.cpaM! - after.primary!.cpaM! >= 0.1 * 1852);
+  assert.equal(after.revision, before.revision + 1);
+  assert.match(after.changes.at(-1)!, /^Projected closest approach tightened to 0\.\d\d NM, was 0\.\d\d NM\.$/);
+  assert.equal(level(bridge), "decision");
+  sampleAt(bridge, 300, { cogDeg: 264 });
+  assert.equal(bridge.snapshot().advisory.current!.revision, after.revision, "one escalation, one revision");
+});
+
+test("escalation: an opening closest approach is not an escalation", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 240);
+  const before = bridge.snapshot().advisory.current!;
+  sampleAt(bridge, 270, { cogDeg: 276 });
+  const after = bridge.snapshot().advisory.current!;
+  assert.ok(after.primary!.cpaM! > before.primary!.cpaM!);
+  assert.equal(after.revision, before.revision);
+});
+
+/** A bridge whose advisor sees the given time to closest approach, to test the timing rules on their own. */
+function timedBridge() {
+  const seen = { tcpaS: 17 * 60 };
+  const bridge = createWatchkeeperBridge({
+    adviseStep: (state, observation, instant, context) =>
+      adviseGuardedReal(state, { ...observation, contacts: observation.contacts.map((c) => ({ ...c, tcpaS: seen.tcpaS })) }, instant, context),
+  });
+  runTo(bridge, 180);
+  bridge.decide({ type: "snooze", card: decisionCards(bridge.snapshot())[0].id, minutes: 60 });
+  return { bridge, at: (t: number, tcpaS: number) => { seen.tcpaS = tcpaS; sampleAt(bridge, t); } };
+}
+
+test("escalation: an approach that becomes close in time interrupts a snooze once", () => {
+  const { bridge, at } = timedBridge();
+  // 30 s later and nearly 3 minutes less to run: drift, not yet an earlier approach.
+  at(210, 17 * 60 - 30 - 179);
+  assert.equal(level(bridge), "watch");
+  const revision = bridge.snapshot().advisory.current!.revision;
+  at(240, 6 * 60);
+  const current = bridge.snapshot().advisory.current!;
+  assert.equal(current.revision, revision + 1);
+  assert.ok(current.changes.includes("Closest approach is now projected in 6 min."));
+  assert.equal(level(bridge), "decision");
+  at(270, 5 * 60 + 30);
+  assert.equal(bridge.snapshot().advisory.current!.revision, revision + 1);
+});
+
+test("escalation: an approach projected three minutes earlier interrupts a snooze", () => {
+  const { bridge, at } = timedBridge();
+  at(210, 17 * 60 - 30 - 180);
+  assert.equal(level(bridge), "decision");
+  assert.equal(bridge.snapshot().advisory.current!.changes.at(-1), "Closest approach is now projected 3 min earlier.");
+});
+test("escalation: wind rising a further five knots reopens an acknowledged wind card", () => {
+  const bridge = createWatchkeeperBridge();
+  for (let t = 0, windKn = 15; t <= 240; t += 30, windKn += 0.9) sampleAt(bridge, t, { windKn, alone: true });
+  const card = decisionCards(bridge.snapshot())[0];
+  assert.equal(card.kind, "conditions");
+  bridge.decide({ type: "acknowledge", card: card.id });
+  sampleAt(bridge, 270, { windKn: 24, alone: true });
+  assert.equal(level(bridge), "watch");
+  sampleAt(bridge, 300, { windKn: 28, alone: true });
+  assert.equal(level(bridge), "decision");
+  assert.match(bridge.snapshot().advisory.current!.changes.at(-1)!, /^True wind rose further to 28 knots, was 2\d knots\.$/);
+});
+
+test("validity: context confirmations run out after 15 minutes and withdraw the options they unlocked", () => {
+  const bridge = createWatchkeeperBridge();
+  // Confirmed early, 15 minutes before 210 s, when the crossing ship is an open concern.
+  runTo(bridge, -690, {}, -720);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  assert.equal(bridge.snapshot().contextUntil.depthClear, AT0 - 690_000 + CONTEXT_VALID_MS);
+  runTo(bridge, -600, {}, -660);
+  bridge.setConstraint("depthClear", true); // Looked at again, so it outlasts the others.
+  runTo(bridge, 180, {}, -570);
+  const before = bridge.snapshot().advisory.current!;
+  assert.equal(before.status, "options");
+  sampleAt(bridge, 210);
+  const s = bridge.snapshot();
+  assert.deepEqual(s.constraints, { seaRoomVerified: null, depthClear: true, visibilityClear: null, windLimitsKnown: null });
+  assert.deepEqual(s.contextExpired, ["seaRoomVerified", "visibilityClear", "windLimitsKnown"]);
+  assert.equal(s.advisory.recent[0].id, before.id);
+  assert.equal(s.advisory.recent[0].withdrawalReason, "constraints-unverified");
+  assert.equal(s.advisory.current?.status, "suppressed", "the ship stays in view; only the options go");
+  assert.deepEqual(decisionCards(s).flatMap((c) => c.proposals), []);
+  const root = renderWatchkeeper(s, s.observation!.nowMs);
+  assert.match(text(root.querySelector(".wk-context-expired")), /^Expired after 15 minutes: Sea room clear, Visibility clear, Wind limits known\. Look again/);
+  assert.match(text(root.querySelector('[data-setup="context"]')), /1\/4 confirmed · 3 expired/);
+  bridge.setConstraint("seaRoomVerified", true);
+  assert.deepEqual(bridge.snapshot().contextExpired, ["visibilityClear", "windLimitsKnown"]);
+});
+test("validity: confirmations also run out when the feed has stopped", () => {
+  const bridge = trafficWithOptions();
+  bridge.tick(bridge.snapshot().observation!.nowMs + CONTEXT_VALID_MS);
+  assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null]);
+});
+
+test("validity: what is confirmed in a bench replay never unlocks the live watch, nor the reverse", () => {
+  const bridge = createWatchkeeperBridge();
+  runTo(bridge, 180);
+  bridge.setConstraint("seaRoomVerified", true);
+  bridge.selectScenario("second-contact");
+  assert.equal(bridge.snapshot().constraints.seaRoomVerified, null);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  bridge.setSailState({ mode: "motoring" });
+  bridge.stepReplay(6);
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  bridge.selectScenario(null);
+  const live = bridge.snapshot();
+  assert.deepEqual(live.constraints, { seaRoomVerified: true, depthClear: null, visibilityClear: null, windLimitsKnown: null });
+  assert.equal(live.sailState.mode, "unknown");
+  assert.equal(live.advisory.current?.status, "suppressed");
+});
+
+test("revision: a choice made on an older revision is refused and logged, never recorded as accepted", () => {
+  const bridge = trafficWithOptions();
+  const card = decisionCards(bridge.snapshot())[0];
+  const seen = card.advisory.revision;
+  bumpAdvisoryRevision(bridge);
+  bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15", revision: seen });
+  const s = bridge.snapshot();
+  assert.equal(s.decisions[card.id].accepted, null);
+  assert.equal(s.decisionLog[0].type, "refused");
+  assert.match(s.decisionLog[0].text, /nothing recorded, review again/);
+  assert.equal(level(bridge), "decision");
+  bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15", revision: seen + 1 });
+  assert.equal(bridge.snapshot().decisions[card.id].accepted?.advisoryRevision, seen + 1);
+  assert.equal(bridge.snapshot().decisions[card.id].accepted?.sent, false);
+});
+
+test("escalation: a snoozed ship on a steady close approach comes back six minutes out and is cleared only after passing", () => {
+  const bridge = createWatchkeeperBridge();
+  // Start after the ship's own course change has settled, since that concern ending is a revision too.
+  runTo(bridge, 540);
+  const id = decisionCards(bridge.snapshot())[0].id;
+  bridge.decide({ type: "snooze", card: id, minutes: 60 });
+  for (let t = 570; t <= 1230; t += 30) {
+    sampleAt(bridge, t);
+    const s = bridge.snapshot();
+    const tcpaS = s.observation!.contacts[0].tcpaS!;
+    if (tcpaS < 0) {
+      assert.equal(s.advisory.recent[0].withdrawalReason, "cleared");
+      return;
+    }
+    assert.equal(s.advisory.current?.id, id, "same card at " + t + " s");
+    assert.equal(level(bridge), tcpaS <= 6 * 60 ? "decision" : "watch", "at " + Math.round(tcpaS) + " s to run");
+  }
+  assert.fail("the ship never passed");
+});
+
+test("validity: before any observation the live boxes are off and say why, while a bench replay can be confirmed", () => {
+  const bridge = createWatchkeeperBridge();
+  const boxes = () => {
+    const root = renderWatchkeeper(bridge.snapshot(), T0);
+    return { why: text(root.querySelector(".wk-context-waiting")), off: root.querySelectorAll("[data-watchkeeper-constraint][disabled]").length };
+  };
+  assert.deepEqual(boxes(), { why: "Can't confirm yet: waiting for the first observation.", off: 4 });
+  bridge.setConstraint("depthClear", true);
+  assert.equal(bridge.snapshot().constraints.depthClear, null);
+
+  bridge.selectScenario("second-contact");
+  assert.equal(boxes().off, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  bridge.stepReplay(6);
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  // Once a feed starts, the bench confirmations are timed like any other.
+  sampleAt(bridge, 0);
+  assert.equal(bridge.snapshot().contextUntil.depthClear, AT0 + CONTEXT_VALID_MS);
+  bridge.tick(AT0 + CONTEXT_VALID_MS);
+  assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null]);
+  bridge.selectScenario(null);
+  assert.equal(boxes().off, 0);
+  assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null], "nothing carried into the live watch");
 });
