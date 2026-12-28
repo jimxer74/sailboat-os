@@ -26,6 +26,8 @@ import {
   wizardOptionsMap, type OptionsMapDeps, type OptionsMapHandle,
 } from "./voyage-wizard-options-map";
 import { canCompareOptions, renderCompareView } from "./voyage-wizard-compare-view";
+import { forecastWind, type WindAt } from "./voyage-sailplan";
+import { renderSailplans } from "./voyage-sailplan-view";
 
 function ensureSelection(summary: ResultsSummary): ResultsSummary {
   if (!summary.cards.length || summary.cards.some(c => c.selected)) return summary;
@@ -513,6 +515,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     ? mapLibre.weather ?? createPlannerWeather(doc, { download: deps.download, fetch: deps.fetch, now: deps.now })
     : undefined;
   let snapshot: BenchSnapshot | undefined;
+  let windAt: WindAt | undefined;
   let plannerWeather: PlannerWeather | undefined;
   let replay: Context | undefined;
   let midnight = NaN;
@@ -812,6 +815,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
         showWaveMarks,
         toggleWaveMarks,
       }, advisory, !!mapLibre);
+      if (mapLibre && selected.sailplanLegs) options.append(renderSailplans(doc, selected, windAt));
     }
 
     const tracks = (summary?.cards ?? [])
@@ -868,7 +872,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     busy = false;
     progressPhase = "idle";
     routes.clear();
-    snapshot = plannerWeather = replay = undefined;
+    snapshot = plannerWeather = replay = windAt = undefined;
     if (!corridorReady(args.grid)) {
       summary = undefined;
       setStatus("Create a covered route on step 1 before calculating options.");
@@ -946,6 +950,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           setStatus(plannerWeather?.diagnostic ?? "Weather unavailable. Try downloading again or turn off weather routing for a timing estimate.");
           return;
         }
+        windAt = batch?.length ? forecastWind(batch) : undefined;
         setPhase("route", "Calculating route options…");
       } else {
         setPhase("route", "Calculating timing…");

@@ -307,6 +307,15 @@
 .wz-option h3 { margin: 0 0 .35rem; font-size: 1rem; }
 .wz-option p { margin: 0; color: var(--text); font-size: .9rem; line-height: 1.4; }
 .wz-option .wz-pass-weather { margin-top: .35rem; color: var(--muted); font-size: .88rem; }
+.wz-sailplan { margin-top: .6rem; font-size: .88rem; line-height: 1.4; }
+.wz-sailplan summary { cursor: pointer; font-weight: 700; }
+.wz-sailplan h4 { margin: .6rem 0 .2rem; font-size: .9rem; }
+.wz-sailplan p { margin: .3rem 0; color: var(--muted); }
+.wz-sailplan .wz-sailplan-warning { color: var(--warn); }
+.wz-sailplan ul, .wz-sailplan ol { margin: .2rem 0; padding-left: 1.2rem; }
+.wz-sailplan table { width: 100%; border-collapse: collapse; }
+.wz-sailplan th, .wz-sailplan td { padding: .3rem .4rem .3rem 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.wz-sailplan td { font-weight: 700; }
 .gust-advisory { margin: .45rem 0 .2rem; }
 .gust-advisory h3 { margin: 0 0 .3rem; font-size: .95rem; }
 .gust-advisory p, .gust-advisory li { margin: .2rem 0; color: var(--text); font-size: .88rem; line-height: 1.4; }
