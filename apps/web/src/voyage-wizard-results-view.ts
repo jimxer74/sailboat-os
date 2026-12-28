@@ -28,6 +28,7 @@ import {
 import { canCompareOptions, renderCompareView } from "./voyage-wizard-compare-view";
 import { forecastWind, type WindAt } from "./voyage-sailplan";
 import { renderSailplans } from "./voyage-sailplan-view";
+import { weatherAnimation } from "./voyage-weather-animation-view";
 
 function ensureSelection(summary: ResultsSummary): ResultsSummary {
   if (!summary.cards.length || summary.cards.some(c => c.selected)) return summary;
@@ -516,6 +517,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     : undefined;
   let snapshot: BenchSnapshot | undefined;
   let windAt: WindAt | undefined;
+  /** The forecast the shown routes were planned with. Read by the animated map layer only. */
+  let planned: Forecast[] | undefined;
   let plannerWeather: PlannerWeather | undefined;
   let replay: Context | undefined;
   let midnight = NaN;
@@ -606,6 +609,18 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
   overlayBar.setAttribute("role", "toolbar");
   overlayBar.setAttribute("aria-label", "Map colour, wind and wave overlays");
   optionsMap.element.append(overlayBar);
+  const animation = weatherAnimation(doc, optionsMap.weather, deps.now, layer => {
+    // Moving weather replaces the arrows. They come back with it off, and can be switched on by hand.
+    showWindBarbs = showWaveMarks = false;
+    if (layer === "off") enableDefaultWeatherOverlays();
+    paint();
+  });
+  if (optionsMap.weather) {
+    optionsMap.element.append(animation.element);
+    optionsMap.element.classList.add("wz-has-av");
+    const Resize = (doc.defaultView as unknown as { ResizeObserver?: typeof ResizeObserver } | null)?.ResizeObserver;
+    if (Resize) new Resize(() => optionsMap.element.style.setProperty("--av-h", animation.element.offsetHeight + "px")).observe(animation.element);
+  }
   const compare = renderCompareView(doc);
   root.append(compare);
 
@@ -673,7 +688,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     }
     const card = summary?.cards.find(c => c.selected) ?? summary?.cards[0];
     const paint = card?.mapPaint;
-    if (!paint) return;
+    if (!paint || animation.layer !== "off") return;
     if (paint.windBarbs.length) showWindBarbs = true;
     if (paint.waveMarks.length) showWaveMarks = true;
   }
@@ -834,7 +849,9 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
       optionsMap.remeasure();
       applyMapOverlays(selected);
       syncOverlayBar(selected);
+      animation.set(selected, planned);
     } else {
+      animation.set(undefined, undefined);
       optionsMap.setTracks([]);
       optionsMap.setColoring(undefined);
       optionsMap.setWindBarbs(undefined);
@@ -872,7 +889,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     busy = false;
     progressPhase = "idle";
     routes.clear();
-    snapshot = plannerWeather = replay = windAt = undefined;
+    snapshot = plannerWeather = replay = windAt = planned = undefined;
+    animation.set(undefined, undefined);
     if (!corridorReady(args.grid)) {
       summary = undefined;
       setStatus("Create a covered route on step 1 before calculating options.");
@@ -951,6 +969,7 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
           return;
         }
         windAt = batch?.length ? forecastWind(batch) : undefined;
+        planned = batch;
         setPhase("route", "Calculating route options…");
       } else {
         setPhase("route", "Calculating timing…");
@@ -1095,6 +1114,8 @@ export function renderResultsStep(doc: Document, deps: ResultsDeps = defaultResu
     abort?.abort();
     abort = undefined;
     token++;
+    planned = undefined;
+    animation.set(undefined, undefined);
     if (simulated || ordinary) {
       routes.clear();
       snapshot = plannerWeather = replay = summary = undefined;

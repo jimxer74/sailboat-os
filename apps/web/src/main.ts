@@ -27,6 +27,7 @@ import "./voyage.css";
 import { renderVoyageWizard } from "./voyage-wizard-view";
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import "./voyage-wizard.css";
+import "./voyage-weather-animation.css";
 import { SYSTEM_HEALTH_PAGE, WATCHKEEPER_PAGE } from "./home";
 import { renderSystemHealthPage } from "./system-health-view";
 import { createWatchkeeperBridge, instantFromLive, mountWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";

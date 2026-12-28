@@ -25,6 +25,15 @@ export type TrackColoring = {
 
 export type OptionsMapDeps = Pick<MapDeps, "loadLand">;
 
+/** Drawing surface for the animated weather. The canvas lies below land, tracks and labels. */
+export type WeatherUnderlay = {
+  canvas: HTMLCanvasElement;
+  /** Called with the current view at once, and on every pan, zoom and resize. */
+  onView(listener: (view: MapView) => void): void;
+  setYacht(next: { at: Point; courseDeg: number } | undefined): void;
+  setLabels(next: { at: Point; courseDeg: number; text: string }[], offsetPx: number): void;
+};
+
 /** Shared handle used by step 3 (SVG or MapLibre). */
 export type OptionsMapHandle = {
   element: HTMLElement;
@@ -39,6 +48,8 @@ export type OptionsMapHandle = {
   fit(): void;
   /** Optional: MapLibre hosts remount when the step becomes visible. */
   remount?(): void;
+  /** Optional: hosts without it show no animated weather. */
+  weather?: WeatherUnderlay;
   readonly tracks: OptionTrack[];
   readonly coloring: TrackColoring | undefined;
   readonly windBarbs: WindBarbMark[] | undefined;
@@ -55,8 +66,9 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
   frame.setAttribute("role", "group");
   frame.setAttribute("aria-label", "Route options map. Click a numbered track to select it. Plus and minus zoom. Full screen available.");
   frame.innerHTML =
+    '<canvas class="wz-weather-canvas" aria-hidden="true" hidden></canvas>' +
     '<svg class="wz-svg" role="img" aria-label="North-up map with land outlines and route options">' +
-    '<g class="wz-pan"><g class="wz-land-layer"></g><g class="wz-features"></g></g></svg>' +
+    '<g class="wz-pan"><g class="wz-land-layer"></g><g class="wz-features"></g><g class="wz-weather-marks"></g><g class="wz-yacht"></g></g></svg>' +
     '<p class="wz-hint" aria-hidden="true"></p>' +
     '<div class="wz-tools"><button type="button" class="wz-zoom-in" aria-label="Zoom in">+</button>' +
     '<button type="button" class="wz-zoom-out" aria-label="Zoom out">−</button>' +
@@ -67,6 +79,13 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
   const pan = svg.querySelector(".wz-pan")!;
   const landLayer = svg.querySelector(".wz-land-layer")!;
   const features = svg.querySelector(".wz-features")!;
+  const canvas = frame.querySelector<HTMLCanvasElement>(".wz-weather-canvas")!;
+  const marksLayer = svg.querySelector(".wz-weather-marks")!;
+  const yachtLayer = svg.querySelector(".wz-yacht")!;
+  let viewListener: ((view: MapView) => void) | undefined;
+  let yacht: { at: Point; courseDeg: number } | undefined;
+  let weatherLabels: { at: Point; courseDeg: number; text: string }[] = [];
+  let labelOffset = 0;
   const info = frame.querySelector(".wz-info")!;
   const hint = frame.querySelector(".wz-hint")!;
 
@@ -102,6 +121,32 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const box = svg.getBoundingClientRect?.();
     return { x: e.clientX - (box?.left ?? 0), y: e.clientY - (box?.top ?? 0) };
   };
+  /** The canvas is outside the SVG, so it follows a drag by hand. */
+  function movePan(x: number, y: number) {
+    pan.setAttribute("transform", x || y ? "translate(" + x.toFixed(1) + " " + y.toFixed(1) + ")" : "");
+    canvas.style.transform = x || y ? "translate(" + x.toFixed(1) + "px, " + y.toFixed(1) + "px)" : "";
+  }
+  function drawYacht() {
+    if (!yacht) { yachtLayer.innerHTML = ""; return; }
+    const pr = project();
+    if (!yachtLayer.firstChild) yachtLayer.innerHTML = '<circle r="13"/><path d="M0,-10 L6,8 L0,4 L-6,8 Z"/><title>Planned position, not the live boat</title>';
+    yachtLayer.setAttribute("transform", "translate(" + pr.x(yacht.at.longitude).toFixed(1) + " " + pr.y(yacht.at.latitude).toFixed(1) + ")");
+    yachtLayer.querySelector("path")!.setAttribute("transform", "rotate(" + yacht.courseDeg.toFixed(1) + ")");
+  }
+  function drawWeatherLabels() {
+    const pr = project();
+    const placed: { x: number; y: number }[] = [];
+    marksLayer.innerHTML = weatherLabels.map(m => {
+      // To the right of the course, clear of the ribbon.
+      const rad = m.courseDeg * Math.PI / 180, dx = Math.cos(rad), dy = Math.sin(rad);
+      const x = pr.x(m.at.longitude) + dx * labelOffset, y = pr.y(m.at.latitude) + dy * labelOffset + 4;
+      // One readable label is better than two on top of each other.
+      if (placed.some(p => Math.abs(p.x - x) < 130 && Math.abs(p.y - y) < 20)) return "";
+      placed.push({ x, y });
+      return '<text class="wz-weather-label" x="' + x.toFixed(1) + '" y="' + y.toFixed(1) +
+        '" text-anchor="' + (dx > .3 ? "start" : dx < -.3 ? "end" : "middle") + '">' + escapeText(m.text) + "</text>";
+    }).join("");
+  }
   const toPoint = (x: number, y: number) => project().inverse(x, y);
 
   function interacting() {
@@ -161,7 +206,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
       mid: clampMapMid(next.mid),
       span: Math.min(MAX_SPAN, Math.max(MIN_SPAN, next.span)),
     };
-    pan.setAttribute("transform", "");
+    movePan(0, 0);
     if (mode === "full" || spanChanged) {
       setLandResidual({ x: 0, y: 0 });
       drawLand();
@@ -259,6 +304,9 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
       ? endMarker(pr, ends[0], "A") + endMarker(pr, ends[ends.length - 1], "B")
       : "";
     features.innerHTML = lines + colored + barbs + ripples + turns + markers + labels + activeWind;
+    drawWeatherLabels();
+    drawYacht();
+    viewListener?.(view);
   }
 
   function syncChrome() {
@@ -360,8 +408,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const e = event as PointerEvent;
     if (!panDrag || panDrag.id !== e.pointerId) return;
     const p = local(e);
-    pan.setAttribute("transform",
-      "translate(" + (p.x - panDrag.start.x).toFixed(1) + " " + (p.y - panDrag.start.y).toFixed(1) + ")");
+    movePan(p.x - panDrag.start.x, p.y - panDrag.start.y);
   });
   const endPan = (event: Event, cancelled: boolean) => {
     const e = event as PointerEvent;
@@ -370,7 +417,7 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     const start = panDrag.start;
     panDrag = undefined;
     if (cancelled) {
-      pan.setAttribute("transform", "");
+      movePan(0, 0);
       flushLandDraw();
       return;
     }
@@ -476,6 +523,12 @@ export function wizardOptionsMap(doc: Document, deps: OptionsMapDeps): OptionsMa
     onSelect(listener: (id: string) => void) { selectListener = listener; },
     remeasure() { if (measure()) { draw(); scheduleLand(); } },
     fit,
+    weather: {
+      canvas,
+      onView(listener) { viewListener = listener; listener(view); },
+      setYacht(next) { yacht = next; drawYacht(); },
+      setLabels(next, offsetPx) { weatherLabels = next; labelOffset = offsetPx; drawWeatherLabels(); },
+    },
     get tracks() { return tracks; },
     get coloring() { return coloring; },
     get windBarbs() { return windBarbs; },
