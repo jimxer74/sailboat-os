@@ -19,13 +19,13 @@ test("Home lists layout pages and built-in tools, and unknown hashes return Home
   ]);
   assert.deepEqual(
     items.map((item) => item.id),
-    ["now", "wind", "alarms", "log", "voyage/demo", "watchkeeper", "system-health"],
+    ["now", "wind", "alarms", "log", "voyage/maplibre", "watchkeeper", "system-health"],
   );
-  assert.equal(items.find(item => item.id === "voyage/demo")?.name, "Voyage demo (deprecated)");
+  assert.equal(items.find(item => item.id === "voyage/maplibre")?.name, "Voyage planner (MapLibre)");
   assert.equal(pageFromHash("", ["now"]), "home");
   assert.equal(pageFromHash("#now", ["now"]), "now");
   assert.equal(pageFromHash("#log", ["now"]), "log");
-  assert.equal(pageFromHash("#voyage/demo", ["now"]), "voyage/demo");
+  assert.equal(pageFromHash("#voyage/demo", ["now"]), "voyage/maplibre");
   assert.equal(pageFromHash("#config", ["now"]), "config");
   assert.equal(pageFromHash("#missing", ["now"]), "home");
 });

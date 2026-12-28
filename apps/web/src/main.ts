@@ -22,10 +22,8 @@ import { alarmedAisTargets, loadWindAis, saveWindAis, windAisFromInput } from ".
 import { paintHeader } from "./header";
 import { HEADER_STALE_MS } from "./header-status";
 import { formatHeaderPoints, isHeaderPointId, loadHeaderPoints, moveHeaderPoint, toggleHeaderPoint, writeHeaderPoints, type HeaderPointId } from "./header-points";
-import { CONFIG_PAGE, HOME_PAGE, VOYAGE_PAGE, VOYAGE_WIZARD_ML_PAGE, VOYAGE_WIZARD_PAGE, launcherItems, pageFromHash } from "./home";
-import { renderVoyage } from "./voyage-view";
+import { CONFIG_PAGE, HOME_PAGE, VOYAGE_WIZARD_ML_PAGE, launcherItems, pageFromHash } from "./home";
 import "./voyage.css";
-import { renderVoyageWizard } from "./voyage-wizard-view";
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import "./voyage-wizard.css";
 import "./voyage-weather-animation.css";
@@ -138,8 +136,6 @@ let logBusy = false;
 let logStamp = 0;
 let appNight = false;
 let builtKey = "";
-let voyageView: HTMLElement | undefined;
-let voyageWizardView: HTMLElement | undefined;
 let plannerStatus: "loading" | "failed" | undefined;
 let voyageWizardMlView: ReturnType<typeof renderVoyageWizardMapLibre> | undefined;
 let systemHealthView: HTMLElement | undefined;
@@ -493,18 +489,6 @@ function paint(): void {
     paintConfig();
     return;
   }
-  if (activePageId === VOYAGE_PAGE) {
-    voyageView ??= renderVoyage();
-    if (pageRoot.firstElementChild !== voyageView) pageRoot.replaceChildren(voyageView);
-    builtKey = VOYAGE_PAGE;
-    return;
-  }
-  if (activePageId === VOYAGE_WIZARD_PAGE) {
-    voyageWizardView ??= renderVoyageWizard();
-    if (pageRoot.firstElementChild !== voyageWizardView) pageRoot.replaceChildren(voyageWizardView);
-    builtKey = VOYAGE_WIZARD_PAGE;
-    return;
-  }
   if (activePageId === VOYAGE_WIZARD_ML_PAGE) {
     if (!voyageWizardMlView) {
       if (!plannerStatus) {
@@ -606,10 +590,6 @@ function paintHeaderStrip(): void {
 
 function paintHome(): void {
   const items = launcherItems(pagesForDevice(layout));
-  items.splice(items.findIndex(item => item.id === VOYAGE_PAGE), 0,
-    { id: VOYAGE_WIZARD_ML_PAGE, name: "Voyage planner (MapLibre)", icon: "voyage" },
-    { id: VOYAGE_WIZARD_PAGE, name: "SVG planner (deprecated)", icon: "voyage" },
-  );
   const key = JSON.stringify(items);
   if (!shouldReplacePage(key !== builtKey, editingText())) {
     if (key !== builtKey) deferredPaint = true;
@@ -1108,7 +1088,7 @@ function syncConfigureButton(): void {
 }
 
 function isSpecialPage(id: string): boolean {
-  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_PAGE || id === VOYAGE_WIZARD_PAGE || id === VOYAGE_WIZARD_ML_PAGE || id === WATCHKEEPER_PAGE || id === SYSTEM_HEALTH_PAGE;
+  return id === HOME_PAGE || id === CONFIG_PAGE || id === LOG_PAGE || id === VOYAGE_WIZARD_ML_PAGE || id === WATCHKEEPER_PAGE || id === SYSTEM_HEALTH_PAGE;
 }
 
 function openPage(id: string): void {
