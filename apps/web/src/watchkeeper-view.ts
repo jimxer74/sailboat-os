@@ -240,7 +240,7 @@ export type DecisionCommand = (
 export type DecisionLogEntry = {
   atMs: number;
   card: string;
-  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated";
+  type: "accepted" | "cancelled" | "acknowledged" | "snoozed" | "revalidated" | "refused";
   text: string;
   /** Whether anything left this view. Always false with the display-only executor. */
   sent: boolean;
@@ -272,6 +272,8 @@ export type WatchkeeperSnapshot = {
   contextUntil: Partial<Record<ConstraintName, number>>;
   /** Confirmations that ran out and have not been made again. */
   contextExpired: ConstraintName[];
+  /** False while a live confirmation could not be timed, because no observation has arrived yet. */
+  canConfirm: boolean;
   /** Set by the bridge. Records a local confirmation and returns the refreshed snapshot. */
   onConstraint?: (name: ConstraintName, confirmed: boolean) => WatchkeeperSnapshot;
   /** Skipper-declared sail state for this view. Defaults to unknown; reset by a new watch. */
@@ -433,10 +435,15 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     constraints: { ...context.constraints },
     contextUntil: { ...context.until },
     contextExpired: [...context.expired],
+    canConfirm: context === bench || clockMs != null,
     sailState: { ...context.sailState },
   });
   const passTime = (nowMs: number) => {
     if (!Number.isFinite(nowMs)) return;
+    // Bench confirmations made before any live clock existed are timed from its first reading.
+    if (clockMs == null) {
+      for (const name of CONSTRAINT_NAMES) if (bench.constraints[name]) bench.until[name] ??= nowMs + CONTEXT_VALID_MS;
+    }
     clockMs = nowMs;
     expireContext(watch, nowMs);
     expireContext(bench, nowMs);
@@ -651,11 +658,12 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
     setConstraint(name, confirmed) {
       if (!CONSTRAINT_NAMES.includes(name)) return;
       const context = shownContext();
-      // Without a live clock the confirmation could not be timed, so it is not taken.
-      const confirm = confirmed && clockMs != null;
+      // Without a live clock a live confirmation could not be timed, so it is not taken and the view says why.
+      // The bench is simulated and needs no feed: its confirmation is timed once a clock exists.
+      const confirm = confirmed && (context === bench || clockMs != null);
       context.constraints = { ...context.constraints, [name]: confirm ? true : null };
       context.expired = context.expired.filter((n) => n !== name);
-      if (confirm) context.until[name] = (clockMs as number) + CONTEXT_VALID_MS;
+      if (confirm && clockMs != null) context.until[name] = clockMs + CONTEXT_VALID_MS;
       else delete context.until[name];
       // Re-assess the last evidence at the same instant so the view reflects the change at once.
       if (observation && instant && !failure) stepAdvisor(observation, instant);
@@ -681,7 +689,7 @@ export function createWatchkeeperBridge(options: number | BridgeOptions = {}): W
       };
       const rev = card.advisory.revision;
       if (command.revision != null && command.revision !== rev) {
-        log("revalidated", "Situation revised before your choice was recorded — nothing recorded, review again");
+        log("refused", "Situation revised before your choice was recorded — nothing recorded, review again");
         return;
       }
       if (command.type === "acknowledge") {
@@ -875,6 +883,7 @@ export function watchkeeperViewKey(snapshot: WatchkeeperSnapshot, nowMs: number)
     snapshot.advisory.failure?.message ?? null,
     CONSTRAINT_NAMES.map((name) => [snapshot.constraints[name], snapshot.contextUntil[name]]),
     snapshot.contextExpired,
+    snapshot.canConfirm,
     snapshot.sailState,
     snapshot.allowReplay,
     snapshot.replay ? [snapshot.replay.scenarioId, snapshot.replay.stepIndex, snapshot.replay.playing] : null,
@@ -1564,6 +1573,7 @@ function contextFieldset(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     input.type = "checkbox";
     input.checked = snapshot.constraints[name] === true;
     input.dataset.watchkeeperConstraint = name;
+    input.disabled = !snapshot.canConfirm;
     input.addEventListener("change", () => {
       const panel = panelOf(input, root);
       const live = mounts.get(panel)?.snapshot ?? snapshot;
@@ -1574,6 +1584,7 @@ function contextFieldset(snapshot: WatchkeeperSnapshot, root: HTMLElement): HTML
     boxes.append(label);
   }
   context.append(boxes);
+  if (!snapshot.canConfirm) context.append(el("p", "wk-context-waiting", "Can't confirm yet: waiting for the first observation."));
   if (snapshot.contextExpired.length) {
     const note = el("p", "wk-context-expired", "Expired after " + CONTEXT_VALID_MS / 60_000 + " minutes: " + snapshot.contextExpired.map((n) => CONSTRAINT_LABEL[n]).join(", ") + ". Look again before confirming.");
     note.setAttribute("role", "status");
@@ -2039,6 +2050,7 @@ function patchElement(current: Element, next: Element): void {
     const a = current as HTMLInputElement;
     const b = next as HTMLInputElement;
     if (a.checked !== b.checked) a.checked = b.checked;
+    if (a.disabled !== b.disabled) a.disabled = b.disabled;
   } else if (tag === "button") {
     const a = current as HTMLButtonElement;
     const b = next as HTMLButtonElement;

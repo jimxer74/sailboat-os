@@ -84,7 +84,7 @@ Hysteresis and anti-spam, in `advanceConcern`:
 
 - Opens after **2** consecutive holding instants, and only when **2 minutes** have passed since the same concern last closed.
 - While open, evidence updates silently. No repeated event.
-- Closes after **2** consecutive non-holding instants (`cleared`). An open contact-closing concern keeps holding while the contact is still approaching inside the AIS warning limits, even when its CPA has stopped shrinking.
+- Closes after **2** consecutive non-holding instants (`cleared`). An open contact-closing concern keeps holding while the contact is still approaching inside the AIS warning limits, even when its CPA has stopped shrinking. A contact right on the edge of those limits can close the concern once; it then reopens only on fresh tightening.
 - Closes **at once** when its input becomes unavailable: `input-stale`, `input-missing`, `input-invalid`, `not-assessable` (contact too slow for COG), or `contact-dropped`. The window series is cleared so a trend never bridges a gap.
 
 Whenever a kind cannot be judged, the observation lists it under `withheld` with the reason, for example `own-fix-stale`, `heading-missing` or `contact-too-slow`.

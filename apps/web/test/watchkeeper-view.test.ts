@@ -1638,6 +1638,7 @@ test("revision: a choice made on an older revision is refused and logged, never 
   bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15", revision: seen });
   const s = bridge.snapshot();
   assert.equal(s.decisions[card.id].accepted, null);
+  assert.equal(s.decisionLog[0].type, "refused");
   assert.match(s.decisionLog[0].text, /nothing recorded, review again/);
   assert.equal(level(bridge), "decision");
   bridge.decide({ type: "accept", card: card.id, optionId: "starboard-15", revision: seen + 1 });
@@ -1663,4 +1664,29 @@ test("escalation: a snoozed ship on a steady close approach comes back six minut
     assert.equal(level(bridge), tcpaS <= 6 * 60 ? "decision" : "watch", "at " + Math.round(tcpaS) + " s to run");
   }
   assert.fail("the ship never passed");
+});
+
+test("validity: before any observation the live boxes are off and say why, while a bench replay can be confirmed", () => {
+  const bridge = createWatchkeeperBridge();
+  const boxes = () => {
+    const root = renderWatchkeeper(bridge.snapshot(), T0);
+    return { why: text(root.querySelector(".wk-context-waiting")), off: root.querySelectorAll("[data-watchkeeper-constraint][disabled]").length };
+  };
+  assert.deepEqual(boxes(), { why: "Can't confirm yet: waiting for the first observation.", off: 4 });
+  bridge.setConstraint("depthClear", true);
+  assert.equal(bridge.snapshot().constraints.depthClear, null);
+
+  bridge.selectScenario("second-contact");
+  assert.equal(boxes().off, 0);
+  for (const name of CONFIRM_ALL) bridge.setConstraint(name, true);
+  bridge.stepReplay(6);
+  assert.equal(bridge.snapshot().advisory.current?.status, "options");
+  // Once a feed starts, the bench confirmations are timed like any other.
+  sampleAt(bridge, 0);
+  assert.equal(bridge.snapshot().contextUntil.depthClear, AT0 + CONTEXT_VALID_MS);
+  bridge.tick(AT0 + CONTEXT_VALID_MS);
+  assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null]);
+  bridge.selectScenario(null);
+  assert.equal(boxes().off, 0);
+  assert.deepEqual(Object.values(bridge.snapshot().constraints), [null, null, null, null], "nothing carried into the live watch");
 });
