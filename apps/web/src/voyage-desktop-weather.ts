@@ -98,7 +98,12 @@ export function desktopWeather(env: {
         retrieved + cacheAge);
       if (desktopGusts) {
         const start = Math.floor(retrieved / (24 * hour)) * 24 * hour;
-        return { ...result, windowGusts: sampledGusts({ batch: result.forecasts, start, retrieved, gustTime: retrieved }, 5) };
+        return { ...result,
+          // Preserve the plan's original expiry timer and source label during a comparison.
+          refreshForReview: nextSignal => desktopWeather({ ...env, note() {}, waitForQuota: undefined })(
+            samples, currents, ensemble, AbortSignal.any([signal, nextSignal]), departureWindow),
+          windowGusts: sampledGusts({ batch: result.forecasts, start, retrieved, gustTime: retrieved }, 5),
+        };
       }
       if (departureWindow && !result.windowGusts) {
         return { ...result, windowGusts: () => ({ coverage: "No matching gust data" }) };

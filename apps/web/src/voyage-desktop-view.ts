@@ -1,3 +1,5 @@
+import { desktopReassessment } from "./voyage-reassessment";
+import { reviewPanel } from "./voyage-reassessment-view";
 import { renderVoyageWizardMapLibre } from "./voyage-wizard-ml-view";
 import { attachChartPacks, packsCoveringPoint } from "./sail-map-host";
 import { coastline } from "./voyage-corridor";
@@ -39,14 +41,17 @@ export function desktopPlanner(fullService = false, enabled = true) {
   function expire() {
     if (!deadline || Date.now() < deadline) return;
     deadline = 0;
+    review.expire();
     wizard.resultsStep.cancel();
+    refresh.disabled = !enabled;
+    refresh.textContent = "Download weather from Open-Meteo and calculate";
     note.hidden = false;
     note.textContent = "The saved forecast expired. Weather results cleared.";
   }
   document.addEventListener("visibilitychange", expire);
   window.addEventListener("pageshow", expire);
-  const wizard = renderVoyageWizardMapLibre(document, {
-    desktopWeather: desktopWeather({
+  const binding = desktopReassessment(
+    desktopWeather({
       experimentalGusts: fullService && enabled,
       storage: localStorage, budget: desktopBudget, now: Date.now, request: fetch.bind(window),
       waitForQuota(until, signal) {
@@ -91,7 +96,9 @@ export function desktopPlanner(fullService = false, enabled = true) {
         note.hidden = !deadline;
         note.textContent = text;
       },
-    }),
+    }));
+  const wizard = renderVoyageWizardMapLibre(document, {
+    ...binding.deps,
     attachPacks: fullService ? attachChartPacks : async (map, night) => {
       const coverage = document.createElement("p");
       coverage.className = "desktop-info";
@@ -138,10 +145,14 @@ export function desktopPlanner(fullService = false, enabled = true) {
       return installed;
     },
   });
+  const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
+  const review = reviewPanel(document, selectedPassage, Date.now);
+  wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);
   wizard.addEventListener("click", event => {
     if ((event.target as Element).closest(".wz-back, .wz-back3")) {
       clearTimeout(timer);
       deadline = 0;
+      review.reset();
       note.hidden = true;
     }
   });
@@ -174,6 +185,7 @@ export function desktopPlanner(fullService = false, enabled = true) {
   });
 
   wizard.list.onChange(() => {
+    review.reset();
     clearTimeout(timer);
     deadline = 0;
     note.hidden = false;
@@ -185,15 +197,26 @@ export function desktopPlanner(fullService = false, enabled = true) {
   refresh.textContent = "Send route to Open-Meteo and refresh weather";
   refresh.addEventListener("click", () => {
     if (!enabled || wizard.step !== 3 || wizard.resultsStep.busy || !wizard.settings.weather || !wizard.corridor) return;
+    if (selectedPassage()) {
+      refresh.disabled = true;
+      withDownload(() => {
+        void review.refresh().finally(() => {
+          if (wizard.resultsStep.summary) syncRefresh();
+        });
+      });
+      return;
+    }
     const grid = wizard.corridor;
     withDownload(() => wizard.resultsStep.enter({ grid, settings: wizard.settings }));
   });
-  wizard.resultsStep.onChange(() => {
-    refresh.disabled = !enabled || wizard.resultsStep.busy;
+  function syncRefresh() {
+    review.sync();
+    refresh.disabled = !enabled || wizard.resultsStep.busy || review.busy;
     refresh.hidden = !wizard.settings.weather;
-    refresh.textContent = wizard.resultsStep.summary
+    refresh.textContent = selectedPassage() ? "Refresh and compare forecast" : wizard.resultsStep.summary
       ? "Refresh weather from Open-Meteo" : "Download weather from Open-Meteo and calculate";
-  });
+  }
+  wizard.resultsStep.onChange(syncRefresh);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.prepend(refresh);
   wizard.prepend(note);
   wizard.append(credit);
