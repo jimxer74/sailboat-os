@@ -132,6 +132,17 @@ test("Gusts are labelled beside wind arrows without a tap, and a missing gust is
   map.element.querySelector(".wz-wind-arrow-wrap")!.dispatchEvent(enter);
   assert.deepEqual(labels(), ["G—", "G—", "G0"]);
   assert.match(map.element.querySelector(".wz-wind-callout")!.textContent!, /gust 21\.6 kn/);
+  const again = new document.defaultView!.Event("keydown", { bubbles: true });
+  Object.defineProperty(again, "key", { value: "Enter" });
+  map.element.querySelector(".wz-wind-arrow-wrap[aria-pressed='true']")!.dispatchEvent(again);
+  assert.equal(labels().length, 4);
+  // The wave arrow sits beside a north-south leg, so the label goes above or below instead.
+  const anchor = (courseDeg: number, fromDeg: number) => {
+    map.setWindBarbs([{ ...barb, courseDeg, fromDeg, gustKn: 20 }]);
+    return map.element.querySelector(".wz-wind-gust")!.getAttribute("text-anchor");
+  };
+  assert.equal(anchor(0, 90), "middle");
+  assert.notEqual(anchor(90, 0), "middle");
   map.setWindBarbs([barb]);
   assert.deepEqual(labels(), []);
   assert.match(map.element.querySelector(".wz-hint")!.textContent!, /no gust data/);

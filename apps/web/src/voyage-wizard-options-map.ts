@@ -537,10 +537,14 @@ function windBarbSvg(
       '<text x="7" y="15">' + escapeText(calloutText) + "</text>" +
       (time ? '<text x="7" y="30">' + escapeText(time) + "</text>" : "") + "</g>"
     : "";
-  // Label on the side away from the track. A missing gust shows as a dash, never as zero.
-  const right = side * -alongY >= 0;
+  // Label away from the track. On north-south legs it goes above or below, clear of the wave arrow beside it.
+  // A missing gust shows as a dash, never as zero.
+  const awayX = side * -alongY, awayY = side * alongX;
+  const label = Math.abs(awayX) > 1.4 * Math.abs(awayY)
+    ? { x: 0, y: awayY > 0 ? 25 : -17, anchor: "middle" }
+    : { x: awayX >= 0 ? 15 : -15, y: 4, anchor: awayX >= 0 ? "start" : "end" };
   const gustLabel = showGust && !selected
-    ? '<text class="wz-wind-gust" x="' + (right ? 15 : -15) + '" y="4" text-anchor="' + (right ? "start" : "end") + '">G' +
+    ? '<text class="wz-wind-gust" x="' + label.x + '" y="' + label.y + '" text-anchor="' + label.anchor + '">G' +
       (gustUsable(barb) ? Math.round(barb.gustKn!) : "—") + "</text>"
     : "";
   return '<g class="wz-wind-arrow-wrap" data-wind-arrow="' + index +
