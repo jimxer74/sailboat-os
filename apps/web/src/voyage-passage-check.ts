@@ -8,6 +8,13 @@ import { line } from "./voyage-passage-progress";
 
 /** Same change sensitivities as the forecast comparison before departure. They are not vessel limits. */
 export const material = { windKn: 1, waveM: .2 };
+/** Why a result no longer describes the passage. Undefined while it still does. */
+export function outdated(c: Pick<ForecastCheck, "retrieved" | "delayMs">, delayMs: number | null, now: number) {
+  if (c.retrieved !== null && (c.retrieved > now || now - c.retrieved >= cacheAge)) return "its forecast has expired";
+  if (c.delayMs === undefined) return;
+  if ((c.delayMs === null) !== (delayMs === null)) return delayMs === null ? "progress is unknown now" : "progress is known now";
+  if (delayMs !== null && Math.abs(delayMs - c.delayMs!) >= 15 * 60000) return "the timing has changed";
+}
 export type Breach = { kind: string; text: string };
 export type CheckResult = { check: Omit<ForecastCheck, "revisionId" | "at">; breaches: Breach[]; details: string[] };
 
@@ -24,8 +31,9 @@ export function checkForecast(p: Passage, forecasts: Forecast[], delayMs: number
   if (!retrieved) return none(diagnostic || "No saved forecast covers this track.");
   if (forecasts.some(f => f.retrieved !== retrieved) || retrieved > now || now - retrieved >= cacheAge) return none("The forecast is expired or mixed. Nothing was assessed.");
   if (p.forecast && retrieved < p.forecast.retrieved) return none("The saved forecast is older than the plan's own forecast.", retrieved);
-  const s = p.settings, limit = (raw: string) => raw ? Number(raw) : Infinity;
-  const maxWind = limit(s.maxWindKn), maxWave = limit(s.maxWaveM), minPeriod = s.minWavePeriodS ? Number(s.minWavePeriodS) : undefined;
+  // With weather off the skipper set no wind or wave limits, whatever is left in the fields.
+  const s = p.settings, limit = (raw: string) => s.weather && raw ? Number(raw) : Infinity;
+  const maxWind = limit(s.maxWindKn), maxWave = limit(s.maxWaveM), minPeriod = s.weather && s.minWavePeriodS ? Number(s.minWavePeriodS) : undefined;
   const breaches = new Map<string, string>();
   const add = (kind: string, text: string) => { if (!breaches.has(kind)) breaches.set(kind, text); };
   let wind: number | null = null, wave: number | null = null, unknown = 0, legs = 0, unplanned = 0, windRise = 0, waveRise = 0, lastKnown = 0;

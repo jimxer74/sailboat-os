@@ -1,4 +1,5 @@
 import { activeOf, current, executionStore, openConcerns, type Execution, type Executions, type ExecutionStore } from "./voyage-active-passage";
+import { outdated } from "./voyage-passage-check";
 import { emptyTracker, practise, step, type Fix, type Practice, type Progress, type Tracker } from "./voyage-passage-progress";
 import type { PassageBrief } from "./watchkeeper-passage";
 import { VOYAGE_WIZARD_ML_PAGE } from "./home";
@@ -100,29 +101,34 @@ export function passageRuntime({ store, plans, now, storage }: Deps) {
       ["Destination", end.latitude.toFixed(3) + "°, " + end.longitude.toFixed(3) + "°"],
       ["Plan", "Revision " + number + (e.revisions.length > 1 ? " · original was revision " + e.revisions[0].number : "") + " · started " + utc(e.started)],
       ["Planned arrival", utc(p.arrival)],
-      ["Trip limits", s.weather ? [s.maxWindKn ? "wind " + s.maxWindKn + " kn" : "", s.maxWaveM ? "waves " + s.maxWaveM + " m" : "",
-        s.noNightSailing ? "no night sailing" : s.noNightArrival ? "no night arrival" : ""].filter(Boolean).join(" · ") || "None set" : "Weather was off for this plan"],
+      ["Trip limits", [...(s.weather ? [s.maxWindKn ? "wind " + s.maxWindKn + " kn" : "", s.maxWaveM ? "waves " + s.maxWaveM + " m" : ""] : ["weather was off for this plan"]),
+        s.noNightSailing ? "no night sailing" : "", s.noNightArrival ? "no night arrival" : ""].filter(Boolean).join(" · ") || "None set"],
       ["Plan forecast", validity(p, now())],
     ];
     const attention: string[] = [];
     if (v.state === "suspended") attention.push("Suspended. Nothing is tracked until you resume it.");
     const g = v.progress;
+    const drill = v.practice ? " (practice)" : "";
     if (v.state === "active") {
       if (!g || g.status !== "on-route") {
-        rows.push(["Progress", "Unknown"], ["Updated arrival", "Unknown"]);
+        rows.push(["Progress" + drill, "Unknown"], ["Updated arrival" + drill, "Unknown"]);
         attention.push(g?.note ?? "Waiting for a position. Progress is unknown.");
       } else {
         const waypoints = p.waypoints.length - 1;
-        rows.push(["Progress", nm(g.alongNm!) + " of " + nm(g.totalNm) + " · " + nm(g.remainingNm!) + " left · " + g.offRouteNm!.toFixed(2) + " NM off the track"],
-          ["Next waypoint", g.passed >= waypoints ? "Arrival reached" : g.passed + 1 === waypoints ? "Arrival" : g.passed + 1 + " of " + waypoints],
-          ["Updated arrival", utc(g.eta!) + " at planned speeds · " + (Math.abs(g.delayMs!) < 60000 ? "on time" : lasting(g.delayMs!) + (g.delayMs! > 0 ? " late" : " early"))],
-          ["At recent progress", g.speedKn === null ? "Unknown until 10 min are tracked" : g.speedKn.toFixed(1) + " kn along the track" + (g.speedEta ? " · " + utc(g.speedEta) : " · arrival unknown")]);
+        rows.push(["Progress" + drill, nm(g.alongNm!) + " of " + nm(g.totalNm) + " · " + nm(g.remainingNm!) + " left · " + g.offRouteNm!.toFixed(2) + " NM off the track"],
+          ["Next waypoint" + drill, g.passed >= waypoints ? "Arrival reached" : g.passed + 1 === waypoints ? "Arrival" : g.passed + 1 + " of " + waypoints],
+          ["Updated arrival" + drill, utc(g.eta!) + " at planned speeds · " + (Math.abs(g.delayMs!) < 60000 ? "on time" : lasting(g.delayMs!) + (g.delayMs! > 0 ? " late" : " early"))],
+          ["At recent progress" + drill, g.speedKn === null ? "Unknown until 10 min are tracked" : g.speedKn.toFixed(1) + " kn along the track" + (g.speedEta ? " · " + utc(g.speedEta) : " · arrival unknown")]);
         if (g.toConfirm !== null) attention.push("Waypoint " + g.toConfirm + " was passed while tracking was interrupted. Confirm it in the Voyage planner.");
         if (g.nearArrival) attention.push("Close to the arrival point. Finish the passage in the Voyage planner when you have arrived.");
       }
     }
     const last = e.checks[e.checks.length - 1];
-    rows.push(["Forecast check", last ? utc(last.at) + (last.revisionId === current(e).revisionId ? "" : " · for an earlier revision") + " · " + last.summary : "Not checked since the start"]);
+    // An old result must never read as current reassurance. Stored checks are judged against the boat's own progress, not practice.
+    const old = last && (last.revisionId !== current(e).revisionId ? "it was for an earlier revision" :
+      v.state !== "active" ? "the passage is suspended" : outdated(last, progress?.delayMs ?? null, now()));
+    rows.push(["Forecast check", !last ? "Not checked since the start" : utc(last.at) + " · " + (old ? "No longer current, " + old + ". Check again." +
+      (last.status === "review" ? " That check required a review." : "") : last.summary)]);
     for (const c of openConcerns(e)) attention.push("Unresolved · " + c.text);
     if (v.practice) attention.unshift("Practice positions. Not the boat's position, and not stored.");
     return { key, state: v.state, title: e.name, rows, attention, note, link };
@@ -170,6 +176,9 @@ export function sharedPassageRuntime(win: Window = window): PassageRuntime {
     if (!win.navigator.locks) throw Error("This page cannot save safely. Open the planner on this computer at localhost, or over https.");
     return win.navigator.locks.request(executionStoreLock, work) as never;
   }, plans, now);
+  // A page that was asleep must not show old results when it returns.
+  win.document.addEventListener("visibilitychange", () => { if (!win.document.hidden) shared?.refresh(); });
+  win.addEventListener("pageshow", () => shared?.refresh());
   win.addEventListener("storage", event => { if (event.key === null || event.key.startsWith("sailboat-os.desktop-playback.")) shared?.refresh(); });
   return shared = passageRuntime({ store, plans, now, storage });
 }

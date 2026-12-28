@@ -253,6 +253,54 @@ test("forecast check: unchanged, rougher, over a limit, gaps, expiry and older d
   assert.equal(run(forecasts(t => t >= at + 8 * hour ? 40 : 10), 4 * hour).breaches[0].kind, "wind");
 });
 
+test("limits left in the fields do not count when the plan had weather off", () => {
+  const off = plan({ settings: { ...defaultSettings(at, "UTC"), weather: false } });
+  assert.deepEqual(checkForecast(off, forecasts(40), 0, at + 2 * hour, at + 2 * hour).breaches, []);
+});
+
+test("a forecast check stops reading as current when its forecast expires, the timing moves or the plan changes", async () => {
+  const s = await setup({ One: plan({ settings: { ...defaultSettings(at, "UTC"), noNightSailing: true, noNightArrival: true } }) });
+  const { document } = parseHTML("<html><body></body></html>");
+  const view = activePassagePanel(document, { runtime: s.runtime, weather: async () => ({ forecasts: forecasts(9) }), cost: async () => null, planRest() {} });
+  const e = activeOf((await s.start()).data)!;
+  const row = () => s.runtime.brief().rows.find(r => r[0] === "Forecast check")![1];
+  const checked = async (delayMs: number | null, status: "no-change" | "review" = "no-change") => {
+    await s.store.change(s.store.raw(), { type: "check", ...target(e), breaches: [],
+      check: { retrieved: at + hour, status, summary: "No material change.", windKn: 9, waveM: 1, unknownLegs: 0, delayMs } });
+    s.runtime.refresh();
+  };
+  s.runtime.observe(null, true);
+  assert.match(s.runtime.brief().rows.find(r => r[0] === "Trip limits")![1], /no night sailing · no night arrival/);
+  await checked(null);
+  assert.match(row(), /No material change/);
+  await checked(0);
+  assert.match(row(), /No longer current, progress is unknown now/);
+  s.runtime.observe(fixAt(0, s.clock.now), true);
+  assert.match(row(), /No material change/);
+  s.clock.now += 16 * minute;
+  s.runtime.observe(fixAt(0, s.clock.now), true);
+  assert.match(row(), /No longer current, the timing has changed/);
+  s.runtime.observe(null, true);
+  // The planner result and the stored row both go at the forecast's age limit, with nothing else changing.
+  await click(view.element, "Check saved forecast · 0 units");
+  assert.ok(view.element.querySelector("[data-status]"));
+  assert.match(view.element.textContent!, /Open-Meteo/);
+  s.clock.now = at + 7 * hour - 1;
+  s.runtime.refresh();
+  assert.ok(view.element.querySelector("[data-status]"));
+  assert.doesNotMatch(row(), /No longer current/);
+  s.clock.now += 1;
+  s.runtime.refresh();
+  assert.equal(view.element.querySelector("[data-status]"), null);
+  assert.match(view.element.textContent!, /no longer current, its forecast has expired/);
+  assert.match(row(), /No longer current, its forecast has expired/);
+  await checked(null, "review");
+  assert.match(row(), /That check required a review/);
+  assert.doesNotMatch(row(), /No material change/);
+  s.runtime.practise({ kind: "plan", percent: 40 });
+  assert.ok(s.runtime.brief().rows.some(r => r[0] === "Updated arrival (practice)"));
+});
+
 test("concerns stay through gaps and revisions until a complete check clears them", async () => {
   const s = await setup({ One: plan({ legs: [{ ...plan().legs[0], windKn: 31 }, plan().legs[1]] }) });
   const e = activeOf((await s.start()).data)!;

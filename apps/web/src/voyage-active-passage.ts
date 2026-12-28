@@ -26,6 +26,8 @@ export type Concern = { kind: string; text: string; first: number; last: number;
 export type ForecastCheck = {
   at: number; retrieved: number | null; revisionId: string; status: "review" | "no-change" | "not-assessed";
   summary: string; windKn: number | null; waveM: number | null; unknownLegs: number;
+  /** Delay the check used. Null when progress was unknown. Absent in the first records. */
+  delayMs?: number | null;
 };
 export type Debrief = {
   at: number; coveredMs: number; activeMs: number; miles: number | null; maxWindKn: number | null;
@@ -90,7 +92,7 @@ export function decode(raw: string | null): Executions {
         (c.cleared === null || time(c.cleared)));
       for (const c of e.checks) check(time(c.at) && (c.retrieved === null || time(c.retrieved)) && text(c.revisionId, 64) &&
         ["review", "no-change", "not-assessed"].includes(c.status) && text(c.summary) && amount(c.windKn) && amount(c.waveM) &&
-        Number.isInteger(c.unknownLegs) && c.unknownLegs >= 0);
+        Number.isInteger(c.unknownLegs) && c.unknownLegs >= 0 && (c.delayMs == null || Number.isFinite(c.delayMs)));
       const d = e.debrief;
       if (d !== null) check(time(d.at) && d.simulated === true && [d.coveredMs, d.activeMs].every(n => Number.isFinite(n) && n >= 0) &&
         [d.miles, d.maxWindKn, d.offRouteMs, d.maxOffRouteNm].every(amount));

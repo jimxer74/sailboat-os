@@ -1,6 +1,6 @@
 import type { Forecast, Point } from "./ionian-forecast";
 import { activeOf, current, plannedBreaches, sailStates, type Action, type Evidence, type Execution, type Executions } from "./voyage-active-passage";
-import { checkForecast, compareRevisions } from "./voyage-passage-check";
+import { checkForecast, compareRevisions, outdated } from "./voyage-passage-check";
 import { debrief } from "./voyage-passage-debrief";
 import { distanceToTrack, practices, rules, type Practice } from "./voyage-passage-progress";
 import { lasting, type PassageRuntime } from "./voyage-passage-runtime";
@@ -168,10 +168,18 @@ export function activePassagePanel(doc: Document, deps: PassageDeps) {
     form.querySelector("input")?.focus?.();
   }
 
+  let shown: { retrieved: number | null; delayMs: number | null; practice: boolean } | undefined;
+  function clearResult(note = "") {
+    shown = undefined;
+    delete result.dataset.status;
+    result.replaceChildren(...(note ? [el("p", note)] : []));
+  }
+
   async function check(units?: number) {
     const v = runtime.view(), e = v.execution;
     if (v.state !== "active" || !e) return;
     const { passage: p, revisionId } = current(e);
+    clearResult();
     result.replaceChildren(el("p", units === undefined ? "Checking the newest saved forecast…" : "Downloading the forecast…"));
     try {
       const loaded = await deps.weather(p, units), latest = runtime.view(), g = latest.progress;
@@ -181,22 +189,24 @@ export function activePassagePanel(doc: Document, deps: PassageDeps) {
       const delay = known ? g.delayMs! : e.revisions.length === 1 ? e.started - p.departure : 0;
       const found = checkForecast(p, loaded.forecasts, delay, latest.at, now(), loaded.diagnostic);
       if (!latest.practice) {
-        await store.change(latest.raw, { type: "check", executionId: e.executionId, base: revisionId, check: found.check, breaches: found.breaches });
+        await store.change(latest.raw, { type: "check", executionId: e.executionId, base: revisionId, check: { ...found.check, delayMs: known ? delay : null }, breaches: found.breaches });
         runtime.refresh();
       }
+      shown = { retrieved: found.check.retrieved, delayMs: known ? delay : null, practice: !!latest.practice };
       const label = { review: "Review required", "no-change": "No material change", "not-assessed": "Not fully assessed" }[found.check.status];
       const value = (n: number | null, unit: string) => n === null ? "Unknown" : n.toFixed(1) + " " + unit;
       result.replaceChildren(el("h3", "Forecast check · " + label), el("p", found.check.summary),
         ...found.details.map(d => el("p", d)),
-        table([["Forecast retrieved", found.check.retrieved ? utc(found.check.retrieved) : "Unknown"], ["Highest wind ahead", value(found.check.windKn, "kn")],
+        table([["Forecast retrieved", found.check.retrieved ? utc(found.check.retrieved) : "Unknown"],
+          ...(found.check.retrieved ? [["Source", "Open-Meteo / DWD ICON Global wind, GWAM waves, CC BY 4.0"]] : []), ["Highest wind ahead", value(found.check.windKn, "kn")],
           ["Highest waves ahead", value(found.check.waveM, "m")],
           ["Timing used", known ? "Current progress" + (latest.practice ? " (practice)" : "") : "Progress unknown. Uses " + (delay ? "your actual start" : "the planned times")]]),
         el("p", "Same track, sampled points only. Gusts and currents are not compared. Model issue time unknown. Your plan is unchanged." + (latest.practice ? " Practice result, not stored." : "")));
       result.dataset.status = found.check.status;
-    } catch (error) { result.replaceChildren(); throw error; }
+    } catch (error) { clearResult(); throw error; }
     const cost = await deps.cost(p).catch(() => null);
     // The skipper may have moved on while the cost was read.
-    if (cost === null || !result.firstChild || current(runtime.view().execution ?? e).revisionId !== revisionId) return;
+    if (cost === null || !shown || current(runtime.view().execution ?? e).revisionId !== revisionId) return;
     result.append(button("Download a newer forecast for this track · " + cost + " units", () => check(cost)));
   }
 
@@ -283,13 +293,17 @@ export function activePassagePanel(doc: Document, deps: PassageDeps) {
     live.replaceChildren(...b.attention.map(a => el("p", a, "vl-attention")), ...(b.rows.length ? [rows] : v.state === "none" ? [el("p", "Open Saved passages and choose Start for the revision you are sailing.")] : []), el("small", b.note));
     practice.hidden = v.state !== "active";
     if (!v.practice && chosen(kind)) for (const o of kind.querySelectorAll("option")) (o as HTMLOptionElement).selected = !o.getAttribute("value");
+    if (shown) {
+      const old = shown.practice !== !!v.practice ? "practice was switched" : outdated(shown, v.progress?.delayMs ?? null, now());
+      if (old) clearResult("The forecast check is no longer current, " + old + ". Check again.");
+    }
     // Buttons and lists change only with the record, so nothing is replaced under a finger.
     const toConfirm = v.practice ? null : v.progress?.toConfirm ?? null;
     let library = "";
     try { library = runtime.plans().map(p => p.planId + p.revisions.length + p.archived).join(); } catch { /* shown by the library */ }
     const key = JSON.stringify([v.state, v.raw, toConfirm, library]);
     if (!force && key === painted) return;
-    if (painted !== undefined && JSON.parse(painted)[1] !== v.raw && !force) { result.replaceChildren(); }
+    if (painted !== undefined && JSON.parse(painted)[1] !== v.raw && !force) clearResult();
     painted = key;
     actions.replaceChildren();
     proposals.replaceChildren();
@@ -297,7 +311,7 @@ export function activePassagePanel(doc: Document, deps: PassageDeps) {
     past.hidden = true;
     if (!v.data) return;
     const { raw, data } = v;
-    if (v.state !== "active") result.replaceChildren();
+    if (v.state !== "active") clearResult();
     if (data.next) {
       const choice = data.next;
       const plan = (() => { try { return runtime.plans().find(p => p.planId === choice.planId); } catch { return undefined; } })();
