@@ -340,7 +340,11 @@ test("unpaired, revoked, expired and hostile callers learn nothing and spend not
   assert.equal((await phone.service.quote(plan, signal)).coverage.matches.length, 1);
   await assert.rejects(phone.service.acquire("batch", plan, cost, signal), /not allowed/);
   await assert.rejects(phone.service.startPairing(true), /Only on the SailboatOS computer/);
-  const [device] = await laptop.service.devices();
+  // Pairing again changes this phone's permission instead of adding a second entry.
+  await phone.service.pair((await laptop.service.startPairing(true)).code, "Android phone");
+  const list = await laptop.service.devices();
+  assert.deepEqual(list.map(d => d.download), [true]);
+  const [device] = list;
   assert.ok(!("hash" in device));
   await laptop.service.revoke(device.id);
   await assert.rejects(phone.service.quote(plan, signal), /Pair this device/);
@@ -430,6 +434,8 @@ test("the planner shows server cost and coverage, and each device sees only its 
   assert.ok(view.panel.querySelector("input"));
   view.show({ ...access, role: "device", read: true, download: false });
   assert.match(view.panel.textContent!, /saved forecasts only/);
+  assert.ok(view.panel.querySelector("input"));
+  view.show({ ...access, role: "device", read: true, download: true });
   assert.equal(view.panel.querySelector("input"), null);
   view.show({ ...access, role: "owner", read: true, download: true });
   assert.match(view.panel.textContent!, /Create pairing code/);

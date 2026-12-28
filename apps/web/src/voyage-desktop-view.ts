@@ -195,8 +195,8 @@ export function desktopPlanner(service?: WeatherService, access?: Access) {
   wizard.settingsStep.change({ ensemble: false });
   const usage = service ? usagePanel(document, service.usage) : usagePanel(document);
   const devices = service && accessPanel(document, service, recheck);
-  if (devices) wizard.querySelector(".wz-head")!.append(devices.panel);
-  wizard.querySelector(".wz-head")!.append(usage);
+  // Below the step header, which stays on screen and would cover a phone's settings.
+  wizard.querySelector(".wz-head")!.after(...(devices ? [devices.panel] : []), usage);
   const selectedPassage = () => binding.selected(wizard.resultsStep.summary?.cards.find(c => c.selected));
   const review = reviewPanel(document, selectedPassage, now);
   wizard.resultsStep.querySelector(".wz-s3-tools")!.after(review.element);

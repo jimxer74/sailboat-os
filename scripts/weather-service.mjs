@@ -118,7 +118,7 @@ export function weatherService({ enabled, dataDir, port, httpsPort = 0, transpor
       if (request.method !== "POST") return refuse(405, "Use POST");
       if (action === "pair" && !from.local) {
         const { code, name } = await body(request);
-        const key = devices.pair(code, name);
+        const key = devices.pair(code, name, device?.id);
         if (!key) return refuse(403, "Code not accepted. Create a new code on the SailboatOS computer.");
         return send(200, { paired: true }, { "set-cookie": cookie + "=" + key + "; HttpOnly; SameSite=Strict; Path=" + prefix +
           "; Max-Age=" + pairing.deviceMs / 1000 + (from.encrypted ? "; Secure" : "") });

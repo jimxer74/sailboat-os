@@ -44,7 +44,7 @@ export function weatherDevices(file, now = Date.now) {
     },
     cancel() { code = undefined; },
     /** Exchange a code once. Every wrong attempt counts, from any device. */
-    pair(value, name) {
+    pair(value, name, previous) {
       if (!code || now() >= code.expires || typeof value !== "string") return;
       if (!timingSafeEqual(digest(value), digest(code.value))) {
         if (--code.left <= 0) code = undefined;
@@ -52,7 +52,8 @@ export function weatherDevices(file, now = Date.now) {
       }
       const { download } = code;
       code = undefined;
-      const devices = load();
+      // Pairing again replaces this device's earlier permission.
+      const devices = load().filter(d => d.id !== previous);
       if (devices.length >= pairing.devices) return;
       const key = randomBytes(32).toString("base64url");
       devices.push({ id: randomUUID(), name: text(name) ? name : "Phone", hash: digest(key).toString("hex"),

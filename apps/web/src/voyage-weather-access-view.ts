@@ -62,15 +62,13 @@ export function accessPanel(doc: Document, service: Service, recheck: () => Prom
     title.textContent = "Phone access";
     void service.devices().then(devices, error => { status.textContent = error instanceof Error ? error.message : ""; });
   }
-  function unpaired() {
-    title.textContent = "Connect this device to shared weather";
+  function codeEntry(...before: Node[]) {
     const input = doc.createElement("input"), label = doc.createElement("label");
     input.inputMode = "numeric";
     input.autocomplete = "off";
     input.maxLength = 12;
     label.append("Pairing code ", input);
-    body.replaceChildren(text("p", "This device cannot see or download weather yet. On the SailboatOS computer, open the Voyage planner, " +
-      "then Phone access, and create a code. Timing without weather works now."), label,
+    body.replaceChildren(...before, label,
       button("Pair", async () => {
         const code = input.value.replace(/\D/g, "");
         if (code.length !== 8) { status.textContent = "Enter the 8 digits shown on the computer."; return; }
@@ -78,6 +76,11 @@ export function accessPanel(doc: Document, service: Service, recheck: () => Prom
         await service.pair(code, /iPad|Tablet/.test(agent) ? "Tablet" : /Android/.test(agent) ? "Android phone" : /iPhone/.test(agent) ? "iPhone" : "Device");
         await recheck();
       }));
+  }
+  function unpaired() {
+    title.textContent = "Connect this device to shared weather";
+    codeEntry(text("p", "This device cannot see or download weather yet. On the SailboatOS computer, open the Voyage planner, " +
+      "then Phone access, and create a code. Timing without weather works now."));
     panel.open = true;
   }
   function show(access: Access | undefined, reason = "") {
@@ -94,8 +97,8 @@ export function accessPanel(doc: Document, service: Service, recheck: () => Prom
       else if (access.role === "unpaired") unpaired();
       else {
         title.textContent = "Connected to shared weather" + (access.download ? "" : " · saved forecasts only");
-        body.replaceChildren(text("p", access.download ? "Downloads here use the same allowance as the SailboatOS computer."
-          : "Downloads are off for this device. The computer can download, or pair again with downloads allowed."));
+        if (access.download) body.replaceChildren(text("p", "Downloads here use the same allowance as the SailboatOS computer."));
+        else codeEntry(text("p", "Downloads are off for this device. The computer can still download. To allow them here, create a new code there with downloads allowed."));
       }
     }
     if (reason) status.textContent = reason;
