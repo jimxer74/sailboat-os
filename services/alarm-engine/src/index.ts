@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadBoatConfig } from "@sailboat/boat-config";
 import { loadAisAlarmFile, saveAisAlarmFile } from "./ais-alarm-config.js";
+import { AudibleAlarms, loadAlarmSoundFile, saveAlarmSoundFile } from "./audible.js";
 import { loadAwaFile, saveAwaFile } from "./awa-config.js";
 import { loadAutopilotOverloadFile, saveAutopilotOverloadFile } from "./autopilot-overload-config.js";
 import { AlarmRunner, type Notification } from "./runner.js";
@@ -12,6 +13,7 @@ import { createLogbook } from "./logbook.js";
 import { createApp } from "./server.js";
 import { SignalKClient } from "./signalk.js";
 import { maxReadingAgeMs } from "./sensors.js";
+import { windowsSoundPlayer } from "./sound-player.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT ?? 8787);
@@ -52,6 +54,12 @@ const runner = new AlarmRunner(config, (notification: Notification) => {
   if (config.notifiers.local.enabled) void local.send(notification);
   if (outbound) void outbound.send(notification);
 });
+
+// Sound on this computer. On by default for live data; simulated alarms stay silent until switched on.
+const soundFile = process.env.ALARM_SOUND_CONFIG_FILE;
+const audible = new AudibleAlarms(windowsSoundPlayer(), soundFile ? loadAlarmSoundFile(soundFile, !simulated) : false);
+runner.onChange(() => audible.sync(runner.alarms()));
+audible.start();
 
 const awaFile = process.env.AWA_CONFIG_FILE;
 if (awaFile) runner.setAwa(loadAwaFile(awaFile));
@@ -132,6 +140,8 @@ const server = createApp({
     : undefined,
   notifierPending: async () => (queued ? (await queued.pending()).length : 0),
   logbook,
+  audible,
+  persistAlarmSound: soundFile ? (enabled) => saveAlarmSoundFile(soundFile, enabled) : undefined,
 });
 
 mkdirSync(dirname(queuePath), { recursive: true });
@@ -143,6 +153,7 @@ signalk.start();
 
 function shutdown(): void {
   clearInterval(tick);
+  audible.stop();
   signalk.stop();
   server.close();
 }

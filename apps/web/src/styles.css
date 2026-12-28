@@ -1152,3 +1152,11 @@ article.widget[data-type="miniMap"] { display: flex; flex-direction: column; }
 .sh-path .sh-path-info { color: var(--muted); }
 .sh-path[data-quality="stale"] code, .sh-path[data-quality="invalid"] code { color: var(--warn); }
 .sh-path[data-quality="missing"] code { color: var(--muted); }
+
+/* Sound on the boat computer. */
+.local-sound { margin-bottom: 0.9rem; }
+.local-sound h3 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+.local-sound-row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.local-sound-row .action { width: auto; }
+.local-sound-error { color: var(--warn); }
+#sound-warning[hidden] { display: none; }

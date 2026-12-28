@@ -11,6 +11,7 @@ class HttpError extends Error {
 }
 import { houseBatteryCurrents, houseCurrentPath, houseVoltagePath, maxRodeM, type BoatConfig } from "@sailboat/boat-config";
 import { loadLayout } from "@sailboat/layout";
+import type { AudibleAlarms } from "./audible.js";
 import { createLayoutStore } from "./layouts.js";
 import { aisAlarmConfigSchema, type AisAlarmConfig } from "./ais-alarm-config.js";
 import { awaConfigSchema } from "./awa-config.js";
@@ -48,6 +49,9 @@ export type AppDeps = {
   notifierPending?: () => Promise<number>;
   /** Absent in tests that do not exercise the log. The boat process always sets it. */
   logbook?: LogbookStore;
+  /** Sound on this computer. Absent in tests that do not exercise it. */
+  audible?: AudibleAlarms;
+  persistAlarmSound?: (enabled: boolean) => void;
 };
 
 export function createApp(deps: AppDeps): Server {
@@ -214,6 +218,31 @@ async function handle(deps: AppDeps, request: IncomingMessage, response: ServerR
     sendJson(response, 200, state(deps));
     return;
   }
+  if (url.pathname === "/api/alarm-sound" || url.pathname === "/api/alarm-sound/test") {
+    const audible = deps.audible;
+    if (!audible) throw new HttpError("Not found.", 404);
+    response.setHeader("cache-control", "no-store");
+    if (method === "GET" && url.pathname === "/api/alarm-sound") {
+      sendJson(response, 200, { alarmSound: audible.status() });
+      return;
+    }
+    if (method === "PUT" && url.pathname === "/api/alarm-sound") {
+      const { enabled } = (await readJson(request) ?? {}) as { enabled?: unknown };
+      if (typeof enabled !== "boolean") throw new HttpError("Enabled must be true or false.", 400);
+      deps.persistAlarmSound?.(enabled);
+      audible.setEnabled(enabled);
+      sendJson(response, 200, { alarmSound: audible.status() });
+      return;
+    }
+    if (method === "POST" && url.pathname === "/api/alarm-sound/test") {
+      const { severity } = (await readJson(request) ?? {}) as { severity?: unknown };
+      if (severity !== "alarm" && severity !== "warning") throw new HttpError("Severity must be alarm or warning.", 400);
+      const played = audible.playTest(severity);
+      if (!played) throw new HttpError("A test tone is already waiting.", 409);
+      sendJson(response, 200, { alarmSound: await played });
+      return;
+    }
+  }
   if (method === "DELETE" && url.pathname === "/api/anchor") {
     deps.runner.clearAnchor();
     sendJson(response, 200, state(deps));
@@ -342,6 +371,7 @@ function state(deps: AppDeps) {
     awa: deps.runner.awaConfig,
     aisAlarm: deps.runner.aisAlarmConfig,
     autopilotOverload: deps.runner.autopilotOverloadConfig,
+    alarmSound: deps.audible?.status(),
     notifications: deps.local.inbox.slice(0, 20),
   };
 }
