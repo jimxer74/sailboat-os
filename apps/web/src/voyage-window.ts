@@ -8,6 +8,7 @@ import { moreRobust, type assessStage } from "./voyage-uncertainty";
 
 type Request = Omit<Extract<ScheduleRequest, { weather: "forecast" }>, "departure" | "window"> & {
   window: NonNullable<ScheduleRequest["window"]>;
+  onReplay?: (route: Option["route"], context: import("./voyage-gust-replay").Context) => void;
   stepMinutes?: number;
   onProgress?: (done: number, total: number) => void;
 };
@@ -31,7 +32,7 @@ function evidenceAt(option: Candidate, cutoff: number) {
 }
 
 export async function compareDepartures(grid: Corridor, request: Request) {
-  const { window, stepMinutes, onProgress, ...settings } = request;
+  const { window, stepMinutes, onProgress, onReplay, ...settings } = request;
   const now = request.now ?? Date.now();
   request.signal?.throwIfAborted();
   if (!window?.earliest || !window.latest || ("departure" in request && request.departure !== undefined))
@@ -89,6 +90,7 @@ export async function compareDepartures(grid: Corridor, request: Request) {
         const midnight = Date.parse(result.midnightUtc);
         for (const { route, uncertainty } of result.assess(request.signal)) {
           const arrival = midnight + Math.round(route.arrival * hour);
+          onReplay?.(route, result.plan.replay);
           candidates.push({ departureUtc, midnightUtc: result.midnightUtc, arrivalUtc: iso(arrival),
             polarSource: result.polarSource, marginMinutes: deadline === undefined ? undefined : (deadline - arrival) / minute,
             durationMinutes: (arrival - t) / minute, localPreferred: route === result.route,

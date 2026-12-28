@@ -18,7 +18,7 @@ export async function desktopBudget(units: number, cooldown: number, signal?: Ab
 
 export function desktopWeather(env: {
   experimentalGusts?: boolean;
-  storage: Storage; budget: typeof desktopBudget; request: typeof fetch; now: () => number;
+  storage: Pick<Storage, "getItem" | "setItem">; budget: typeof desktopBudget; request: typeof fetch; now: () => number;
   waitForQuota?: (until: number, signal: AbortSignal) => Promise<boolean>;
   consent: () => boolean; note: (text: string, expiresAt?: number) => void;
 }): WeatherLoader {
@@ -98,7 +98,13 @@ export function desktopWeather(env: {
         retrieved + cacheAge);
       if (desktopGusts) {
         const start = Math.floor(retrieved / (24 * hour)) * 24 * hour;
-        return { ...result, windowGusts: sampledGusts({ batch: result.forecasts, start, retrieved, gustTime: retrieved }, 5) };
+        return { ...result,
+          // Comparison-only download. No saved-plan reads/writes, ensemble or separate two-day replay pair.
+          refreshForReview: nextSignal => desktopWeather({
+            ...env, storage: { getItem: () => null, setItem() {} }, note() {}, waitForQuota: undefined,
+          })(samples, currents, false, AbortSignal.any([signal, nextSignal]), true),
+          windowGusts: sampledGusts({ batch: result.forecasts, start, retrieved, gustTime: retrieved }, 5),
+        };
       }
       if (departureWindow && !result.windowGusts) {
         return { ...result, windowGusts: () => ({ coverage: "No matching gust data" }) };

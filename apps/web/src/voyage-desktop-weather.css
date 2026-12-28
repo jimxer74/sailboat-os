@@ -9,3 +9,23 @@
 html[data-desktop-weather] #app .wz-packs, html[data-desktop-weather] #app .wz-flag a {display:none}
 
 html[data-desktop-weather] #app > header { display: block; color: #172436; background: #ffe599; padding: .7rem; font-weight: 700; text-align: center; }
+
+.desktop-review {
+  min-width: 0;
+  padding: .9rem 1rem;
+  border: 1px solid var(--line);
+  border-inline-start: .25rem solid var(--sail);
+  border-radius: .6rem;
+  line-height: 1.45;
+}
+.desktop-review:is([data-status="review"], [data-status="not-assessed"]) { border-inline-start-color: #db9122; }
+.desktop-review h3, .desktop-review p { margin: 0 0 .4rem; }
+.desktop-review table { width: 100%; margin: .7rem 0; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.desktop-review :is(th, td) { padding: .35rem; border-bottom: 1px solid var(--line); text-align: right; }
+.desktop-review th:first-child { text-align: left; }
+.desktop-review small { color: var(--muted); }
+@media (max-width: 36rem) {
+  .desktop-review { padding: .6rem; }
+  .desktop-review table { font-size: .8rem; table-layout: fixed; overflow-wrap: anywhere; }
+  .desktop-review :is(th, td) { padding: .3rem .1rem; }
+}

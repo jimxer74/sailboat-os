@@ -189,7 +189,7 @@ function paired(forecasts: Forecast[], input: Input, source: PlannerWeather["sou
 }
 
 /** Internal provider adapter. Only the gated planner entry chooses a transport. */
-export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, options?: { cacheKey: string; cacheOnly: boolean; storage: Storage; departureWindow?: boolean; desktopGusts?: boolean }): WeatherLoader {
+export function pairedWeather(doc: Document | undefined, deps: WeatherDeps, options?: { cacheKey: string; cacheOnly: boolean; storage: Pick<Storage, "getItem" | "setItem">; departureWindow?: boolean; desktopGusts?: boolean }): WeatherLoader {
   const storageKey = options?.cacheKey ?? cacheKey;
   let memory: string | undefined;
   let generation = 0;
