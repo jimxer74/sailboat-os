@@ -437,3 +437,120 @@ test("schedule errors get plain wizard wording and never invent a simulated fall
   abort.name = "AbortError";
   assert.match(scheduleErrorText(abort), /cancelled/);
 });
+
+// ---- E01: uncertainty flows into result cards ------------------------------------------------
+
+test("summarizePassage carries per-option stress and ensemble counts onto each card", () => {
+  const route = {
+    miles: 28, peakWind: 18, peakWave: 1.2, motorHours: 0,
+    departure: 8, arrival: 14,
+    legs: [{ wind: 18, wave: 1.2 }],
+  };
+  const altRoute = { ...route, miles: 30, peakWind: 15, peakWave: 0.9 };
+  const summary = summarizePassage({
+    weatherUsed: true,
+    departureUtc: "2026-12-15T08:00:00.000Z",
+    arrivalUtc: "2026-12-15T14:00:00.000Z",
+    miles: 28,
+    route: route as never,
+    plan: { options: [
+      { label: "Preferred", route: route as never,
+        uncertainty: { stress: { total: 6, met: 5, failed: 0, unknown: 1 } } },
+      { label: "More robust", route: altRoute as never,
+        uncertainty: {
+          stress: { total: 6, met: 6, failed: 0, unknown: 0 },
+          ensemble: { total: 40, met: 30, failed: 6, unknown: 4 },
+        } },
+    ], preferred: route as never },
+    midnightUtc: "2026-12-15T00:00:00.000Z",
+    horizonUtc: "2026-12-19T12:00:00.000Z",
+  }, { speedKn: 5 });
+  assert.equal(summary.cards.length, 2);
+  assert.deepEqual(summary.cards[0].uncertainty, { stress: { total: 6, met: 5, failed: 0, unknown: 1 } });
+  assert.deepEqual(summary.cards[1].uncertainty, {
+    stress: { total: 6, met: 6, failed: 0, unknown: 0 },
+    ensemble: { total: 40, met: 30, failed: 6, unknown: 4 },
+  });
+});
+
+test("summarizeDepartureWindow carries uncertainty from both highlight and pick paths", () => {
+  const route = {
+    miles: 28, peakWind: 16, peakWave: 0.9, motorHours: 0,
+    departure: 8, arrival: 14,
+    legs: [{ wind: 16, wave: 0.9 }],
+  };
+  const stress = { total: 6, met: 4, failed: 1, unknown: 1 };
+  const ensemble = { total: 40, met: 32, failed: 4, unknown: 4 };
+
+  // Picks path: no highlights field; uncertainty sits directly on the picked rows.
+  const picks = summarizeDepartureWindow({
+    status: "compared", stepMinutes: 60, horizonUtc: "2026-12-19T12:00:00.000Z",
+    preferred: {
+      departureUtc: "2026-12-15T08:00:00.000Z", arrivalUtc: "2026-12-15T14:00:00.000Z",
+      durationMinutes: 360, route: route as never, uncertainty: { stress },
+    },
+    earliest: {
+      departureUtc: "2026-12-15T07:00:00.000Z", arrivalUtc: "2026-12-15T13:30:00.000Z",
+      durationMinutes: 390, route: { ...route, miles: 30 } as never,
+      uncertainty: { stress: { total: 6, met: 6, failed: 0, unknown: 0 }, ensemble },
+    },
+    slots: [
+      { departureUtc: "2026-12-15T07:00:00.000Z", status: "available" },
+      { departureUtc: "2026-12-15T08:00:00.000Z", status: "available" },
+    ],
+  }, { speedKn: 5 });
+  assert.equal(picks.cards.length, 2);
+  // preferred (selected card) → stress only
+  const preferredCard = picks.cards.find(c => c.selected)!;
+  assert.deepEqual(preferredCard.uncertainty, { stress });
+  // earliest → stress + ensemble
+  const earliestCard = picks.cards.find(c => !c.selected)!;
+  assert.deepEqual(earliestCard.uncertainty, {
+    stress: { total: 6, met: 6, failed: 0, unknown: 0 }, ensemble,
+  });
+
+  // Highlights path: uncertainty on row.option.
+  const highlights = summarizeDepartureWindow({
+    status: "compared", stepMinutes: 60, horizonUtc: "2026-12-19T12:00:00.000Z",
+    preferred: {
+      departureUtc: "2026-12-15T08:00:00.000Z", arrivalUtc: "2026-12-15T14:00:00.000Z",
+      durationMinutes: 360, route: route as never,
+    },
+    highlights: [
+      { labels: ["Earliest arrival"], withinAllowance: true,
+        option: {
+          route: route as never, departureUtc: "2026-12-15T08:00:00.000Z",
+          arrivalUtc: "2026-12-15T14:00:00.000Z", uncertainty: { stress, ensemble },
+        } },
+      { labels: ["More robust"], withinAllowance: true,
+        option: {
+          route: { ...route, peakWind: 18 } as never, departureUtc: "2026-12-15T09:00:00.000Z",
+          arrivalUtc: "2026-12-15T15:00:00.000Z",
+          uncertainty: { stress: { total: 6, met: 6, failed: 0, unknown: 0 } },
+        } },
+    ],
+    slots: [{ departureUtc: "2026-12-15T08:00:00.000Z", status: "available" }],
+  }, { speedKn: 5 });
+  assert.equal(highlights.cards.length, 2);
+  assert.deepEqual(highlights.cards[0].uncertainty, { stress, ensemble });
+  assert.deepEqual(highlights.cards[1].uncertainty, { stress: { total: 6, met: 6, failed: 0, unknown: 0 } });
+});
+
+test("a card without uncertainty keeps the field undefined so the Compare dialog can skip the row", () => {
+  const route = {
+    miles: 28, peakWind: 16, peakWave: 0.9, motorHours: 0,
+    departure: 8, arrival: 14,
+    legs: [{ wind: 16, wave: 0.9 }],
+  };
+  const summary = summarizePassage({
+    weatherUsed: true,
+    departureUtc: "2026-12-15T08:00:00.000Z",
+    arrivalUtc: "2026-12-15T14:00:00.000Z",
+    miles: 28,
+    route: route as never,
+    plan: { options: [{ label: "Preferred", route: route as never }], preferred: route as never },
+    midnightUtc: "2026-12-15T00:00:00.000Z",
+    horizonUtc: "2026-12-19T12:00:00.000Z",
+  }, { speedKn: 5 });
+  assert.equal(summary.cards[0].uncertainty, undefined);
+});

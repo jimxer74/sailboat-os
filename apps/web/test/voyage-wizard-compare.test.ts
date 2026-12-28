@@ -131,3 +131,80 @@ test("compare view opens a table and selecting a column notifies listeners", () 
   assert.equal(view.open, false);
   assert.equal(closed, 1);
 });
+
+// ---- E01: per-option stress-test / ensemble summary ------------------------------------------
+
+test("compare: a Weather tests section lists stress counts per option, with a robustness fill bar", () => {
+  const cards: ResultCard[] = [
+    card({
+      id: "a", label: "Preferred", selected: true,
+      uncertainty: { stress: { total: 6, met: 6, failed: 0, unknown: 0 } },
+    }),
+    card({
+      id: "b", label: "More robust",
+      uncertainty: { stress: { total: 6, met: 4, failed: 1, unknown: 1 } },
+    }),
+  ];
+  const table = buildCompareTable(cards);
+  const ids = table.rows.map(r => r.id);
+  assert.ok(ids.includes("weather-tests"), "section header is present");
+  assert.ok(ids.includes("stress"), "stress scenarios row is present");
+  assert.ok(!ids.includes("ensemble"), "wind-members row is skipped when no card has ensemble");
+
+  const stress = table.rows.find(r => r.id === "stress");
+  assert.ok(stress && stress.kind === "metric");
+  assert.equal(stress.cells[0].text, "6 met of 6");
+  assert.equal(stress.cells[1].text, "4 met · 1 failed · 1 unknown of 6");
+  // Fill bar reflects robustness (met/total), not failure counts.
+  assert.ok(stress.cells[0].fraction !== undefined && Math.abs(stress.cells[0].fraction - 1) < 1e-9);
+  assert.ok(stress.cells[1].fraction !== undefined && Math.abs(stress.cells[1].fraction - (4 / 6)) < 1e-9);
+});
+
+test("compare: a Wind members row appears only when at least one option carries ensemble evidence", () => {
+  const cards: ResultCard[] = [
+    card({
+      id: "a", label: "Preferred", selected: true,
+      uncertainty: {
+        stress: { total: 6, met: 6, failed: 0, unknown: 0 },
+        ensemble: { total: 40, met: 32, failed: 5, unknown: 3 },
+      },
+    }),
+    card({
+      id: "b", label: "More robust",
+      // No ensemble on this card: the row must still render for comparison and show — .
+      uncertainty: { stress: { total: 6, met: 5, failed: 0, unknown: 1 } },
+    }),
+  ];
+  const table = buildCompareTable(cards);
+  const ensemble = table.rows.find(r => r.id === "ensemble");
+  assert.ok(ensemble && ensemble.kind === "metric");
+  assert.equal(ensemble.cells[0].text, "32 met · 5 failed · 3 unknown of 40");
+  assert.equal(ensemble.cells[1].text, "—");
+});
+
+test("compare: the Weather tests section is omitted when no card carries uncertainty", () => {
+  const cards: ResultCard[] = [
+    card({ id: "a", label: "Earliest arrival", selected: true }),
+    card({ id: "b", label: "Lower wave exposure" }),
+  ];
+  const table = buildCompareTable(cards);
+  const ids = table.rows.map(r => r.id);
+  assert.ok(!ids.includes("weather-tests"));
+  assert.ok(!ids.includes("stress"));
+  assert.ok(!ids.includes("ensemble"));
+});
+
+test("compare: a stress count of zero total renders as — and never as a reassuring 0 met", () => {
+  const cards: ResultCard[] = [
+    card({
+      id: "a", label: "Preferred", selected: true,
+      uncertainty: { stress: { total: 0, met: 0, failed: 0, unknown: 0 } },
+    }),
+    card({ id: "b", label: "More robust" }),
+  ];
+  const table = buildCompareTable(cards);
+  const stress = table.rows.find(r => r.id === "stress");
+  assert.ok(stress && stress.kind === "metric");
+  assert.equal(stress.cells[0].text, "—");
+  assert.equal(stress.cells[0].fraction, undefined, "no fill bar for empty evidence");
+});

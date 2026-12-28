@@ -261,7 +261,37 @@ export function buildCompareTable(cards: ResultCard[]): CompareTable {
     })));
   }
 
+  if (cards.some(c => c.uncertainty)) {
+    rows.push({ kind: "section", id: "weather-tests", label: "Weather tests" });
+    // Fill bar reflects robustness (met / total). Unknown is counted separately and never folded in.
+    rows.push(shareRow("stress", "Stress scenarios", cards.map(c => {
+      const r = c.uncertainty?.stress;
+      if (!r) return { text: "—" };
+      return { text: countsText(r), share: r.total > 0 ? r.met / r.total : undefined };
+    })));
+    if (cards.some(c => c.uncertainty?.ensemble)) {
+      rows.push(shareRow("ensemble", "Wind members", cards.map(c => {
+        const r = c.uncertainty?.ensemble;
+        if (!r) return { text: "—" };
+        return { text: countsText(r), share: r.total > 0 ? r.met / r.total : undefined };
+      })));
+    }
+  }
+
   return { columns, rows };
+}
+
+/**
+ * Format a weather-check result as "N met · M failed · K unknown", omitting the zero segments and
+ * showing `total` at the end when the row carries anything, so a coverage gap stays visible.
+ * Missing evidence stays `unknown` — it never silently collapses into met.
+ */
+function countsText(r: { total: number; met: number; failed: number; unknown: number }): string {
+  if (r.total === 0) return "—";
+  const parts: string[] = [r.met + " met"];
+  if (r.failed) parts.push(r.failed + " failed");
+  if (r.unknown) parts.push(r.unknown + " unknown");
+  return parts.join(" · ") + " of " + r.total;
 }
 
 /** True when a comparison table is worth opening (at least two options). */
