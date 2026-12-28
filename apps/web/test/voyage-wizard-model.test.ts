@@ -40,11 +40,11 @@ test("every change is one undo step and clear can be undone", () => {
   assert.equal(list.undo(), false);
 });
 
-test("the wizard has its own hash route and leaves the demo and launcher list alone", () => {
+test("retired wizard and demo bookmarks open the supported planner", () => {
   assert.equal(VOYAGE_WIZARD_PAGE, "voyage/new");
-  assert.equal(pageFromHash("#voyage/new", ["now"]), "voyage/new");
-  assert.equal(pageFromHash("#voyage/demo", ["now"]), "voyage/demo");
+  assert.equal(pageFromHash("#voyage/new", ["now"]), "voyage/maplibre");
+  assert.equal(pageFromHash("#voyage/demo", ["now"]), "voyage/maplibre");
   assert.equal(pageFromHash("#voyage/maplibre", ["now"]), "voyage/maplibre");
-  assert.ok(!launcherItems([]).some(item => item.id === VOYAGE_WIZARD_PAGE), "shared launcher list is unchanged");
+  assert.ok(!launcherItems([]).some(item => item.id === VOYAGE_WIZARD_PAGE), "retired wizard stays hidden");
   assert.equal(manageButtonVisible(VOYAGE_WIZARD_PAGE), false);
 });

@@ -5,11 +5,11 @@ import {
 } from "../src/home.ts";
 import { manageButtonVisible } from "../src/manage-panel.ts";
 
-test("MapLibre planner has its own hash and leaves #voyage/new alone", () => {
+test("MapLibre is the only Voyage launcher and accepts legacy bookmarks", () => {
   assert.equal(VOYAGE_WIZARD_ML_PAGE, "voyage/maplibre");
   assert.equal(pageFromHash("#voyage/maplibre", ["now"]), "voyage/maplibre");
-  assert.equal(pageFromHash("#voyage/new", ["now"]), "voyage/new");
-  assert.ok(!launcherItems([]).some(item => item.id === VOYAGE_WIZARD_ML_PAGE));
+  assert.equal(pageFromHash("#voyage/new", ["now"]), "voyage/maplibre");
+  assert.deepEqual(launcherItems([]).filter(item => item.icon === "voyage").map(item => item.id), [VOYAGE_WIZARD_ML_PAGE]);
   assert.equal(manageButtonVisible(VOYAGE_WIZARD_ML_PAGE), false);
   assert.equal(manageButtonVisible(VOYAGE_WIZARD_PAGE), false);
 });
@@ -18,6 +18,7 @@ test("MapLibre shell is a full three-step planner (source contract)", async () =
   const source = await import("node:fs").then(fs =>
     fs.readFileSync(new URL("../src/voyage-wizard-ml-view.ts", import.meta.url), "utf8"));
   assert.match(source, /export function renderVoyageWizardMapLibre/);
+  assert.doesNotMatch(source, /#voyage\/(new|demo)/);
   assert.match(source, /wizardSteps/);
   assert.match(source, /renderSettingsStep/);
   assert.match(source, /renderResultsStep/);
