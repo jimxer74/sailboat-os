@@ -14,3 +14,6 @@ UX-01 contextual home (initial reference); UX-02 life at anchor (normal, opportu
 Open questions: when to show normal telemetry; whether to use a timeline vs a concise next event; how to handle crew ashore; how to show monitoring gaps without noise; when to prompt for state confirmation; whether one or several relevant decisions should be visible; actual phone/desktop ergonomics. Next owner review: run initial prototype, compare the three anchored situations and context changes, identify what feels unnecessary or missing.
 
 Status: initial prototype **exploratory**. No acceptance or operational claims.
+
+## 2026-12-29 — UX-02.1 anchor outlook
+Owner emphasis: simple visual weather for today/tomorrow/next days, expected duration of anchorage protection, positive direction/time sailing windows, and forward energy balance driven by solar weather and planned consumption. Example: conserve optional induction cooking today when cloudy days follow. Design hypothesis: one connected outlook, conditional exposure and energy forecasts, optional what-if detail. [Scenario and numerical fixture](scenarios/anchor-weather-energy.md) · [interactive reference](reference-designs/anchor-outlook.html). All data fictional, no production implementation approved. Revisit primary density, reserve model and weather detail after owner feedback.
