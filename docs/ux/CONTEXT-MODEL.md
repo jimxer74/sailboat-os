@@ -32,3 +32,6 @@ Priority example (not a numerical risk algorithm):
 Anchored + no intent + adequate evidence → quiet briefing, weather outlook, optional opportunity. Anchored + selected future voyage → selected plan, changed forecast, departure preparation. Anchored + potential worsening exposure → review shelter, evidence and alternatives. Underway + active plan → progress, next decision, weather/traffic concerns, deviations. Underway + no confirmed active plan → underway evidence only; offer confirmation/planning without fabricating a passage. Moored + maintenance → readiness, resources, tasks. Uncertain context → clarify without losing known facts.
 
 No automatic weather polling or new provider access is authorized by this design.
+
+## Strategic cruising intent (UX-02.2)
+Separate persistent cruising region/objective and optional flexible timeframe from tactical opportunities and the operational passage lifecycle. A boat can have a strategic aim with no next passage committed. Use it to interpret relevance, not to change weather evidence, relax constraints, impose a schedule or automatically select a passage. See [cruising intent and opportunity-driven cruising](scenarios/cruising-intent.md).
