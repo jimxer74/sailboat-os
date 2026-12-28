@@ -115,6 +115,39 @@ test("Wind arrows overlay is independent of colour mode and sits off the track",
   assert.equal(map.element.querySelectorAll(".wz-wind-arrow-wrap").length, 2);
 });
 
+test("Gusts are labelled beside wind arrows without a tap, and a missing gust is a dash", () => {
+  const { document } = parseHTML("<html></html>");
+  const map = wizardOptionsMap(document, { loadLand: async () => [] });
+  document.body.append(map.element);
+  map.setTracks([{ id: "a", label: "A", selected: true, positions: [
+    { latitude: 38.93, longitude: 20.68 }, { latitude: 39.43, longitude: 20.2 }] }], true);
+  const barb = { at: { latitude: 39.1, longitude: 20.4 }, fromDeg: 45, towardDeg: 225, courseDeg: 315,
+    kn: 8, color: "green", label: "Light" };
+  const labels = () => [...map.element.querySelectorAll(".wz-wind-gust")].map(e => e.textContent);
+  map.setWindBarbs([{ ...barb, gustKn: 21.6 }, barb, { ...barb, gustKn: NaN }, { ...barb, gustKn: 0 }]);
+  assert.deepEqual(labels(), ["G22", "G—", "G—", "G0"]);
+  assert.match(map.element.querySelector(".wz-hint")!.textContent!, /G = gust kn/);
+  const enter = new document.defaultView!.Event("keydown", { bubbles: true });
+  Object.defineProperty(enter, "key", { value: "Enter" });
+  map.element.querySelector(".wz-wind-arrow-wrap")!.dispatchEvent(enter);
+  assert.deepEqual(labels(), ["G—", "G—", "G0"]);
+  assert.match(map.element.querySelector(".wz-wind-callout")!.textContent!, /gust 21\.6 kn/);
+  const again = new document.defaultView!.Event("keydown", { bubbles: true });
+  Object.defineProperty(again, "key", { value: "Enter" });
+  map.element.querySelector(".wz-wind-arrow-wrap[aria-pressed='true']")!.dispatchEvent(again);
+  assert.equal(labels().length, 4);
+  // The wave arrow sits beside a north-south leg, so the label goes above or below instead.
+  const anchor = (courseDeg: number, fromDeg: number) => {
+    map.setWindBarbs([{ ...barb, courseDeg, fromDeg, gustKn: 20 }]);
+    return map.element.querySelector(".wz-wind-gust")!.getAttribute("text-anchor");
+  };
+  assert.equal(anchor(0, 90), "middle");
+  assert.notEqual(anchor(90, 0), "middle");
+  map.setWindBarbs([barb]);
+  assert.deepEqual(labels(), []);
+  assert.match(map.element.querySelector(".wz-hint")!.textContent!, /no gust data/);
+});
+
 test("Wave height arrows are open chevrons and show metres on activate", () => {
   const { document } = parseHTML("<html></html>");
   const map = wizardOptionsMap(document, { loadLand: async () => [] });
