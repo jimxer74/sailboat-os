@@ -1,3 +1,4 @@
+import { renderContingencies } from "./voyage-avoidance";
 import {
   buildCompareTable, canCompareOptions,
   type CompareCell, type CompareTable,
@@ -28,7 +29,7 @@ function renderTable(doc: Document, table: CompareTable, onSelect: (id: string) 
   const el = doc.createElement("table");
   el.className = "wz-cmp-table";
   const caption = doc.createElement("caption");
-  caption.textContent = "Compare route options. Columns are options; rows are the same measures as the details card. Mix bars match each option’s share; totals and peaks scale across options.";
+  caption.textContent = "Compare route options. Columns are options; rows show passage measures and advisory evidence. Mix bars match each option’s share; totals and peaks scale across options.";
   el.append(caption);
 
   const thead = doc.createElement("thead");
@@ -169,6 +170,7 @@ export function renderCompareView(doc: Document): CompareView {
     const table = buildCompareTable(cards);
     if (sailplans) table.rows.push(...sailplanRows(cards.map(card => knownSailplans(card, windAt))));
     body.append(renderTable(doc, table, id => selectListeners.forEach(l => l(id))));
+    if (cards.some(card => card.weatherUsed)) body.append(renderContingencies(doc));
     if (sailplans) calculate();
   }
 

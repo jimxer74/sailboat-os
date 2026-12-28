@@ -533,3 +533,11 @@
   .wz-s3-body { grid-template-columns: minmax(0, 1.3fr) minmax(18rem, 24rem); align-items: start; }
   .wz-options-map { height: clamp(22rem, calc(100dvh - 18rem), 40rem); position: sticky; top: 4.5rem; }
 }
+
+.wz-contingency {
+  margin-top: .75rem; padding: .8rem 1rem; border: 1px solid var(--line); border-radius: .6rem;
+  background: var(--bg-raise); font-size: .88rem; line-height: 1.5;
+}
+.wz-contingency h3, .wz-contingency h4, .wz-contingency p { margin: 0 0 .45rem; }
+.wz-contingency summary { border-top: 1px solid var(--line); padding: .6rem 0; cursor: pointer; color: var(--sail); }
+.wz-contingency ul { margin: 0 0 .6rem; padding-left: 1.25rem; }
