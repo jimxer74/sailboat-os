@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { gpsFromEnv, GPS_PROVIDER_ID, serialGpsProvider, sourceMode, writeLiveSettings } from "./signalk-source.mjs";
 import { stackSpecs } from "./supervisor.mjs";
+import { loadAlarmSoundFile, saveAlarmSoundFile } from "../services/alarm-engine/src/audible.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -142,4 +143,15 @@ test("the systemd unit and the service doc point to the live settings and the Pi
   for (const name of ["SAILBOAT_SOURCE", "GPS_DEVICE", "GPS_BAUD"]) assert.match(unit, new RegExp("^#\\s*Environment=" + name + "=", "m"));
   assert.doesNotMatch(unit, /^Environment=(SAILBOAT_SOURCE|GPS_)/m, "the shipped unit must stay simulated");
   assert.match(readFileSync(path.join(repoRoot, "docs", "service.md"), "utf8"), /raspberry-pi-setup\.md/);
+});
+
+test("alarm sound: simulated and live keep separate settings, so silencing one never silences the other", () => {
+  const root = fakeRoot();
+  const file = (env) => stackSpecs(root, env).find((spec) => spec.name === "alarm").env.ALARM_SOUND_CONFIG_FILE;
+  const simulated = file({});
+  const live = file({ SAILBOAT_SOURCE: "live" });
+  assert.notEqual(simulated, live);
+  saveAlarmSoundFile(simulated, true);
+  saveAlarmSoundFile(simulated, false);
+  assert.equal(loadAlarmSoundFile(live, true), true);
 });

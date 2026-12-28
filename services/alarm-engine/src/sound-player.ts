@@ -125,11 +125,16 @@ export class HelperPlayer implements SoundPlayer {
       for (let end = this.text.indexOf("\n"); end >= 0; end = this.text.indexOf("\n")) {
         const line = this.text.slice(0, end).trim();
         this.text = this.text.slice(end + 1);
-        if (line) this.answer(parse(line));
+        if (!line) continue;
+        const reply = parse(line);
+        if (reply) this.answer(reply);
+        else return this.drop("The sound helper gave an unreadable answer.");
       }
     });
+    // One limit for the whole start, so a hung helper cannot hold an alarm back twice.
+    const deadline = performance.now() + this.timeouts.startMs;
     for (const severity of ["alarm", "warning"] as const) {
-      const reply = await this.ask(`load ${severity} ${toneWav(severity).toString("base64")}`, this.timeouts.startMs);
+      const reply = await this.ask(`load ${severity} ${toneWav(severity).toString("base64")}`, Math.max(1, deadline - performance.now()));
       if (reply.ok !== true) {
         this.drop("The sound helper stopped.");
         return reply;
@@ -141,7 +146,10 @@ export class HelperPlayer implements SoundPlayer {
   private ask(line: string, timeoutMs: number): Promise<Reply> {
     return new Promise((resolve) => {
       const child = this.child;
-      if (!child?.stdin?.writable) return resolve({ ok: false, detail: "The sound helper stopped." });
+      if (!child?.stdin?.writable) {
+        this.drop("The sound helper stopped.");
+        return resolve({ ok: false, detail: "The sound helper stopped." });
+      }
       const timer = setTimeout(() => this.drop("The sound helper did not answer."), timeoutMs);
       this.waiting = (reply) => {
         clearTimeout(timer);
@@ -165,12 +173,12 @@ export class HelperPlayer implements SoundPlayer {
   }
 }
 
-function parse(line: string): Reply {
+function parse(line: string): Reply | null {
   try {
     const value: unknown = JSON.parse(line);
     if (value && typeof value === "object") return value;
-  } catch { /* reported below */ }
-  return { ok: false, detail: "The sound helper gave an unreadable answer." };
+  } catch { /* not an answer */ }
+  return null;
 }
 const ratio = (value: unknown) => (typeof value === "number" && value >= 0 && value <= 1 ? value : null);
 const level = (reply: Reply) => ({ volume: ratio(reply.volume), muted: typeof reply.muted === "boolean" ? reply.muted : null });

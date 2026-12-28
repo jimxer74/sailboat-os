@@ -4,7 +4,7 @@
  * It only reads the runner's alarms. It never acknowledges, clears or changes one, and a sound failure
  * never reaches the alarm rules. What it cannot prove it reports: silence is not a sign of safety.
  */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { severityRank, type AlarmId, type Severity } from "./engine.js";
 import type { PlayResult, ProbeResult, SoundPlayer } from "./sound-player.js";
@@ -26,21 +26,25 @@ export type AlarmSoundStatus = {
   checkedAt: string | null;
   /** The last tone did not come out. Stays until a tone does. */
   failure: string | null;
-  last: { at: string; severity: Severity; test: boolean; ok: boolean } | null;
+  last: { at: string; severity: Severity; test: boolean; ok: boolean; /** False when the output level could not be read, so nothing proves the tone came out. */ confirmed: boolean } | null;
 };
 
 export function loadAlarmSoundFile(file: string, fallback: boolean): boolean {
+  if (!existsSync(file)) return fallback;
   try {
     const parsed = JSON.parse(readFileSync(file, "utf8")) as { enabled?: unknown } | null;
-    return typeof parsed?.enabled === "boolean" ? parsed.enabled : fallback;
-  } catch {
-    return fallback;
-  }
+    if (typeof parsed?.enabled === "boolean") return parsed.enabled;
+  } catch { /* reported below */ }
+  console.error(`[alarm-sound] ${file} could not be read. Alarm sound is ${fallback ? "on" : "off"}, the default.`);
+  return fallback;
 }
 
+/** Write to a sibling file, then rename, so a power cut never leaves half a file. */
 export function saveAlarmSoundFile(file: string, enabled: boolean): void {
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, `${JSON.stringify({ enabled }, null, 2)}\n`);
+  const temp = `${file}.${process.pid}.tmp`;
+  writeFileSync(temp, `${JSON.stringify({ enabled }, null, 2)}\n`);
+  renameSync(temp, file);
 }
 
 export class AudibleAlarms {
@@ -182,7 +186,7 @@ export class AudibleAlarms {
     else if (result.peak !== null && result.peak < 0.001) failure = "The tone was played, but no sound reached the output.";
     if (failure && failure !== this.state.failure) console.error(`[alarm-sound] ${failure}`);
     this.state.failure = failure;
-    this.state.last = { at: new Date().toISOString(), severity, test, ok: !failure };
+    this.state.last = { at: new Date().toISOString(), severity, test, ok: !failure, confirmed: !failure && result.ok && result.peak !== null };
     return !failure;
   }
 

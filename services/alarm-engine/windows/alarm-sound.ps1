@@ -40,7 +40,7 @@ interface IMeter {
   [PreserveSig] int GetPeakValue(out float peak);
 }
 
-public class Output { public float Volume = -1; public bool Muted; public float Peak = -1; public string Error; }
+public class Output { public float Volume = -1; public bool? Muted; public float Peak = -1; public string Error; }
 
 public static class AlarmSound {
   [DllImport("winmm.dll")] static extern bool PlaySound(byte[] wav, IntPtr module, uint flags);
@@ -61,10 +61,9 @@ public static class AlarmSound {
     if (device == null) { result.Error = "No sound output was found on this computer."; return result; }
     var volume = Get<IEndpointVolume>(device);
     float level; bool muted;
-    if (volume == null || volume.GetMasterVolumeLevelScalar(out level) != 0 || volume.GetMute(out muted) != 0) {
-      result.Error = "The sound output does not respond."; return result;
-    }
-    result.Volume = level; result.Muted = muted;
+    // An unreadable level is reported as unknown. It is no reason to keep an alarm silent.
+    if (volume != null && volume.GetMasterVolumeLevelScalar(out level) == 0) result.Volume = level;
+    if (volume != null && volume.GetMute(out muted) == 0) result.Muted = muted;
     return result;
   }
   public static Output Probe() { return Read(Device()); }
@@ -96,7 +95,9 @@ function Send-Output($output) {
   if ($output.Error) { Send-Reply @{ ok = $false; detail = $output.Error }; return }
   $peak = $null
   if ($output.Peak -ge 0) { $peak = [Math]::Min(1, $output.Peak) }
-  Send-Reply @{ ok = $true; volume = $output.Volume; muted = $output.Muted; peak = $peak }
+  $volume = $null
+  if ($output.Volume -ge 0) { $volume = $output.Volume }
+  Send-Reply @{ ok = $true; volume = $volume; muted = $output.Muted; peak = $peak }
 }
 
 while ($null -ne ($line = [Console]::In.ReadLine())) {

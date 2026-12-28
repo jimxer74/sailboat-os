@@ -10,6 +10,8 @@ test("status: says what is known, and never calls an unknown state working", () 
   assert.match(soundStatusText(undefined), /unknown/i);
   assert.equal(soundStatusText(on), "On. Sound output found, volume 40 %.");
   assert.match(soundStatusText({ ...on, output: "not-checked" }), /Checking/);
+  assert.match(soundStatusText({ ...on, volumePercent: null }), /volume unknown/);
+  assert.match(soundStatusText({ ...on, last: { at: "2026-12-28T12:00:00Z", severity: "alarm", test: false, ok: true, confirmed: false } }), /played, but not confirmed/);
   assert.match(soundStatusText({ ...on, enabled: false }), /^Off\./);
   assert.match(soundStatusText({ ...on, last: { at: "2026-12-28T12:00:00Z", severity: "alarm", test: true, ok: false } }), /Last test alarm tone .*not heard/);
 });
