@@ -5,7 +5,9 @@ const utc = (ms: number) => new Date(ms).toISOString();
 const location = (p: Passage["track"][number]) => p.latitude + "°, " + p.longitude + "°";
 
 export function savedPassagesView(doc: Document, store: ReturnType<typeof passageStore>,
-    current: () => Passage, now: () => number) {
+    current: () => Passage, now: () => number,
+    // Opens a review. Browsing, opening or saving a plan never starts it.
+    active?: { start(plan: Plan, index: number): void; next(plan: Plan, index: number): void; changed(): void }) {
   function element<K extends keyof HTMLElementTagNameMap>(tag: K, content = "") {
     const node = doc.createElement(tag);
     node.textContent = content;
@@ -93,6 +95,7 @@ export function savedPassagesView(doc: Document, store: ReturnType<typeof passag
       message.className = "";
       message.textContent = archive ? "Passage archived." : "Passage saved.";
       if (!panel.hidden) paint();
+      active?.changed();
     } catch (e) { error(e); }
     finally { pending = false; }
   }
@@ -140,6 +143,8 @@ export function savedPassagesView(doc: Document, store: ReturnType<typeof passag
         badges.set(badge, p);
         const line = element("div");
         line.append(button("Open revision " + (index + 1), () => show(plan, index)),
+          ...(active && !plan.archived ? [button("Start revision " + (index + 1) + "…", () => { close(); active.start(plan, index); }),
+            button("Set revision " + (index + 1) + " as next", () => { close(); active.next(plan, index); })] : []),
           element("span", "Departure " + utc(p.departure) + " · calculated " + utc(p.calculated)), badge);
         row.append(line);
       });

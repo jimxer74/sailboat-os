@@ -31,6 +31,7 @@ import { SYSTEM_HEALTH_PAGE, WATCHKEEPER_PAGE } from "./home";
 import { renderSystemHealthPage } from "./system-health-view";
 import { createWatchkeeperBridge, instantFromLive, mountWatchkeeper, watchkeeperViewKey } from "./watchkeeper-view";
 import "./watchkeeper.css";
+import { sharedPassageRuntime } from "./voyage-passage-runtime";
 import { applyManageVisibility, manageButtonVisible, manageVisible } from "./manage-panel";
 import { renderHome } from "./home-view";
 import {
@@ -1529,6 +1530,15 @@ function asPosition(value: unknown): { latitude: number; longitude: number } | n
 function sampleWatchkeeper(): void {
   // Display only: lets the status line stay cautious while the red alarm banner is up.
   watchkeeper.setActiveAlarms((boat?.alarms ?? []).length);
+  // The passage exists only for simulated data. With real or unknown data it is neither tracked nor shown.
+  try {
+    const passages = sharedPassageRuntime(), fix = live.get(boat?.paths?.position ?? "navigation.position"), position = asPosition(fix?.value);
+    passages.observe(position && fix ? { ...position, at: fix.at } : null, boat ? boat.simulated === true : null);
+    watchkeeper.setPassage(passages.brief());
+  } catch {
+    // Watchkeeper keeps observing whatever happens to the passage record.
+    watchkeeper.setPassage({ key: "unreadable", state: "unreadable", title: "Passage unknown", rows: [], attention: ["The active passage could not be read."], note: "", link: "#" + VOYAGE_WIZARD_ML_PAGE });
+  }
   watchkeeper.sample(
     instantFromLive({
       nowMs: Date.now(),

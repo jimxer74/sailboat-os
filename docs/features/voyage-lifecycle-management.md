@@ -85,3 +85,13 @@ Prioritize VL-01–03 early in existing Voyage integration, after the current se
 Minimum integrated scenario: save two distinct candidate routes in MapLibre; restart offline; reopen one, explicitly activate it with visible expired forecast status, open Watchkeeper and see the same execution/revision; simulate progress, missing GPS and material plan changes; verify unrelated independent alarms unchanged; switch only after explicit confirmation; finish and preserve original and revised history. Verify cancellation, unsupported data, failed persistence and concurrent changes; no vessel commands or network requests caused merely by save/reopen/activate. Report actual Windows app evidence separately from fixtures and automated tests.
 
 Advisory only. No chartplotter route push, autopilot control, autonomous navigation, automatic physical actions, automatic activation/diversion, unattended watch or operational notifications. Activation is not a safety clearance; no “all clear” inferred from positive margins or silence. Qualified provider restrictions, independent alarms, proper lookout, independent navigation equipment, existing safety/release requirements and owner authority remain unchanged.
+
+## As built: VL-02 to VL-06 (28 December 2026, awaiting owner test)
+
+- **Where:** `voyage-active-passage.ts` holds the record and its only transitions, `voyage-passage-runtime.ts` is shared by the planner and Watchkeeper, and `watchkeeper-passage.ts` is the read-only text Watchkeeper receives.
+- **Storage:** this browser only, desktop playback only. A laptop and a phone each have their own active passage. Saving needs localhost or HTTPS.
+- **Simulated data only:** with real or unknown boat data the passage is neither tracked nor shown.
+- **Progress rules:** off the track beyond 1 NM; positions older than the GPS limit are unknown; after a gap over 10 minutes, waypoints passed meanwhile need the skipper's confirmation. The rules concern the planned track only, not hazards.
+- **Practice positions** replay a pretend boat through the same rules. They are labelled and never stored.
+- **Forecast check:** samples the rest of the saved track, moved by the current delay. Saved weather costs nothing; a download needs a press on a button showing its cost. Gusts and currents are not compared.
+- **Not built:** sharing the active passage between devices, duplicate and delete in the saved library, sail plan in the record beyond a declared sail state, use by First Mate, and any use with live boat data.

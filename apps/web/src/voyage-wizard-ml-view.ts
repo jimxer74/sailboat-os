@@ -28,6 +28,7 @@ import "./voyage-saved-passages.css";
 
 export type WizardMlDeps = SettingsDeps & ResultsDeps & {
   gustBench?: MapLibreBench;
+  activePassage?: Parameters<typeof savedPassagesView>[4];
   desktopWeather?: import("./voyage-planner-weather").WeatherLoader;
   night?: () => boolean;
   createMap?: typeof createSailMap;
@@ -347,7 +348,7 @@ export function renderVoyageWizardMapLibre(doc: Document = document, overrides: 
     if (step !== 3 || results.busy || !capture || !results.summary)
       throw Error("No calculated result selected. Nothing was saved.");
     return capturePassage(capture, results.summary);
-  }, deps.now) : undefined;
+  }, deps.now, deps.activePassage) : undefined;
   if (library) {
     root.querySelector(".wz-head")!.append(library.root);
     results.querySelector(".wz-s3-tools")!.append(library.save);
