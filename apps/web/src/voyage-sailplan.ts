@@ -5,17 +5,18 @@ import { validPolar, type PolarTable } from "./voyage-polar";
 import { previewWeather } from "./voyage-weather";
 
 /**
- * Sails aboard the 1980 Hallberg-Rassy 38, as stated by the owner. Areas, condition and
- * handling limits are not recorded.
+ * Sails aboard the 1980 Hallberg-Rassy 38, as stated by the owner. Nothing else is recorded:
+ * no areas, condition, wind ranges or handling limits.
  */
 export const sailInventory = [
-  { sail: "Mainsail", detail: "Full, or reefed to R1, R2 or R3" },
-  { sail: "Genoa", detail: "Full or reduced, can be poled out" },
-  { sail: "Staysail", detail: "With a reefed main or a poled-out genoa" },
-  { sail: "Drifter", detail: "Light air" },
+  "Mainsail with three reefs: R1, R2 and R3",
+  "Genoa",
+  "Staysail",
+  "Drifter",
+  "Headsails can be poled out",
 ] as const;
 
-/** Combinations offered for comparison. One without a usable speed table reads Unknown. */
+/** Combinations offered for comparison, taken from the placeholder data. One without a usable speed table reads Unknown. */
 export const sailplans = [
   { id: "A", label: "Full main and drifter" },
   { id: "B", label: "Full main and genoa" },
@@ -41,7 +42,8 @@ export type Strategy = PlanResult & { steps?: PlanStep[] };
 export type SailplanComparison =
   | { status: "unknown"; reason: string }
   | { status: "compared"; held: { label: string; result: PlanResult }[]; fastest: Strategy; fewestChanges: Strategy;
-      motoredLegs: number; unchecked: boolean };
+      /** Legs under engine throughout. Legs with some engine time are compared under sail. */
+      motoredLegs: number; partlyMotoredLegs: number; unchecked: boolean };
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
@@ -89,6 +91,8 @@ export function forecastWind(batch: Forecast[]): WindAt {
 }
 
 const maxChangePoints = 6;
+const minLegNm = .01;
+const underEngine = (leg: SailplanLeg) => leg.motorHours >= leg.end - leg.start - 1e-6;
 const unknown = (reason: string) => ({ status: "unknown" as const, reason });
 
 /**
@@ -104,21 +108,31 @@ export function sailplanComparison(option: {
   if (!Array.isArray(legs) || !legs.length || !Array.isArray(positions) || positions.length !== legs.length + 1 ||
       !Number.isFinite(departure) || positions.some(p => !p || !finite(p.latitude) || !finite(p.longitude)) ||
       legs.some(leg => !leg || ![leg.start, leg.end, leg.course, leg.miles, leg.motorHours].every(finite) ||
-        leg.end < leg.start || leg.miles < 0 || leg.motorHours < 0))
+        leg.end < leg.start || leg.miles < 0 || leg.motorHours < 0 ||
+        // Distance without time, or more than a minute with almost no distance, is not a usable leg.
+        (leg.miles >= minLegNm ? leg.end <= leg.start : leg.end - leg.start > 1 / 60 + 1e-9)))
     return unknown("Route details are incomplete.");
-  const kept = legs.flatMap((leg, i) => leg.miles < .01 || leg.end <= leg.start ? [] : [{ leg, i }]);
+  // A leg too short to compare passes its distance on, so later wind lookups keep their time.
+  const kept: { leg: SailplanLeg; i: number }[] = [];
+  let carried = 0;
+  for (const [i, leg] of legs.entries()) {
+    if (leg.miles < minLegNm) { carried += leg.miles; continue; }
+    kept.push({ leg: { ...leg, miles: leg.miles + carried }, i });
+    carried = 0;
+  }
+  if (kept.length) kept[kept.length - 1].leg.miles += carried;
   if (!kept.length || kept.length > limits.trackLegs) return unknown("Route has too many or too few legs to compare.");
   if (kept.some(({ leg }) => leg.miles > 100)) return unknown("A route leg is longer than the 100 NM this comparison supports.");
   const catalog = acceptCatalog(plans, edges);
   if (!catalog.configurations.length) return unknown("No usable speed tables.");
-  const sailing = kept.flatMap(({ leg }, i) => leg.motorHours > 0 ? [] : [i]);
+  const sailing = kept.flatMap(({ leg }, i) => underEngine(leg) ? [] : [i]);
   if (!sailing.length) return unknown("This route is planned under engine, so there are no sailing legs to compare.");
 
   const hours = limits.minutes / 60;
   const engineLegs = kept.map(({ leg, i }) => {
     const a = positions[i], b = positions[i + 1];
     const middle = { latitude: (a.latitude + b.latitude) / 2, longitude: (a.longitude + b.longitude) / 2 };
-    const motored = leg.motorHours > 0;
+    const motored = underEngine(leg);
     return {
       distanceNm: leg.miles, courseDeg: ((leg.course % 360) + 360) % 360,
       ...(motored ? { motorKn: leg.miles / (leg.end - leg.start) } : {}),
@@ -175,5 +189,6 @@ export function sailplanComparison(option: {
     return { label, result: run ? result(run.fixed) : unknown("no speed table") };
   });
   return { status: "compared", held, fastest: best("fastest"), fewestChanges: best("lowWorkload"),
-    motoredLegs: kept.length - sailing.length, unchecked: runs.some(run => run.truncated || run.unknownBranches > 0) };
+    motoredLegs: kept.length - sailing.length,
+    partlyMotoredLegs: kept.filter(({ leg }) => leg.motorHours > 0 && !underEngine(leg)).length, unchecked: runs.some(run => run.truncated || run.unknownBranches > 0) };
 }

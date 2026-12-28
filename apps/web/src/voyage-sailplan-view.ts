@@ -45,7 +45,7 @@ export function renderSailplans(doc: Document, card: ResultCard, windAt: WindAt 
     add("p", "Boat speeds, wind ranges and sail-change times here are invented placeholders. This shows how the comparison works. Do not use it to choose sails.", body).className = "wz-sailplan-warning";
     add("h4", "Sails aboard", body);
     const inventory = doc.createElement("ul");
-    for (const item of sailInventory) add("li", item.sail + " · " + item.detail, inventory);
+    for (const item of sailInventory) add("li", item, inventory);
     body.append(inventory);
 
     const legs = card.sailplanLegs!;
@@ -81,7 +81,9 @@ export function renderSailplans(doc: Document, card: ResultCard, windAt: WindAt 
     if (comparison.unchecked) add("p", "Some alternatives could not be checked, so a faster plan may exist.", body);
     if (comparison.motoredLegs) add("p", comparison.motoredLegs + " leg" + (comparison.motoredLegs === 1 ? " is" : "s are") +
       " planned with the engine and take" + (comparison.motoredLegs === 1 ? "s" : "") + " the same time in every row. Sails are not assessed there.", body);
-    add("p", "Assumes a clear foredeck and all sails ready to use. Leaves out currents, waves, gusts, tacks and gybes. Route options and their order are not affected.", body);
+    if (comparison.partlyMotoredLegs) add("p", comparison.partlyMotoredLegs + " leg" + (comparison.partlyMotoredLegs === 1 ? " uses" : "s use") +
+      " the engine for part of the time in the route plan. Here they are compared under sail for the whole leg.", body);
+    add("p", "Assumes a clear foredeck and all sails ready to use. Uses one wind position per leg, at its midpoint. Leaves out currents, waves, gusts, tacks and gybes. Route options and their order are not affected.", body);
   }
 
   root.addEventListener("toggle", () => {

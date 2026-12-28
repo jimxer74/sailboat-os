@@ -2,7 +2,7 @@ import { polarSpeed, validPolar } from "../../voyage-polar";
 import { configurations, transitions, type Bounds, type ConfigurationId, type Envelope, type Equipment } from "./configurations";
 
 /** `legs` bounds the legs where a change is tried. `trackLegs` bounds the whole track. */
-export const limits = { legs: 8, trackLegs: 240, minutes: 48 * 60, forecastPeriodsPerLeg: 48, candidates: 4096, weatherSamples: 100_000 } as const;
+export const limits = { legs: 8, trackLegs: 240, configurations: 8, minutes: 48 * 60, forecastPeriodsPerLeg: 48, candidates: 4096, weatherSamples: 100_000 } as const;
 
 type Weather = { windKn: number; windFromDeg: number };
 type Leg = { distanceNm: number; courseDeg: number; periods: readonly { untilMinute: number; weather: Weather | null }[];
@@ -67,7 +67,7 @@ function validate(fixture: Fixture, configurations: Catalog, transitions: Edges,
     }
   }
 
-  if (!configurations.length || configurations.length > 5 || catalog.size !== configurations.length || configurations.some(({ polar }) =>
+  if (!configurations.length || configurations.length > limits.configurations || catalog.size !== configurations.length || configurations.some(({ polar }) =>
     polar.winds.length > 8 || polar.rows.length > 8 || !validPolar(polar)) ||
     transitions.some(edge => !Number.isInteger(edge.minutes) || !inBounds(edge.minutes, [1, 60]) ||
       !Number.isFinite(edge.workload) || edge.workload < 0))

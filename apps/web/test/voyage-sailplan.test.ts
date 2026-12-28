@@ -25,9 +25,8 @@ function compared(...args: Parameters<typeof sailplanComparison>): Compared {
 const held = (result: Compared, label: string) => result.held.find(row => row.label === label)!.result;
 
 test("sailplans: inventory lists the HR38 sails and every combination without a table stays unknown", () => {
-  assert.deepEqual(sailInventory.map(item => item.sail), ["Mainsail", "Genoa", "Staysail", "Drifter"]);
-  assert.match(sailInventory[0].detail, /R1, R2 or R3/);
-  assert.match(sailInventory[1].detail, /poled out/);
+  // Only what the owner stated. No wind ranges or handling rules.
+  assert.deepEqual([...sailInventory], ["Mainsail with three reefs: R1, R2 and R3", "Genoa", "Staysail", "Drifter", "Headsails can be poled out"]);
   const result = compared(track([leg(6, 8)]), steady());
   // 6 NM at the placeholder 6 kn for 12 kn of wind at 120 degrees.
   assert.deepEqual(held(result, "Full main and genoa"), { status: "complete", minutes: 60, changes: 0, changeMinutes: 0 });
@@ -78,6 +77,35 @@ test("sailplans: motored legs take the planned time in every row", () => {
   assert.equal(engine.status, "unknown");
 });
 
+test("sailplans: a partly motored leg is compared under sail, not counted as an engine leg", () => {
+  // Light air: the drifter table gives 6 kn at 6 kn of wind, the genoa table 4 kn.
+  const result = compared(track([leg(6, 8, { motorHours: .5 })]), steady(6));
+  assert.deepEqual([result.motoredLegs, result.partlyMotoredLegs], [0, 1]);
+  assert.equal((held(result, "Full main and drifter") as { minutes: number }).minutes, 60);
+  assert.equal((held(result, "Full main and genoa") as { minutes: number }).minutes, 90);
+  assert.equal(held(compared(track([leg(6, 8, { motorHours: .5 })]), () => null), "Full main and genoa").status, "unknown");
+  assert.equal(sailplanComparison(track([leg(6, 8, { motorHours: 1 - 1e-9 })]), steady()).status, "unknown", "rounding still counts as engine");
+});
+
+test("sailplans: legs too short to compare pass their distance on", () => {
+  const tiny = (miles: number, minutes: number) => leg(miles, 8, { end: 8 + minutes / 60 });
+  const minutes = (legs: SailplanLeg[]) => (held(compared(track(legs), steady()), "Full main and genoa") as { minutes: number }).minutes;
+  assert.equal(minutes([leg(6, 8)]), 60);
+  // Twelve legs of 0.009 NM add 0.108 NM, just over a minute at 6 kn.
+  const short = Array.from({ length: 12 }, () => tiny(.009, .09));
+  assert.equal(minutes([...short, leg(6, 8)]), 62);
+  assert.equal(minutes([leg(6, 8), ...short]), 62);
+  assert.equal(sailplanComparison(track([tiny(.005, 30), leg(6, 8)]), steady()).status, "unknown", "time with almost no distance");
+  assert.equal(sailplanComparison(track([tiny(6, 0)]), steady()).status, "unknown", "distance with no time");
+});
+
+test("sailplans: a table for every listed combination is accepted", () => {
+  const extra = ["R3", "main-poled-genoa"].map(id => ({ ...structuredClone(configurations[1]), id }));
+  const result = compared(track([leg(6, 8)]), steady(), [...configurations, ...extra], transitions);
+  assert.equal(held(result, "R3 main and staysail").status, "complete");
+  assert.equal(held(result, "Full main and poled-out genoa").status, "complete");
+});
+
 test("sailplans: contract refuses malformed, duplicate and supposedly measured tables", () => {
   const base = structuredClone(configurations) as unknown as Record<string, any>[];
   const bad: ((plan: Record<string, any>) => void)[] = [
@@ -108,7 +136,7 @@ test("sailplans: incomplete routes, long passages and large searches stay bounde
   assert.deepEqual(held(long, "Full main and genoa"), { status: "unknown", reason: "fixture horizon ended" });
   const started = performance.now();
   const many = compared(track(Array.from({ length: 40 }, (_, i) => leg(5, i))), steady(12, 170));
-  assert.equal(many.fastest.status, "complete");
+  assert.equal(many.fastest.status, "complete", "fewer change points are tried when the search exceeds its budget");
   assert.ok(performance.now() - started < 5000);
 });
 
