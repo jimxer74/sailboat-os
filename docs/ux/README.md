@@ -18,3 +18,5 @@ Explore → prototype → iterate → agree → implement a small slice in the n
 Use statuses **exploratory**, **agreed**, **implemented**, **validated**. Never silently promote a prototype to a production requirement. If code must deviate from an agreed interaction, record the reason and discuss with the owner. Evaluate the running UI, not just tests or a written claim. Preserve approved snapshots in git and record the next experiment in the journal.
 
 This folder is the design reference, not a second product or release process. The prototype uses fictional inputs and is not for navigation.
+
+- [UX-02.1 anchor weather and energy scenario](scenarios/anchor-weather-energy.md) · [interactive outlook](reference-designs/anchor-outlook.html): combined weather, shelter, opportunities and forward energy planning; illustrative and exploratory.
