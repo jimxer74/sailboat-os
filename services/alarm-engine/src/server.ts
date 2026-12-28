@@ -36,6 +36,8 @@ const ALARM_IDS: readonly AlarmId[] = [
   "awa-range",
   "aws-high",
   "tws-high",
+  "aws-lost",
+  "tws-lost",
   "ais-cpa",
   "autopilot-overload",
 ];

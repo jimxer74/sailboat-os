@@ -8,7 +8,7 @@ type Kind = "apparent" | "true";
 type Rule = { enabled: boolean; warnKn: number | null; alarmKn: number | null; delayS: number; hysteresisKn: number };
 export type WindSpeedAlarmConfig = Record<Kind, Rule>;
 export type WindSpeedAlarmStatus = Record<Kind, {
-  enabled: boolean; quality: string; windKn: number | null; ageS: number | null; severity: "warning" | "alarm" | null; held: boolean;
+  enabled: boolean; quality: string; windKn: number | null; ageS: number | null; severity: "warning" | "alarm" | null; held: boolean; lost?: boolean;
 }> & { settingsProblem: boolean };
 
 const KINDS: readonly Kind[] = ["apparent", "true"];
@@ -57,7 +57,7 @@ export function windSpeedStatusText(status: WindSpeedAlarmStatus[Kind] | null): 
     : status.quality === "stale" ? "Wind speed is out of date" + (status.ageS === null ? "." : " (" + Math.round(status.ageS) + " s old).")
       : status.quality === "invalid" ? "Wind speed reading is not valid." : "No wind speed received.";
   if (!status.enabled) return "Off. " + reading;
-  if (status.windKn === null) return (status.held ? "Earlier " + status.severity + " kept. " : "") + reading + " This alarm cannot work until it returns.";
+  if (status.windKn === null) return (status.held ? "Earlier " + status.severity + " kept. " : "") + reading + " This alarm cannot work until it returns." + (status.lost ? " Wind data lost alarm active." : "");
   return "On. " + reading + (status.severity ? " " + (status.severity === "alarm" ? "Alarm" : "Warning") + " active." : "");
 }
 
@@ -167,6 +167,7 @@ export function renderWindSpeedAlarmSection(options: { fetchImpl?: FetchLike; au
       '<div class="ais-alarm-grid">' + FIELDS.map((field) => '<label>' + field.label + '<input type="number" inputmode="decimal" step="any" min="' + field.min + '" max="' + field.max +
         '" id="' + fieldId(kind, field.key) + '"></label>').join("") + '</div><p class="hint" id="' + fieldId(kind, "now") + '"></p></fieldset>').join("") +
     '<p class="hint">The wind must stay at or above a limit for the whole time to raise it, and below the limit minus the clear margin for the same time to clear it. Use 0 seconds to react to every reading. ' +
+    'If an alarm is on and its wind data is lost for about 20 seconds, that raises its own alarm. ' +
     'True wind is worked out from other instruments, so check that it arrives before relying on it.</p>' +
     '<p id="wind-speed-status" class="hint" role="status">Loading from the alarm engine…</p>' +
     '<button type="submit" id="wind-speed-save" class="action" disabled>Save wind speed alarms</button></form>';

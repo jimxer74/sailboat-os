@@ -137,6 +137,70 @@ test("bad data: a silent instrument cannot run out the delay on one old reading"
   assert.equal(b.runner.windSpeedStatus().apparent.quality, "stale");
 });
 
+const lostOf = (b: ReturnType<typeof boat>) => b.runner.alarms().filter((a) => a.id.endsWith("-lost")).map((a) => a.id + " " + a.severity);
+const apparentOnly: WindSpeedConfig = { apparent: rule, true: DEFAULT_WIND_SPEED_CONFIG.true };
+
+test("lost wind: missing, stale or invalid data raises its own alarm at the data age limit, only for a rule that is on", () => {
+  for (const value of [null, "31", NaN, -3, 400, undefined]) {
+    const b = boat(apparentOnly);
+    b.run(5, { aws: 10 });
+    const feed = value === undefined ? {} : { aws: value };
+    b.run(20, feed);
+    assert.deepEqual(lostOf(b), [], String(value));
+    b.run(1, feed);
+    assert.deepEqual(lostOf(b), ["aws-lost alarm"], String(value));
+    assert.match(b.runner.alarms().find((a) => a.id === "aws-lost")!.message, /^Apparent wind speed is (missing|stale|invalid)\. The apparent wind speed alarm cannot work\.$/);
+    assert.equal(b.runner.windSpeedStatus().apparent.lost, true);
+  }
+  const never = boat(apparentOnly);
+  never.run(20, {});
+  assert.deepEqual(lostOf(never), []);
+  never.run(1, {});
+  assert.deepEqual(lostOf(never), ["aws-lost alarm"], "an instrument that was never heard also counts");
+  const off = boat(DEFAULT_WIND_SPEED_CONFIG);
+  off.run(60, {});
+  assert.deepEqual(lostOf(off), []);
+});
+
+test("lost wind: clears once usable wind has lasted, and one good reading then silence is not a recovery", () => {
+  const b = boat(apparentOnly);
+  b.run(30, {});
+  assert.ok(b.runner.acknowledge("aws-lost"));
+  b.run(1, { aws: 10 });
+  assert.match(b.runner.alarms()[0]!.message, /is back\. Checking that it lasts\.$/);
+  b.run(60, {});
+  assert.deepEqual([lostOf(b), b.runner.alarms()[0]!.acknowledged], [["aws-lost alarm"], true]);
+  b.run(10, { aws: 10 });
+  assert.deepEqual(lostOf(b), ["aws-lost alarm"]);
+  b.run(1, { aws: 10 });
+  assert.deepEqual(b.runner.alarms(), []);
+});
+
+test("lost wind: data that keeps dropping out raises, a single bad reading does not", () => {
+  const b = boat(apparentOnly);
+  for (let i = 0; i < 6; i++) { b.run(4, { aws: 40 }); b.run(1, { aws: null }); }
+  assert.deepEqual([b.wind(), lostOf(b)], [[], ["aws-lost alarm"]], "the wind alarm can never finish its delay, so it says so");
+  for (const delayS of [0, 10, 600]) {
+    const once = boat({ ...apparentOnly, apparent: { ...rule, delayS } });
+    once.run(5, { aws: 10 });
+    once.run(1, { aws: null });
+    for (let i = 0; i < 60; i++) { once.run(1, { aws: 10 }); assert.deepEqual(lostOf(once), [], delayS + " s delay"); }
+  }
+});
+
+test("lost wind: a held wind alarm stays beside it, each acknowledged separately, and new limits do not hide it", () => {
+  const b = boat(apparentOnly);
+  b.run(11, { aws: 35 });
+  assert.ok(b.runner.acknowledge("aws-high"));
+  b.run(30, {});
+  assert.deepEqual(b.runner.alarms().map((a) => a.id + " " + a.acknowledged), ["aws-high true", "aws-lost false"]);
+  b.runner.acknowledge("aws-lost");
+  b.runner.setWindSpeed({ ...apparentOnly, apparent: { ...rule, alarmKn: 40 } });
+  assert.deepEqual(b.runner.alarms().map((a) => a.id + " " + a.acknowledged), ["aws-lost true"]);
+  b.runner.setWindSpeed(DEFAULT_WIND_SPEED_CONFIG);
+  assert.deepEqual(b.runner.alarms(), [], "switching the rule off ends it");
+});
+
 test("clocks: a sender's wrong clock does not blind the alarm, and a clock set back only restarts the wait", () => {
   const step = (at: number, latch = IDLE_WIND_SPEED_LATCH, observedAt = at) => stepWindSpeed({
     kind: "true", rule, config, now: at, latch, reading: { value: 40 * MPS, receivedAt: at, observedAt, origin: "stream" } });

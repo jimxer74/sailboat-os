@@ -53,7 +53,8 @@ Original v0 rule descriptions, with later rule IDs added below. The current [ala
 | Starter voltage | Voltage is under the warning or alarm threshold. |
 | Bilge float | The configured switch path is on. |
 | Apparent wind angle (`awa-range`) | Valid apparent wind angle remains outside its configured range for the configured delay. |
-| Wind speed (`aws-high`, `tws-high`) | Measured apparent or true wind stays at or above a limit set by the skipper. Off until a limit is set. Missing, stale or invalid wind holds a raised alarm and raises nothing. |
+| Wind speed (`aws-high`, `tws-high`) | Measured apparent or true wind stays at or above a limit set by the skipper. Off until a limit is set. Missing, stale or invalid wind holds a raised alarm and raises no wind speed alarm. |
+| Wind data lost (`aws-lost`, `tws-lost`) | A wind speed alarm is on, but usable wind has been absent, or has kept dropping out, for the configured stream age. |
 | AIS closest approach (`ais-cpa`) | Qualified AIS and own-boat observations meet configured CPA/TCPA threat criteria. |
 | Autopilot overload (`autopilot-overload`) | Configured overload monitoring reports a qualifying condition; actual vessel source availability remains unverified. |
 

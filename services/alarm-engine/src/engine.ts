@@ -27,6 +27,8 @@ export type AlarmId =
   | "awa-range"
   | "aws-high"
   | "tws-high"
+  | "aws-lost"
+  | "tws-lost"
   | "ais-cpa"
   | "autopilot-overload";
 

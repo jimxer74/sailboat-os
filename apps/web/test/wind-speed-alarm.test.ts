@@ -31,6 +31,7 @@ test("status says when an armed alarm cannot work", () => {
   assert.equal(windSpeedStatusText(reading), "On. Now 12.3 kn.");
   assert.match(windSpeedStatusText({ ...reading, quality: "missing", windKn: null }), /No wind speed received\. This alarm cannot work/);
   assert.match(windSpeedStatusText({ ...reading, quality: "stale", windKn: null, ageS: 31, severity: "alarm", held: true }), /^Earlier alarm kept\. .*31 s old/);
+  assert.match(windSpeedStatusText({ ...reading, quality: "missing", windKn: null, lost: true }), /Wind data lost alarm active\.$/);
   assert.equal(windSpeedStatusText({ ...reading, enabled: false }), "Off. Now 12.3 kn.");
   assert.equal(windSpeedStatusText(null), "Status unknown.");
 });

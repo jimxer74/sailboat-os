@@ -3,7 +3,7 @@
  *
  * Pure: no clock reads, sockets or files. Quality comes from the shared rules. Only a usable reading can
  * raise or clear. Missing, stale or invalid data is never calm: a raised alarm is held and says that it
- * cannot be re-checked, and nothing new is raised.
+ * cannot be re-checked, and no new wind speed alarm is raised. Losing the data raises its own alarm instead.
  */
 import type { BoatConfig } from "@sailboat/boat-config";
 import type { Quality } from "@sailboat/data-quality";
@@ -15,6 +15,7 @@ import type { WindSpeedRule } from "./wind-speed-config.js";
 export type WindKind = "apparent" | "true";
 export const WIND_KINDS: readonly WindKind[] = ["apparent", "true"];
 export const WIND_ALARM_ID: Record<WindKind, AlarmId> = { apparent: "aws-high", true: "tws-high" };
+export const WIND_LOST_ID: Record<WindKind, AlarmId> = { apparent: "aws-lost", true: "tws-lost" };
 const NAME: Record<WindKind, string> = { apparent: "Apparent wind", true: "True wind" };
 const KN_PER_MPS = 3600 / 1852;
 
@@ -42,6 +43,8 @@ export type WindSpeedStatus = {
   severity: Severity | null;
   /** The alarm is kept from an earlier reading because the data is not usable now. */
   held: boolean;
+  /** The wind data lost alarm is active. */
+  lost: boolean;
 };
 
 const rank = (severity: Severity | null) => (severity == null ? 0 : severityRank(severity));
@@ -63,7 +66,7 @@ export function stepWindSpeed(input: {
   const kn = usable ? roundTo((envelope.value as number) * KN_PER_MPS, 3) : null;
   const status = (severity: Severity | null, held: boolean): WindSpeedStatus => ({
     enabled: rule.enabled, path, quality: envelope.quality, windKn: kn == null ? null : roundTo(kn, 1),
-    ageS: envelope.ageMs == null ? null : roundTo(Math.max(0, envelope.ageMs) / 1000, 1), severity, held,
+    ageS: envelope.ageMs == null ? null : roundTo(Math.max(0, envelope.ageMs) / 1000, 1), severity, held, lost: false,
   });
 
   if (!rule.enabled) return { latch: IDLE_WIND_SPEED_LATCH, alarm: null, status: status(null, false) };
@@ -105,4 +108,57 @@ export function stepWindSpeed(input: {
     details: { wind_kn: roundTo(kn, 1), limit_kn: limitKn, warn_kn: rule.warnKn, alarm_kn: rule.alarmKn },
   };
   return { latch: { warnSince, alarmSince, warnBelowSince, alarmBelowSince, raised, last: alarm }, alarm, status: status(raised, false) };
+}
+
+export type WindLostLatch = {
+  /** Start of the trouble. Kept through brief returns, so a reading that comes and goes still counts as lost. */
+  badSince: number | null;
+  /** Reading time of the first usable reading in the present unbroken run. */
+  goodSince: number | null;
+  lost: boolean;
+};
+export const IDLE_WIND_LOST_LATCH: WindLostLatch = { badSince: null, goodSince: null, lost: false };
+
+/**
+ * A wind speed alarm that is on but has no usable wind cannot protect anyone, so that is an alarm itself.
+ * It raises after the boat's data age limit without usable wind, and clears once usable wind has lasted.
+ */
+export function stepWindLost(input: {
+  kind: WindKind;
+  rule: WindSpeedRule;
+  status: WindSpeedStatus;
+  reading: Reading | undefined;
+  now: number;
+  maxAgeMs: number;
+  latch: WindLostLatch;
+}): { latch: WindLostLatch; alarm: ActiveAlarm | null } {
+  const { kind, rule, status, reading, now, maxAgeMs, latch: prev } = input;
+  if (!rule.enabled) return { latch: IDLE_WIND_LOST_LATCH, alarm: null };
+  const usable = status.windKn != null && reading != null;
+  let { badSince, goodSince, lost } = prev;
+  if (usable) {
+    // Reading times: one good reading followed by silence is not a recovery.
+    const at = readingTime(reading);
+    goodSince = goodSince != null && goodSince <= at ? goodSince : at;
+    // Always shorter than the raise time, so a single bad reading cannot grow into a lost alarm.
+    if (at - goodSince >= Math.min(rule.delayS * 1000, maxAgeMs / 2)) {
+      badSince = null;
+      lost = false;
+    }
+  } else {
+    goodSince = null;
+    // A stale reading has been gone since it arrived. Otherwise the trouble starts now.
+    const start = status.quality === "stale" && reading ? readingTime(reading) : now;
+    badSince = badSince != null && badSince <= now ? badSince : start;
+    lost = lost || now - badSince >= maxAgeMs;
+  }
+  const alarm: ActiveAlarm | null = lost ? {
+    id: WIND_LOST_ID[kind],
+    severity: "alarm",
+    message: usable
+      ? `${NAME[kind]} speed is back. Checking that it lasts.`
+      : `${NAME[kind]} speed is ${status.quality}. The ${NAME[kind].toLowerCase()} speed alarm cannot work.`,
+    details: { quality: status.quality, age_s: status.ageS },
+  } : null;
+  return { latch: { badSince, goodSince, lost }, alarm };
 }
