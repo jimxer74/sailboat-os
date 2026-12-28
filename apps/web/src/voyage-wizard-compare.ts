@@ -1,3 +1,4 @@
+import { avoidanceEvidence } from "./voyage-avoidance";
 import { capabilityMargins, marginText, metrics, vesselLimits } from "./voyage-capability-margins";
 import { formatDurationHours, type ResultCard } from "./voyage-wizard-results";
 
@@ -285,6 +286,12 @@ export function buildCompareTable(cards: ResultCard[], limits: unknown = vesselL
 
   // Shown for every weather comparison, so an absent limit or sample reads unknown instead of vanishing.
   if (cards.some(c => c.weatherUsed)) {
+    const evidence = avoidanceEvidence(cards);
+    rows.push({ kind: "section", id: "avoidance", label: "Avoidance · timing from earliest departure" });
+    rows.push(textRow("wait", "Wait", evidence.map(e => e.wait)));
+    rows.push(textRow("elapsed", "Wait + passage", evidence.map(e => e.elapsed)));
+    rows.push(textRow("wind-change", "Peak wind vs first option", evidence.map(e => e.wind)));
+    rows.push(textRow("wave-change", "Peak waves vs first option", evidence.map(e => e.wave)));
     rows.push({ kind: "section", id: "capability", label: "Vessel capability" });
     const margins = cards.map(c => capabilityMargins({ legs: c.exposureLegs, gustHours: c.windowGusts?.hours, leaveUtc: c.leaveUtc }, limits));
     metrics.forEach((metric, i) => rows.push({ kind: "metric", id: "margin-" + metric, label: MARGINS[metric],
