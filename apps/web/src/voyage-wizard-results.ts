@@ -97,6 +97,8 @@ export type WindMix = {
 export type ResultCard = {
   /** Per-leg forecast maxima for the Compare capability margins. */
   exposureLegs?: import("./voyage-capability-margins").ExposureLeg[];
+  /** Per-leg track details for the advisory sailplan comparison. */
+  sailplanLegs?: import("./voyage-sailplan").SailplanLeg[];
   windowGusts?: import("./voyage-planner-weather").WindowGusts;
   id: string;
   label: string;
@@ -1042,6 +1044,11 @@ function comfortFor(
   });
 }
 
+export function sailplanLegs(route: Pick<Route, "legs">) {
+  return route.legs?.map(({ start, end, course, speed, motorHours }) =>
+    ({ start, end, course, motorHours, miles: speed * (end - start) }));
+}
+
 export function exposureLegs(route: Pick<Route, "legs">) {
   return route.legs?.map(({ start, end, wind, wave }) => ({ start, end, wind, wave }));
 }
@@ -1050,6 +1057,7 @@ function weatherFields(route: Pick<Route, "peakWind" | "peakWave" | "legs">) {
   const w = passageWeather(route);
   return {
     exposureLegs: exposureLegs(route),
+    sailplanLegs: sailplanLegs(route),
     peakWind: w.peakWind,
     peakWave: w.peakWave,
     peakWindFrom: w.peakWindFrom,
