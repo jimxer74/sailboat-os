@@ -81,6 +81,8 @@ test("exact UTC interval boundaries use preceding-hour ends and skip zero-durati
   assert.equal(hourLeg.status, "partial");
   assert.equal(hourLeg.spatial, "sampled");
   assert.equal(hourLeg.peakKn, 30);
+  assert.equal(Math.max(...hourLeg.hours!.map(h => h.kn)), hourLeg.peakKn);
+  assert.ok(hourLeg.hours!.every(h => h.end % 3600000 === 0));
   assert.equal(hourLeg.required, hourLeg.covered);
   assert.equal(hourLeg.required, 1);
   assert.equal(hourLeg.unprovenLegs, 1);

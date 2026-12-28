@@ -86,7 +86,7 @@ function renderTable(doc: Document, table: CompareTable, onSelect: (id: string) 
       const bar = appendBar(doc, cell);
       if (bar) stack.append(bar);
       const text = doc.createElement("span");
-      text.className = "wz-cmp-value";
+      text.className = "wz-cmp-value" + (cell.breach ? " wz-cmp-breach" : "");
       text.textContent = cell.text;
       stack.append(text);
       td.append(stack);
@@ -125,6 +125,7 @@ export function renderCompareView(doc: Document): CompareView {
     '<button type="button" class="wz-cmp-close">Close comparison</button>' +
     "</div>" +
     '<p class="wz-cmp-note">Advisory only · Bars compare one measure at a time and do not rank a route. Never use for navigation.</p>' +
+    '<p class="wz-cmp-note">Vessel capability margins need verified HR38 limits. None are recorded, so they read Unknown. Your maximum wind and wave settings are trip limits and are not used here.</p>' +
     '<div class="wz-cmp-body"></div>';
 
   const body = root.querySelector(".wz-cmp-body")!;

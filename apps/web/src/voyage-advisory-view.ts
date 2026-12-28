@@ -1,7 +1,7 @@
 import type { Advisory } from "./voyage-advisory";
 import { scorePassageComfort } from "./voyage-comfort-score";
 import {
-  buildRouteMapPaint, passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather,
+  buildRouteMapPaint, exposureLegs, passageCurrents, passageMix, passageWaveHeights, passageWaves, passageWinds, passageWeather,
 } from "./voyage-wizard-results";
 
 type Estimate = Extract<Advisory, { advisory: "estimate" }>;
@@ -55,6 +55,7 @@ export function advisorySummary(result: Advisory) {
       return {
         id: "review-" + i, label: o.label, selected: false, weatherUsed: true, leaveUtc: result.departureUtc,
         arriveUtc: o.arrivalUtc, hours, miles: o.route.miles,
+        exposureLegs: exposureLegs(o.route),
         peakWind: weather.peakWind, peakWave: weather.peakWave,
         peakWindFrom: weather.peakWindFrom, peakWaveFrom: weather.peakWaveFrom,
         motorHours: o.route.motorHours || undefined,
