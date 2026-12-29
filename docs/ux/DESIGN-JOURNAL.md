@@ -56,3 +56,6 @@ Owner describes handover starting with threats (AIS/radar/land), navigation, wea
 
 ## 2026-12-29 — UX-04.5 consolidation and UX-05.1 opening
 Owner agrees to consolidate underway exploration and continue to approach/arrival. [Underway synthesis](scenarios/underway-synthesis.md) connects navigation, external threats and sailing to shared intent, encountered conditions, capability/response, human capacity, place, time, evidence and decision continuity; no new feature backlog or architecture. [Approach/arrival opening](scenarios/approach-and-arrival.md) is an authored discovery probe pending owner narrative. No separate prototype or production changes.
+
+## 2026-12-29 — UX-05.2 arrival suitability and preparation
+Owner explicitly rejects duplicating Navily; uses it for research, reports and marina bookings, AIS as partial crowding signal, satellite imagery for shore access. Prefers flat sand, 5–10 m, adequate space and shelter through next day for rest. Reports 50 m chain + 40 m rope rode (interpretation to verify before operational use), anchor securing and windlass/remote checks. Chipiona story illustrates retaining sails in rough following seas until shelter versus lowering earlier for maneuvering room. [Exploration](scenarios/arrival-suitability-and-preparation.md). No provider access, maneuver recommendation, universal scope or implementation approved.
