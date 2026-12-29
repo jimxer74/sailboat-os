@@ -1,5 +1,7 @@
 # SailboatOS product concept
 
+**29 Dec 2026 status:** historical concept and v0.1 reference, not the current development specification. [VISION](../VISION.md), [ROADMAP](../ROADMAP.md) and [integration plan](ux/INTEGRATION-PLAN.md) govern the clean-slate next version. No legacy integration, migration or completion requirement.
+
 > **Vision update (17 December 2026):** The canonical [whole-project vision](../VISION.md) and [strategic roadmap](../ROADMAP.md) expand the original three pillars to five, adding Operational and Cruising & Shore Intelligence and the shared digital twin. This earlier concept remains a technical and historical reference; existing specifications and safety requirements are preserved.
 
 **Status as of 13 December 2026.** The v0 foundation now includes an optional [bench recorder](history.md) and a [simulated voyage comparison](voyage-demo.md). The broader architecture remains proposed. SailboatOS stays observe and advise only. Items that cannot be settled from a desk are marked **[Unverified / check on boat.]**
