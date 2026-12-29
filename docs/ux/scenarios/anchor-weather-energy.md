@@ -45,3 +45,6 @@ A persistent [cruising intent](cruising-intent.md) can make a favorable weather 
 
 ## Crew activity extension (UX-02.4)
 An optional [dinner ashore](crew-shore-opportunities.md) can avoid discretionary induction consumption ahead of cloudy days while supporting crew enjoyment. Show the conditional energy effect and practical/weather limitations, not a compulsory lifestyle recommendation. Keep essential loads unchanged.
+
+## Local severe weather and response readiness (UX-05.3)
+See [anchoring and changing exposure](anchoring-settlement-and-convective-risk.md). Prevailing weather and shelter outlook are not complete coverage of convective events; crew location, return options, adjacent yachts, monitoring/communication limitations and changing exposure affect the relevance of shore activities. No forecast or quiet alarm establishes unattended safety.
