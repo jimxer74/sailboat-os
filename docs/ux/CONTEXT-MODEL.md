@@ -56,3 +56,6 @@ A tentative leg's value depends on arrival state and possible later windows, not
 
 ## Collaborative deliberation and adaptive passage intent (UX-03.3)
 Tentative scenarios, crew questions and counterproposals, passage-specific preferences, candidate destinations/stopovers and their decision conditions can coexist with confirmed navigation intent. Route/time/propulsion comparisons change predicted experience and arrival/resource outcomes; distinguish altered assumptions from changed evidence. Keep candidate possibilities, verified alternatives and selected plan semantically separate. See [collaborative passage exploration](scenarios/collaborative-passage-exploration.md).
+
+## Underway anticipation and option preservation (UX-04.1)
+Present position, course, vessel state and actions change future reachability of tentative destinations under evolving weather, resource and crew constraints. Anticipatory preparation can be relevant before adverse conditions arrive; observed conditions and crew experience may diverge from forecasts. Distinguish deliberate adaptation, preference-based withdrawal, modeled infeasibility and unassessed options from actual navigation hazards. See [underway exploration](scenarios/underway-anticipation-and-option-preservation.md).
