@@ -1,5 +1,7 @@
 # HR38 bench baseline
 
+**29 December 2026 status:** This document preserves the original 13 Dec bench measurements and fixed 160-second regression loop. It is not a current full-runtime test result. The [simulation specification](features/simulation-and-validation.md) defines proposed importable realistic scenarios, reproducible execution, richer clocks/context and optional generated authorship alongside the new contextual UI. Do not remove the fixed regression or assume the proposed simulator is already implemented.
+
 13 December 2026 · Windows · Node 24.12.0 · Signal K 2.38.0
 
 The owner confirmed that only the Windows laptop is available. The Raspberry Pi is in transit and may arrive during the week of 14 December. No other hardware is available yet. Continue with simulated data on Windows. Check the Pi, storage and power supply together before scheduling its first boot.
