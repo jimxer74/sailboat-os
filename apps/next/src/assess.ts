@@ -6,7 +6,7 @@
  */
 import { classify, isUsable, REASON_TEXT, type Envelope } from "@sailboat/data-quality";
 import type { Evidence } from "./evidence.js";
-import { clock, compass, duration, wind } from "./format.js";
+import { clock, compass, duration, strength, wind } from "./format.js";
 import type { Forecast, ForecastPoint, Sector } from "./scenario.js";
 import { turnDeg } from "./angle.js";
 
@@ -31,6 +31,7 @@ export const RULES = {
   mismatchSpeedKn: 6,
   mismatchDirectionDeg: 45,
   mismatchDirectionFromKn: 8,
+  thunderPct: 30,
   modelTimeDifferenceMs: 3 * HOUR,
   modelGustDifferenceKn: 8,
 } as const;
@@ -135,6 +136,13 @@ function completeUntil(points: OutlookPoint[], now: number): number | null {
   return until !== null && until > now ? until : null;
 }
 
+export function strongest(points: OutlookPoint[]): OutlookPoint {
+  const force = (point: OutlookPoint) => Math.max(point.gustKn ?? 0, point.speedKn ?? 0);
+  return points.reduce((best, point) => (force(point) > force(best) ? point : best));
+}
+
+export const mayThunder = (point: ForecastPoint) => point.thunderPct !== null && point.thunderPct >= RULES.thunderPct;
+
 type Episode = { first: OutlookPoint; before: OutlookPoint | null; peak: OutlookPoint; easedBy: OutlookPoint | null; laterAt: number | null };
 
 function firstEpisode(points: OutlookPoint[]): Episode | null {
@@ -142,8 +150,7 @@ function firstEpisode(points: OutlookPoint[]): Episode | null {
   if (start === -1) return null;
   let end = start;
   while (points[end + 1]?.verdict === "review") end += 1;
-  const strength = (point: OutlookPoint) => Math.max(point.gustKn ?? 0, point.speedKn ?? 0);
-  const peak = points.slice(start, end + 1).reduce((best, point) => (strength(point) > strength(best) ? point : best));
+  const peak = strongest(points.slice(start, end + 1));
   const next = points[end + 1];
   return {
     first: points[start]!,
@@ -155,9 +162,7 @@ function firstEpisode(points: OutlookPoint[]): Episode | null {
 }
 
 function describe(value: Wind): string {
-  const strength = value.gustKn !== null ? `gusts ${Math.round(value.gustKn)} kn` : `${Math.round(value.speedKn ?? 0)} kn`;
-  const from = value.directionDeg === null ? "Wind from an unknown direction" : `${compass(value.directionDeg)} wind`;
-  return `${from}, ${strength}`;
+  return value.directionDeg === null ? `Wind ${strength(value)} kn, direction not given` : `${compass(value.directionDeg)} wind ${strength(value)} kn`;
 }
 
 const SHELTER_TEXT: Record<Exposure, string> = {
@@ -201,6 +206,10 @@ export function assess(evidence: Evidence): Assessment {
   const details: string[] = [];
   const forecastNotes: string[] = [];
   const limits: string[] = [];
+  // Storms from any current model count, because one model missing them is no reassurance.
+  const storms = models.filter((model) => model.fresh).flatMap((model) => model.points.filter(mayThunder).slice(0, 1).map((point) => ({ name: model.name, at: point.at })));
+  const storm = storms.sort((a, b) => a.at - b.at)[0] ?? null;
+  const stormWhen = storm && (storm.at <= now ? "now" : `from about ${at(storm.at)}`);
   let tone: Assessment["tone"];
   let headline: string;
 
@@ -219,6 +228,9 @@ export function assess(evidence: Evidence): Assessment {
   } else if (others.some((other) => other.episode)) {
     tone = "review";
     headline = "The forecast models do not agree";
+  } else if (storm) {
+    tone = "review";
+    headline = `Thunderstorms possible ${stormWhen}`;
   } else if (mismatch) {
     tone = "review";
     headline = "The wind here does not match the forecast";
@@ -254,6 +266,10 @@ export function assess(evidence: Evidence): Assessment {
     const change = forecastChange(episode, previous, now, end, shelter, at);
     if (change) forecastNotes.push(change);
   }
+  if (storm) {
+    if (!headline.startsWith("Thunderstorms")) details.push(`Thunderstorms possible ${stormWhen}, according to ${storm.name}.`);
+    else details.push(`According to ${storm.name}. Storms can bring sudden strong wind from any direction.`);
+  }
   for (const other of others) {
     const name = other.name;
     if (other.episode && !episode) {
@@ -276,18 +292,21 @@ export function assess(evidence: Evidence): Assessment {
   else if (!fresh) {
     limits.push(`The last forecast was issued ${duration(now - latest.issuedAt)} ago, so it is not used. Get a current forecast from another source.`);
     if (episode) limits.push(`That old forecast showed ${lowerFirst(describe(episode.peak))}, ${episode.first.at <= now ? "already by now" : when(episode)}. This has not been ruled out.`);
+    const oldStorm = points.find(mayThunder);
+    if (oldStorm) limits.push(`That old forecast showed possible thunderstorms, ${oldStorm.at <= now ? "already by now" : `from about ${at(oldStorm.at)}`}. This has not been ruled out.`);
   } else if (points.some((point) => !isComplete(point))) limits.push("Some forecast values are missing. The wind could be stronger than shown then.");
   if (fresh && (knownUntil === null || knownUntil < end - RULES.forecastGapMs)) {
     limits.push(knownUntil === null ? "The forecast does not cover the next hours." : `The forecast is complete only until ${at(knownUntil)}. After that, the weather is not known.`);
   }
   if (fresh && used !== models[0]) limits.push(`${models[0]!.name} has no current forecast, so ${used.name} is used instead.`);
+  if (fresh && points.some((point) => point.thunderPct === null)) limits.push("Some hours have no thunderstorm forecast.");
   if (!observed.wind) {
     const last = observed.observedAt === null ? "" : ` Last one: ${at(observed.observedAt)}.`;
     limits.push(`No usable wind reading from the yacht: ${observed.problem}.${last}`);
   }
   if (!atAnchor) limits.push("Shelter is not considered until the yacht is reported at anchor.");
   else if (!evidence.shelter) limits.push("Nobody has described the shelter here, so any fresh wind is raised for review.");
-  limits.push("Not assessed at all: swell, holding, depth, thunderstorms and other boats.");
+  limits.push("Not assessed at all: swell, holding, whether the depth is enough, other boats, and storms that no forecast shows.");
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {
@@ -312,8 +331,8 @@ function findMismatch(observed: { directionDeg: number; speedKn: number }, forec
   if (!around.length) return null;
   const speeds = around.map((point) => point.speedKn).filter((speed): speed is number => speed !== null);
   if (speeds.length === around.length) {
-    if (observed.speedKn - Math.max(...speeds) >= RULES.mismatchSpeedKn) return `The measured wind, ${wind({ ...observed, gustKn: null }).split(",")[0]}, is stronger than forecast for this time.`;
-    if (Math.min(...speeds) - observed.speedKn >= RULES.mismatchSpeedKn) return `The measured wind, ${wind({ ...observed, gustKn: null }).split(",")[0]}, is lighter than forecast for this time.`;
+    if (observed.speedKn - Math.max(...speeds) >= RULES.mismatchSpeedKn) return `The measured wind, ${compass(observed.directionDeg)} ${Math.round(observed.speedKn)} kn, is stronger than forecast for this time.`;
+    if (Math.min(...speeds) - observed.speedKn >= RULES.mismatchSpeedKn) return `The measured wind, ${compass(observed.directionDeg)} ${Math.round(observed.speedKn)} kn, is lighter than forecast for this time.`;
   }
   const turned = around.every((point) => point.directionDeg !== null && Math.abs(turnDeg(point.directionDeg, observed.directionDeg)) > RULES.mismatchDirectionDeg);
   return turned && observed.speedKn >= RULES.mismatchDirectionFromKn ? `The measured wind is from ${compass(observed.directionDeg)}, not the forecast direction.` : null;

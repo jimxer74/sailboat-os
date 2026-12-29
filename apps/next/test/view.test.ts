@@ -34,7 +34,7 @@ test("stepping time changes the outlook, and reset goes back", () => {
   app.fire("scenario", "change", { value: "1" });
   const start = app.text("headline");
   for (let n = 0; n < 5; n += 1) app.fire("step", "click");
-  assert.match(app.text("headline"), /^S wind, gusts/);
+  assert.match(app.text("headline"), /^S wind \d+ \(\d+\) kn/);
   assert.equal(app.get("outlook").dataset.tone, "review");
   assert.match(app.text("events"), /Model A forecast received/);
   app.fire("reset", "click");
@@ -64,17 +64,18 @@ test("a rejected import leaves the run alone and an accepted one starts", async 
   assert.notEqual(app.text("headline"), before[1]);
 });
 
-test("the overview shows a morning and an afternoon for three days, and nothing hourly", () => {
+test("the overview shows one card a day for three days, and nothing hourly", () => {
   const app = open();
   assert.equal(app.get("days").children.length, 3);
-  assert.equal(app.get("days").querySelectorAll(".half").length, 6);
   assert.equal(app.get("front").querySelectorAll("table").length, 0);
-  assert.match(app.get("days").querySelector("button")!.getAttribute("aria-label")!, /^Mon morning: sunny, wind NW \d+ knots, gusts \d+ knots\. Open details$/);
+  const today = app.get("days").children[0]!;
+  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. NW \d+ \(\d+\), night 22–24\. Open details$/);
+  assert.equal((today as HTMLElement).dataset.review, undefined, "a sheltered night breeze is shown but needs no review");
 });
 
-test("a tile opens that day hour by hour, and Back returns to the overview", () => {
+test("a card opens that day hour by hour, and Back returns to the overview", () => {
   const app = open();
-  (app.get("days").querySelectorAll("button")[3] as HTMLElement).dispatchEvent(new (app.get("days").ownerDocument.defaultView as any).Event("click"));
+  app.get("days").children[1]!.dispatchEvent(new (app.get("days").ownerDocument.defaultView as any).Event("click"));
   assert.equal(app.get("front").hidden, true);
   assert.equal(app.get("weather").hidden, false);
   assert.equal(app.get("forecast-rows").children.length, 24);
@@ -83,12 +84,34 @@ test("a tile opens that day hour by hour, and Back returns to the overview", () 
   assert.equal(app.get("front").hidden, false);
 });
 
-test("a tile shows a warning that only the other model gives", () => {
+test("a card shows a warning that only the other model gives", () => {
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   for (let n = 0; n < 3; n += 1) app.fire("step", "click");
   assert.equal(app.text("headline"), "The forecast models do not agree");
-  assert.match(app.get("days").querySelector('[data-state="differs"]')!.textContent!, /Model B: \d+/);
+  assert.match(app.get("days").children[1]!.textContent!, /Thunder.*Model B/);
+});
+
+test("the header starts with apparent wind, depth and house battery, and can be changed", () => {
+  const app = open();
+  const labels = () => [...app.get("readings").querySelectorAll("dt")].map((item) => item.textContent);
+  assert.deepEqual(labels(), ["AWS", "Depth", "House"]);
+  assert.match(app.text("readings"), /AWS\d+ kn.*Depth6\.2 m.*House82%/);
+  app.fire("edit-readings", "click");
+  assert.equal(app.get("readings-panel").hidden, false);
+  assert.equal(app.get("reading-choices").children.length, 9);
+  app.fire("choose-sog", "click");
+  app.fire("move-sog-earlier", "click");
+  app.fire("choose-aws", "click");
+  assert.deepEqual(labels(), ["Depth", "SOG", "House"]);
+});
+
+test("a header reading that stops is shown as missing, not as its last value", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "2" });
+  for (let n = 0; n < 5; n += 1) app.fire("step", "click");
+  assert.match(app.text("readings"), /Depth-- no current reading/);
+  assert.match(app.text("readings"), /House\d+%/);
 });
 
 test("without a usable forecast no forecast is drawn", () => {

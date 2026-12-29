@@ -7,8 +7,10 @@ const files = readdirSync(directory).filter((name) => name.endsWith(".ts"));
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^"]+)";/gm)].map((match) => match[1]!);
 
-test("the app has no network, storage or background worker code", () => {
-  for (const name of files) assert.doesNotMatch(read(name), /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|serviceWorker|Worker|Notification)\b/, name);
+test("the app has no network or background code, and stores only the header choice", () => {
+  for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
+  assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header");
+  for (const name of files) assert.doesNotMatch(read(name), /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|sessionStorage|indexedDB|serviceWorker|Worker|Notification)\b/, name);
 });
 
 test("it imports only its own files and the shared data-quality rules", () => {

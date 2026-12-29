@@ -28,9 +28,25 @@ export type ForecastPoint = {
   cloudPct: number | null;
   /** Rain in the hour from `at`. */
   rainMm: number | null;
+  /** Chance of a thunderstorm in that hour. */
+  thunderPct: number | null;
 };
 export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
-export type SensorFault = { from: number; to: number; kind: "silent" | "implausible" };
+export const SENSORS = ["wind", "depth", "battery", "navigation"] as const;
+export type Sensor = (typeof SENSORS)[number];
+export type SensorFault = { sensor: Sensor; from: number; to: number; kind: "silent" | "implausible" };
+
+/** True instrument values. Battery charge is not listed: it follows from the current. */
+export type InstrumentState = {
+  at: number;
+  depthM: number;
+  headingDeg: number;
+  sogKn: number;
+  /** Positive while charging. */
+  houseCurrentA: number;
+  houseVoltageV: number;
+  starterVoltageV: number;
+};
 
 export type Scenario = {
   id: string;
@@ -49,6 +65,8 @@ export type Scenario = {
   initial: { physicalContext: PhysicalContext; intention: Intention };
   /** What the simulated weather really does. Never shown to the advice logic. */
   truth: WindState[];
+  battery: { capacityAh: number; startSocPct: number };
+  instruments: InstrumentState[];
   sensor: { everyMs: number; speedNoiseKn: number; directionNoiseDeg: number; faults: SensorFault[] };
   /** Forecast models in order of preference. The advice uses the first one that is fresh. */
   models: string[];
@@ -56,6 +74,20 @@ export type Scenario = {
 };
 
 export type ParseResult = { ok: true; scenario: Scenario } | { ok: false; errors: string[] };
+
+/** Battery charge in percent: the starting charge plus all current since, as amp-hours. */
+export function chargeAt({ start, battery, instruments }: Pick<Scenario, "start" | "battery" | "instruments">, at: number): number {
+  let ampHours = 0;
+  for (let i = 1; i < instruments.length; i += 1) {
+    const [a, b] = [instruments[i - 1]!, instruments[i]!];
+    const from = Math.max(a.at, start);
+    const to = Math.min(b.at, at);
+    if (to <= from) continue;
+    const amps = (time: number) => a.houseCurrentA + ((b.houseCurrentA - a.houseCurrentA) * (time - a.at)) / (b.at - a.at);
+    ampHours += ((amps(from) + amps(to)) / 2) * ((to - from) / HOUR);
+  }
+  return battery.startSocPct + (ampHours / battery.capacityAh) * 100;
+}
 
 type Fields = Record<string, unknown>;
 
@@ -143,7 +175,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "sensor", "models", "forecasts",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "sensor", "models", "forecasts",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -194,6 +226,28 @@ export function parseScenario(text: string): ParseResult {
   r.ascending(truth.map((state) => state.at), "truth.wind");
   if (truth.length && (truth[0]!.at > start || truth.at(-1)!.at < end)) r.fail("truth.wind", "must cover the whole run");
 
+  const batteryFields = r.object(root.battery, "battery", ["capacityAh", "startSocPct"]);
+  const battery = { capacityAh: r.number(batteryFields.capacityAh, "battery.capacityAh", 10, 5000), startSocPct: r.number(batteryFields.startSocPct, "battery.startSocPct", 0, 100) };
+  const instruments = r.list(root.instruments, "instruments", 2, 400).map((entry, index): InstrumentState => {
+    const path = `instruments[${index}]`;
+    const fields = r.object(entry, path, ["at", "depthM", "headingDeg", "sogKn", "houseCurrentA", "houseVoltageV", "starterVoltageV"]);
+    return {
+      at: r.time(fields.at, `${path}.at`),
+      depthM: r.number(fields.depthM, `${path}.depthM`, 0, 1000),
+      headingDeg: r.number(fields.headingDeg, `${path}.headingDeg`, 0, 359),
+      sogKn: r.number(fields.sogKn, `${path}.sogKn`, 0, 50),
+      houseCurrentA: r.number(fields.houseCurrentA, `${path}.houseCurrentA`, -1000, 1000),
+      houseVoltageV: r.number(fields.houseVoltageV, `${path}.houseVoltageV`, 0, 70),
+      starterVoltageV: r.number(fields.starterVoltageV, `${path}.starterVoltageV`, 0, 70),
+    };
+  });
+  r.ascending(instruments.map((state) => state.at), "instruments");
+  if (instruments.length && (instruments[0]!.at > start || instruments.at(-1)!.at < end)) r.fail("instruments", "must cover the whole run");
+  if (!r.errors.length) {
+    const charge = [...instruments.map((state) => state.at).filter((at) => at > start && at < end), end].map((at) => chargeAt({ start, battery, instruments }, at));
+    if (charge.some((value) => value < 0 || value > 100)) r.fail("instruments", "the current would take the battery below 0 or above 100 percent");
+  }
+
   const sensorFields = r.object(root.sensor, "sensor", ["everyMinutes", "speedNoiseKn", "directionNoiseDeg", "faults"]);
   const sensor = {
     everyMs: r.number(sensorFields.everyMinutes, "sensor.everyMinutes", 1, 60, true) * MINUTE,
@@ -201,11 +255,11 @@ export function parseScenario(text: string): ParseResult {
     directionNoiseDeg: r.number(sensorFields.directionNoiseDeg, "sensor.directionNoiseDeg", 0, 30),
     faults: r.list(sensorFields.faults, "sensor.faults", 0, 20).map((entry, index): SensorFault => {
       const path = `sensor.faults[${index}]`;
-      const fault = r.object(entry, path, ["from", "to", "kind"]);
+      const fault = r.object(entry, path, ["sensor", "from", "to", "kind"]);
       const from = r.time(fault.from, `${path}.from`);
       const to = r.time(fault.to, `${path}.to`);
       if (to <= from) r.fail(`${path}.to`, "must be after from");
-      return { from, to, kind: r.choice(fault.kind, `${path}.kind`, ["silent", "implausible"] as const) };
+      return { sensor: r.choice(fault.sensor, `${path}.sensor`, SENSORS), from, to, kind: r.choice(fault.kind, `${path}.kind`, ["silent", "implausible"] as const) };
     }),
   };
 
@@ -220,7 +274,7 @@ export function parseScenario(text: string): ParseResult {
     if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
     const points = r.list(fields.points, `${path}.points`, 1, 200).map((pointEntry, pointIndex): ForecastPoint => {
       const pointPath = `${path}.points[${pointIndex}]`;
-      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm"]);
+      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm", "thunderPct"]);
       const speedKn = r.optionalNumber(point.speedKn, `${pointPath}.speedKn`, 0, 100);
       const gustKn = r.optionalNumber(point.gustKn, `${pointPath}.gustKn`, 0, 150);
       if (speedKn !== null && gustKn !== null && gustKn < speedKn) r.fail(`${pointPath}.gustKn`, "must not be below speedKn");
@@ -231,6 +285,7 @@ export function parseScenario(text: string): ParseResult {
         gustKn,
         cloudPct: r.optionalNumber(point.cloudPct, `${pointPath}.cloudPct`, 0, 100),
         rainMm: r.optionalNumber(point.rainMm, `${pointPath}.rainMm`, 0, 200),
+        thunderPct: r.optionalNumber(point.thunderPct, `${pointPath}.thunderPct`, 0, 100),
       };
     });
     r.ascending(points.map((point) => point.at), `${path}.points`);
@@ -254,6 +309,8 @@ export function parseScenario(text: string): ParseResult {
     shelter,
     initial: { physicalContext, intention },
     truth,
+    battery,
+    instruments,
     sensor,
     models,
     forecasts,

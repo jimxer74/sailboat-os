@@ -1,7 +1,9 @@
 import { assess, RULES, type Assessment } from "./assess.js";
-import type { Evidence } from "./evidence.js";
-import { clock, compass, duration, wind } from "./format.js";
-import { halfDays, skyOf, type HalfDay, type Sky } from "./halfday.js";
+import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
+import { INSTRUMENTS, type Evidence, type InstrumentId } from "./evidence.js";
+import { clock, compass, duration, strength, wind } from "./format.js";
+import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
+import { loadHeader, saveHeader } from "./preferences.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { MAX_TEXT_LENGTH, parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
 
@@ -11,7 +13,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const PLAY_EVERY_MS = 900;
 const TONES: Record<Assessment["tone"], string> = { quiet: "Nothing to decide", review: "Worth a look", unknown: "Not enough information" };
 const CONTEXTS: Record<PhysicalContext, string> = { "at-anchor": "at anchor", unknown: "not reported" };
-const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", unknown: "sky not given" };
+const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
 export function mount(doc: Document, supplied: Scenario[]): void {
   const get = <T extends HTMLElement>(id: string): T => doc.getElementById(id) as T;
@@ -36,6 +38,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   let run: Run = startRun(scenarios[0]!.scenario);
+  let points = parsePoints(loadHeader());
   let dayShown = 0;
   let modelShown: string | null = null;
   let openedFrom: number | null = null;
@@ -60,6 +63,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const evidence = evidenceOf(run);
     const result = assess(evidence);
     renderSimulation();
+    renderReadings(evidence);
     renderReports(evidence);
     get("outlook").dataset.tone = result.tone;
     get("tone").textContent = TONES[result.tone];
@@ -132,6 +136,76 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     return svg;
   };
 
+  function renderReadings(evidence: Evidence): void {
+    get("readings").replaceChildren(
+      ...points.map((id) => {
+        const value = readPoint(evidence, id, RULES.readingStaleMs);
+        const item = make("div");
+        const label = make("dt", POINTS[id].label);
+        label.setAttribute("title", POINTS[id].name);
+        const text = make("dd", value ?? "--");
+        if (value === null) {
+          text.className = "missing-reading";
+          text.append(make("span", " no current reading", "hidden-text"));
+        }
+        item.append(label, text);
+        return item;
+      }),
+    );
+    if (!points.length) get("readings").append(make("div", "No readings chosen", "note"));
+  }
+
+  function renderChoices(): void {
+    const ordered = [...points, ...INSTRUMENTS.filter((id) => !points.includes(id))];
+    get("reading-choices").replaceChildren(
+      ...ordered.map((id) => {
+        const { label, name } = POINTS[id];
+        const index = points.indexOf(id);
+        const row = make("li");
+        const toggle = make("button", `${index === -1 ? "" : "✓ "}${name === label ? name : `${name} (${label})`}`, "choice");
+        toggle.id = `choose-${id}`;
+        toggle.setAttribute("type", "button");
+        toggle.setAttribute("aria-pressed", String(index !== -1));
+        toggle.addEventListener("click", () => choose(togglePoint(points, id), toggle.id));
+        row.append(toggle);
+        if (index !== -1) {
+          for (const [by, arrow, word, end] of [[-1, "↑", "earlier", 0], [1, "↓", "later", points.length - 1]] as const) {
+            const move = make("button", arrow) as HTMLButtonElement;
+            move.id = `move-${id}-${word}`;
+            move.setAttribute("type", "button");
+            move.setAttribute("aria-label", `Show ${name} ${word}`);
+            // Not disabled at the ends, which would drop keyboard focus after the last move.
+            move.setAttribute("aria-disabled", String(index === end));
+            move.addEventListener("click", () => choose(movePoint(points, id, by), move.id));
+            row.append(move);
+          }
+        }
+        return row;
+      }),
+    );
+  }
+
+  function choose(next: InstrumentId[], focusId: string): void {
+    points = next;
+    saveHeader(points);
+    renderReadings(evidenceOf(run));
+    renderChoices();
+    get(focusId).focus();
+  }
+
+  const eventBadge = (event: DayEvent, at: (time: number) => string, model = ""): HTMLElement => {
+    const badge = make("span", "", "event");
+    badge.dataset.review = String(event.review);
+    const what = make("span", "", "what");
+    if (event.kind === "wind") {
+      if (event.directionDeg !== null) what.append(picture("wind-arrow", "wind-arrow", event.directionDeg));
+      what.append(strength(event));
+    } else what.append(picture(event.kind === "thunder" ? "sky-thunder" : "sky-rain", "sky"), event.kind === "thunder" ? "Thunder" : "Rain");
+    badge.append(what, make("span", eventTime(event, at), "when"));
+    if (model) badge.append(make("span", model, "when"));
+    return badge;
+  };
+
   function renderAhead(evidence: Evidence, { outlook, models }: Assessment): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     get("days").replaceChildren();
@@ -139,50 +213,48 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       get("days-note").textContent = "There is no current forecast to show.";
       return;
     }
-    const halves = halfDays(outlook.points, evidence.now, evidence.utcOffsetMinutes);
-    const others = models.filter((model) => model.fresh && !model.used).map((model) => ({ name: model.name, halves: halfDays(model.points, evidence.now, evidence.utcOffsetMinutes) }));
-    for (let day = 0; day * 2 < halves.length; day += 1) {
-      const column = make("section", "", "day");
-      const name = at(halves[day * 2]!.start).split(" ")[0]!;
-      column.append(make("h3", day === 0 ? "Today" : name));
-      for (const index of [day * 2, day * 2 + 1]) {
-        const half = halves[index]!;
-        if (half.state === "past" || half.state === "none") {
-          const empty = make("div", "", "half empty");
-          empty.append(make("span", half.part, "part"), make("span", half.state === "past" ? "Past" : "No forecast"));
-          column.append(empty);
-          continue;
-        }
-        const warning = others.find((other) => half.state !== "review" && other.halves[index]!.state === "review");
-        const tile = make("button", "", "half");
-        tile.setAttribute("type", "button");
-        tile.dataset.state = warning ? "differs" : half.state;
-        tile.setAttribute("aria-label", `${name} ${describeHalf(half)}${warning ? `. ${warning.name}: ${describeHalf(warning.halves[index]!)}` : ""}. Open details`);
+    const days = summariseDays(outlook.points, evidence.now, evidence.utcOffsetMinutes);
+    const others = models.filter((model) => model.fresh && !model.used).map((model) => ({ name: model.name, days: summariseDays(model.points, evidence.now, evidence.utcOffsetMinutes) }));
+    days.forEach((day, index) => {
+      const name = index === 0 ? "Today" : at(day.start).split(" ")[0]!;
+      const card = make("button", "", "day");
+      card.setAttribute("type", "button");
+      card.append(make("span", name, "name"));
+      const spoken = [name];
+      if (day.coverage === "none") {
+        card.classList.add("empty");
+        card.append(make("span", "No forecast"));
+        spoken.push("no forecast");
+      } else {
         const blow = make("span", "", "blow");
-        if (half.directionDeg !== null) blow.append(picture("wind-arrow", "wind-arrow", half.directionDeg));
-        blow.append(make("strong", half.speedKn === null ? "?" : String(Math.round(half.speedKn))));
-        tile.append(
-          make("span", half.part, "part"),
-          picture(`sky-${half.sky}`, "sky"),
-          blow,
-          make("span", `${directionText(half)}`, "from"),
-          make("span", half.gustKn === null ? "gusts ?" : `gusts ${Math.round(half.gustKn)}`, "gust"),
-        );
-        if (warning) tile.append(make("span", `${warning.name}: ${Math.round(warning.halves[index]!.gustKn ?? warning.halves[index]!.speedKn ?? 0)}`, "other"));
-        else if (half.state === "unknown") tile.append(make("span", "Incomplete", "other"));
-        tile.addEventListener("click", () => openWeather(day, index));
-        column.append(tile);
+        if (day.directionDeg !== null) blow.append(picture("wind-arrow", "wind-arrow", day.directionDeg));
+        blow.append(make("span", day.directionDeg === null ? "?" : compass(day.directionDeg)));
+        card.append(picture(`sky-${day.sky}`, "sky"), blow, make("strong", strength(day), "strength"));
+        spoken.push(describeDay(day, at));
       }
-      get("days").append(column);
-    }
-    get("days-note").textContent = `Strongest wind in knots for each 12 hours. Afternoon runs to midnight. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
+      // Another model's warning is shown when this model has nothing of the kind that day.
+      const extra = others.flatMap((other) => warnings(other.days[index]!).filter((event) => !warnings(day).some((own) => own.kind === event.kind)).map((event) => ({ event, name: other.name })));
+      const badges = [...day.events.map((event) => eventBadge(event, at)), ...extra.map(({ event, name: model }) => eventBadge(event, at, model))];
+      if (day.coverage === "partial") badges.push(make("span", "Incomplete", "event"));
+      if (badges.length) {
+        const overlay = make("span", "", "events");
+        overlay.append(...badges);
+        card.append(overlay);
+      }
+      spoken.push(...extra.map(({ event, name: model }) => `${model}: ${describeEvent(event, at)}`));
+      if (day.review || extra.length || day.events.some((event) => event.review)) card.dataset.review = "true";
+      card.setAttribute("aria-label", `${spoken.join(". ")}. Open details`);
+      card.addEventListener("click", () => openWeather(index, index));
+      get("days").append(card);
+    });
+    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
   }
 
   function renderWeather(evidence: Evidence, result: Assessment): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     get("weather-headline").textContent = result.headline;
     list("forecast-notes", "p", result.forecastNotes);
-    const days = Array.from({ length: RULES.lookAheadDays }, (_, day) => halfDays([], evidence.now, evidence.utcOffsetMinutes)[day * 2]!.start);
+    const days = dayStarts(evidence.now, evidence.utcOffsetMinutes);
     options("day", days.map((start, day) => ({ value: String(day), label: day === 0 ? "Today" : at(start).split(" ")[0]! })), String(dayShown));
     const { models } = result;
     const shown = models.find((model) => model.name === modelShown) ?? models.find((model) => model.used) ?? models[0]!;
@@ -192,9 +264,9 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       ? "No forecast has been received from this model."
       : `Simulated forecast, issued ${at(latest.issuedAt)}, received ${at(latest.receivedAt)}.${shown.fresh ? "" : " Too old, so not used and not shown."}`;
     const from = days[dayShown]!;
-    const points = shown.fresh ? shown.points.filter((point) => point.at < from + DAY && (point.at >= from || dayShown === 0)) : [];
+    const hours = shown.fresh ? shown.points.filter((point) => point.at < from + DAY && (point.at >= from || dayShown === 0)) : [];
     get("forecast-rows").replaceChildren(
-      ...points.map((point) => {
+      ...hours.map((point) => {
         const row = make("tr");
         row.dataset.verdict = point.verdict;
         const cell = (content: string | Node) => {
@@ -203,7 +275,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
           return element;
         };
         const sky = make("td");
-        const kind = skyOf([point]);
+        const kind = skyOfHour(point);
         sky.append(picture(`sky-${kind}`, "sky"), make("span", SKIES[kind], "hidden-text"));
         const direction = make("td");
         if (point.directionDeg !== null) direction.append(picture("wind-arrow", "wind-arrow", point.directionDeg));
@@ -217,28 +289,35 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         return row;
       }),
     );
-    get("hours-note").textContent = points.length
-      ? `Rain is in mm. ! means worth a look. "Before" is the gust in ${previous ? `the forecast issued ${at(previous.issuedAt)}` : "an earlier forecast, and there is none"}. ? means not given.`
+    get("hours-note").textContent = hours.length
+      ? `Rain is in mm, wind and gusts in knots. ! means worth a look. "Before" is the gust in ${previous ? `the forecast issued ${at(previous.issuedAt)}` : "an earlier forecast, and there is none"}. ? means not given.`
       : "There are no hourly values to show.";
     get("model-names").replaceChildren(...["", ...models.map((model) => model.name)].map((name) => make("th", name)));
-    const columns = models.map((model) => (model.fresh ? halfDays(model.points, evidence.now, evidence.utcOffsetMinutes) : null));
+    const columns = models.map((model) => (model.fresh ? summariseDays(model.points, evidence.now, evidence.utcOffsetMinutes) : null));
     get("model-rows").replaceChildren(
-      ...halfDays([], evidence.now, evidence.utcOffsetMinutes).flatMap((half, index) => {
-        if (half.state === "past") return [];
+      ...days.map((start, index) => {
         const row = make("tr");
-        const name = make("th", `${at(half.start).split(" ")[0]} ${half.part.toLowerCase()}`);
+        const name = make("th", index === 0 ? "Today" : at(start).split(" ")[0]!);
         name.setAttribute("scope", "row");
         row.append(
           name,
           ...columns.map((column) => {
-            const value = column?.[index];
-            const text = !column ? "No current forecast" : !value || value.state === "none" ? "No forecast" : `${directionText(value)} ${value.speedKn === null ? "?" : Math.round(value.speedKn)}, gusts ${value.gustKn === null ? "?" : Math.round(value.gustKn)}${value.state === "review" ? " !" : value.state === "unknown" ? " (incomplete)" : ""}`;
-            const element = make("td", text);
-            if (value?.state === "review") element.dataset.verdict = "review";
-            return element;
+            const day = column?.[index];
+            const cell = make("td");
+            if (!day || day.coverage === "none") cell.textContent = column ? "No forecast" : "No current forecast";
+            else {
+              cell.append(make("p", `${day.directionDeg === null ? "?" : compass(day.directionDeg)} ${strength(day)}${day.review ? " !" : ""}`));
+              for (const event of day.events) {
+                const line = make("p", `${describeEvent(event, at)}${event.review ? " !" : ""}`);
+                if (event.review) line.className = "warned";
+                cell.append(line);
+              }
+              if (day.coverage === "partial") cell.append(make("p", "Incomplete"));
+            }
+            return cell;
           }),
         );
-        return [row];
+        return row;
       }),
     );
     get("shelter").textContent = evidence.shelter
@@ -247,7 +326,9 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     list("rules", "li", [
       `Review wind of ${RULES.freshSpeedKn} kn or gusts of ${RULES.freshGustKn} kn, unless the side is reported as sheltered.`,
       `Review wind of ${RULES.strongSpeedKn} kn or gusts of ${RULES.strongGustKn} kn from any side.`,
+      `Review a thunderstorm chance of ${RULES.thunderPct}% or more in any current model.`,
       "Review when another current model shows such wind and the one in use does not.",
+      `A day card shows typical wind from ${String(CARD.dayFromHour).padStart(2, "0")}:00 to ${CARD.dayToHour}:00. Wind at any hour that is ${CARD.extraSpeedKn} kn stronger, has gusts ${CARD.extraGustKn} kn stronger, or needs review is marked with its time.`,
       `Do not use a forecast more than ${duration(RULES.forecastStaleMs)} old or a wind reading more than ${duration(RULES.readingStaleMs)} old.`,
       `Do not call the outlook quiet with less than ${duration(RULES.minimumOutlookMs)} of complete forecast ahead.`,
       "These numbers are provisional. They are not limits for your yacht.",
@@ -268,9 +349,8 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   function closeWeather(): void {
     get("weather").hidden = true;
     get("front").hidden = false;
-    const tiles = get("days").querySelectorAll<HTMLElement>(".half");
-    const opener = openedFrom === null ? null : tiles[openedFrom];
-    (opener?.tagName === "BUTTON" ? opener : get("open-weather")).focus();
+    const tiles = get("days").querySelectorAll<HTMLElement>(".day");
+    ((openedFrom === null ? null : tiles[openedFrom]) ?? get("open-weather")).focus();
   }
 
   const load = (index: number) => {
@@ -313,6 +393,13 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     run = report(run, { kind: "intention", value: intention });
     render();
   });
+  get("edit-readings").addEventListener("click", () => {
+    const panel = get("readings-panel");
+    panel.hidden = !panel.hidden;
+    get("edit-readings").setAttribute("aria-expanded", String(!panel.hidden));
+    get("edit-readings").textContent = panel.hidden ? "Edit" : "Done";
+    if (!panel.hidden) renderChoices();
+  });
   get("open-weather").addEventListener("click", () => openWeather(0, null));
   get("close-weather").addEventListener("click", closeWeather);
   get("day").addEventListener("change", (event) => {
@@ -342,15 +429,30 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   render();
 }
 
-function directionText(half: HalfDay): string {
-  if (half.turn) return `${compass(half.turn.fromDeg)} to ${compass(half.turn.toDeg)}`;
-  return half.directionDeg === null ? "?" : compass(half.directionDeg);
+/** Hours like 22–04, with "night" when it all falls between 22:00 and 06:00. */
+function eventTime(event: DayEvent, at: (time: number) => string): string {
+  const hour = (time: number) => at(time).slice(4, 6);
+  const to = hour(event.to) === "00" ? "24" : hour(event.to);
+  return `${event.night ? "night " : ""}${hour(event.from)}–${to}`;
 }
 
-function describeHalf(half: HalfDay): string {
-  const number = (value: number | null) => (value === null ? "not given" : `${Math.round(value)} knots`);
-  const state = { review: ", worth a look", unknown: ", incomplete forecast", minor: "", past: "", none: "" }[half.state];
-  return `${half.part.toLowerCase()}: ${SKIES[half.sky]}, wind ${directionText(half)} ${number(half.speedKn)}, gusts ${number(half.gustKn)}${state}`;
+function describeEvent(event: DayEvent, at: (time: number) => string): string {
+  const what = event.kind === "wind" ? `${event.directionDeg === null ? "" : `${compass(event.directionDeg)} `}${strength(event)}` : event.kind === "thunder" ? "Thunderstorm possible" : "Rain";
+  return `${what}, ${eventTime(event, at)}`;
+}
+
+function describeDay(day: DaySummary, at: (time: number) => string): string {
+  const from = day.directionDeg === null ? "" : `${compass(day.directionDeg)} `;
+  const parts = [`${SKIES[day.sky]}, wind ${from}${strength(day)} knots, gusts in brackets`, ...day.events.map((event) => describeEvent(event, at))];
+  if (day.coverage === "partial") parts.push("Incomplete forecast");
+  return parts.join(". ");
+}
+
+/** What the day warns of: its events, and the day itself when most of it is worth a look. */
+function warnings(day: DaySummary): DayEvent[] {
+  const { directionDeg, speedKn, gustKn } = day;
+  const whole: DayEvent[] = day.review ? [{ kind: "wind", from: day.start, to: day.start + DAY, night: false, review: true, directionDeg, speedKn, gustKn }] : [];
+  return [...whole, ...day.events.filter((event) => event.review)];
 }
 
 function intentionText(intention: Intention, at: (time: number) => string): string {

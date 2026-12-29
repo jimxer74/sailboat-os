@@ -23,7 +23,9 @@ Checks: `npm run test:next`, `npm run typecheck:next`, `npm run build:next`.
 | `src/world.ts` | The simulated weather and wind sensor. Turns a scenario and a time into evidence. |
 | `src/evidence.ts` | What the yacht and crew could know at that time. The only input to the advice. |
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
-| `src/halfday.ts` | Sums up the forecast as a morning and an afternoon for three days. |
+| `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
+| `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
+| `src/preferences.ts` | Remembers the header choice in the browser. Nothing else is stored. |
 | `src/run.ts` | Step, reset and replay. The same scenario and reports always give the same run. |
 | `src/view.ts` | The page. |
 
@@ -36,13 +38,15 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - Times are UTC, such as `2027-06-14T06:00Z`. Wind is in knots, and direction is where it comes from, in degrees true.
 - `truth` is what the weather really does. `forecasts` are what the crew receives, and may differ from it.
 - `models` lists the forecast models in order of preference. The advice uses the first one with a current forecast and points out when another one shows wind it does not.
-- `cloudPct` is cloud cover. `rainMm` is rain in the hour from that time.
+- `cloudPct` is cloud cover. `rainMm` is rain in the hour from that time. `thunderPct` is the chance of a thunderstorm in that hour.
+- `instruments` are the true values behind the header readings. `battery` gives the size and starting charge. The charge then follows from the current, and a file that would go below 0% or above 100% is rejected.
 - Use `null` for a forecast value that is not given. It is shown as unknown, never as zero.
 - `shelteredFrom` lists sectors clockwise, or is `null` when nobody has described the shelter.
-- `sensor.faults` can be `silent` or `implausible`.
+- `sensor.faults` name a sensor (`wind`, `depth`, `battery` or `navigation`) and are `silent` or `implausible`.
 
 ## Limits of this slice
 
-- The advice covers wind only. Sky and rain are shown but not judged. There is no swell, energy, water, traffic or thunderstorm data, and only an at-anchor situation.
+- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. There is no swell, water or traffic data, and only an at-anchor situation.
+- The yacht is assumed not to move, so apparent wind is the measured wind.
 - A run is not saved. Reloading the page starts again.
 - Near a review limit, the message can change between steps, because each step is judged on its own.

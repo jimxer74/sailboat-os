@@ -1,6 +1,6 @@
 import { turnDeg } from "./angle.js";
-import type { Evidence, WindReading } from "./evidence.js";
-import type { Intention, PhysicalContext, Scenario, WindState } from "./scenario.js";
+import type { Evidence, InstrumentReading, WindReading } from "./evidence.js";
+import { chargeAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
@@ -34,23 +34,68 @@ function noise(seed: number, reading: number, channel: number): number {
   return (((h ^ (h >>> 14)) >>> 0) / 0xffffffff) * 2 - 1;
 }
 
-export function latestReading(scenario: Scenario, now: number): WindReading | null {
-  const { everyMs, faults, speedNoiseKn, directionNoiseDeg } = scenario.sensor;
+/** The latest reading a sensor sent: its number, time, and whether it is nonsense. Null if it never sent one. */
+function lastSample(scenario: Scenario, sensor: Sensor, now: number): { n: number; observedAt: number; implausible: boolean } | null {
+  const { everyMs, faults } = scenario.sensor;
   for (let n = Math.floor((now - scenario.start) / everyMs); n >= 0; n -= 1) {
     const observedAt = scenario.start + n * everyMs;
-    const fault = faults.find((entry) => observedAt >= entry.from && observedAt < entry.to);
-    if (fault?.kind === "silent") continue;
-    if (fault) return { observedAt, directionDeg: 0, speedKn: 999, gustKn: 999 };
-    const wind = truthAt(scenario, observedAt);
-    const speedKn = Math.max(0, wind.speedKn + noise(scenario.seed, n, 0) * speedNoiseKn);
-    return {
-      observedAt,
-      directionDeg: wrapDeg(wind.directionDeg + noise(scenario.seed, n, 1) * directionNoiseDeg),
-      speedKn,
-      gustKn: Math.max(speedKn, wind.gustKn + noise(scenario.seed, n, 2) * speedNoiseKn),
-    };
+    const fault = faults.find((entry) => entry.sensor === sensor && observedAt >= entry.from && observedAt < entry.to);
+    if (fault?.kind !== "silent") return { n, observedAt, implausible: fault !== undefined };
   }
   return null;
+}
+
+export function latestReading(scenario: Scenario, now: number): WindReading | null {
+  const sample = lastSample(scenario, "wind", now);
+  if (!sample) return null;
+  const { n, observedAt } = sample;
+  if (sample.implausible) return { observedAt, directionDeg: 0, speedKn: 999, gustKn: 999 };
+  const { speedNoiseKn, directionNoiseDeg } = scenario.sensor;
+  const wind = truthAt(scenario, observedAt);
+  const speedKn = Math.max(0, wind.speedKn + noise(scenario.seed, n, 0) * speedNoiseKn);
+  return {
+    observedAt,
+    directionDeg: wrapDeg(wind.directionDeg + noise(scenario.seed, n, 1) * directionNoiseDeg),
+    speedKn,
+    gustKn: Math.max(speedKn, wind.gustKn + noise(scenario.seed, n, 2) * speedNoiseKn),
+  };
+}
+
+function instrumentsAt(scenario: Scenario, at: number): Omit<InstrumentState, "at"> {
+  const states = scenario.instruments;
+  const index = Math.max(1, states.findIndex((state) => state.at >= at));
+  const [a, b] = [states[index - 1]!, states[index]!];
+  const part = (at - a.at) / (b.at - a.at);
+  const mix = (key: Exclude<keyof InstrumentState, "at" | "headingDeg">) => a[key] + (b[key] - a[key]) * part;
+  return {
+    depthM: mix("depthM"),
+    headingDeg: wrapDeg(a.headingDeg + turnDeg(a.headingDeg, b.headingDeg) * part),
+    sogKn: mix("sogKn"),
+    houseCurrentA: mix("houseCurrentA"),
+    houseVoltageV: mix("houseVoltageV"),
+    starterVoltageV: mix("starterVoltageV"),
+  };
+}
+
+function readInstruments(scenario: Scenario, now: number, windReading: WindReading | null): Evidence["instruments"] {
+  const read = (sensor: Sensor, value: (at: number) => number): InstrumentReading | null => {
+    const sample = lastSample(scenario, sensor, now);
+    return sample && { observedAt: sample.observedAt, value: sample.implausible ? 99_999 : value(sample.observedAt) };
+  };
+  const state = (at: number) => instrumentsAt(scenario, at);
+  const heading = read("navigation", (at) => state(at).headingDeg);
+  return {
+    // At anchor the yacht hardly moves, so apparent wind is taken as the measured wind.
+    aws: windReading && { observedAt: windReading.observedAt, value: windReading.speedKn },
+    awa: windReading && heading && { observedAt: Math.min(windReading.observedAt, heading.observedAt), value: heading.value > 360 || windReading.speedKn > 900 ? 99_999 : turnDeg(heading.value, windReading.directionDeg) },
+    depth: read("depth", (at) => state(at).depthM),
+    houseSoc: read("battery", (at) => chargeAt(scenario, at)),
+    houseCurrent: read("battery", (at) => state(at).houseCurrentA),
+    houseVoltage: read("battery", (at) => state(at).houseVoltageV),
+    starterVoltage: read("battery", (at) => state(at).starterVoltageV),
+    sog: read("navigation", (at) => state(at).sogKn),
+    heading,
+  };
 }
 
 function lastReport<K extends Report["kind"]>(reports: Report[], kind: K, now: number): Extract<Report, { kind: K }> | undefined {
@@ -62,6 +107,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
   const context = lastReport(reports, "physical-context", now);
   const intention = lastReport(reports, "intention", now);
   const { initial } = scenario;
+  const latestWind = latestReading(scenario, now);
   return {
     now,
     utcOffsetMinutes: scenario.utcOffsetMinutes,
@@ -72,7 +118,8 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       ? { value: intention.value, reportedAt: intention.at }
       : { value: initial.intention, reportedAt: initial.intention.kind === "unknown" ? null : scenario.start },
     shelter: scenario.shelter,
-    latestWind: latestReading(scenario, now),
+    latestWind,
+    instruments: readInstruments(scenario, now, latestWind),
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
   };

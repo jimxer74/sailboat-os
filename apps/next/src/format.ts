@@ -15,8 +15,13 @@ export function duration(ms: number): string {
   return `${Math.round(ms / HOUR)} h`;
 }
 
-export function wind(value: { directionDeg: number | null; speedKn: number | null; gustKn: number | null }): string {
-  const from = value.directionDeg === null ? "Direction not given" : compass(value.directionDeg);
-  const gust = value.gustKn === null ? "gusts not given" : `gusts ${Math.round(value.gustKn)}`;
-  return value.speedKn === null ? `${from}, speed not given, ${gust}` : `${from} ${Math.round(value.speedKn)} kn, ${gust}`;
+type Wind = { directionDeg: number | null; speedKn: number | null; gustKn: number | null };
+
+/** Sustained wind with gusts in brackets, such as 14 (21). A question mark means not given. */
+export function strength({ speedKn, gustKn }: Omit<Wind, "directionDeg">): string {
+  return `${speedKn === null ? "?" : Math.round(speedKn)} (${gustKn === null ? "?" : Math.round(gustKn)})`;
+}
+
+export function wind(value: Wind): string {
+  return `${value.directionDeg === null ? "Direction not given," : compass(value.directionDeg)} ${strength(value)} kn`;
 }

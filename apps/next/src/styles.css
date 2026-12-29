@@ -27,14 +27,26 @@ button { cursor: pointer; }
 button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 :focus-visible { outline: 3px solid var(--water); outline-offset: 2px; }
 
-.sim-bar {
-  position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 1rem;
-  padding: 0.5rem 1rem; background: var(--raised); border-bottom: 3px double var(--sim);
-}
+.top { position: sticky; top: 0; z-index: 1; background: var(--raised); border-bottom: 1px solid var(--line); }
+.sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; padding: 0.3rem 1rem; border-bottom: 3px double var(--sim); }
 .sim-mark { color: var(--sim); }
 .sim-mark span { font-size: 0.875rem; }
 .sim-time { font-variant-numeric: tabular-nums; font-weight: 650; }
 .sim-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
+
+.readings { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 1rem; }
+#readings { display: flex; flex-wrap: wrap; gap: 0.1rem 1.25rem; margin: 0; flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+#readings > div { display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
+#readings dt { color: var(--soft); font-size: 0.875rem; }
+#readings dd { margin: 0; font-weight: 650; font-size: 1.125rem; }
+#readings .missing-reading { color: var(--soft); }
+#edit-readings { border: 0; background: none; color: var(--water); padding: 0.4rem; }
+#readings-panel { padding: 0.5rem 1rem 1rem; max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--line); }
+#reading-choices { list-style: none; padding: 0; margin-top: 0.5rem; display: grid; gap: 0.35rem; max-width: 26rem; }
+#reading-choices li { display: flex; gap: 0.35rem; }
+#reading-choices .choice { flex: 1; text-align: left; }
+#reading-choices [aria-pressed="true"] { border-color: var(--water); font-weight: 650; }
+#reading-choices [aria-disabled="true"] { opacity: 0.4; }
 
 .page { max-width: 68rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
 main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-width: 0; align-content: start; }
@@ -55,7 +67,7 @@ ul { padding-left: 1.2rem; }
 #limits { margin-top: 0.25rem; max-width: 62ch; }
 .now { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 
-/* The front page forecast: one column a day, morning above afternoon. */
+/* The front page forecast: one card a day, with short events laid over its lower edge. */
 .symbols { position: absolute; }
 .sun { fill: var(--sun); stroke: var(--sun); stroke-width: 1.8; stroke-linecap: round; }
 .cloud { fill: var(--cloud); }
@@ -63,19 +75,22 @@ ul { padding-left: 1.2rem; }
 .drops { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linecap: round; }
 .wind-arrow { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
 
+.bolt { fill: var(--sun); }
 .days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
-.day { display: grid; grid-template-rows: auto 1fr 1fr; gap: 0.5rem; }
-.day h3 { margin: 0; }
-.half { display: grid; justify-items: center; align-content: start; gap: 0.1rem; width: 100%; padding: 0.5rem 0.2rem; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); line-height: 1.3; font-variant-numeric: tabular-nums; }
-.half .part, .half .gust, .half .from, .half .other { font-size: 0.875rem; }
-.half .part { color: var(--soft); }
-.half .sky { width: 3.25rem; height: 3.25rem; }
-.blow { display: flex; align-items: center; gap: 0.35rem; font-size: 1.5rem; }
-.blow .wind-arrow { width: 1.6rem; height: 1.6rem; }
-.half:is([data-state="review"], [data-state="differs"]) { border: 2px solid var(--buff); background: var(--buff-wash); }
-.half[data-state="review"] .gust, .half[data-state="differs"] .other { font-weight: 650; }
-.half[data-state="unknown"], .half.empty { border-style: dashed; }
-.half.empty { color: var(--soft); background: none; }
+.day { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0.4rem 0 0; overflow: hidden; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.day .name { font-weight: 650; }
+.day > .sky { width: 4rem; height: 4rem; }
+.blow { display: flex; align-items: center; gap: 0.3rem; }
+.blow .wind-arrow { width: 1.4rem; height: 1.4rem; }
+.strength { font-size: 1.4rem; margin-bottom: 0.4rem; }
+.day[data-review="true"] { border: 2px solid var(--buff); }
+.day.empty { border-style: dashed; color: var(--soft); padding-bottom: 0.4rem; }
+.events { width: 100%; margin-top: auto; display: grid; }
+.event { display: grid; justify-items: center; padding: 0.2rem 0.1rem; font-size: 0.875rem; background: var(--paper); border-top: 1px solid var(--line); }
+.event[data-review="true"] { background: var(--buff-wash); border-color: var(--buff); }
+.event .what { display: flex; align-items: center; gap: 0.2rem; font-weight: 650; }
+.event .wind-arrow { width: 1rem; height: 1rem; }
+.event .sky { width: 1.4rem; height: 1.4rem; }
 #open-weather { width: 100%; margin-top: 0.75rem; }
 
 #weather h1 { margin-top: 1rem; }
@@ -89,7 +104,7 @@ ul { padding-left: 1.2rem; }
 .gust-cell .bar { position: absolute; inset: 0.3rem auto 0.3rem 0; background: var(--water); opacity: 0.3; }
 .gust-cell span:last-child { position: relative; padding-left: 0.25rem; }
 [data-verdict="review"] .bar { background: var(--buff); opacity: 0.4; }
-tr[data-verdict="review"] .gust-cell, td[data-verdict="review"] { font-weight: 650; }
+tr[data-verdict="review"] .gust-cell, .warned { font-weight: 650; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 summary { cursor: pointer; min-height: 44px; display: list-item; padding: 0.6rem 0; font-weight: 650; }
@@ -116,7 +131,16 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
   .reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
   .reports label { font-size: 0.875rem; }
   .reports select { width: 100%; margin: 0; font-size: 1rem; }
-  .half .sky { width: 2.75rem; height: 2.75rem; }
+  .day > .sky { width: 3.25rem; height: 3.25rem; }
+  .strength { font-size: 1.25rem; }
+  .sim-bar { padding: 0.25rem 0.75rem; flex-wrap: nowrap; }
+  .sim-mark span { display: none; }
+  .sim-bar { gap: 0.6rem; font-size: 0.875rem; }
+  .sim-buttons { gap: 0.3rem; }
+  .sim-buttons button { padding: 0.4rem 0.5rem; }
+  .readings { padding: 0 0.75rem; gap: 0.25rem; }
+  #readings { column-gap: 0.75rem; }
+  #readings dd { font-size: 1rem; }
   .hours { font-size: 0.8125rem; }
   .hours :is(th, td) { padding-right: 0.25rem; }
   .gust-cell { min-width: 3.5rem; }

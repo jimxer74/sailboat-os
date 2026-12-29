@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { assess } from "../src/assess.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "../src/run.js";
 import type { Scenario } from "../src/scenario.js";
+import { chargeAt } from "../src/scenario.js";
 import { evidenceAt, latestReading, truthAt } from "../src/world.js";
 import { supplied, SUPPLIED } from "./helpers.js";
 
@@ -59,6 +60,25 @@ test("readings stay close to the simulated weather and follow the sensor's sched
     assert.ok(Math.abs(reading.speedKn - truthAt(scenario, reading.observedAt).speedKn) <= scenario.sensor.speedNoiseKn);
     assert.ok(reading.gustKn >= reading.speedKn);
   }
+});
+
+test("battery charge follows from the current", () => {
+  const start = 0;
+  const state = { depthM: 5, headingDeg: 0, sogKn: 0, houseVoltageV: 13, starterVoltageV: 12.7 };
+  const battery = { capacityAh: 400, startSocPct: 80 };
+  const instruments = [{ at: 0, houseCurrentA: -10, ...state }, { at: 4 * HOUR, houseCurrentA: -10, ...state }, { at: 8 * HOUR, houseCurrentA: 30, ...state }];
+  assert.equal(chargeAt({ start, battery, instruments }, 0), 80);
+  assert.equal(chargeAt({ start, battery, instruments }, 4 * HOUR), 70);
+  assert.equal(chargeAt({ start, battery, instruments }, 8 * HOUR), 80);
+});
+
+test("header readings agree with the wind reading, and a failed sensor affects only its own readings", () => {
+  const scenario = supplied("interrupted-evidence");
+  const start = evidenceAt(scenario, [], scenario.start);
+  assert.equal(start.instruments.aws!.value, start.latestWind!.speedKn);
+  const later = evidenceAt(scenario, [], scenario.start + 6 * HOUR);
+  assert.ok(later.now - later.instruments.depth!.observedAt > HOUR, "depth stopped");
+  assert.equal(later.instruments.houseSoc!.observedAt, later.now);
 });
 
 test("simulated wind turns the short way through north", () => {
