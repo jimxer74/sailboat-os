@@ -32,15 +32,8 @@
       <symbol id="context-approach" viewBox="0 0 24 24"><path d="M21 3v18M4 12h12M11 7l5 5-5 5" /></symbol>
     </svg>
     <header class="top">
-      <div class="sim-bar">
-        <p class="sim-mark"><strong>Simulation</strong></p>
-        <p class="sim-time" id="sim-time"></p>
-        <div class="sim-buttons">
-          <button type="button" id="step"></button>
-          <button type="button" id="play">Play</button>
-        </div>
-      </div>
       <div class="readings">
+        <strong class="sim-mark" title="Simulation">SIM</strong>
         <dl id="readings" aria-label="Yacht readings"></dl>
         <button type="button" id="edit-readings" aria-expanded="false" aria-controls="readings-panel" aria-label="Choose readings" title="Choose readings"><svg aria-hidden="true"><use href="#configure" /></svg></button>
       </div>
@@ -121,6 +114,11 @@
       </main>
       <aside aria-labelledby="sim-title">
         <h2 id="sim-title">Simulation controls</h2>
+        <div class="sim-bar">
+          <p class="sim-time" id="sim-time"></p>
+          <button type="button" id="step"></button>
+          <button type="button" id="play">Play</button>
+        </div>
         <label class="field">Scenario <select id="scenario"></select></label>
         <p id="scenario-text"></p>
         <label class="field" id="plan">Plan <select id="intention"></select></label>

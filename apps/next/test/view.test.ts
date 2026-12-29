@@ -25,7 +25,7 @@ function open() {
 }
 
 test("the page always says it is a simulation and not for navigation", () => {
-  assert.match(page, /<strong>Simulation<\/strong>/);
+  assert.match(page, /<header[\s\S]*title="Simulation">SIM<[\s\S]*<\/header>/);
   assert.match(page, /Not for navigation/);
 });
 
