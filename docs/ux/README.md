@@ -38,3 +38,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-03.3 collaborative passage exploration and adaptive intent](scenarios/collaborative-passage-exploration.md): crew deliberation, detailed weather/experience what-ifs, daylight arrival and contingent destination choices. Discovery only.
 
 - [UX-04.1 underway anticipation and option preservation](scenarios/underway-anticipation-and-option-preservation.md): Sardinia narrative, early positioning, preparation before conditions worsen, changing destination reachability and experienced conditions. Discovery only.
+
+- [UX-04.2 experienced conditions and grounded confidence](scenarios/underway-conditions-and-confidence.md): Roscoff narrative, apparent wind across course changes, rough-night outlook, yacht response and evidence-limited confidence. Discovery only.
