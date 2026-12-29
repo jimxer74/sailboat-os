@@ -6,6 +6,10 @@ Owner requested that engineering findings be queued for future development. Init
 
 ## Current execution priorities — 29 December 2026
 
+**Latest owner clarification — v0.1 reference baseline:** leave the existing implementation as-is. The new contextual version and richer simulation do not need integration with v0.1 UI, services, workflows or state. Selectively reuse useful code/contracts/tests. No legacy migration, parity or completion prerequisite; qualify reused components and preserve independent safety requirements. Use the existing repository and normal Windows development workflow; next-version entry/build structure remains an implementation decision.
+
+**Backlog interpretation:** E/WC/VL/AV residuals below describe v0.1 gaps and candidate reuse, not work that must be completed against v0.1. Select relevant residual requirements only for the next version; protect safety/recorder readiness.
+
 Use the single current [roadmap sequence](../ROADMAP.md#current-delivery-sequence--29-december-2026). Static baseline [main fac7a48](https://github.com/jimxer74/sailboat-os/tree/fac7a4843874c193f915a64a539d1cb0d54a2c23); merged PR metadata checked 29 Dec. No local Windows inspection, fresh test/CI execution, phone or onboard test. Earlier dated capacity/assignment and task order are superseded; original [28 Dec queue](https://github.com/jimxer74/sailboat-os/blob/fac7a4843874c193f915a64a539d1cb0d54a2c23/docs/engineering-reconciliation-backlog.md) retained in Git history.
 
 | Work | Source status and real residual |
@@ -21,7 +25,7 @@ Use the single current [roadmap sequence](../ROADMAP.md#current-delivery-sequenc
 | E09 | Measured/reviewed shared performance, sail inventory/state and capability limits outstanding. Existing synthetic comparisons retained. |
 | E10 | Protected pre-season recording and commissioning enabler, source/rate/storage qualification pending. |
 | E11/E12 | Incremental contract reuse, optional grounded reasoning/discovery and voice later; no general intelligence platform or control authorization. |
-| T2/SIM | New contextual UI and reusable scenario playback per [integration](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) specs. Keep original UI and fixed regression; develop actual working UI and reusable scenarios together. |
+| T2/SIM | New-version contextual UI and reusable scenario playback per [integration](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) specs. Leave v0.1 and fixed regression as-is; develop the new working UI and reusable scenarios together, without legacy integration. |
 
 ## Current execution priorities — 28 December 2026
 
