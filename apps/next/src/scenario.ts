@@ -20,8 +20,16 @@ export type Sector = { fromDeg: number; toDeg: number };
 
 export type WindState = { at: number; directionDeg: number; speedKn: number; gustKn: number };
 /** A forecast may leave a field out. It is then null, never zero. */
-export type ForecastPoint = { at: number; directionDeg: number | null; speedKn: number | null; gustKn: number | null };
-export type Forecast = { issuedAt: number; receivedAt: number; points: ForecastPoint[] };
+export type ForecastPoint = {
+  at: number;
+  directionDeg: number | null;
+  speedKn: number | null;
+  gustKn: number | null;
+  cloudPct: number | null;
+  /** Rain in the hour from `at`. */
+  rainMm: number | null;
+};
+export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
 export type SensorFault = { from: number; to: number; kind: "silent" | "implausible" };
 
 export type Scenario = {
@@ -42,6 +50,8 @@ export type Scenario = {
   /** What the simulated weather really does. Never shown to the advice logic. */
   truth: WindState[];
   sensor: { everyMs: number; speedNoiseKn: number; directionNoiseDeg: number; faults: SensorFault[] };
+  /** Forecast models in order of preference. The advice uses the first one that is fresh. */
+  models: string[];
   forecasts: Forecast[];
 };
 
@@ -133,7 +143,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "sensor", "forecasts",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "sensor", "models", "forecasts",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -199,25 +209,35 @@ export function parseScenario(text: string): ParseResult {
     }),
   };
 
+  const models = r.list(root.models, "scenario.models", 1, 4).map((entry, index) => r.text(entry, `scenario.models[${index}]`, 30));
+  if (new Set(models).size !== models.length) r.fail("scenario.models", "must not repeat a name");
   const forecasts = r.list(root.forecasts, "forecasts", 0, 60).map((entry, index): Forecast => {
     const path = `forecasts[${index}]`;
-    const fields = r.object(entry, path, ["issuedAt", "receivedAt", "points"]);
+    const fields = r.object(entry, path, ["model", "issuedAt", "receivedAt", "points"]);
+    const model = r.choice(fields.model, `${path}.model`, models.length ? models : [""]);
     const issuedAt = r.time(fields.issuedAt, `${path}.issuedAt`);
     const receivedAt = r.time(fields.receivedAt, `${path}.receivedAt`);
     if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
     const points = r.list(fields.points, `${path}.points`, 1, 200).map((pointEntry, pointIndex): ForecastPoint => {
       const pointPath = `${path}.points[${pointIndex}]`;
-      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn"]);
+      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm"]);
       const speedKn = r.optionalNumber(point.speedKn, `${pointPath}.speedKn`, 0, 100);
       const gustKn = r.optionalNumber(point.gustKn, `${pointPath}.gustKn`, 0, 150);
       if (speedKn !== null && gustKn !== null && gustKn < speedKn) r.fail(`${pointPath}.gustKn`, "must not be below speedKn");
-      return { at: r.time(point.at, `${pointPath}.at`), directionDeg: r.optionalNumber(point.directionDeg, `${pointPath}.directionDeg`, 0, 359), speedKn, gustKn };
+      return {
+        at: r.time(point.at, `${pointPath}.at`),
+        directionDeg: r.optionalNumber(point.directionDeg, `${pointPath}.directionDeg`, 0, 359),
+        speedKn,
+        gustKn,
+        cloudPct: r.optionalNumber(point.cloudPct, `${pointPath}.cloudPct`, 0, 100),
+        rainMm: r.optionalNumber(point.rainMm, `${pointPath}.rainMm`, 0, 200),
+      };
     });
     r.ascending(points.map((point) => point.at), `${path}.points`);
     if (points.length && points[0]!.at < issuedAt) r.fail(`${path}.points[0].at`, "must not be before issuedAt");
-    return { issuedAt, receivedAt, points };
+    return { model, issuedAt, receivedAt, points };
   });
-  r.ascending(forecasts.map((forecast) => forecast.issuedAt), "forecasts issuedAt");
+  for (const model of models) r.ascending(forecasts.filter((forecast) => forecast.model === model).map((forecast) => forecast.issuedAt), `forecasts from ${model}, issuedAt`);
 
   const scenario: Scenario = {
     id,
@@ -235,6 +255,7 @@ export function parseScenario(text: string): ParseResult {
     initial: { physicalContext, intention },
     truth,
     sensor,
+    models,
     forecasts,
   };
   return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };

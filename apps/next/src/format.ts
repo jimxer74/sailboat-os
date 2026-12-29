@@ -3,7 +3,6 @@ const POINTS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 export const compass = (deg: number): string => POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8]!;
-export const knots = (value: number | null): string => (value === null ? "not given" : `${Math.round(value)} kn`);
 
 /** Local time in the scenario, whatever the computer's own time zone is. */
 export function clock(at: number, utcOffsetMinutes: number): string {

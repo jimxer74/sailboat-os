@@ -15,6 +15,8 @@ export type Evidence = {
   /** Skipper-described. Null when nobody has described it. */
   shelter: Sector[] | null;
   latestWind: WindReading | null;
-  /** Every forecast received so far, oldest first. */
+  /** Forecast models in order of preference. */
+  models: string[];
+  /** Every forecast received so far. */
   forecasts: Forecast[];
 };

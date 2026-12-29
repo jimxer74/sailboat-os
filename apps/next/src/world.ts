@@ -73,6 +73,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       : { value: initial.intention, reportedAt: initial.intention.kind === "unknown" ? null : scenario.start },
     shelter: scenario.shelter,
     latestWind: latestReading(scenario, now),
+    models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
   };
 }

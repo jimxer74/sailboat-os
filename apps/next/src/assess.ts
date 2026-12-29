@@ -11,6 +11,7 @@ import type { Forecast, ForecastPoint, Sector } from "./scenario.js";
 import { turnDeg } from "./angle.js";
 
 const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
 
 /** Provisional prototype values, shown to the skipper in the app. Not limits for any real yacht. */
 export const RULES = {
@@ -20,7 +21,8 @@ export const RULES = {
   /** Worth a look from any side. */
   strongSpeedKn: 20,
   strongGustKn: 25,
-  lookAheadMs: 48 * HOUR,
+  /** Today, tomorrow and the day after, to local midnight. */
+  lookAheadDays: 3,
   /** Less forecast than this ahead is not enough to call the outlook quiet. */
   minimumOutlookMs: 24 * HOUR,
   forecastStaleMs: 12 * HOUR,
@@ -29,6 +31,8 @@ export const RULES = {
   mismatchSpeedKn: 6,
   mismatchDirectionDeg: 45,
   mismatchDirectionFromKn: 8,
+  modelTimeDifferenceMs: 3 * HOUR,
+  modelGustDifferenceKn: 8,
 } as const;
 
 export type Exposure = "sheltered" | "exposed" | "unknown";
@@ -47,13 +51,25 @@ export type Assessment = {
   headline: string;
   /** Why, when and what it means for the stated intention. */
   details: string[];
+  /** How the forecast changed and how the models compare. For the detail view. */
+  forecastNotes: string[];
   /** Always visible. Each entry says what is not known and what that means. */
   limits: string[];
   observed: Observed;
   /** Null when there is no forecast fresh enough to use. */
-  outlook: { issuedAt: number; receivedAt: number; points: OutlookPoint[]; knownUntil: number | null } | null;
-  latestForecast: Forecast | null;
-  previousForecast: Forecast | null;
+  outlook: { model: string; issuedAt: number; points: OutlookPoint[]; knownUntil: number | null } | null;
+  /** Every model, whether or not the advice uses it. */
+  models: ModelView[];
+};
+
+export type ModelView = {
+  name: string;
+  latest: Forecast | null;
+  previous: Forecast | null;
+  fresh: boolean;
+  /** Used for the advice. */
+  used: boolean;
+  points: OutlookPoint[];
 };
 
 type Wind = { directionDeg: number | null; speedKn: number | null; gustKn: number | null };
@@ -87,18 +103,24 @@ function observe(evidence: Evidence): Observed {
   return { wind: { directionDeg: reading.directionDeg, speedKn: reading.speedKn, gustKn: reading.gustKn }, observedAt, problem: null };
 }
 
+/** Local midnight at the end of the last day shown. */
+export function lookAheadEnd(now: number, utcOffsetMinutes: number): number {
+  const offset = utcOffsetMinutes * 60_000;
+  return (Math.floor((now + offset) / DAY) + RULES.lookAheadDays) * DAY - offset;
+}
+
 /** The forecast from the point covering `now` to the end of the look-ahead. */
-function lookAhead(forecast: Forecast, now: number, shelter: Sector[] | null): OutlookPoint[] {
+function lookAhead(forecast: Forecast, now: number, end: number, shelter: Sector[] | null): OutlookPoint[] {
   const covering = forecast.points.filter((point) => point.at <= now).at(-1);
   return forecast.points
-    .filter((point) => point === covering || (point.at > now && point.at <= now + RULES.lookAheadMs))
+    .filter((point) => point === covering || (point.at > now && point.at < end))
     .map((point) => {
       const exposure = exposureOf(point.directionDeg, shelter);
       return { ...point, exposure, verdict: judge(point, exposure) };
     });
 }
 
-const isComplete = (point: ForecastPoint) => point.speedKn !== null && point.gustKn !== null && point.directionDeg !== null;
+export const isComplete = (point: ForecastPoint) => point.speedKn !== null && point.gustKn !== null && point.directionDeg !== null;
 
 /** How far ahead the forecast is complete: up to the first gap, missing value, or the end. */
 function completeUntil(points: OutlookPoint[], now: number): number | null {
@@ -154,15 +176,30 @@ export function assess(evidence: Evidence): Assessment {
   const when = (found: Episode) => (found.first.at <= now ? "forecast for now" : `from about ${at(found.first.at)}`);
 
   const observed = observe(evidence);
-  const forecasts = [...evidence.forecasts].sort((a, b) => a.issuedAt - b.issuedAt);
-  const latest = forecasts.at(-1) ?? null;
-  const previous = forecasts.at(-2) ?? null;
-  const fresh = latest !== null && now - latest.issuedAt <= RULES.forecastStaleMs;
-  const points = latest ? lookAhead(latest, now, shelter) : [];
+  const end = lookAheadEnd(now, evidence.utcOffsetMinutes);
+  const models = evidence.models.map((name): ModelView => {
+    const issued = evidence.forecasts.filter((forecast) => forecast.model === name).sort((a, b) => a.issuedAt - b.issuedAt);
+    const latest = issued.at(-1) ?? null;
+    return {
+      name,
+      latest,
+      previous: issued.at(-2) ?? null,
+      fresh: latest !== null && now - latest.issuedAt <= RULES.forecastStaleMs,
+      used: false,
+      points: latest ? lookAhead(latest, now, end, shelter) : [],
+    };
+  });
+  const newest = [...models].sort((a, b) => (b.latest?.issuedAt ?? 0) - (a.latest?.issuedAt ?? 0))[0]!;
+  const used = models.find((model) => model.fresh) ?? newest;
+  used.used = used.fresh;
+  const { latest, previous, points } = used;
+  const fresh = latest !== null && used.fresh;
+  const others = models.filter((model) => model !== used && model.fresh).map(({ name, points: ahead }) => ({ name, ahead, episode: firstEpisode(ahead) }));
   const episode = firstEpisode(points);
   const knownUntil = fresh ? completeUntil(points, now) : null;
 
   const details: string[] = [];
+  const forecastNotes: string[] = [];
   const limits: string[] = [];
   let tone: Assessment["tone"];
   let headline: string;
@@ -179,6 +216,9 @@ export function assess(evidence: Evidence): Assessment {
     tone = "review";
     headline = `${describe(episode.peak)}, ${when(episode)}`;
     details.push(SHELTER_TEXT[episode.peak.exposure]);
+  } else if (others.some((other) => other.episode)) {
+    tone = "review";
+    headline = "The forecast models do not agree";
   } else if (mismatch) {
     tone = "review";
     headline = "The wind here does not match the forecast";
@@ -197,32 +237,50 @@ export function assess(evidence: Evidence): Assessment {
   } else {
     tone = "quiet";
     headline = `No wind change to review until ${at(knownUntil)}`;
-    details.push(`Based on the forecast issued ${at(latest!.issuedAt)}.`);
+    details.push(`Based on ${used.name}'s forecast issued ${at(latest!.issuedAt)}.`);
   }
 
   if (fresh && episode) {
     if (windyNow) details.push(`The forecast shows ${lowerFirst(describe(episode.peak))} at its strongest, around ${at(episode.peak.at)}.`);
     if (episode.first.at > now) {
       const from = episode.before ? Math.max(now, episode.before.at) : now;
-      details.push(`It arrives between ${at(from)} and ${at(episode.first.at)}, in about ${duration(episode.first.at - now)}.`);
+      const range = episode.first.at - from > HOUR ? `between ${at(from)} and ${at(episode.first.at)}` : `around ${at(episode.first.at)}`;
+      details.push(`It arrives ${range}, in about ${duration(episode.first.at - now)}.`);
     }
     details.push(episode.easedBy ? `Forecast to ease by ${at(episode.easedBy.at)}.` : "The forecast does not show when it eases.");
     if (episode.laterAt !== null) details.push(`More follows from about ${at(episode.laterAt)}.`);
   }
-  if (mismatch) details.push(`${mismatch} Treat the forecast times with care.`);
   if (fresh && previous) {
-    const change = forecastChange(episode, previous, now, shelter, at);
-    if (change) details.push(change);
+    const change = forecastChange(episode, previous, now, end, shelter, at);
+    if (change) forecastNotes.push(change);
   }
+  for (const other of others) {
+    const name = other.name;
+    if (other.episode && !episode) {
+      details.push(`${name} shows ${lowerFirst(describe(other.episode.peak))}, ${when(other.episode)}. ${used.name} does not.`);
+      if (!windyNow) details.push(SHELTER_TEXT[other.episode.peak.exposure]);
+    } else if (episode && !other.episode) {
+      const covered = completeUntil(other.ahead, now);
+      if (covered !== null && covered >= episode.first.at) forecastNotes.push(`${name} does not show this wind.`);
+    } else if (episode && other.episode) {
+      const stronger = (other.episode.peak.gustKn ?? 0) - (episode.peak.gustKn ?? 0) >= RULES.modelGustDifferenceKn;
+      const laterBy = other.episode.first.at - episode.first.at;
+      // Only a worse or earlier alternative is worth the front page.
+      const place = stronger || laterBy <= -RULES.modelTimeDifferenceMs ? details : forecastNotes;
+      if (stronger || Math.abs(laterBy) >= RULES.modelTimeDifferenceMs) place.push(`${name} shows ${lowerFirst(describe(other.episode.peak))}, ${when(other.episode)}.`);
+    }
+  }
+  if (mismatch) details.push(`${mismatch} Treat the forecast times with care.`);
 
   if (!latest) limits.push("No forecast has been received. Get a current forecast from another source.");
   else if (!fresh) {
     limits.push(`The last forecast was issued ${duration(now - latest.issuedAt)} ago, so it is not used. Get a current forecast from another source.`);
     if (episode) limits.push(`That old forecast showed ${lowerFirst(describe(episode.peak))}, ${episode.first.at <= now ? "already by now" : when(episode)}. This has not been ruled out.`);
   } else if (points.some((point) => !isComplete(point))) limits.push("Some forecast values are missing. The wind could be stronger than shown then.");
-  if (fresh && (knownUntil === null || knownUntil < now + RULES.lookAheadMs - RULES.forecastGapMs)) {
+  if (fresh && (knownUntil === null || knownUntil < end - RULES.forecastGapMs)) {
     limits.push(knownUntil === null ? "The forecast does not cover the next hours." : `The forecast is complete only until ${at(knownUntil)}. After that, the weather is not known.`);
   }
+  if (fresh && used !== models[0]) limits.push(`${models[0]!.name} has no current forecast, so ${used.name} is used instead.`);
   if (!observed.wind) {
     const last = observed.observedAt === null ? "" : ` Last one: ${at(observed.observedAt)}.`;
     limits.push(`No usable wind reading from the yacht: ${observed.problem}.${last}`);
@@ -236,11 +294,11 @@ export function assess(evidence: Evidence): Assessment {
     tone,
     headline,
     details,
+    forecastNotes,
     limits,
     observed,
-    outlook: fresh ? { issuedAt: latest.issuedAt, receivedAt: latest.receivedAt, points, knownUntil } : null,
-    latestForecast: latest,
-    previousForecast: previous,
+    outlook: fresh ? { model: used.name, issuedAt: latest.issuedAt, points, knownUntil } : null,
+    models,
   };
 }
 
@@ -261,20 +319,20 @@ function findMismatch(observed: { directionDeg: number; speedKn: number }, forec
   return turned && observed.speedKn >= RULES.mismatchDirectionFromKn ? `The measured wind is from ${compass(observed.directionDeg)}, not the forecast direction.` : null;
 }
 
-function forecastChange(current: Episode | null, previous: Forecast, now: number, shelter: Sector[] | null, at: (time: number) => string): string | null {
-  const before = lookAhead(previous, now, shelter);
+function forecastChange(current: Episode | null, previous: Forecast, now: number, end: number, shelter: Sector[] | null, at: (time: number) => string): string | null {
+  const before = lookAhead(previous, now, end, shelter);
   const old = firstEpisode(before);
   if (current && !old) {
     const covered = completeUntil(before, now);
     return covered !== null && covered >= current.first.at
-      ? `This is new. The forecast issued ${at(previous.issuedAt)} did not show it.`
-      : `The forecast issued ${at(previous.issuedAt)} did not reach far enough to show this.`;
+      ? `This is new in ${previous.model}. Its forecast issued ${at(previous.issuedAt)} did not show it.`
+      : `${previous.model}'s forecast issued ${at(previous.issuedAt)} did not reach far enough to show this.`;
   }
-  if (!current && old) return `The forecast issued ${at(previous.issuedAt)} showed ${lowerFirst(describe(old.peak))}, ${old.first.at <= now ? "already by now" : `from about ${at(old.first.at)}`}. The latest one does not.`;
+  if (!current && old) return `${previous.model}'s forecast issued ${at(previous.issuedAt)} showed ${lowerFirst(describe(old.peak))}, ${old.first.at <= now ? "already by now" : `from about ${at(old.first.at)}`}. The latest one does not.`;
   if (!current || !old || current.first.at <= now || old.first.at <= now) return null;
   const shift = current.first.at - old.first.at;
   if (shift === 0) return null;
-  return `That is ${duration(Math.abs(shift))} ${shift < 0 ? "earlier" : "later"} than the forecast issued ${at(previous.issuedAt)} showed.`;
+  return `That is ${duration(Math.abs(shift))} ${shift < 0 ? "earlier" : "later"} than ${previous.model}'s forecast issued ${at(previous.issuedAt)} showed.`;
 }
 
 function intentionNotes(evidence: Evidence, episode: Episode | null, points: OutlookPoint[], at: (time: number) => string): string[] {

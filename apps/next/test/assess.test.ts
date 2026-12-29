@@ -8,15 +8,16 @@ import type { Forecast, ForecastPoint } from "../src/scenario.js";
 const HOUR = 3_600_000;
 const NOW = Date.parse("2027-06-14T12:00Z");
 const LIGHT = { directionDeg: 300, speedKn: 7, gustKn: 10 };
+const SUNNY = { cloudPct: 0, rainMm: 0 };
 
 type Change = Partial<Omit<ForecastPoint, "at">>;
 /** Three-hourly from `issued` hours after NOW, light except where changed. Keys are hours after NOW. */
-function forecast(issued: number, changes: Record<number, Change> = {}, hours = 60): Forecast {
+function forecast(issued: number, changes: Record<number, Change> = {}, hours = 60, model = "Model A"): Forecast {
   const points = Array.from({ length: hours / 3 + 1 }, (_, index) => {
     const hour = issued + index * 3;
-    return { at: NOW + hour * HOUR, ...LIGHT, ...changes[hour] };
+    return { at: NOW + hour * HOUR, ...LIGHT, ...SUNNY, ...changes[hour] };
   });
-  return { issuedAt: NOW + issued * HOUR, receivedAt: NOW + issued * HOUR, points };
+  return { model, issuedAt: NOW + issued * HOUR, receivedAt: NOW + issued * HOUR, points };
 }
 const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   now: NOW,
@@ -25,12 +26,13 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   intention: { value: { kind: "unknown" }, reportedAt: null },
   shelter: [{ fromDeg: 240, toDeg: 20 }],
   latestWind: { observedAt: NOW, ...LIGHT },
+  models: ["Model A", "Model B"],
   forecasts: [forecast(-3)],
   ...change,
 });
 const all = (value: Evidence) => {
   const result = assess(value);
-  return { ...result, text: [result.headline, ...result.details, ...result.limits].join(" | ") };
+  return { ...result, text: [result.headline, ...result.details, ...result.limits].join(" | "), notes: result.forecastNotes.join(" | ") };
 };
 const SOUTH = { directionDeg: 180, speedKn: 20, gustKn: 30 };
 
@@ -79,12 +81,31 @@ test("a second spell of wind is mentioned", () => {
 });
 
 test("a changed forecast is explained against the one before", () => {
-  const compare = (before: Forecast, after: Forecast) => all(evidence({ forecasts: [before, after] })).text;
+  const compare = (before: Forecast, after: Forecast) => all(evidence({ forecasts: [before, after] })).notes;
   assert.match(compare(forecast(-9), forecast(-3, { 12: SOUTH })), /This is new/);
   assert.match(compare(forecast(-9, {}, 12), forecast(-3, { 12: SOUTH })), /did not reach far enough/);
   assert.match(compare(forecast(-9, { 18: SOUTH }), forecast(-3, { 12: SOUTH })), /6 h earlier/);
   assert.match(compare(forecast(-9, { 12: SOUTH }), forecast(-3, { 18: SOUTH })), /6 h later/);
   assert.match(compare(forecast(-9, { 12: SOUTH }), forecast(-3)), /showed S wind, gusts 30 kn, from about Tue 00:00\. The latest one does not/);
+});
+
+test("another model showing wind is raised even when the one in use is light", () => {
+  const b = (changes: Record<number, Change> = {}, issued = -3) => forecast(issued, changes, 60, "Model B");
+  const differ = all(evidence({ forecasts: [forecast(-3), b({ 12: SOUTH })] }));
+  assert.equal(differ.tone, "review");
+  assert.equal(differ.headline, "The forecast models do not agree");
+  assert.match(differ.text, /Model B shows S wind, gusts 30 kn, from about Tue 00:00\. Model A does not/);
+  assert.match(all(evidence({ forecasts: [forecast(-3, { 12: SOUTH }), b()] })).notes, /Model B does not show this wind/);
+  assert.match(all(evidence({ forecasts: [forecast(-3, { 12: SOUTH }), b({ 18: SOUTH })] })).notes, /Model B shows S wind, gusts 30 kn, from about Tue 06:00/);
+  assert.match(all(evidence({ forecasts: [forecast(-3, { 12: SOUTH }), b({ 6: SOUTH })] })).text, /Model B shows S wind, gusts 30 kn, from about Mon 18:00/, "earlier belongs on the front page");
+  assert.match(all(evidence({ forecasts: [forecast(-3, { 12: SOUTH }), b({ 12: { ...SOUTH, gustKn: 40 } })] })).text, /Model B shows S wind, gusts 40 kn/, "so does stronger");
+  assert.equal(all(evidence({ forecasts: [forecast(-3), b({ 12: SOUTH }, -15)] })).tone, "quiet", "an old forecast from the other model is not used");
+});
+
+test("a second model takes over when the preferred one is old, and this is stated", () => {
+  const result = all(evidence({ forecasts: [forecast(-15), forecast(-3, {}, 60, "Model B")] }));
+  assert.equal(result.outlook?.model, "Model B");
+  assert.match(result.text, /Model A has no current forecast, so Model B is used instead/);
 });
 
 test("forecasts are ordered by issue time, not by arrival", () => {

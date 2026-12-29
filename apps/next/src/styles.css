@@ -9,9 +9,12 @@
   --water: light-dark(#3f7f8c, #5f9aa3);
   --buff: light-dark(#a35a00, #e2a552);
   --buff-wash: light-dark(#fbe9c8, #33260f);
+  --sun: light-dark(#d08a00, #d9a637);
+  --cloud: light-dark(#8b9ca4, #7f8b8f);
   --sim: light-dark(#55408a, #b8a5e6);
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 h1, h2, h3, p, ul, ol { margin: 0; }
 h2 { font-size: 1.05rem; font-weight: 650; }
@@ -34,7 +37,7 @@ button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 .sim-buttons { display: flex; gap: 0.5rem; margin-left: auto; }
 
 .page { max-width: 68rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
-main { display: grid; gap: 1.75rem; min-width: 0; align-content: start; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-width: 0; align-content: start; }
 .place { font-weight: 650; }
 .reports { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin-top: 0.4rem; }
 .reports label { color: var(--soft); }
@@ -52,23 +55,48 @@ ul { padding-left: 1.2rem; }
 #limits { margin-top: 0.25rem; max-width: 62ch; }
 .now { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
 
-.strip { display: flex; margin: 0.5rem 0; }
-.hour { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; font-size: clamp(0.6875rem, 0.55rem + 0.5vw, 0.75rem); line-height: 1.4; font-variant-numeric: tabular-nums; }
-.hour span { min-height: 1.4em; }
-.day { justify-self: start; font-weight: 650; white-space: nowrap; }
-.track { width: 100%; height: 5rem; display: flex; align-items: flex-end; border-bottom: 1px solid var(--ink); padding: 0 1px; }
-.hour .bar { width: 100%; min-height: 0; background: var(--water); opacity: 0.55; }
-[data-verdict="review"] .bar { background: repeating-linear-gradient(135deg, var(--buff) 0 4px, var(--buff-wash) 4px 6px); opacity: 1; }
-[data-verdict="review"] .gust { color: var(--buff); font-weight: 650; }
-[data-verdict="unknown"] .bar { background: none; border: 1px dashed var(--soft); border-bottom: 0; }
-.time { color: var(--soft); }
-.arrow { font-size: 1rem; line-height: 1.4; }
+/* The front page forecast: one column a day, morning above afternoon. */
+.symbols { position: absolute; }
+.sun { fill: var(--sun); stroke: var(--sun); stroke-width: 1.8; stroke-linecap: round; }
+.cloud { fill: var(--cloud); }
+.missing { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.drops { fill: none; stroke: var(--water); stroke-width: 2.5; stroke-linecap: round; }
+.wind-arrow { fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+
+.days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
+.day { display: grid; grid-template-rows: auto 1fr 1fr; gap: 0.5rem; }
+.day h3 { margin: 0; }
+.half { display: grid; justify-items: center; align-content: start; gap: 0.1rem; width: 100%; padding: 0.5rem 0.2rem; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); line-height: 1.3; font-variant-numeric: tabular-nums; }
+.half .part, .half .gust, .half .from, .half .other { font-size: 0.875rem; }
+.half .part { color: var(--soft); }
+.half .sky { width: 3.25rem; height: 3.25rem; }
+.blow { display: flex; align-items: center; gap: 0.35rem; font-size: 1.5rem; }
+.blow .wind-arrow { width: 1.6rem; height: 1.6rem; }
+.half:is([data-state="review"], [data-state="differs"]) { border: 2px solid var(--buff); background: var(--buff-wash); }
+.half[data-state="review"] .gust, .half[data-state="differs"] .other { font-weight: 650; }
+.half[data-state="unknown"], .half.empty { border-style: dashed; }
+.half.empty { color: var(--soft); background: none; }
+#open-weather { width: 100%; margin-top: 0.75rem; }
+
+#weather h1 { margin-top: 1rem; }
+#weather h1:focus { outline: none; }
+.pickers { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; margin: 0.5rem 0; }
+.hours .sky { width: 1.75rem; height: 1.75rem; display: block; }
+.hours td { white-space: nowrap; }
+.pickers label { max-width: 100%; }
+.hours .wind-arrow { width: 1rem; height: 1rem; vertical-align: -0.15rem; margin-right: 0.25rem; }
+.gust-cell { position: relative; min-width: 4.5rem; }
+.gust-cell .bar { position: absolute; inset: 0.3rem auto 0.3rem 0; background: var(--water); opacity: 0.3; }
+.gust-cell span:last-child { position: relative; padding-left: 0.25rem; }
+[data-verdict="review"] .bar { background: var(--buff); opacity: 0.4; }
+tr[data-verdict="review"] .gust-cell, td[data-verdict="review"] { font-weight: 650; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 summary { cursor: pointer; min-height: 44px; display: list-item; padding: 0.6rem 0; font-weight: 650; }
 .evidence { border-top: 1px solid var(--line); }
 .table-wrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; margin-top: 0.5rem; }
-th, td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0; border-bottom: 1px solid var(--line); }
+th, td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--line); }
 
 aside { min-width: 0; align-self: start; border: 1px dashed var(--sim); border-radius: 6px; padding: 1rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
 aside h2 { color: var(--sim); }
@@ -80,4 +108,16 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
 
 @media (min-width: 60rem) {
   .page { grid-template-columns: minmax(0, 1fr) 20rem; }
+}
+
+@media (max-width: 30rem) {
+  .page { padding-top: 0.75rem; }
+  main { gap: 1.25rem; }
+  .reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+  .reports label { font-size: 0.875rem; }
+  .reports select { width: 100%; margin: 0; font-size: 1rem; }
+  .half .sky { width: 2.75rem; height: 2.75rem; }
+  .hours { font-size: 0.8125rem; }
+  .hours :is(th, td) { padding-right: 0.25rem; }
+  .gust-cell { min-width: 3.5rem; }
 }
