@@ -1,5 +1,7 @@
 # Architecture
 
+**29 December 2026 presentation direction:** The new context-aware UI is a clean-slate entry within the existing application; retain the current UI and reuse shared contracts/selected components. No new deployment or state authority. Richer [scenario simulation](features/simulation-and-validation.md) extends existing fake-boat/Signal K playback; scenario generation is optional and isolated from deterministic execution. See [current direction](../VISION.md), [technical responsibility map](../ARCHITECTURE.md) and ROADMAP. Onboard topology remains proposed; no authority or wiring changes.
+
 Sailboat OS sits beside a Signal K server. Signal K is the data bus. The alarm engine and the phone app are clients of that bus. They do not replace OpenPlotter, and they do not drive the boat.
 
 ## Current foundation and target architecture
