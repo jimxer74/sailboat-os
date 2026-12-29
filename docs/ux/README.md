@@ -1,6 +1,6 @@
 # SailboatOS UX Lab — start here
 
-2026-12-28 research initiative; 29 Dec owner direction: clean-slate contextual UI in the existing product, UI-led delivery and richer simulation. Current direction and priorities are VISION/ROADMAP/AGENTS and selected active specs. All authored screen designs, layouts, wording, hypotheses and reviewer reports remain exploratory evidence unless selected for a slice. Frozen R1 is historical, not a second requirements catalogue. Existing UI and safety rules remain intact. T0 reconciliation in #86; no automatic implementation dispatch.
+2026-12-28 research initiative; 29 Dec owner direction: clean-slate next-version UI, UI-led delivery and richer simulation. Leave v0.1 as-is; reuse useful code selectively, with no legacy integration, migration, simulator hookup or parity requirement. Current direction and priorities are VISION/ROADMAP/AGENTS and selected active specs. All authored screen designs, layouts, wording, hypotheses and reviewer reports remain exploratory evidence unless selected for a slice. Frozen R1 is historical, not a second requirements catalogue. Existing UI and safety rules remain intact. T0 reconciliation in #86; no automatic implementation dispatch.
 
 **Goal:** an extremely simple, intuitive, state-driven yacht companion with optional access to all relevant underlying evidence and analytics. Organize around the skipper's decisions, not the software's capabilities.
 
@@ -76,6 +76,6 @@ This folder is the design reference, not a second product or release process. Th
 
 ## Transition to practical delivery
 
-[Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to UI-led existing-app development and real-world learning. Build a clean-slate contextual UI alongside the intact existing UI; selectively reuse shared capabilities, not old screen structure. T0 canonical documentation reconciliation is essential before new dispatch; T0–T6 sequence, contract crosswalk and protected pre-season readiness are proposed. The UX research corpus is evidence, not a second canonical requirements catalog. No accepted backlog reorder or implementation yet.
+[Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to UI-led existing-app development and real-world learning. Build the next-version contextual UI independently; preserve v0.1 as a reference and selectively reuse useful code, not its workflows or state. T0 canonical documentation reconciliation is essential before new dispatch; T0–T6 sequence, contract crosswalk and protected pre-season readiness are proposed. The UX research corpus is evidence, not a second canonical requirements catalog. No accepted backlog reorder or implementation yet.
 
 [Simulation and validation](../features/simulation-and-validation.md) supports UI-led experimentation with realistic variable scenarios, optional AI scenario authoring and reproducible isolated playback. Treat as a shared enabling specification, not another UX research catalogue.
