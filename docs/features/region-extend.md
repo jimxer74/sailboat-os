@@ -1,6 +1,6 @@
 # Extending coverage to a new sailing area
 
-Status: **first region pipeline** (2026-12-16). Chart stages: Grok Build. Coast / forecast contracts: Codex.
+Status: **v0.1 region pipeline reference** (2026-12-16). Earlier agent assignments superseded. Reuse relevant contracts only when selected through ROADMAP; no additional provider calls authorized.
 
 ## Greece · Peloponnese · Crete · Aegean (this release)
 
