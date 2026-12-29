@@ -42,3 +42,6 @@ Energy: example 5.12 kWh usable capacity, initial 80% (4.096 kWh), 40% planning 
 
 ## Strategic context extension (UX-02.2)
 A persistent [cruising intent](cruising-intent.md) can make a favorable weather window particularly relevant to the broader cruising aim. The at-anchor view remains useful without it. Goal relevance never overrides shelter, safety, rest or evidence limitations. Opportunity exploration retains the goal and tentative direction/time without committing a passage.
+
+## Crew activity extension (UX-02.4)
+An optional [dinner ashore](crew-shore-opportunities.md) can avoid discretionary induction consumption ahead of cloudy days while supporting crew enjoyment. Show the conditional energy effect and practical/weather limitations, not a compulsory lifestyle recommendation. Keep essential loads unchanged.
