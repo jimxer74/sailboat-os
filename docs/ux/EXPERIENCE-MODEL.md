@@ -27,3 +27,6 @@ For the agreed reference scenario, use the same inputs and verify:
 
 ## Flexible content within a stable experience
 An approved interaction pattern can permit several valid optional proposals or no proposal for the same context. Preserve stable navigation, visible material concerns, evidence access, factual consistency and authority boundaries; do not make exact optional AI wording or ranking an acceptance criterion unless the specific behavior is explicitly required. UX examples are exploration probes until a slice is explicitly chosen for implementation. See [integrated anchor exploration](scenarios/anchor-synthesis.md).
+
+## Integrated cruising-cycle exploration (UX-06C)
+See [coherent experience](COHERENT-EXPERIENCE.md) and [offline reference](reference-designs/cruising-cycle.html). Glance, notice, discuss and investigate are complementary interaction patterns, not four required screens. Essential context, evidence, alarms and unresolved concerns persist without optional synthesis; authored alternatives are research stimuli, not a selected layout or AI implementation.
