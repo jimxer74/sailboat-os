@@ -76,4 +76,4 @@ This folder is the design reference, not a second product or release process. Th
 
 ## Transition to practical delivery
 
-[Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to incremental existing-app development and real-world learning. Proposed T0–T6 sequence, existing-contract crosswalk and protected pre-season readiness. No accepted backlog reorder or implementation yet.
+[Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to UI-led existing-app development and real-world learning. Build a clean-slate contextual UI alongside the intact existing UI; selectively reuse shared capabilities, not old screen structure. T0 canonical documentation reconciliation is essential before new dispatch; T0–T6 sequence, contract crosswalk and protected pre-season readiness are proposed. The UX research corpus is evidence, not a second canonical requirements catalog. No accepted backlog reorder or implementation yet.
