@@ -98,3 +98,6 @@ Owner authorized T0. Current ROADMAP queue replaces dated WC/VL dispatch, merged
 
 ## 2026-12-29 — v0.1 reference baseline and next-version scope
 Owner clarifies that the existing UI/implementation is primarily a v0.1 concept demonstrator and reusable codebase. Leave it as-is; no requirement to integrate the richer simulation or any new functionality with v0.1, migrate/synchronize its state or finish legacy workflows. New-version UI and simulation develop together; selectively reuse relevant code and qualify safety/data contracts. Roadmap, integration plan and simulation specification updated; T1 reduced to targeted reuse preparation. No source changes, deployment choice or merge.
+
+## 2026-12-29 — T0 final targeted alignment
+Removed remaining legacy integration/launch and verification requirements; superseded dated assignments and marked reference documents. Checked 99 relative file targets from nine core entry documents (70 in PR path inventory, 29 individually retrieved). Current roadmap points to T2 + SIM-1 after documentation integration, T1 only targeted reuse. No exhaustive historical/external-link audit, application tests or source changes. See [T0 result](../documentation-reconciliation-plan.md). PR integration remains separate; no dispatch.
