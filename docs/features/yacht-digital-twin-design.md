@@ -1,5 +1,7 @@
 # SailboatOS Yacht Digital Twin — functional and technical specification
 
+**29 December 2026 alignment:** Treat this as a target knowledge/model design, not an upfront graph/platform build. Reuse qualified configuration, evidence and existing domain contracts as UI-led slices require them; keep verified facts, observations, forecast/model estimates, human reports and simulated truth distinct. Compare expected with actual behavior, preserve model/configuration revisions and collect qualified data before empirical learning. Preserve contradictory facts for review rather than silently choose them. The current HR38 profile records a watermaker, but the owner reports none; see [R1 synthesis](../ux/peer-review/R1/CRITICAL-SYNTHESIS.md). Do not credit freshwater production or watermaker loads for this yacht until the configuration discrepancy is resolved and consumers checked in a separate focused task. The following generalized watermaker designs apply only to vessels with qualified capability. No code/configuration changed in T0. ROADMAP alone sequences delivery; no new graph, overlay store or learned safety limits required by this document.
+
 **Passage context:** [Voyage Lifecycle Management](voyage-lifecycle-management.md) provides execution and plan revision identities for matching actual performance, motion, sail and resource evidence to planned assumptions. The twin supplies versioned capabilities/estimates; it never changes the confirmed route.
 
 **Status:** Proposed architecture and product design · 17 December 2026. No implementation, equipment purchase, control authorization or ownership assignment is implied.
@@ -57,7 +59,7 @@ Reuse [boat schema](../../packages/boat-config/src/schema.ts) and [HR38 config](
 | Radar | Quantum Wi-Fi to Axiom | Present independently; no supported Twin feed; never intercept or bridge |
 | Rig | Main with three recorded reefs, genoa, staysail, drifter, pole and traveller | Actual sail state, dimensions, condition; manual initially |
 | Fuel | Approx. 220 L nominal, Racor 500 | Actual fuel quantity and burn; no sender recorded |
-| Watermaker | Present, details unknown | Capacity, energy per litre, tank levels, condition |
+| Watermaker | Owner reports not installed (29 Dec); current boat config conflicts | Resolve recorded configuration and consumers; do not credit production |
 | Bilge | Johnson 4000 manual pump and float switch recorded; other pump wiring uncertain | Identify actual pumps, running telemetry, distinguish switch from pump flow |
 | Ground tackle | 50 m chain + 40 m rope recorded | Actual deployed rode, anchor, depth reference and geometry |
 | Communications | Starlink Mini | Connectivity, consumption and redundancy |
