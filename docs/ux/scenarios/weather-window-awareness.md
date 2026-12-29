@@ -42,3 +42,6 @@ The aim is discovering the skipper's mental model and shared knowledge, not choo
 
 ## Owner narrative extension (UX-03.2)
 The [Palma-to-Sardinia story](passage-experience-and-strategic-tradeoffs.md) reveals downstream window opportunities, the cost of waiting and mission-dependent comfort. Do not isolate next-leg weather-window quality from the subsequent journey or extrapolate forecast beyond coverage. Preserve subjective wave/period/direction tolerances as contextual examples, not hard thresholds.
+
+## Detailed exploration extension (UX-03.3)
+[Collaborative passage exploration](collaborative-passage-exploration.md) describes the transition from watching opportunities to testing departure timing, route and target variations with the crew. Window attractiveness can be invalidated by detailed experience, arrival or resource analysis; a favorable window alone does not establish feasibility.
