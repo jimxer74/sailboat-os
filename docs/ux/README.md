@@ -24,3 +24,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-02.2 cruising intent](scenarios/cruising-intent.md) · [interactive reference](reference-designs/cruising-intent.html): persistent flexible strategic goal, weather-led tactical opportunities, independent operational passage lifecycle.
 
 - [UX-02.3 freshwater autonomy](scenarios/freshwater-autonomy.md) · [interactive reference](reference-designs/freshwater-opportunities.html): consumption-based reserve horizon, marina water service evidence, combined sailing and replenishment opportunity.
+
+- [UX-02.3 fuel autonomy](scenarios/fuel-autonomy.md): fuel replenishment, propulsion endurance, combined opportunities and resource-aware passage preferences.
