@@ -26,3 +26,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-02.3 freshwater autonomy](scenarios/freshwater-autonomy.md) · [interactive reference](reference-designs/freshwater-opportunities.html): consumption-based reserve horizon, marina water service evidence, combined sailing and replenishment opportunity.
 
 - [UX-02.3 fuel autonomy](scenarios/fuel-autonomy.md): fuel replenishment, propulsion endurance, combined opportunities and resource-aware passage preferences.
+
+- [UX-02.4 crew intentions and shore opportunities](scenarios/crew-shore-opportunities.md): combine enjoyable activities, anchorage/weather context, shore access and predicted resource use.
