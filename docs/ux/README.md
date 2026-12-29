@@ -40,3 +40,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-04.1 underway anticipation and option preservation](scenarios/underway-anticipation-and-option-preservation.md): Sardinia narrative, early positioning, preparation before conditions worsen, changing destination reachability and experienced conditions. Discovery only.
 
 - [UX-04.2 experienced conditions and grounded confidence](scenarios/underway-conditions-and-confidence.md): Roscoff narrative, apparent wind across course changes, rough-night outlook, yacht response and evidence-limited confidence. Discovery only.
+
+- [UX-04.3 underway watch and attention](scenarios/underway-watch-and-attention.md): three primary concerns, offshore/coastal relevance, night workload and crew rest, evidence coverage and watch handover. Discovery only.
