@@ -1,10 +1,10 @@
 # Voyage planning → MapLibre
 
-**Support policy · 21 December 2026 · [#37](https://github.com/jimxer74/sailboat-os/issues/37)**
+**Support policy · updated 29 December 2026 · [#37](https://github.com/jimxer74/sailboat-os/issues/37)**
 
-Use MapLibre (`#voyage/maplibre`) for Voyage planning. The standalone SVG planner (`#voyage/new`) and demo (`#voyage/demo`) are deprecated, optional and unsupported. Both remain accessible. The SVG results map used by MapLibre remains supported. All planning tools remain advisory only.
+Use MapLibre (`#voyage/maplibre`) for Voyage planning. The standalone SVG planner (`#voyage/new`) and demo (`#voyage/demo`) are retired as entry points; both bookmarks redirect to MapLibre (#81). The SVG results map used by MapLibre remains supported. All planning tools remain advisory only.
 
-**Current implementation status (22 December 2026):** [Voyage implementation status](voyage-implementation-status.md) supersedes the earlier parallel-delivery instructions below. The normal application loads the MapLibre planner, with a restricted Windows playback weather path where authorized. Legacy routes remain; any retirement must preserve useful functionality and regression evidence (E06). Follow [AGENTS.md](../../AGENTS.md) for current ownership and delivery; no separate Preview is required.
+**Current implementation status (29 December 2026):** [Voyage implementation status](voyage-implementation-status.md) supersedes the earlier parallel-delivery instructions below. The normal application loads the MapLibre planner, with a restricted Windows playback weather path where authorized. Legacy entry points retired in #81; only demonstrated residual E06 work remains. Preserve current MapLibre when building the separate contextual UI. Follow [AGENTS.md](../../AGENTS.md) for current ownership and delivery; no separate Preview is required.
 
 ## Historical migration plan
 
