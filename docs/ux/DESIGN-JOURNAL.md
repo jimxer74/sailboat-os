@@ -50,3 +50,6 @@ Owner describes forecast colors masking tight apparent angles in Sardinia–Sici
 
 ## 2026-12-29 — UX-04.3 normal underway and watchkeeping workload
 Owner identifies course, external threats and sail suitability as the three main concerns; offshore traffic/wind/course versus coastal navigation and local hazards. Night monitoring competes with crew rest; reducing workload for short-handed sailing is a central value aspiration. [Exploration](scenarios/underway-watch-and-attention.md). Proper human lookout remains required; no unattended or sleep interval assurance, current radar access limitation preserved. No feature or architecture approval.
+
+## 2026-12-29 — UX-04.4 watch continuity and deliberate pacing
+Owner describes handover starting with threats (AIS/radar/land), navigation, weather, sail plan, course, overall situation and changes/incidents. Crew relief, limiting conditions and daylight arrival can justify considering deliberate slowing or heaving to rather than maximizing progress. [Exploration](scenarios/watch-handover-and-deliberate-pacing.md). Retain human lookout, qualified feasibility and explicit authority; no feature or architecture approval.
