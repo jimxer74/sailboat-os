@@ -1,5 +1,7 @@
 # Time-series recorder
 
+**29 December 2026 alignment:** Preserve existing recorder API and observed data path. Richer [simulation](simulation-and-validation.md) uses separate scenario/session provenance, known clock semantics and repeatable input histories; never commingle with actual yacht observations. E10 extends decision-time evidence, intent/configuration and actual outcomes incrementally for real-world learning. Cache alone is not a forecast archive. No new recorder store or high-rate path without measured need. See current ROADMAP.
+
 Status: built on the Windows bench, December 2026. This is the January 2027 plan item "bounded local recorder" and the ROADMAP [time-series log](../../ROADMAP.md#time-series-log). It observes and records. It never steers, never sends anything to the boat, and the alarms never read it.
 
 ## Current scope and motion-learning boundary — 22 December 2026
