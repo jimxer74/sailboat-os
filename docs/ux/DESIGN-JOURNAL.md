@@ -23,3 +23,6 @@ Owner example: a flexible summer aim to reach the Ionian from Motril, with no pr
 
 ## 2026-12-29 — UX-02.3 freshwater autonomy
 Owner context: no watermaker currently; freshwater tank refills depend on marina visits. Forecast usable water at current consumption, identify replenishment options, and combine a suitable weather window, strategic cruising intent and qualified refill stop. Avoid independent competing water/sailing cards or assuming a marina water service is available. [Scenario](scenarios/freshwater-autonomy.md) · [interactive reference](reference-designs/freshwater-opportunities.html). Fictional quantities and candidates; exploratory, no implementation approval.
+
+## 2026-12-29 — UX-02.3 fuel extension
+Owner identifies fuel as another top resource, often harder to replenish than water. Weather-led replenishment opportunities should support cruising intent. Fuel inventory and time priority also change passage alternatives: sail-first when fuel is constrained, motoring-assisted when ample fuel and schedule justify it. [Fuel design](scenarios/fuel-autonomy.md). Preserve explicit preferences, reserve and evidence boundaries. Exploratory, no production implementation.
