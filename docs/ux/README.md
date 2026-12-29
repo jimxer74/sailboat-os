@@ -48,3 +48,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-04.5 integrated underway intelligence](scenarios/underway-synthesis.md): common concepts, reasoning relationships, attention and evidence boundaries across underway contexts.
 
 - [UX-05.1 approaching and arriving](scenarios/approach-and-arrival.md): initial discovery hypotheses and owner narrative prompt, not approved arrival requirements.
+
+- [UX-05.2 arrival suitability and preparation](scenarios/arrival-suitability-and-preparation.md): complement Navily, stay-horizon suitability, anchoring equipment/space relationships, and context-dependent sail handling. Discovery only.
