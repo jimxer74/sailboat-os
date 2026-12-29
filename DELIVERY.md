@@ -2,7 +2,7 @@
 
 See [AGENTS.md](AGENTS.md) for the complete current development workflow.
 
-Owner-approved task → implement end to end → focused checks + existing CI → integrate → update existing Windows development app → owner tries it.
+Owner-approved experience/task → working UI early (where user-facing) → connect qualified evidence and logic end to end → focused checks + existing CI → integrate → update existing Windows development app → owner tries and refines it. Keep current specifications aligned in the same slice. Preserve existing UI while developing the clean-slate contextual companion. Use reusable, isolated simulation scenarios where useful; no separate deployment or AI prerequisite.
 
 No separate Preview environment, packages, release trains, governance classes or routine approval gates. No automatic dispatch or new workflow infrastructure. Safety-sensitive changes require focused independent review and any existing explicit authorization; [SAFETY.md](SAFETY.md) and issue-specific restrictions remain. GitHub protections are not assumed. Preserve local changes and previous working commit for rollback; do not force/reset owner work. Operational yacht release is a separate future decision.
 
