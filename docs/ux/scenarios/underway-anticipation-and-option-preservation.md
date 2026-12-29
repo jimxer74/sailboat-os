@@ -35,3 +35,6 @@ Underlying evidence may include observed apparent/true wind, heading/COG, speed 
 - What actual wind, sea and motion differences mattered most to the experience, and what evidence could be captured without burdensome manual logging?
 
 Discovery only. No actual navigation, weather verification, retrospective routing, new automation, prescribed maneuvers, AI architecture or feature selection.
+
+## Encountered wind and rough-night extension (UX-04.2)
+See [experienced conditions and confidence](underway-conditions-and-confidence.md) for the Roscoff–Brest course-change story, apparent wind sensitivity, earlier preparation and the owner's questions about duration, worsening conditions and actual yacht/system response. No safety reassurance without evidence.
