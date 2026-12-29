@@ -59,3 +59,6 @@ Tentative scenarios, crew questions and counterproposals, passage-specific prefe
 
 ## Underway anticipation and option preservation (UX-04.1)
 Present position, course, vessel state and actions change future reachability of tentative destinations under evolving weather, resource and crew constraints. Anticipatory preparation can be relevant before adverse conditions arrive; observed conditions and crew experience may diverge from forecasts. Distinguish deliberate adaptation, preference-based withdrawal, modeled infeasibility and unassessed options from actual navigation hazards. See [underway exploration](scenarios/underway-anticipation-and-option-preservation.md).
+
+## Encountered conditions and grounded confidence (UX-04.2)
+Course and velocity alter experienced apparent wind and relative sea state; future maneuvers and weather evolution may change preparation needs. During demanding conditions, correlate observed yacht/crew response, forecast trajectory, remaining exposure, evidence quality and relevant review needs. Distinguish subjective discomfort from verified safety margins and monitored from unmonitored systems. See [experienced conditions and confidence](scenarios/underway-conditions-and-confidence.md).
