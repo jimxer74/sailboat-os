@@ -29,3 +29,6 @@ UX hypothesis: during approach, the primary experience should increasingly prior
 How does the approach to a new anchorage usually unfold in practice? When do you start selecting the actual bay/spot rather than destination region; which sources and local cues do you compare (shelter for coming days, depth/bottom, space/crowding, swell, access to shore, daylight)? What causes you to change the decision as you arrive? We can then explore the analogous marina arrival and the transition to settled life aboard.
 
 Record subsequent owner examples separately from these hypotheses. Discover shared concepts before selecting product features, implementation or architecture.
+
+## Owner narrative extension (UX-05.2)
+The initial discovery questions above have now elicited owner experience. See [arrival suitability and preparation](arrival-suitability-and-preparation.md) for Navily complementarity, anchorage preferences and evidence, scope/space/rode relationships, sail transition and Chipiona example, plus advance marina booking. Initial hypotheses are not approved requirements.
