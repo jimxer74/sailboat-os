@@ -1,6 +1,6 @@
 # SailboatOS UX Lab — start here
 
-2026-12-28 · Owner approved starting the design initiative, not production implementation. All screen designs, layouts, wording and interaction hypotheses are exploratory until explicitly agreed. Existing app, roadmap, safety rules and delivery workflow are unchanged.
+2026-12-28 research initiative; 29 Dec owner direction: clean-slate contextual UI in the existing product, UI-led delivery and richer simulation. Current direction and priorities are VISION/ROADMAP/AGENTS and selected active specs. All authored screen designs, layouts, wording, hypotheses and reviewer reports remain exploratory evidence unless selected for a slice. Frozen R1 is historical, not a second requirements catalogue. Existing UI and safety rules remain intact. T0 reconciliation in #86; no automatic implementation dispatch.
 
 **Goal:** an extremely simple, intuitive, state-driven yacht companion with optional access to all relevant underlying evidence and analytics. Organize around the skipper's decisions, not the software's capabilities.
 
