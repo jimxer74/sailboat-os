@@ -1,6 +1,6 @@
 # Animated Voyage Weather Visualization — concept and feasibility study
 
-**28 December 2026 · Future P2 Voyage UI enhancement · Concept only.** Owner requested the study and its retention for future work, not implementation, agent dispatch, new provider access or release. Preserve current P0/P1 priorities, especially [Voyage Lifecycle Management VL-01–03](voyage-lifecycle-management.md). Follow [AGENTS.md](../../AGENTS.md), [SAFETY.md](../../SAFETY.md) and current delivery policy.
+**Current status — 29 December 2026:** AV-01–04 merged (#76); owner use/performance verification remains. AV-05–06 are future candidate slices, not selected. This document retains the original study and behavioral requirements. Reuse existing map/weather renderer where useful in the contextual UI; no provider expansion or operational claim.
 
 ## 1. Objective
 
@@ -82,7 +82,7 @@ Future acceptance examples:
 - UI: neutral surrounding map, selected route readable, labels/legends/controls accessible, static fallback, pan/zoom and route-selection gestures intact; no implicit forecast-backed safety clearance.
 - Bench: measure animation/load and cleanup, compare with current map, then exercise in the normal Windows development app. Ask owner whether animation improves interpretation enough to justify keeping it. No onboard readiness claim.
 
-## 8. Future bounded development slices
+## 8. Original slice definitions and remaining work
 
 | ID | Scope | Indicative complexity |
 | --- | --- | --- |
@@ -93,8 +93,8 @@ Future acceptance examples:
 | AV-05 | Compare departure alternatives and forecast revisions, reuse persistent lifecycle/history when available. | Medium |
 | AV-06 | Investigate separately qualified swell/wind-wave components, encounter period, relative direction, predicted motion comfort and actual-vs-forecast context using [motion learning](../specs/vessel-motion-learning.md) and [Digital Twin](yacht-digital-twin-design.md). | Medium–large |
 
-AV-01 is the smallest future end-to-end feasibility slice, not an authorized assignment. Reassess the map host and current shared contracts before work; proceed only after owner selection, after initial VL-01–03 and without displacing higher-priority safety, alarm/audio or pre-season data collection work. Each slice must work in the existing app; avoid speculative full-map weather raster infrastructure.
+AV-01–04 merged; do not rebuild them. Verify actual normal app and retain static fallback, source limitations and accessibility. Select AV-05–06 only as justified by ROADMAP and owner direction; no speculative full-map raster infrastructure.
 
 ## 9. Assessment
 
-Technical feasibility and likely user value: high, subject to the sparse forecast coverage and performance qualifications above. Initial complexity: moderate. Data available for basic wind/wave rendering: high. Additional provider requests/hardware: not expected for the initial supported corridor; not a guarantee. The study is a concept, not an implemented or tested feature. No commitments to delivery dates, live provider expansion, operational navigation, vessel control, changes to deterministic alarms, or prediction of individual physical waves.
+Technical feasibility and likely user value: high, subject to the sparse forecast coverage and performance qualifications above. Initial complexity: moderate. Data available for basic wind/wave rendering: high. Additional provider requests/hardware: not expected for the initial supported corridor; not a guarantee. The assessment above is the original concept assessment, not current runtime evidence; AV-01–04 are merged source, not validated onboard. No commitments to delivery dates, live provider expansion, operational navigation, vessel control, changes to deterministic alarms, or prediction of individual physical waves.
