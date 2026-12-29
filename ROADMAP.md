@@ -1,5 +1,7 @@
 # Roadmap
 
+**Proposed 29 December 2026 transition (PR #86, pending owner acceptance):** [From UX research to the existing product](docs/ux/INTEGRATION-PLAN.md). Preserve the A–C research and four reviews, then deliver predominantly deterministic contextual assistance incrementally in the existing app. The 28 December queue below needs status reconciliation for merged WC/VL work; do not reimplement it. Proposed next order: verify the normal app and resolve actual residuals, introduce a small contextual Home slice, share existing passage/decision state, extend qualified analytical corroboration and anchor/resource outlooks. Protect independent alarms, commissioning and recorder readiness. No change to existing task authorization, dates or safety boundaries pending acceptance.
+
 **Voyage Lifecycle Management (28 December 2026, owner-approved design):** [canonical specification](docs/features/voyage-lifecycle-management.md). P1 cross-pillar enabler: save candidate passages, explicitly activate one persistent execution and share confirmed route intent with Watchkeeper, First Mate, Weather, Vessel and recorder. Prioritize VL-01–03 early in existing Voyage integration after the current selected slice, before active-route reassessment; VL-04–06 add progress, revisions and debrief. No new delivery dates, assignment or operational authorization.
 
 ## Current delivery sequence — 28 December 2026
