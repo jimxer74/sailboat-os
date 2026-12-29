@@ -40,3 +40,6 @@ Progress should be framed as geographic/strategic context rather than percent co
 
 ## Replenishment as an opportunity criterion (UX-02.3)
 A suitable candidate passage may combine strategic progress with replenishing freshwater. Compare local refill, combined passage/stop and waiting against actual reserve and qualified conditions; do not assume water availability from marina presence or let strategic progress override reserve or safety. See [freshwater autonomy](freshwater-autonomy.md).
+
+## Resource-aware strategic opportunities
+See [fuel autonomy](fuel-autonomy.md) and [freshwater autonomy](freshwater-autonomy.md). Resource availability can influence destination discovery and route alternatives, including motoring strategy. Never interpret strategic timing as authority to consume reserve, override hard limits, or silently change confirmed passage preferences.
