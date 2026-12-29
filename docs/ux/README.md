@@ -54,3 +54,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-05.3 anchoring, settling and changing exposure](scenarios/anchoring-settlement-and-convective-risk.md): iterative anchoring, intended vs actual spatial arrangement, environmental protection, Kastos thunderstorm and response readiness. Discovery only.
 
 - [UX-06A conceptual knowledge landscape](CONCEPTUAL-KNOWLEDGE-LANDSCAPE.md): first-cycle cross-context concept consolidation, semantic distinctions, relationship vocabulary, narrative traceability and bridge to intelligence exploration; no feature or architecture selection.
+
+- [UX-06B nature of the intelligence](INTELLIGENCE-EXPLORATION.md): competing human/deterministic/AI assistance, authored research probes, falsifiable hypotheses and proposed evaluation; no architecture or implementation approval.
