@@ -24,3 +24,6 @@ For the agreed reference scenario, use the same inputs and verify:
 - Preview, back, reload and context changes do not silently commit or erase decisions. Verify explicit transitions.
 - On phone and desktop: no clipping/overflow; focus and interaction predictable; text readable; no reliance on color.
 - Compare screenshots/behavior with reference commit; explain meaningful deviations. Code tests + real existing app experience. Targets (not measured): <30 s to orient or compare normal passage, almost no repeated inputs.
+
+## Flexible content within a stable experience
+An approved interaction pattern can permit several valid optional proposals or no proposal for the same context. Preserve stable navigation, visible material concerns, evidence access, factual consistency and authority boundaries; do not make exact optional AI wording or ranking an acceptance criterion unless the specific behavior is explicitly required. UX examples are exploration probes until a slice is explicitly chosen for implementation. See [integrated anchor exploration](scenarios/anchor-synthesis.md).
