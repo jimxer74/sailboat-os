@@ -1,5 +1,7 @@
 # Self-learning vessel motion and comfort model
 
+**29 December 2026 alignment:** E10 acquisition readiness remains protected before sailing; prioritize collecting qualified time-aligned actual observations, configuration, intended/actual decisions and forecast evidence. Synthetic scenarios can exercise recorder/replay and UI but are not training/validation evidence for actual vessel behavior. Distinguish low-rate context from qualified high-rate motion paths. Empirical learning and motion comfort calibration are later evidence-dependent research, not a prerequisite for the new UI and never an automatic safety-limit adjustment.
+
 Status: Future capability specification — owner-requested 2026-12-21. Documentation only; not authorization to start implementation or interrupt current UI integration.
 
 ## Current implementation and gap — 22 December 2026

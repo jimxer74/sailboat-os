@@ -1,5 +1,7 @@
 # Watchkeeper phase 1: evidence and replay
 
+**Historical phase record — 29 Dec alignment:** retain the implemented technical/evidence contract and earlier test records. Later Watchkeeper validity, timeline, reported-action and simulated passage integration are in main; use the [current feature status](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) and [roadmap](../../ROADMAP.md) for present maturity/order. Earlier phase gates, UI controls and delivery instructions below describe their original slice, not current assignments. No safety authorization changed.
+
 **Design · 13 December 2026 · Replay is implemented in `apps/web/src/watchkeeper-evidence.ts`. No screen and no alarm change.**
 
 **Status:** implemented and passing. Phase 2 builds on this record in [watchkeeper-phase2.md](watchkeeper-phase2.md).

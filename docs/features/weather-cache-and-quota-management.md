@@ -1,6 +1,6 @@
 # Weather caching and quota management
 
-**28 December 2026 · P0 development usability / shared E08 enabler · Owner-selected next task for Codex.** Implement WC-01 first in the existing Windows playback application, then proceed through the remaining bounded slices only as selected. Do not interrupt an existing task or overwrite another agent's work. No new provider, subscription, payment, operational authorization, additional live qualification probe, or relaxation of existing provider limits.
+**Current status — 29 December 2026:** WC-01–04 (#78), WC-05 (#83) and Docker endpoint fix (#84) merged. Retain the qualification, consent, cache coherence and quota contracts below. Physical phone and owner verification remain; WC-06 later if justified. No new provider, subscription, payment, operational authorization, additional live qualification probe or relaxation of existing provider limits. ROADMAP alone prioritizes residual work.
 
 ## 1. Problem and objective
 
@@ -8,7 +8,7 @@ Owner encountered: "Weather limit reached. Try again after 2026-12-28T18:15:22.8
 
 Goal: plan and compare multiple passages, departure times and settings using previously acquired, still-valid weather instead of repeatedly consuming quota for overlapping geography. Retain several weather snapshots, show cost/coverage before a download, fetch only genuinely necessary compatible data when supported, and support offline planning. Never trade data integrity for a higher cache hit rate.
 
-## 2. Current baseline and source contracts
+## 2. Historical pre-WC baseline and retained source contracts
 
 Static review at [b2b65d2](https://github.com/jimxer74/sailboat-os/tree/b2b65d2f3cd21b5b8348d1c9c7a4416b08d169c2).
 
@@ -67,14 +67,14 @@ WC-03 may refine reservation versus transport accounting with reviewed conservat
 
 | ID | Priority / deliverable | Acceptance |
 | --- | --- | --- |
-| WC-01 | P0, **Codex next**: bounded persistent multi-route cache in normal Windows planner, cache-first exact compatible hits before reserve, preserve existing explicit fresh download and comparison refresh, basic visible cache coverage/cost/reason. Reuse exact subset/reorder from one acquisition only if safe adapter feasible. | A→B→A, restart/offline, unchanged route/departure recalculation, zero network and zero debit on hit; corrupt/stale/incompatible miss honest; provider rules unchanged; normal UI and tests. |
+| WC-01 | Merged #78; original requirements: bounded persistent multi-route cache in normal Windows planner, cache-first exact compatible hits before reserve, preserve existing explicit fresh download and comparison refresh, basic visible cache coverage/cost/reason. Reuse exact subset/reorder from one acquisition only if safe adapter feasible. | A→B→A, restart/offline, unchanged route/departure recalculation, zero network and zero debit on hit; corrupt/stale/incompatible miss honest; provider rules unchanged; normal UI and tests. |
 | WC-02 | P1: indexed geographic point/layer reuse and missing-only acquisition where coherent evidence permits, reviewed provenance contract. | Overlapping A/B routes reduce requested units for eligible cases; unknown/mismatched model runs fail closed or full coherent refresh with consent; no lost gust/period/ensemble provenance. |
 | WC-03 | P1: read-only per-window quota and quote, local/provider distinction, conservative transport-aware accounting and multi-tab serialization. | Binding limit and local retry displayed; no debit on quote; denied request sends nothing; no refund of uncertain transport; existing backoff and restart persistence. |
 | WC-04 | P2: share cache/history references with VL-05, proactive weather and AV-01–06; bounded retention and offline replay. | Original revisions remain available or explicitly unavailable; no duplicate acquisition, automatic polling or operational activation. |
 | WC-05 | P0, owner-selected 28 December ([#82](https://github.com/jimxer74/sailboat-os/issues/82)): one shared weather service and cache on the laptop, used by the laptop and paired phones. See section 9. | One download serves both; identical snapshot IDs and results; zero provider calls on reuse; unpaired devices see nothing. |
 | WC-06 | Later: regional forecast packages and alternative provider/entitlement research. | Separately approved source/license/format/coverage/budget and bench evidence. No new subscription now. |
 
-WC-01 is the immediate bounded product task, not authorization for the whole table in one PR. Inspect local status, open PRs and worktrees first; AV-01–04 PR #76 is open at review and may touch forecast display/adapter paths. Coordinate non-overlap, finish existing selected work safely, preserve changes, integrate in normal Windows app. Resume lifecycle sequence after WC-01 and reassess WC-02/03 priority based on observed savings. Do not introduce a separate preview, broad refactor or new service.
+WC-01–05 are merged source; the table retains requirements for verification, not a dispatch queue. Preserve current provider restrictions, no rate-limit bypass or duplicate downloader. Check actual app, cache hits, quota accounting, migration and physical phone pairing before promoting maturity. The new contextual UI must reuse shared weather rather than create a separate cache.
 
 ## 8. Required validation and success measures
 
@@ -98,6 +98,6 @@ Windows playback only. The web server ([weather-service.mjs](../../scripts/weath
 - **Migration:** the quota ledger, cooldown and usage files are the same files. Forecasts saved earlier in a browser are not uploaded, because the server cannot tell how they were obtained; they stay in that browser, the planner says so, and they expire within six hours. Saved passages are unchanged and still belong to one browser.
 - **Old app copies:** a cached laptop page gets 410 from the retired `/weather-budget` and disables downloads. A phone page cached before this version still has the ordinary downloader until it reloads.
 
-**Limits.** On plain `http://` a device on the same Wi-Fi able to intercept traffic could copy a phone's key; use the `https://` address ([phone.md](../phone.md)) where that matters. `npm run local -- --weather` keeps its own browser downloader (E06). Other pages outside this workflow (Ionian forecast card, stays, legacy planner) still download in the browser as before and are not counted here.
+**Limits.** On plain `http://` a device on the same Wi-Fi able to intercept traffic could copy a phone's key; use the `https://` address ([phone.md](../phone.md)) where that matters. `npm run local -- --weather` keeps its own browser downloader (E06). Other pages outside this workflow may use separate browser downloads; verify actual current consumers before expanding shared cache. Legacy planner entries were retired in #81. No additional downloads authorized.
 
 **Rollback.** Stop the app, check out the previous version and start it. The ledger, cooldown and usage continue unchanged. The earlier version ignores `data/voyage-weather/` and `data/voyage-weather-devices.json`. Never delete `desktop-weather-budget.json`.

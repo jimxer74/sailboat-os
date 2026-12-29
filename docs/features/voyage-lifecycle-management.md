@@ -2,11 +2,13 @@
 
 **Owner-approved design · 28 December 2026 · P1 shared product enabler.** Documentation and roadmap approval only; not an agent assignment, implementation acceptance, provider authorization or operational release. Follow [AGENTS.md](../../AGENTS.md), [DELIVERY.md](../../DELIVERY.md) and [SAFETY.md](../../SAFETY.md).
 
+**Current maturity (29 Dec):** VL-01 (#77) and VL-02–06 (#85) merged; see [as built](#as-built-vl-02-to-vl-06-28-december-2026-awaiting-owner-test). Browser-local storage and simulated-only tracking; shared persistence, device consistency and broader consumption remain. The next version may selectively reuse lifecycle logic and semantics; no legacy record migration, runtime integration or state synchronization required. Physical situation is distinct from selected/active intention; maintain coherent authority within the new version. No automatic activation. ROADMAP determines next task.
+
 ## 1. Purpose and current gap
 
 Close the loop from planning a potential passage to monitoring its execution and learning from the outcome. The skipper can plan several routes in advance, save selected alternatives, retrieve them later, explicitly start a passage and let Watchkeeper assess developments against the skipper's confirmed intentions. Voyage Intelligence evaluates alternatives; the skipper decides and executes.
 
-Static review at [30d4459](https://github.com/jimxer74/sailboat-os/tree/30d44592b91100dd5d957f79989b1dd6c4f12298): supported MapLibre calculates and selects alternatives and reuses cached weather, but no durable saved-plan library or explicit activation/shared active-passage contract was found in the reviewed planner and Watchkeeper entry points. The legacy demo's “Active passage” summary describes a planning result, not a confirmed operational lifecycle. [Rolling routing](voyage-rolling.md) is an engine foundation; [PR #33](https://github.com/jimxer74/sailboat-os/pull/33) is unmerged and has material review findings. This design does not assert runtime verification or that every feature below exists.
+Historical pre-implementation review at [30d4459](https://github.com/jimxer74/sailboat-os/tree/30d44592b91100dd5d957f79989b1dd6c4f12298): supported MapLibre calculates and selects alternatives and reuses cached weather, but no durable saved-plan library or explicit activation/shared active-passage contract was found in the reviewed planner and Watchkeeper entry points. The legacy demo's “Active passage” summary describes a planning result, not a confirmed operational lifecycle. [Rolling routing](voyage-rolling.md) is an engine foundation; [PR #33](https://github.com/jimxer74/sailboat-os/pull/33) was then unmerged; now closed with integrated bounded replacements (#66/#70/#71/#85). This design does not assert runtime verification or that every feature below exists.
 
 ## 2. Skipper workflow
 
@@ -67,7 +69,7 @@ Desktop playback and operational contexts must be isolated by actual storage/run
 
 Progress starts with deterministic position-to-route matching on reviewed geometry, explicit thresholds and quality; no automatic waypoint advancement through ambiguous crossings or gaps. Distinguish intended route deviation from actual navigational hazard and avoid steering advice based solely on cross-track error. Use existing rolling routing for supported remaining segments, preserving unknown horizons. Reassessment must validate comparability, stable series/revision chronology, actual route and assumption binding, stress-only changes, persistent breaches and bounded inputs before allocation (see [#33 independent review](https://github.com/jimxer74/sailboat-os/pull/33#issuecomment-7882865917)). Do not extend gust qualification or background acquisition by implementing lifecycle management.
 
-## 7. P1 roadmap — small end-to-end slices
+## 7. Original P1 slice requirements — VL-01–06 merged, verify residuals
 
 | Slice | Deliverable and completion check |
 | --- | --- |
@@ -82,7 +84,7 @@ Prioritize VL-01–03 early in existing Voyage integration, after the current se
 
 ## 8. Acceptance and exclusions
 
-Minimum integrated scenario: save two distinct candidate routes in MapLibre; restart offline; reopen one, explicitly activate it with visible expired forecast status, open Watchkeeper and see the same execution/revision; simulate progress, missing GPS and material plan changes; verify unrelated independent alarms unchanged; switch only after explicit confirmation; finish and preserve original and revised history. Verify cancellation, unsupported data, failed persistence and concurrent changes; no vessel commands or network requests caused merely by save/reopen/activate. Report actual Windows app evidence separately from fixtures and automated tests.
+Original v0.1 integrated acceptance scenario (reference; adapt only relevant checks for next-version use): save two distinct candidate routes in MapLibre; restart offline; reopen one, explicitly activate it with visible expired forecast status, open Watchkeeper and see the same execution/revision; simulate progress, missing GPS and material plan changes; verify unrelated independent alarms unchanged; switch only after explicit confirmation; finish and preserve original and revised history. Verify cancellation, unsupported data, failed persistence and concurrent changes; no vessel commands or network requests caused merely by save/reopen/activate. Report actual Windows app evidence separately from fixtures and automated tests.
 
 Advisory only. No chartplotter route push, autopilot control, autonomous navigation, automatic physical actions, automatic activation/diversion, unattended watch or operational notifications. Activation is not a safety clearance; no “all clear” inferred from positive margins or silence. Qualified provider restrictions, independent alarms, proper lookout, independent navigation equipment, existing safety/release requirements and owner authority remain unchanged.
 

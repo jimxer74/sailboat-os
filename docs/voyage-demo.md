@@ -1,5 +1,7 @@
 # Preveza to Corfu on the Windows bench
 
+**Historical v0.1 demo:** the walkthrough below describes the original retired demo and SVG wizard. Both old routes now redirect to MapLibre (#81); these instructions are not current UI instructions. Preserve as reference only; the new version uses its own [scenario simulation](features/simulation-and-validation.md).
+
 ## Plan a passage
 
 This walkthrough covers the bench at `#voyage/demo`. The [new wizard](features/voyage-wizard.md) uses `#voyage/new`. See the [engine contract](features/voyage-corridor-contract.md) for the waypoint and geometry APIs.

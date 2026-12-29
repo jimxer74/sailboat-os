@@ -4,7 +4,7 @@
 
 Engine handover for the voyage wizard · 14 December 2026
 
-The [rolling planner](../../apps/web/src/voyage-rolling.ts) is an advisory engine API. See [current Voyage implementation status](voyage-implementation-status.md) for the supported MapLibre workflow and distinction between this engine foundation and unmerged continuous reassessment work. The wizard still needs controls, freshness indicators and map rendering. No service starts a timer or fetches position or weather in the background.
+The [rolling planner](../../apps/web/src/voyage-rolling.ts) is an advisory engine API. See [current Voyage implementation status](voyage-implementation-status.md) for the supported MapLibre workflow and distinction between this engine foundation and the remaining continuous reassessment gap. The #85 simulated active-passage manual forecast/revision check is integrated, but not a continuous rolling monitor. The historical handover below is retained for engine semantics, not an instruction to rebuild merged UI. No service starts a timer or fetches position or weather in the background.
 
 Use [explainStage](voyage-recommendation.md) for a skipper brief that keeps any remaining weather-unknown passage separate from the assessed track.
 

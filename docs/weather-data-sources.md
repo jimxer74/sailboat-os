@@ -1,6 +1,6 @@
 # Marine weather models and data sources
 
-**Current engineering priority (28 December 2026):** [Weather caching and quota management](features/weather-cache-and-quota-management.md) specifies cache-first reuse, coherent acquisition, local quota visibility and safe accounting. Provider limits and entitlement remain unchanged; WC-01 selected for Codex next.
+**29 December 2026 status:** [Weather caching and quota management](features/weather-cache-and-quota-management.md) WC-01–05 merged in v0.1. Retain cache coherence, quota, provider and entitlement requirements when reusing relevant code; no new acquisition authorization. ROADMAP determines next-version priorities; the dated Codex assignment is superseded.
 
 **Status: historical provider research (13 December 2026); partial point-source implementation exists.** Current runtime and authorization are described in [Voyage implementation status](features/voyage-implementation-status.md). Provider facts below were recorded at the research date, not newly verified; broader gridded sources remain proposals.
 

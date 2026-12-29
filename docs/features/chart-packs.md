@@ -1,6 +1,6 @@
 # Chart packs — coverage, build, and download
 
-Status: **phase 2 — install hardening** (2026-12-16). Owner: Grok Build (planning UX / Map).
+Status: **v0.1 chart-pack reference** (2026-12-16). Earlier agent assignment superseded; reuse selectively when the new experience needs it. ROADMAP sets current priorities.
 Related: [voyage-wizard-maplibre-migration.md](voyage-wizard-maplibre-migration.md), README “Chart packs”.
 
 ## Today

@@ -34,3 +34,45 @@ Purpose: keep current specifications accurate without rewriting historical exper
 - D01 completed: active governance links in ROADMAP, VISION and DEVELOPMENT_PLAN now point to AGENTS/DELIVERY/SAFETY; historical evidence and commissioning dates retained. Commits [ded826d](https://github.com/jimxer74/sailboat-os/commit/ded826d0eaee6604cc2be30554f2797a3e9caa39), [c641a80](https://github.com/jimxer74/sailboat-os/commit/c641a80738a6e8914f475e477e86be3a427abf2b), [96adccd](https://github.com/jimxer74/sailboat-os/commit/96adccd7aa2550b5d5530d2797bfba21e8852500). Read-back checked relevant text and links; no runtime tests for doc-only changes.
 
 No application code was changed by the review. Initial audit was static and targeted, not exhaustive; no tests or Windows runtime were executed. Priority order for documentation is independent of engineering dispatch.
+
+## 29 December 2026 — T0 contextual product transition (open)
+
+Owner requires a clean-slate contextual UI alongside the intact existing UI, UI-led delivery with concept/spec support, and rigorous alignment of the active documentation. See [integration plan](ux/INTEGRATION-PLAN.md). Earlier D01–D08 completion is historical; it does not establish consistency after new research and merges. No second documentation backlog or new governance. Reconcile against current main and owner direction before finalizing #86 and dispatching new work.
+
+| Group | Resolve | Status |
+| --- | --- | --- |
+| D09 — direction and workflow | VISION, AGENTS, DELIVERY, ROADMAP, README, DEVELOPMENT_PLAN: clean-slate UI in same app, deterministic-first, complementary instruments, UI-led, real-world learning, retain existing safety authority. Remove/label stale priorities and dated capacity notes. | Targeted final alignment complete; pending integration |
+| D10 — implementation maturity | Reconcile ROADMAP and engineering backlog with merged WC/VL/AV/Watchkeeper/cleanup/audio work and actual remaining verification; revise current feature status documents (including weather cache and Voyage lifecycle). Distinguish code/CI/Windows/onboard evidence. | Source maturity reconciled; relevant reuse qualification in T2 only |
+| D11 — active contract alignment | ARCHITECTURE, Voyage, Watchkeeper, First Mate, Twin, Proactive Weather, Risk, recorder, motion, audio and related active specs: reuse shared contracts, physical state vs intent, evidence/decision semantics, attention and independent alarms, new UI vs existing tools. Consolidate conflicting responsibilities; correct known vessel fact contradiction separately with source/schema/consumer verification. Preserve historical safety and provider requirements. | Targeted active contracts aligned; watermaker discrepancy flagged for new-version configuration |
+| D12 — research and final consistency | UX index and relevant reference docs: label exploratory vs selected, preserve frozen R1 and four reviews, link current direction. Check entry points, links, stale references and materially conflicting instructions from the perspective of a new coding agent. Identify any unresolved ambiguity explicitly. Finalize #86 only after owner-approved reconciliation; no automatic merge. | Targeted entry-point/legacy consistency checks complete; historical whole-repository audit not claimed |
+
+Use a compact changed-document crosswalk (retained / updated / superseded / historical) in the reconciliation result, not a new permanent duplicate catalog. Existing technical safety contracts remain authoritative. Do not claim all documents reviewed until checked; no code or operational release implied.
+
+D09/D11 also include richer simulation as an enabling part of UI-led development. Reconcile [simulation specification](features/simulation-and-validation.md), existing playback/bench documentation and current roadmap; distinguish scenario authorship from reproducible execution and synthetic from measured data. Owner authorizes starting T0 documentation reconciliation; no product changes or automatic merge.
+
+### T0 first-pass result — 29 December 2026
+
+Owner authorized this task. Changes remain on PR #86; main baseline `fac7a4843874c193f915a64a539d1cb0d54a2c23` was read back and merged PR metadata checked.
+
+| Disposition | Scope |
+| --- | --- |
+| Updated | VISION, ROADMAP (one current T0–T6 queue), AGENTS, DELIVERY, README, ARCHITECTURE, technical architecture and development schedule; engineering backlog; Voyage lifecycle/cache/status/animation/MapLibre/rolling, Watchkeeper and audio, First Mate, Digital Twin, Weather, Risk, recorder, motion and simulation specs. |
+| Superseded | 28 Dec next-task/capacity queue, old planner support claims, pre-merge status, duplicate initial Operational Intelligence contract, additive-Home proposal. Original material retained in Git history or explicitly historical sections. |
+| Historical/research | UX corpus, prototype references, design journal, strategic opportunity ranking, earlier Watchkeeper phases, 13 Dec bench record. Preserve tested technical contracts and original reports. |
+| Retained | SAFETY, provider and issue-specific restrictions, original four independent reports, original app, boat configuration, protected commissioning dates. |
+
+Read-back checks: PR changed-file list contained only Markdown and offline UX reference HTML; SAFETY and HR38 JSON blobs match main; all four archived review blobs match original hashes. No tests, actual Windows/phone verification, new source or operational changes performed. The richer scenario simulation is proposed, not implemented. Main and PR are unmerged. Some historical documents remain outside the targeted read-through; the complete link and contradictory-instruction audit is not yet established. Resolve known HR38 watermaker discrepancy in separate code/config task; current owner report supersedes the earlier prose, do not credit production from stale config. Before declaring T0 complete, perform final consistency/PR-diff review, resolve or explicitly delimit remaining material ambiguities, and obtain merge authorization. No additional study or governance gate.
+
+### Latest owner clarification — v0.1 as reference
+
+**Latest owner clarification — v0.1 reference baseline:** leave the existing implementation as-is. The new contextual version and richer simulation do not need integration with v0.1 UI, services, workflows or state. Selectively reuse useful code/contracts/tests. No legacy migration, parity or completion prerequisite; qualify reused components and preserve independent safety requirements. Use the existing repository and normal Windows development workflow; next-version entry/build structure remains an implementation decision.
+
+D09–D12 final consistency review must remove any remaining obligation to integrate with, complete or retrofit v0.1; older source-status records remain evidence. T1 is targeted reuse preparation within T2, not a legacy verification project. No source changes or merge.
+
+### T0 final targeted reconciliation — 29 December 2026
+
+The current direction is now consistently expressed in the canonical entry points: v0.1 is preserved as a concept demonstrator/codebase; T2 is the first development goal, with T1 only the reuse preparation needed for that slice. The new contextual version and richer simulation do not need legacy integration, migration, common runtime, state synchronization, feature parity or old-app/phone verification. Normal Windows development workflow remains, with new-version entry/build choice deferred. UI-led deterministic intelligence and independent safety constraints remain.
+
+Final pass removed remaining conflicting launch instructions, old E01 verification prerequisite, dated chart/weather assignments, and mandatory legacy acceptance scenarios. Marked product concept, retired demo, service/release instructions and regional/chart references as historical/v0.1. Updated UX entry point and feature notes; R1 frozen evidence stays unchanged. Checked nine central entry documents for relative file targets: 99 unique paths, 70 present in the PR changed-path inventory, 29 additional targets fetched successfully. This was a file-target check, not an exhaustive heading-anchor/external-link or whole-repository prose audit. Earlier research/history remains non-authoritative; if a material contradiction is found in a reused contract, resolve it in the selected slice before proceeding. No live/runtime/phone tests or new feature code. The known watermaker discrepancy remains explicitly unresolved in v0.1 JSON; qualify the new-version configuration rather than repair legacy as a prerequisite.
+
+T0 document work is ready for final PR integration subject to repository checks and owner merge authorization. Do not introduce another general audit or peer-review gate. The next practical task is [T2 + SIM-1](ux/INTEGRATION-PLAN.md#5-proposed-delivery-order--small-end-to-end-slices). No implementation dispatch, production changes, operational authority or new provider access approved by this result.

@@ -1,6 +1,6 @@
 # Audible alarms and conversational voice assistant
 
-22 December 2026 — Target design with partial browser alarm audio already implemented; documentation only, not implementation authorization.
+29 December 2026 — Target design, with browser alarm audio and independent local tone slice E05-A (#79) merged. No actual current owner or onboard output qualification established here. Documentation only.
 
 Related: [Intelligent First Mate](intelligent-first-mate-design.md), [Operational Intelligence](operational-intelligence.md), [Risk, Resilience and Emergency Intelligence](risk-resilience-emergency-intelligence.md), [Watchkeeper](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), [Watchkeeper human interface and attention management](watchkeeper-human-interface.md).
 
@@ -9,7 +9,9 @@ Enable hands-free interaction with SailboatOS from the cockpit or cabin, reduce 
 
 ## Current implementation versus target
 
-At reviewed revision [0105287](https://github.com/jimxer74/sailboat-os/tree/0105287bbd96b801d4d84a606e6e3c385f2598a9), [alarm-sound.ts](../../apps/web/src/alarm-sound.ts) implements an optional browser sound/vibration path: disabled initially, requires a user gesture to unlock audio, and announces newly seen unacknowledged alarm IDs once per episode. The app calls it during rendering. It is a useful convenience feature, not evidence of a reliable independent local audible alarm system; browser lifecycle, output health, priority/escalation and audibility still need verification. The local deterministic alarm evaluation service remains independent. Basic spoken advisories, conversational voice and the target audio-priority path below are not established by this implementation. See [engineering backlog E05/E07/E12](../engineering-reconciliation-backlog.md). Existing source/tests were inspected, not executed or verified on Windows for this reconciliation.
+Historical browser baseline at reviewed revision [0105287](https://github.com/jimxer74/sailboat-os/tree/0105287bbd96b801d4d84a606e6e3c385f2598a9), [alarm-sound.ts](../../apps/web/src/alarm-sound.ts) implements an optional browser sound/vibration path: disabled initially, requires a user gesture to unlock audio, and announces newly seen unacknowledged alarm IDs once per episode. The app calls it during rendering. It is a useful convenience feature, not evidence of a reliable independent local audible alarm system; browser lifecycle, output health, priority/escalation and audibility still need verification. The local deterministic alarm evaluation service remains independent. Basic spoken advisories, conversational voice and the target audio-priority path below are not established by this implementation. See [engineering backlog E05/E07/E12](../engineering-reconciliation-backlog.md). Existing source/tests were inspected, not executed or verified on Windows for this reconciliation.
+
+**Current source update:** #79 adds local computer alarm tones without a browser. Preserve this independent path in both UIs; verify output availability, actual audibility, failure and fallback. Spoken advisories and conversational mode remain later slices; no LLM required for tones.
 
 This document owns audio delivery, speech and privacy requirements; the human-interface specification owns decision timeline, proposal lifecycle and attention policy. Use the same structured advisory records, urgency and validity across both; no duplicate notification engine.
 
@@ -34,4 +36,4 @@ Offline-first local operation on the onboard computer; optional internet service
 ## Acceptance and validation
 Use deterministic event replay and supervised tests in existing Windows development environment before onboard qualification. Verify alarm output when LLM is slow, crashed or speaking, concurrent alarms and device failure; confirm visual alarm independence, priority and acknowledgement behavior. Verify offline questions and responses, source freshness and missing-data handling, interruption, privacy settings and no vessel writes. Test intelligibility under wind, engine and wave noise, microphone feedback, false activation, gloves, power consumption, resource contention, and measured end-to-end latency. Establish hardware-specific acceptance thresholds before operational activation. Voice is supplementary and not a substitute for lookout or certified alarms.
 
-Status: browser convenience alarm audio exists; independent audible path, early spoken advisories and conversational mode remain engineering backlog items. No new development authorized by this specification. Preserve existing integration and regression-fix priorities.
+Status: browser convenience audio and E05-A local independent tones are merged. Verification, dependable device/fallback coverage, early spoken advisories and conversational mode remain engineering backlog items. No new development authorized by this specification. Preserve existing integration and regression-fix priorities.

@@ -1,6 +1,8 @@
 # SailboatOS — technical reference links
 
-Read only the relevant reference when needed. Existing accepted technical contracts remain; drafts do not authorize development.
+**Simulation boundary:** [Simulation and validation](docs/features/simulation-and-validation.md) defines reusable scenarios, separate qualification/execution and isolated observations/forecasts. Optional LLM authorship is untrusted declarative input; no direct product or vessel writes. Preserve v0.1 and its fixed regression unchanged; evolve richer simulation only for useful new-version UI-led slices. No legacy simulator hookup; reuse selected code as appropriate. Independent alarms remain independent.
+
+Read only the relevant reference when needed. Existing accepted technical contracts remain; drafts do not authorize development. The 29 Dec clean-slate contextual presentation direction is prepared in PR #86; see [integration plan](docs/ux/INTEGRATION-PLAN.md). Preserve the v0.1 implementation and specialist workflows as-is. Build the next contextual version independently, reusing suitable data/analytical contracts and code below when beneficial. No requirement to share runtime, state or navigation with v0.1, or to migrate legacy records. Maintain a coherent state authority inside the new version, avoid needless reimplementation and isolate simulation from actual vessel data. Physical state and selected/active intention remain distinct. The exact route/component boundaries are implementation choices for the first UI-led slice; shared data or safety changes retain focused review. No change to existing provider/release restrictions.
 
 - [Vision](VISION.md), [roadmap](ROADMAP.md), [development plan](docs/DEVELOPMENT_PLAN.md)
 - [Technical architecture](docs/architecture.md)
@@ -12,7 +14,7 @@ Read only the relevant reference when needed. Existing accepted technical contra
 
 ## Shared intelligence architecture — 22 December 2026
 
-This is the logical responsibility map for incremental development, not a deployed service inventory, mandatory package layout or authorization to implement. Follow the [prioritized engineering backlog](docs/engineering-reconciliation-backlog.md), starting with existing Voyage verification, then Watchkeeper corrections and the shared decision timeline. Reuse the TypeScript/Signal K foundation and extract common contracts when a useful slice needs them; avoid a platform rewrite, duplicate databases, message brokers and parallel agent streams.
+This is the logical responsibility map for incremental development, not a deployed service inventory, mandatory package layout or authorization to implement. Follow the [prioritized engineering backlog](docs/engineering-reconciliation-backlog.md), using the current reconciled priorities rather than older sequence prose. Existing Voyage verification, Watchkeeper corrections and shared decision continuity remain relevant; contextual UI is an incremental second consumer of existing capabilities. Reuse the TypeScript/Signal K foundation and extract common contracts when a useful slice needs them; avoid a platform rewrite, duplicate databases, message brokers and parallel agent streams.
 
 | Concern | Authoritative logical responsibility | Reuse / maturity |
 | --- | --- | --- |

@@ -1,5 +1,7 @@
 # Risk, Resilience and Emergency Intelligence (RREI)
 
+**29 December 2026 alignment:** Risk and resilience remain cross-cutting, not a separate mandatory UX workflow. Concise relevant context can lead to approved independent procedures and specialist evidence; never hide mandatory warnings or make emergency reference access depend on context inference, internet or AI. Early deterministic capability/decision support and later bounded reasoning are distinct. All procedure and safety review requirements below remain; scenario generation may exercise fictional faults but cannot generate approved emergency procedures. Use ROADMAP for actual task order.
+
 **Status: proposed cross-cutting safety management design, 17 December 2026.** This is a design for decision support, not a certified safety management system, approved operational handbook, permission to sail, hardware design or authorization for physical control. Every actual emergency procedure requires vessel-specific verification and competent review before operational use.
 
 Parents: [VISION](../../VISION.md), [ROADMAP](../../ROADMAP.md), [Intelligent First Mate](intelligent-first-mate-design.md), [Yacht Digital Twin](yacht-digital-twin-design.md), [Operational Intelligence](operational-intelligence.md). Baseline reviewed at [f941dd5](https://github.com/jimxer74/sailboat-os/tree/f941dd5c67e98ec72af6db6868bfba4d1b8e543a). No ownership or date changes.

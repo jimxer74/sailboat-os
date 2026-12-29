@@ -1,8 +1,10 @@
 # Operational Intelligence Engine — initial feature design
 
+**Status clarification — 29 December 2026:** Retained initial design/history; [Intelligent First Mate](intelligent-first-mate-design.md) is the consolidated functional proposal, VISION/ROADMAP and [integration direction](../ux/INTEGRATION-PLAN.md) govern current development. Do not treat the original first-release checklist/phase UI as a second mandatory product design. Adopt relevant behavior through small UI-led slices; no separate operational engine or competing state store presumed.
+
 **Shared context dependency:** use the [Voyage Lifecycle Management](voyage-lifecycle-management.md) execution and plan revision for OperationalContext; selected next intention supports preparation, active execution supports underway tasks and explicit completion supports debrief.
 
-> **Detailed design:** [Intelligent First Mate — product and architectural design](intelligent-first-mate-design.md) expands this initial specification with use cases, novel opportunities, operational state and intent, task scheduling, data requirements, safety, MVP, version roadmap and test matrix. This initial design remains the starting contract; no implementation or ownership is implied.
+> **Detailed design:** [Intelligent First Mate — product and architectural design](intelligent-first-mate-design.md) expands this initial specification with use cases, novel opportunities, operational state and intent, task scheduling, data requirements, safety, MVP, version roadmap and test matrix. This initial design is historical input to the detailed design, not a separate current contract or implementation order.
 
 Status: proposed, 17 December 2026. First detailed design under the [canonical vision](../../VISION.md). No implementation or ownership assignment is implied.
 

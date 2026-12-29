@@ -1,5 +1,7 @@
 # Architecture
 
+**29 December 2026 presentation direction:** The next context-aware version is clean-slate; leave v0.1 as-is and reuse selected code/contracts where useful. No required legacy integration or shared state. Richer [scenario simulation](features/simulation-and-validation.md) targets the new version only; existing fake-boat/Signal K code is a candidate for reuse, not a mandatory transport. Scenario generation is optional and isolated from deterministic execution. See [current direction](../VISION.md), [technical responsibility map](../ARCHITECTURE.md) and ROADMAP. Onboard topology remains proposed; no authority or wiring changes.
+
 Sailboat OS sits beside a Signal K server. Signal K is the data bus. The alarm engine and the phone app are clients of that bus. They do not replace OpenPlotter, and they do not drive the boat.
 
 ## Current foundation and target architecture

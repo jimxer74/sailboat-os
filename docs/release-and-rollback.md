@@ -1,5 +1,7 @@
 # Release and rollback
 
+**Scope:** historical v0.1 bench/release evidence; not a current runtime verification result or mandatory packaging gate. [AGENTS](../AGENTS.md), [DELIVERY](../DELIVERY.md) and [SAFETY](../SAFETY.md) govern current work.
+
 Written 14 December 2026 for the HR38 bench baseline (Windows 11 PC, simulated boat). It covers a reproducible install, playback, how to cut a release, and how to go back to an earlier one.
 
 **Verification.** Everything marked **Verified** was run on 14 December 2026 in a fresh clone of the local repository (so unpushed commits were included), on Node 24.12.0 and npm 11.6.2. Everything marked **Not verified** was written from the repository's scripts and docs and has not been run. The steps here do not command anything on the boat. SailboatOS observes and advises only.

@@ -6,6 +6,8 @@
 
 Companion to the [three-layer Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), [First Mate](intelligent-first-mate-design.md), [Proactive Weather Intelligence](proactive-weather-intelligence.md), [Risk and Emergency Intelligence](risk-resilience-emergency-intelligence.md) and [SAFETY.md](../../SAFETY.md).
 
+**29 Dec alignment:** #74/#75 session-local upcoming list and reported action, #85 simulated passage context, #79 independent tones merged. Existing Watchkeeper stays accessible; the new contextual companion may reuse qualified findings and timeline components without adopting this screen layout. One shared attention/decision policy, direct specialist evidence and unchanged independent alarm path. The sections below specify target behavior, not a mandatory default screen or new agent assignment.
+
 ## 1. Purpose and interaction philosophy
 
 Move from a data-centric instrument dashboard to an attention-centric, decision-centric interface. A competent human first mate does not continuously read instruments aloud: they call attention to meaningful developments, anticipate problems, suggest timely options, explain their evidence and answer questions. SailboatOS should support the human in this manner without pretending to provide a complete watch.
@@ -96,7 +98,7 @@ Treat attention management as a small shared application service or pure policy 
 
 Keep priority/validity/reminder rules testable, bounded and transparent. Stale data withdraws dependent proposals; contradictory/absent inputs are visible and never assumed safe. Rate limiting and correlation apply only to advisory delivery, not independent alarms. On service restart recover valid unresolved decisions or explicitly indicate loss; never replay an obsolete proposal as current. On failure, provide a visible degraded state and preserve instruments and alarms. No command adapters or equipment writes.
 
-## 6. Small vertical MVP in the existing Windows app
+## 6. Original small vertical MVP — candidate reuse requirements
 
 After current integration and verification and the E02–E03 Watchkeeper corrective work, select a single owner-approved end-to-end slice, using existing Watchkeeper observer/advisory cores, Signal K, fixtures, recorder and normal app delivery. No separate Preview, ZIP, new service stack or LLM purchase prerequisite. Start with current-state brief, stable timeline, expandable decision cards, deterministic spoken advisory and touch/text fallback. Use three reproducible simulated scenarios: developing AIS encounter, forecast wind increase after sunset, and competing weather/traffic/energy decisions. Existing test harness and simulated data only; operational boat connections and recipients disconnected. Do not authorize live gust/provider access or vessel release.
 
@@ -112,4 +114,4 @@ Future phases: grounded questions and briefings via local conversational voice; 
 
 ## 7. Priority and open design questions
 
-Owner highlighted timeline and voice as particularly valuable. Treat these as core Watchkeeper UX design priorities, not cosmetic extensions or a separate chatbot. The proposed early advisory Watchkeeper integration remains subject to selection after current Voyage integration. No roadmap date, task dispatch, hardware choice, provider access, implementation or release authorization is implied. Open questions include best audio endpoint and reliable cockpit audibility, how much information fits in a useful glance, reminder/urgency thresholds, and preference for push-to-talk versus other hands-free interaction. Resolve through small practical tests rather than large upfront architecture work.
+Owner highlighted timeline and voice as particularly valuable. Treat these as core Watchkeeper UX design priorities, not cosmetic extensions or a separate chatbot. Remaining work is selected through the current ROADMAP; do not repeat merged timeline slices. No roadmap date, task dispatch, hardware choice, provider access, implementation or release authorization is implied. Open questions include best audio endpoint and reliable cockpit audibility, how much information fits in a useful glance, reminder/urgency thresholds, and preference for push-to-talk versus other hands-free interaction. Resolve through small practical tests rather than large upfront architecture work.

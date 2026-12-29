@@ -1,14 +1,14 @@
 # SailboatOS development schedule
 
-> **28 December 2026 — Voyage lifecycle:** [VL-01–06](features/voyage-lifecycle-management.md) is a P1 shared enabler. Prioritize save/reopen, activation and Watchkeeper context (VL-01–03) early in Voyage integration after the current selected slice, before active-route reassessment. Preserve one-task delivery, May stabilization and June 2027 earliest onboard access.
+> **29 December 2026 — contextual transition:** [ROADMAP](../ROADMAP.md) is the single current delivery sequence; [integration plan](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) guide clean-slate UI-led development of the next version. v0.1 remains a reference/codebase; WC/VL source merged, prior runtime/phone evidence incomplete. No legacy verification, migration or simulator hookup prerequisite. Protect May stabilization and June 2027 earliest onboard access.
 
 > **Strategic direction update (17 December 2026):** See the [canonical vision](../VISION.md) and [strategic roadmap](../ROADMAP.md) for the expanded five-pillar scope. The dated delivery baseline below remains in force: protect bench readiness through May 2027 and onboard work from June at the earliest. New epics are gated, not additional date commitments; agree capacity and ownership before implementing them.
 
-> **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for the next corrective slices after current integration.
+> **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery in the normal Windows development environment. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for candidate residual requirements; select only those relevant to the next version using ROADMAP.
 
 Planning baseline · 13 December 2026
 
-This is the delivery plan for the [canonical product vision](../VISION.md) and [feature backlog](../ROADMAP.md). Dates are planning targets, not promises. The 22 December maturity reconciliation below supersedes outdated assumptions about which prototypes still need building; existing stabilization, commissioning and operational acceptance dates and requirements are unchanged.
+This is the delivery plan for the [canonical product vision](../VISION.md) and [feature backlog](../ROADMAP.md). Dates are planning targets, not promises. The current roadmap/backlog supersede outdated implementation assumptions; existing stabilization, commissioning and operational acceptance dates and requirements are unchanged.
 
 ## Planning assumptions
 
@@ -21,13 +21,13 @@ This is the delivery plan for the [canonical product vision](../VISION.md) and [
 
 ## Intended product outcome
 
-The five pillars in the [canonical vision](../VISION.md) are Voyage (passage alternatives and constraints), Operational / First Mate (preparation and decisions), Watchkeeper (predictive incident prevention and human review), Vessel / Engineer (performance, energy and maintenance), and Cruising & Shore Intelligence (life aboard and coordination). Shared vessel knowledge, data quality, recording and independent deterministic alarms support these pillars. The new Watchkeeper timeline and basic spoken advisories are early product priorities, not autonomous control.
+The five pillars in the [canonical vision](../VISION.md) are Voyage (passage alternatives and constraints), Operational / First Mate (preparation and decisions), Watchkeeper (predictive incident prevention and human review), Vessel / Engineer (performance, energy and maintenance), and Cruising & Shore Intelligence (life aboard and coordination). Shared vessel knowledge, data quality, recording and independent deterministic alarms support these pillars. Watchkeeper timeline and spoken advisories are candidate outcomes; select by the current roadmap, not a second priority list.
 
 The first onboard release provides reliable local instruments, alarms, recording and passage support. The longer-term app adds calibrated advice, a grounded local assistant and validated watch assistance. Supervised steering and bounded autonomy remain separate research milestones in the [Watchkeeper specification](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), with no promised release date.
 
-## Current maturity and remaining sequence — 22 December 2026
+## Historical maturity snapshot — 22 December 2026
 
-The repository review and subsequent documentation reconciliation distinguish code present on main, prior bench/fixture evidence, integrated UI, actual owner verification and qualified onboard use. These are separate states; do not mark a milestone complete just because its code has merged. The current #49 Windows integration verification is still open. No new runtime tests were run for this documentation update.
+The repository review and subsequent documentation reconciliation distinguish code present on main, prior bench/fixture evidence, integrated UI, actual owner verification and qualified onboard use. These are separate states; do not mark a milestone complete just because its code has merged. At that date #49 was open; accepted/closed 27 Dec. This table is historical, not a task list. Current merged status and residuals: [engineering backlog](engineering-reconciliation-backlog.md). No new runtime tests were run for this documentation update.
 
 | Original planning window | Already present or partially implemented | Remaining evidence / work |
 | --- | --- | --- |
@@ -38,14 +38,14 @@ The repository review and subsequent documentation reconciliation distinguish co
 | Pre-season recording | Recorder captures selected paths including low-rate attitude; motion/context and learning specs exist | E10 synchronized sail/environment context and bounded high-rate motion capture if justified; validate storage/rates/sensors before relying on collected data |
 | Later intelligence | First Mate, Digital Twin, proactive weather, emergency intelligence and conversational voice specified; some shared foundations exist | Incremental E08/E09/E11/E12 and strategic epics; no assumed onboard readiness, complete twin or autonomy |
 
-**Order of remaining development:** finish #49/E01 before new features. Then select E02–E03 Watchkeeper corrective work, followed by E04–E05 independent alarm/audio coverage and E07 timeline/spoken-advisory work in small slices; E06 Voyage consolidation is taken when needed for integration, not an automatic rewrite. E08–E09 forecast history and vessel/sail-state contracts support deeper predictive advice. Use fixture inputs for early timeline UX rather than waiting for full live forecast monitoring or a local LLM. Plan E10 early enough to collect useful 2027 sailing data, subject to sensor and capacity evidence. Follow the [prioritized engineering backlog](engineering-reconciliation-backlog.md) for precise ordering and checks. No new task is dispatched by this schedule; if capacity is limited, defer optional expansion and protect May stabilization.
+**Order of remaining development:** follow the [current roadmap](../ROADMAP.md#current-delivery-sequence--29-december-2026) and actual remaining work in the [engineering backlog](engineering-reconciliation-backlog.md). Keep the calendar below as readiness targets, not a second feature priority queue. UI-led deterministic slices and reusable simulations precede optional advanced reasoning; protect E04/E05/E10 and commissioning. No new task dispatched.
 
 ## Delivery calendar
 
 | Window | Main work | Deliverable and completion evidence |
 | --- | --- | --- |
 | 14–31 Dec 2026 | Establish the baseline | Reproducible installation and playback, recorded current test results, one canonical Git checkout, release and rollback instructions, inventory of known and unknown HR38 inputs. Confirm the available bench kit. |
-| Jan 2027 | Verify foundation and current integration | Existing data-quality, health and recorder prototypes brought forward in December. Confirm #49 end-to-end Windows integration, replay, retention, export and recovery; select the next corrective slice after verification. |
+| Jan 2027 | Verify foundation and current integration | Existing data-quality, health and recorder prototypes brought forward in December. Verify latest integrated Windows application (E01 follow-up; #49 accepted), replay, retention, export and recovery; select the next corrective slice after verification. |
 | Feb 2027 | Correct and extend existing prototypes | Original Voyage prototype functionality already exists in source; close remaining regression/assumption gaps. Prioritize E02–E03 Watchkeeper correctness after current integration, then small E04–E05 alarm/audio slices as capacity permits. |
 | Mar 2027 | Integrated planning and early Watchkeeper UX | Complete remaining forecast/cache/expiry and alternative-route verification rather than rebuilding the planner. Target early E07 decision timeline and basic spoken advisories if prerequisites and capacity permit; reuse shared forecast/vessel contracts and fixtures, preserve provider restrictions. |
 | Apr 2027 | Bench release integration and recording readiness | Run the core on the Pi if available; exercise existing observer/advisory via replay, verify independent alarms/audio and recovery. Prepare E10 motion/context recording if feasible before sailing data collection. Energy history and manual maintenance are optional as capacity permits. Defer advanced advice if core reliability needs the time. |
@@ -101,7 +101,7 @@ An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ioni
 | 5 | 8–21 Feb | Deterministic two-route evaluation with fixture data and transparent speed assumptions. |
 | 6 | 22 Feb–7 Mar | Route comparison screen, saved example scenarios and prototype review. |
 
-Demonstrate the actual result in the existing Windows app whenever practical, record unresolved work and choose the next smallest owner-approved deliverable. Reassess capacity as needed. The historical cycle dates do not impose new approval gates.
+Demonstrate the actual result in the new working Windows experience whenever practical, record unresolved work and choose the next smallest owner-approved deliverable. Reassess capacity as needed. The historical cycle dates do not impose new approval gates.
 
 ## Bench environment through May
 
