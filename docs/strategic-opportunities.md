@@ -1,5 +1,7 @@
 # Strategic innovation and opportunity analysis
 
+**Historical research/catalogue — 29 Dec alignment:** the opportunity ranking and proposed stages below are original 17 Dec product judgments, not current task priority or accepted feature requirements. Use [VISION](../VISION.md), [ROADMAP](../ROADMAP.md), [integration plan](ux/INTEGRATION-PLAN.md) and selected active specs. Preserve ambitions; no second backlog or mandatory platform-first sequence.
+
 17 December 2026 · Expanded product vision research and backlog rationale
 
 ## Executive summary
