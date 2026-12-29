@@ -1,5 +1,7 @@
 # SailboatOS — development rules
 
+**Simulation for UI-led work:** use the [simulation specification](docs/features/simulation-and-validation.md) when relevant. Preserve the fixed regression and normal app; use validated reusable scenarios where needed, clearly distinguish simulated observations, forecasts and truth, and do not hard-code scenario-specific product conclusions. Optional generated scenarios are data, not code or authorization. No additional mandatory reading for unrelated tasks.
+
 Owner direction, 21 and 29 Dec 2026: rapid UI-led development on the existing Windows laptop. The 29 Dec experience direction is prepared in PR #86 pending integration; no new task assignment. This is a development prototype, not an operational yacht release. This file is the only mandatory general agent instruction for routine development.
 
 **Local deployment policy (owner direction, 21 Dec 2026).** Always deploy completed changes directly to the full local Windows development app. Use the normal `npm run service:start` workflow. No separate releases, preview builds, feature-specific startup flags or extra environment configuration are required. Respect explicit instructions to leave the app stopped. Future test, QA and production environments will have stricter deployment controls when introduced. This policy applies only to local development.
