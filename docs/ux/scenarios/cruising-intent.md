@@ -46,3 +46,6 @@ See [fuel autonomy](fuel-autonomy.md) and [freshwater autonomy](freshwater-auton
 
 ## Weather-window awareness (UX-03.1)
 The transition from strategic intent to a committed passage can span days of continuous monitoring of tentative destinations and forecast windows. See [weather-window awareness](weather-window-awareness.md) for evolution, sensitivity, sailing experience and switching/waiting without commitment.
+
+## Deliberate strategic trade-offs (UX-03.2)
+The [Palma narrative](passage-experience-and-strategic-tradeoffs.md) illustrates that an unattractive immediate leg may be considered to enable a possible onward window. Compare waiting, departure and alternatives including crew recovery, fuel and forecast coverage. Strategic benefit cannot override safety or establish later opportunity certainty.
