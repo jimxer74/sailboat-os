@@ -95,3 +95,6 @@ Owner asks for varied realistic scenarios, potentially authored nondeterministic
 
 ## 2026-12-29 — T0 first reconciliation pass
 Owner authorized T0. Current ROADMAP queue replaces dated WC/VL dispatch, merged source and actual remaining work distinguished, core docs and targeted active specs aligned with clean-slate UI, UI-led delivery, richer simulation and deterministic-first direction. Historical phase guidance marked; watermaker discrepancy documented without changing boat JSON. Verified original four review blobs and unchanged SAFETY/config; PR contains docs/reference HTML only. See [reconciliation result](../documentation-reconciliation-plan.md). Final broader consistency/link and PR review remain; no merge or new implementation dispatch.
+
+## 2026-12-29 — v0.1 reference baseline and next-version scope
+Owner clarifies that the existing UI/implementation is primarily a v0.1 concept demonstrator and reusable codebase. Leave it as-is; no requirement to integrate the richer simulation or any new functionality with v0.1, migrate/synchronize its state or finish legacy workflows. New-version UI and simulation develop together; selectively reuse relevant code and qualify safety/data contracts. Roadmap, integration plan and simulation specification updated; T1 reduced to targeted reuse preparation. No source changes, deployment choice or merge.
