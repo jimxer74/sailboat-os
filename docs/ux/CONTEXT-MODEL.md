@@ -65,3 +65,6 @@ Course and velocity alter experienced apparent wind and relative sea state; futu
 
 ## Watch, attention and coverage (UX-04.3)
 Navigation context, external hazards, sailing balance, crew watch/rest arrangements, visibility and evidence coverage determine underway attention needs. Distinguish immediate independent alarms, time-sensitive advisories and passive evidence. A quiet view or lack of targets does not establish safety or replace human lookout. See [underway watch and attention](scenarios/underway-watch-and-attention.md).
+
+## Watch continuity and intentional pacing (UX-04.4)
+Retain current intent, material changes, unresolved threats and reasons across human watch handovers. Desired progress may include deliberate slowing, waiting underway or relief, independently of passage lifecycle; heaving to does not imply stationary, anchored or safe unattended. Pacing changes exposure, arrival suitability and crew endurance. See [watch continuity and deliberate pacing](scenarios/watch-handover-and-deliberate-pacing.md).
