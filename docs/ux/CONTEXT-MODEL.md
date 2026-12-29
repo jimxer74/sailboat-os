@@ -38,3 +38,6 @@ Separate persistent cruising region/objective and optional flexible timeframe fr
 
 ## Resource and opportunity correlation (UX-02.3)
 Resource autonomy is a forward-looking context dimension, not just a tank reading. Correlate depletion/reserve horizon, replenishment capability, weather/route feasibility, and cruising intent to surface one meaningful decision. Replenishment is an unconfirmed proposal until the actual event is observed or entered; a listed marina service is not confirmed access. See [freshwater autonomy](scenarios/freshwater-autonomy.md).
+
+## Fuel-aware opportunity and passage context
+Fuel and freshwater are finite resources that can change the relevance of destinations and opportunities. Propulsion demand is route-dependent; available fuel, engine consumption evidence, reserves, confirmed refuel access and current mission tradeoffs inform routing alternatives without silently changing constraints or preferences. See [fuel autonomy](scenarios/fuel-autonomy.md).
