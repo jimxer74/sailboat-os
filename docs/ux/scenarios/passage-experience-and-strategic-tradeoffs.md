@@ -44,3 +44,6 @@ Discovery status only. Do not add a standalone feature/backlog item or technical
 
 ## Collaborative and adaptive decision extension (UX-03.3)
 See [collaborative passage exploration and adaptive intent](collaborative-passage-exploration.md). Crew discussion can challenge strategic benefit; compare sustained conditions, changes and maneuvers, timing and daylight arrival. Candidate stopovers/alternatives may remain unused as actual wind and resource/crew conditions change. Do not equate strategic intent with a confirmed route or destination.
+
+## Encountered weather and crew confidence (UX-04.2)
+See [experienced conditions and confidence](underway-conditions-and-confidence.md). Forecast true wind is not encountered apparent wind; planned course changes and speed affect exposure. Consider subjective severity, temporal outlook, observed system response and uncertainty separately from validated operating limits.
