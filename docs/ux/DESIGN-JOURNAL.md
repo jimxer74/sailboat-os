@@ -83,3 +83,6 @@ Owner agrees that continuous mental effort is the primary target and clarifies t
 
 ## 2026-12-29 — R1 owner response 02
 Owner explicitly retains discovery of unrecognized relationships and longer-term autonomy as goals; begin with predominantly deterministic approaches and pursue more ambitious intelligence after qualified foundations and real-world evidence. [Graduated intelligence ambitions](peer-review/R1/OWNER-RESPONSE-02.md) proposes maturity stages, evidence-dependent progression, early offline exploration and separate physical-autonomy scope. No roadmap/backlog, architecture, safety authority or production changes.
+
+## 2026-12-29 — Transition from research to delivery
+Owner considers anecdotal discovery sufficient for now; real-world sailing is needed to answer many remaining questions. [Integration plan](INTEGRATION-PLAN.md) maps research to existing main, proposes a small contextual Home slice after baseline verification and incremental shared state/analysis, protects E04/E05/E10 and defines onboard learning under existing safety authority. Roadmap pointer is proposed on #86, not accepted on main. No additional study gate, dispatch, code, tests or operational release.
