@@ -43,3 +43,6 @@ A suitable candidate passage may combine strategic progress with replenishing fr
 
 ## Resource-aware strategic opportunities
 See [fuel autonomy](fuel-autonomy.md) and [freshwater autonomy](freshwater-autonomy.md). Resource availability can influence destination discovery and route alternatives, including motoring strategy. Never interpret strategic timing as authority to consume reserve, override hard limits, or silently change confirmed passage preferences.
+
+## Weather-window awareness (UX-03.1)
+The transition from strategic intent to a committed passage can span days of continuous monitoring of tentative destinations and forecast windows. See [weather-window awareness](weather-window-awareness.md) for evolution, sensitivity, sailing experience and switching/waiting without commitment.
