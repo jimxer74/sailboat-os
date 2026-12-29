@@ -44,3 +44,7 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-04.3 underway watch and attention](scenarios/underway-watch-and-attention.md): three primary concerns, offshore/coastal relevance, night workload and crew rest, evidence coverage and watch handover. Discovery only.
 
 - [UX-04.4 watch continuity and deliberate pacing](scenarios/watch-handover-and-deliberate-pacing.md): handover priorities, shared situation, crew relief, slowing or pausing underway and arrival timing. Discovery only.
+
+- [UX-04.5 integrated underway intelligence](scenarios/underway-synthesis.md): common concepts, reasoning relationships, attention and evidence boundaries across underway contexts.
+
+- [UX-05.1 approaching and arriving](scenarios/approach-and-arrival.md): initial discovery hypotheses and owner narrative prompt, not approved arrival requirements.
