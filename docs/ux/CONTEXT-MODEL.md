@@ -44,3 +44,6 @@ Fuel and freshwater are finite resources that can change the relevance of destin
 
 ## Crew activity and lifestyle opportunities (UX-02.4)
 Tentative crew activities and shore intentions coexist with physical state, cruising intent and passage lifecycle. Correlate weather/shelter, practical shore access, destination knowledge, user preferences and resource impact; do not infer consent or optimize away enjoyment. See [crew intentions and shore opportunities](scenarios/crew-shore-opportunities.md).
+
+## Shared relationships and flexible synthesis (UX-02.5)
+This context model is a conceptual knowledge landscape, not a mandated schema or algorithm. Explore cross-domain dependencies and consequences, and whether AI-assisted synthesis can surface meaningful combinations beyond authored examples. Trustworthy evidence, qualified calculations and constraints remain authoritative; flexible proposal generation cannot invent facts, suppress material concerns or alter confirmed intentions. No technical architecture decision is implied. See [integrated anchor exploration](scenarios/anchor-synthesis.md).
