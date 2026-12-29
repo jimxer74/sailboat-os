@@ -50,3 +50,6 @@ This context model is a conceptual knowledge landscape, not a mandated schema or
 
 ## Continuous tentative passage awareness (UX-03.1)
 A tentative passage interest and watched candidate window can persist independently of strategic intent and selected/active plans. Forecast evolution, window timing sensitivity and sailing experience affect relevance; distinguish evidence stability from route robustness and feasibility. See [weather-window awareness](scenarios/weather-window-awareness.md).
+
+## Conditional passage experience and downstream opportunities (UX-03.2)
+A tentative leg's value depends on arrival state and possible later windows, not just immediate weather or speed. Comfort depends on relative wind/wave direction, height/period/steepness, propulsion, motion, duration, recovery, crew and mission. Subjective preferences differ from safety/operating limits. See [passage experience](scenarios/passage-experience-and-strategic-tradeoffs.md).
