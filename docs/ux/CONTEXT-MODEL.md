@@ -35,3 +35,6 @@ No automatic weather polling or new provider access is authorized by this design
 
 ## Strategic cruising intent (UX-02.2)
 Separate persistent cruising region/objective and optional flexible timeframe from tactical opportunities and the operational passage lifecycle. A boat can have a strategic aim with no next passage committed. Use it to interpret relevance, not to change weather evidence, relax constraints, impose a schedule or automatically select a passage. See [cruising intent and opportunity-driven cruising](scenarios/cruising-intent.md).
+
+## Resource and opportunity correlation (UX-02.3)
+Resource autonomy is a forward-looking context dimension, not just a tank reading. Correlate depletion/reserve horizon, replenishment capability, weather/route feasibility, and cruising intent to surface one meaningful decision. Replenishment is an unconfirmed proposal until the actual event is observed or entered; a listed marina service is not confirmed access. See [freshwater autonomy](scenarios/freshwater-autonomy.md).
