@@ -1,10 +1,10 @@
 # SailboatOS development schedule
 
-> **29 December 2026 — contextual transition:** [ROADMAP](../ROADMAP.md) is the single current delivery sequence; [integration plan](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) guide clean-slate UI-led slices alongside the existing app. WC/VL source merged, actual app/phone verification remains. Protect May stabilization and June 2027 earliest onboard access.
+> **29 December 2026 — contextual transition:** [ROADMAP](../ROADMAP.md) is the single current delivery sequence; [integration plan](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) guide clean-slate UI-led development of the next version. v0.1 remains a reference/codebase; WC/VL source merged, prior runtime/phone evidence incomplete. No legacy verification, migration or simulator hookup prerequisite. Protect May stabilization and June 2027 earliest onboard access.
 
 > **Strategic direction update (17 December 2026):** See the [canonical vision](../VISION.md) and [strategic roadmap](../ROADMAP.md) for the expanded five-pillar scope. The dated delivery baseline below remains in force: protect bench readiness through May 2027 and onboard work from June at the earliest. New epics are gated, not additional date commitments; agree capacity and ownership before implementing them.
 
-> **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for the next corrective slices after current integration.
+> **Current program operating model (21 December 2026):** [AGENTS.md](../AGENTS.md) and [DELIVERY.md](../DELIVERY.md) govern routine development: one owner-selected end-to-end task, focused checks and CI, direct delivery in the normal Windows development environment. [SAFETY.md](../SAFETY.md) preserves technical safety, evidence and operational release requirements. The [historical AI-SDLC](governance/AI-SDLC.md) and startup plan are reference evidence, not routine workflow gates. The dated schedule and capacity assumptions below remain planning targets; cycles are not mandatory administrative gates. See the [prioritized engineering reconciliation backlog](engineering-reconciliation-backlog.md) for candidate residual requirements; select only those relevant to the next version using ROADMAP.
 
 Planning baseline · 13 December 2026
 
@@ -21,7 +21,7 @@ This is the delivery plan for the [canonical product vision](../VISION.md) and [
 
 ## Intended product outcome
 
-The five pillars in the [canonical vision](../VISION.md) are Voyage (passage alternatives and constraints), Operational / First Mate (preparation and decisions), Watchkeeper (predictive incident prevention and human review), Vessel / Engineer (performance, energy and maintenance), and Cruising & Shore Intelligence (life aboard and coordination). Shared vessel knowledge, data quality, recording and independent deterministic alarms support these pillars. The new Watchkeeper timeline and basic spoken advisories are early product priorities, not autonomous control.
+The five pillars in the [canonical vision](../VISION.md) are Voyage (passage alternatives and constraints), Operational / First Mate (preparation and decisions), Watchkeeper (predictive incident prevention and human review), Vessel / Engineer (performance, energy and maintenance), and Cruising & Shore Intelligence (life aboard and coordination). Shared vessel knowledge, data quality, recording and independent deterministic alarms support these pillars. Watchkeeper timeline and spoken advisories are candidate outcomes; select by the current roadmap, not a second priority list.
 
 The first onboard release provides reliable local instruments, alarms, recording and passage support. The longer-term app adds calibrated advice, a grounded local assistant and validated watch assistance. Supervised steering and bounded autonomy remain separate research milestones in the [Watchkeeper specification](features/INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md), with no promised release date.
 
@@ -101,7 +101,7 @@ An independent [Open-Meteo bench panel](voyage-demo.md#real-forecast-at-the-ioni
 | 5 | 8–21 Feb | Deterministic two-route evaluation with fixture data and transparent speed assumptions. |
 | 6 | 22 Feb–7 Mar | Route comparison screen, saved example scenarios and prototype review. |
 
-Demonstrate the actual result in the existing Windows app whenever practical, record unresolved work and choose the next smallest owner-approved deliverable. Reassess capacity as needed. The historical cycle dates do not impose new approval gates.
+Demonstrate the actual result in the new working Windows experience whenever practical, record unresolved work and choose the next smallest owner-approved deliverable. Reassess capacity as needed. The historical cycle dates do not impose new approval gates.
 
 ## Bench environment through May
 
