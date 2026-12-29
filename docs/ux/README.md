@@ -50,3 +50,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-05.1 approaching and arriving](scenarios/approach-and-arrival.md): initial discovery hypotheses and owner narrative prompt, not approved arrival requirements.
 
 - [UX-05.2 arrival suitability and preparation](scenarios/arrival-suitability-and-preparation.md): complement Navily, stay-horizon suitability, anchoring equipment/space relationships, and context-dependent sail handling. Discovery only.
+
+- [UX-05.3 anchoring, settling and changing exposure](scenarios/anchoring-settlement-and-convective-risk.md): iterative anchoring, intended vs actual spatial arrangement, environmental protection, Kastos thunderstorm and response readiness. Discovery only.
