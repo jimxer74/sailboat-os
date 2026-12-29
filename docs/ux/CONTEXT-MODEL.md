@@ -68,3 +68,6 @@ Navigation context, external hazards, sailing balance, crew watch/rest arrangeme
 
 ## Watch continuity and intentional pacing (UX-04.4)
 Retain current intent, material changes, unresolved threats and reasons across human watch handovers. Desired progress may include deliberate slowing, waiting underway or relief, independently of passage lifecycle; heaving to does not imply stationary, anchored or safe unattended. Pacing changes exposure, arrival suitability and crew endurance. See [watch continuity and deliberate pacing](scenarios/watch-handover-and-deliberate-pacing.md).
+
+## Integrated underway and arrival transition (UX-04.5 / UX-05.1)
+See [underway synthesis](scenarios/underway-synthesis.md) for shared conceptual families and reasoning relationships. Approach/arrival changes relevance progressively: destination suitability, preparation, navigation and arrival readiness become prominent; actual physical state and passage completion require separate confirmation. Preserve outstanding resource/crew/technical concerns and strategic intent across the transition. [Initial arrival exploration](scenarios/approach-and-arrival.md) remains hypothetical pending owner input.
