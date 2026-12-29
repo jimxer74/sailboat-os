@@ -71,3 +71,5 @@ This folder is the design reference, not a second product or release process. Th
 - [Comparative critical synthesis](peer-review/R1/CRITICAL-SYNTHESIS.md): common and distinct findings, proposed narrower hypotheses and experimental sequence, for owner discussion. No R2 acceptance, product changes or validation implied.
 
 - [R1 owner response 01](peer-review/R1/OWNER-RESPONSE-01.md): analytical corroboration versus confirmation bias; SailboatOS as a complementary interface in the existing instrument environment; proposed R2 refinements.
+
+- [R1 owner response 02](peer-review/R1/OWNER-RESPONSE-02.md): graduated intelligence ambitions, deterministic-first delivery, discovery retained and autonomy subject to evidence and separate scope approval.
