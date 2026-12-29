@@ -32,3 +32,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-02.5 integrated anchor exploration](scenarios/anchor-synthesis.md) · [interactive reference](reference-designs/anchor-synthesis.html): synthesize shared concepts and compare alternative presentations of one context. Anecdotes are discovery probes, not a feature backlog; the possible AI synthesis role remains an open hypothesis.
 
 - [UX-03.1 weather-window awareness](scenarios/weather-window-awareness.md): continuous tentative passage thinking, forecast evolution, timing sensitivity, comfort and sailing characteristics. Discovery, not feature commitment.
+
+- [UX-03.2 passage experience and strategic trade-offs](scenarios/passage-experience-and-strategic-tradeoffs.md): Palma narrative, downstream windows, subjective comfort and exposure over time. Discovery only.
