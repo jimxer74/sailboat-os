@@ -1,5 +1,7 @@
 # Watchkeeper phase 2: electronic observer
 
+**Historical phase record — 29 Dec alignment:** retain the implemented technical/evidence contract and earlier test records. Later Watchkeeper validity, timeline, reported-action and simulated passage integration are in main; use the [current feature status](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md) and [roadmap](../../ROADMAP.md) for present maturity/order. Earlier phase gates, UI controls and delivery instructions below describe their original slice, not current assignments. No safety authorization changed.
+
 **Design and implementation · 13 December 2026 · Pure modules with tests, plus a read-only panel at `#watchkeeper`. No notice, no alarm change, no command path.**
 
 This is the Phase 2 slice of the [Intelligent Watchkeeper specification](INTELLIGENT_WATCHKEEPER_FEATURE_SPECIFICATION.md). It builds on the [phase 1 evidence record and replay](watchkeeper-phase1.md) and does not change it. Phase 3 (advisory text, a second-contact conflict, withdrawn suggestions) is built on top of it in the [phase 3 design](watchkeeper-phase3.md).
