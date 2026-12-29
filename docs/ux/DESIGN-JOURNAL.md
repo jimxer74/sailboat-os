@@ -80,3 +80,6 @@ Owner supplied Grok report and clarified that the review includes four assessmen
 
 ## 2026-12-29 — R1 owner response 01
 Owner agrees that continuous mental effort is the primary target and clarifies the value of independent, unbiased analytical support/challenge of the skipper's anticipation, as opposed to echoing it. SailboatOS is complementary to existing Navionics chart, radar and analog wind displays, not the sole onboard UI. [Owner response and proposed R2 refinements](peer-review/R1/OWNER-RESPONSE-01.md) distinguishes corroboration from shared-source agreement and calibrated confidence from increased trust; calls for whole-instrument-environment comparisons. No new experiments, production changes or R2 acceptance.
+
+## 2026-12-29 — R1 owner response 02
+Owner explicitly retains discovery of unrecognized relationships and longer-term autonomy as goals; begin with predominantly deterministic approaches and pursue more ambitious intelligence after qualified foundations and real-world evidence. [Graduated intelligence ambitions](peer-review/R1/OWNER-RESPONSE-02.md) proposes maturity stages, evidence-dependent progression, early offline exploration and separate physical-autonomy scope. No roadmap/backlog, architecture, safety authority or production changes.
