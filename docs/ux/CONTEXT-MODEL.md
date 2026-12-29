@@ -47,3 +47,6 @@ Tentative crew activities and shore intentions coexist with physical state, crui
 
 ## Shared relationships and flexible synthesis (UX-02.5)
 This context model is a conceptual knowledge landscape, not a mandated schema or algorithm. Explore cross-domain dependencies and consequences, and whether AI-assisted synthesis can surface meaningful combinations beyond authored examples. Trustworthy evidence, qualified calculations and constraints remain authoritative; flexible proposal generation cannot invent facts, suppress material concerns or alter confirmed intentions. No technical architecture decision is implied. See [integrated anchor exploration](scenarios/anchor-synthesis.md).
+
+## Continuous tentative passage awareness (UX-03.1)
+A tentative passage interest and watched candidate window can persist independently of strategic intent and selected/active plans. Forecast evolution, window timing sensitivity and sailing experience affect relevance; distinguish evidence stability from route robustness and feasibility. See [weather-window awareness](scenarios/weather-window-awareness.md).
