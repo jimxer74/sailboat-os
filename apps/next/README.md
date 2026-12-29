@@ -24,8 +24,8 @@ Checks: `npm run test:next`, `npm run typecheck:next`, `npm run build:next`.
 | `src/evidence.ts` | What the yacht and crew could know at that time. The only input to the advice. |
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
-| `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. The rest of the page is grey. |
-| `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It is a picture and makes no sound. |
+| `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. Otherwise only notifications, warnings and alerts have colour. |
+| `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
 | `src/scene.ts` | Draws the anchorage from above: land, waves outside the bay, wind with gusts, and the boat. An experiment. |
 | `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
 | `src/preferences.ts` | Remembers the header choice in the browser. Nothing else is stored. |

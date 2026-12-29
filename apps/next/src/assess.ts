@@ -50,13 +50,20 @@ export type Observed = {
 
 export type Assessment = {
   tone: "quiet" | "review" | "unknown";
+  /**
+   * How it is shown. An alert is happening now: strong measured wind, or lying outside the anchor circle.
+   * A warning is a concern ahead, or no usable forecast. Everything else is a notice.
+   */
+  level: "notice" | "warning" | "alert";
   headline: string;
   /** Why, when and what it means for the stated intention. */
   details: string[];
   /** How the forecast changed and how the models compare. For the detail view. */
   forecastNotes: string[];
-  /** Always visible. Each entry says what is not known and what that means. */
+  /** Always visible. Each entry says what is not known now and what that means. */
   limits: string[];
+  /** What is never assessed here. Shown on request. */
+  remarks: string[];
   observed: Observed;
   /** Null when there is no forecast fresh enough to use. */
   outlook: { model: string; issuedAt: number; points: OutlookPoint[]; knownUntil: number | null } | null;
@@ -223,7 +230,7 @@ export function assess(evidence: Evidence): Assessment {
   if (windyNow) {
     tone = "review";
     headline = `Now: ${describe(observed.wind!)}`;
-    details.push(`Measured on the yacht at ${at(observed.observedAt!)}.`, SHELTER_TEXT[observedExposure]);
+    details.push(SHELTER_TEXT[observedExposure]);
   } else if (fresh && episode) {
     tone = "review";
     headline = `${describe(episode.peak)}, ${when(episode)}`;
@@ -256,15 +263,14 @@ export function assess(evidence: Evidence): Assessment {
   } else {
     tone = "quiet";
     headline = `No wind change to review until ${at(knownUntil)}`;
-    details.push(`Based on ${used.name}'s forecast issued ${at(latest!.issuedAt)}.`);
   }
 
   if (fresh && episode) {
     if (windyNow) details.push(`The forecast shows ${lowerFirst(describe(episode.peak))} at its strongest, around ${at(episode.peak.at)}.`);
     if (episode.first.at > now) {
       const from = episode.before ? Math.max(now, episode.before.at) : now;
-      const range = episode.first.at - from > HOUR ? `between ${at(from)} and ${at(episode.first.at)}` : `around ${at(episode.first.at)}`;
-      details.push(`It arrives ${range}, in about ${duration(episode.first.at - now)}.`);
+      const range = episode.first.at - from > HOUR ? `Between ${at(from)} and ${at(episode.first.at)}, in` : "In";
+      details.push(`${range} about ${duration(episode.first.at - now)}.`);
     }
     details.push(episode.easedBy ? `Forecast to ease by ${at(episode.easedBy.at)}.` : "The forecast does not show when it eases.");
     if (episode.laterAt !== null) details.push(`More follows from about ${at(episode.laterAt)}.`);
@@ -311,27 +317,32 @@ export function assess(evidence: Evidence): Assessment {
     const last = observed.observedAt === null ? "" : ` Last one: ${at(observed.observedAt)}.`;
     limits.push(`No usable wind reading from the yacht: ${observed.problem}.${last}`);
   }
-  if (!atAnchor) limits.push("Shelter is not considered until the yacht is reported at anchor.");
+  const remarks = ["Not assessed: waves in the bay, holding, whether the depth is enough, the risk of touching other boats, and storms that no forecast shows."];
+  if (!atAnchor) remarks.push("Shelter is not considered until the yacht is reported at anchor.");
   else if (!evidence.shelter) limits.push("Nobody has described the shelter here, so any fresh wind is raised for review.");
-  limits.push("Not assessed at all: waves in the bay, holding, whether the depth is enough, the risk of touching other boats, and storms that no forecast shows.");
 
+  const strongNow = observed.wind !== null && (observed.wind.speedKn >= RULES.strongSpeedKn || observed.wind.gustKn >= RULES.strongGustKn);
+  let level: Assessment["level"] = strongNow ? "alert" : tone === "review" || !fresh ? "warning" : "notice";
   if (atAnchor && evidence.anchor) {
     const anchor = viewAnchor(evidence, RULES.readingStaleMs);
     if (anchor.state === "outside") {
       // Nothing about the weather matters more than this, but it stays readable below.
-      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor. The circle is ${Math.round(anchor.radiusM!)} m.`, `${headline}.`);
+      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, `${headline}.`);
       headline = "The yacht is outside the anchor circle";
       tone = "review";
+      level = "alert";
     } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
   }
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {
     tone,
+    level,
     headline,
     details,
     forecastNotes,
     limits,
+    remarks,
     observed,
     outlook: fresh ? { model: used.name, issuedAt: latest.issuedAt, points, knownUntil } : null,
     models,
@@ -394,7 +405,5 @@ function intentionNotes(evidence: Evidence, episode: Episode | null, points: Out
       ? [`Forecast near your planned departure, ${at(intention.at)}: ${wind(departure)}.`]
       : [];
   }
-  if (!episode) return [];
-  if (intention.kind === "stay") return ["You plan to stay. Check whether that still suits you."];
-  return ["You have not said whether you plan to stay or leave."];
+  return [];
 }

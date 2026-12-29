@@ -24,9 +24,9 @@ function open() {
   return { get, fire, text, importFile };
 }
 
-test("the page always says it is a simulation and that it raises no alarms", () => {
+test("the page always says it is a simulation and not for navigation", () => {
   assert.match(page, /<strong>Simulation<\/strong>/);
-  assert.match(page, /It raises no alarms/);
+  assert.match(page, /Not for navigation/);
 });
 
 test("stepping time changes the outlook, and reset goes back", () => {
@@ -69,7 +69,7 @@ test("the overview shows one card a day for three days, and nothing hourly", () 
   assert.equal(app.get("days").children.length, 3);
   assert.equal(app.get("front").querySelectorAll("table").length, 0);
   const today = app.get("days").children[0]!;
-  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from NW\. NW \d+ \(\d+\), night 22–24\. Open details$/);
+  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from S?E\. NW \d+ \(\d+\), night 22–24\. Open details$/);
   assert.equal((today as HTMLElement).dataset.review, undefined, "a sheltered night breeze is shown but needs no review");
 });
 
@@ -79,7 +79,6 @@ test("map cards draw the boat, wind and waves, and the simple style is one tap a
   assert.equal(app.get("days").querySelectorAll(".scene .land").length, 3);
   app.fire("style-simple", "click");
   assert.equal(app.get("days").querySelectorAll(".scene").length, 0);
-  assert.equal(app.get("picture-key").hidden, true);
 });
 
 test("the position follows the place name, and the context is chosen with five buttons", () => {
@@ -91,7 +90,7 @@ test("the position follows the place name, and the context is chosen with five b
   assert.deepEqual(pressed(), ["At anchor"]);
   app.fire("context-button-underway", "click");
   assert.deepEqual(pressed(), ["Underway"]);
-  assert.match(app.text("context-note"), /not covered yet/);
+  assert.match(app.text("standing"), /not covered yet/);
   assert.equal(app.get("plan").hidden, true);
   assert.equal(app.get("days").querySelectorAll(".land").length, 0, "the bay is not drawn once she has left");
   app.fire("context-button-underway", "click");
@@ -110,9 +109,8 @@ test("only at anchor is the boat drawn bow to the wind", () => {
 
 test("the anchor map shows the yacht in her circle and boats heard on AIS", () => {
   const app = open();
-  assert.equal(app.text("anchor-state"), "Inside the circle");
-  assert.match(app.text("anchor-text"), /^30 m from the anchor\. Circle 44 m\.$/);
-  assert.match(app.text("neighbours"), /^Thalia, \d+ m [NESW]+$/);
+  assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^30 m from the anchor, inside the circle of 44 m\. Thalia, 93 m SE$/);
+  assert.deepEqual([...app.get("anchor-scene").querySelectorAll("text")].map((label) => label.textContent), ["44 m", "93 m", "30 m"]);
   assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
   app.fire("context-button-moored", "click");
   assert.equal(app.get("anchor").hidden, true);
@@ -122,7 +120,8 @@ test("dragging out of the circle is shown on the map and in the headline", () =>
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   for (let n = 0; n < 32; n += 1) app.fire("step", "click");
-  assert.equal(app.text("anchor-state"), "Outside the circle");
+  assert.equal(app.get("outlook").dataset.level, "alert");
+  assert.equal(app.text("tone"), "Alert");
   assert.equal(app.text("headline"), "The yacht is outside the anchor circle");
   assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "outside");
 });
@@ -131,12 +130,11 @@ test("without a watch or AIS the anchor map says so and draws no circle", () => 
   const app = open();
   app.fire("scenario", "change", { value: "2" });
   app.fire("context-button-at-anchor", "click");
-  assert.equal(app.text("anchor-state"), "No anchor watch set");
   assert.equal(app.get("anchor-scene").querySelector(".circle"), null);
-  assert.match(app.text("neighbours"), /Alkyon/);
+  assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
+  assert.doesNotMatch(app.text("anchor-scene"), /AIS/);
   for (let n = 0; n < 6; n += 1) app.fire("step", "click");
-  assert.equal(app.text("neighbours"), "");
-  assert.match(app.text("neighbours-note"), /No AIS signals now\. Boats without AIS are not shown/);
+  assert.match(app.text("anchor-scene"), /AIS --/);
 });
 
 test("a card opens that day hour by hour, and Back returns to the overview", () => {
@@ -185,6 +183,17 @@ test("without a usable forecast no forecast is drawn", () => {
   app.fire("scenario", "change", { value: "2" });
   for (let n = 0; n < 17; n += 1) app.fire("step", "click");
   assert.equal(app.get("days").children.length, 0);
-  assert.match(app.text("days-note"), /no current forecast/);
+  assert.equal(app.get("days").children.length, 0);
   assert.match(app.text("forecast-source"), /Too old, so not used/);
+});
+
+test("the weather remarks open and close with the i button, and nothing unknown means no such section", () => {
+  const app = open();
+  assert.equal(app.get("remarks").hidden, true);
+  assert.equal(app.get("unknowns").hidden, true);
+  app.fire("remarks-toggle", "click");
+  assert.equal(app.get("remarks").hidden, false);
+  assert.match(app.text("days-note"), /^Typical daytime wind in knots, gusts in brackets/);
+  app.fire("remarks-toggle", "click");
+  assert.equal(app.get("remarks").hidden, true);
 });

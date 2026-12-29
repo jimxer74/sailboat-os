@@ -1,5 +1,5 @@
 /**
- * Draws the anchorage from above with north up: land, waves outside, wind with gusts, and the boat.
+ * Draws the anchorage from above with north up: land, waves outside, the wind, and the boat.
  * The picture never stands alone. The same values are written beside it.
  */
 import { isInside, turnDeg, type Place } from "./angle.js";
@@ -11,7 +11,7 @@ const SVG = "http://www.w3.org/2000/svg";
 
 export type Scene = {
   map: AnchorageMap | null;
-  wind: { fromDeg: number | null; speedKn: number | null; gustKn: number | null } | null;
+  wind: { fromDeg: number | null; speedKn: number | null } | null;
   waves: { fromDeg: number | null; heightM: number | null } | null;
   /** Where the bow points. Null when not known, and the boat is then a plain dot. */
   headingDeg: number | null;
@@ -69,8 +69,7 @@ export function drawScene(doc: Document, { map, wind, waves, headingDeg }: Scene
       const x = Math.sin((bearing * Math.PI) / 180) * 36;
       const y = -Math.cos((bearing * Math.PI) / 180) * 36;
       const arrow = add(svg, "g", { class: "wave-arrow", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${Math.round(waves.fromDeg)})` });
-      // Two open chevrons, as v0.1 marks waves.
-      const d = "M-5.5-7L0 3L5.5-7M-5.5-1L0 9L5.5-1";
+      const d = "M0-8V8M-5 3L0 8.5L5 3";
       add(arrow, "circle", { class: "clear", r: 11 });
       add(arrow, "path", { class: "casing", "stroke-width": 4, d });
       add(arrow, "path", { stroke: waveColour(waves.heightM), "stroke-width": 2.6, d });
@@ -78,8 +77,7 @@ export function drawScene(doc: Document, { map, wind, waves, headingDeg }: Scene
   }
   if (wind && wind.fromDeg !== null) {
     const arrow = add(svg, "g", { class: "wind", transform: `rotate(${Math.round(wind.fromDeg)})` });
-    if (wind.gustKn !== null) add(arrow, "path", { class: "gusts", fill: windColour(wind.gustKn), d: "M-5.5-49H5.5V-29H11L0-14L-11-29H-5.5Z" });
-    if (wind.speedKn !== null) add(arrow, "path", { class: "steady", fill: windColour(wind.speedKn), d: "M-2-49H2V-27H5L0-19L-5-27H-2Z" });
+    add(arrow, "path", { fill: wind.speedKn === null ? "none" : windColour(wind.speedKn), d: "M-3-48H3V-28H9L0-14L-9-28H-3Z" });
   }
   if (headingDeg === null) add(svg, "circle", { class: "boat", r: 4 });
   else {
@@ -90,52 +88,68 @@ export function drawScene(doc: Document, { map, wind, waves, headingDeg }: Scene
   return svg;
 }
 
-/** Half the width of the anchor map in metres: the circle, the yacht, and boats that are close. */
+/** Half the height of the anchor map in metres: the circle, the yacht, and boats that are close. */
 export function anchorReachM({ radiusM, boat, neighbours }: AnchorView): number {
-  const wanted = Math.max(60, (radiusM ?? 0) * 1.35, boat ? Math.hypot(...boat) * 1.25 : 0, ...neighbours.filter((other) => other.distanceM <= AIS.nearbyM).map((other) => Math.hypot(...other.place) * 1.2));
+  // The map is half as wide again as it is high.
+  const needs = ([east, north]: Place) => Math.max(Math.abs(north), Math.abs(east) / 1.5) * 1.35;
+  const wanted = Math.max(50, (radiusM ?? 0) * 1.3, boat ? needs(boat) : 0, ...neighbours.filter((other) => other.distanceM <= AIS.nearbyM).map((other) => needs(other.place)));
   // In steps, so the scale does not creep as the boats swing.
   return Math.ceil(wanted / 25) * 25;
 }
 
-/** The anchor, its circle, the yacht where she was measured, and other boats, numbered as in the list. */
-export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | null, headingDeg: number | null): SVGElement {
-  const reach = anchorReachM(view);
-  const scale = 100 / reach;
+/** The anchor, its circle, the yacht where she was measured, and other boats, with their distances. */
+export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | null, headingDeg: number | null, description: string): SVGElement {
+  const scale = 100 / anchorReachM(view);
   const svg = doc.createElementNS(SVG, "svg") as SVGElement;
-  svg.setAttribute("viewBox", "-100 -100 200 200");
+  svg.setAttribute("viewBox", "-150 -100 300 200");
   svg.setAttribute("class", "scene");
-  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", description);
   const add = (parent: Element, tag: string, attributes: Record<string, string | number>): Element => {
     const element = doc.createElementNS(SVG, tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
     parent.append(element);
     return element;
   };
-  const spot = ([east, north]: Place) => `${(east * scale).toFixed(1)} ${(-north * scale).toFixed(1)}`;
-  add(svg, "rect", { class: "water", x: -100, y: -100, width: 200, height: 200 });
+  const write = (parent: Element, text: string, x: number, y: number, className = "metric") => {
+    add(parent, "text", { class: className, x: x.toFixed(1), y: y.toFixed(1) }).textContent = text;
+  };
+  const drawn = ([east, north]: Place): [x: number, y: number] => [east * scale, -north * scale];
+  const spot = (place: Place) => drawn(place).map((value) => value.toFixed(1)).join(" ");
+  add(svg, "rect", { class: "water", x: -150, y: -100, width: 300, height: 200 });
   for (const outline of map?.land ?? []) add(svg, "path", { class: "land", d: `M${outline.map(spot).join("L")}Z` });
+  const away = view.boat ? Math.hypot(...view.boat) : 0;
+  // Unit vector on the map from the anchor to the yacht.
+  const [ux, uy] = view.boat && away > 0 ? [view.boat[0] / away, -view.boat[1] / away] : [0, 1];
   if (view.radiusM !== null) {
-    add(svg, "circle", { class: "circle", "data-state": view.state, r: (view.radiusM * scale).toFixed(1) });
+    const r = view.radiusM * scale;
+    add(svg, "circle", { class: "circle", "data-state": view.state, r: r.toFixed(1) });
     if (view.boat) add(svg, "path", { class: "rode", d: `M0 0L${spot(view.boat)}` });
     add(svg, "path", { class: "anchor", d: "M0-5V6M-3-2H3M-6 1C-6 5-3 6.5 0 6.5S6 5 6 1" });
+    write(svg, `${Math.round(view.radiusM)} m`, -ux * r, -uy * r + 4, "metric soft");
   }
-  view.neighbours.forEach((other, index) => {
-    if (Math.max(...other.place.map(Math.abs)) > reach) return;
-    const mark = add(svg, "g", { class: "other", "data-old": String(other.old), transform: `translate(${spot(other.place)})` });
+  for (const other of view.neighbours) {
+    const [x, y] = drawn(other.place);
+    if (Math.abs(x) > 145 || Math.abs(y) > 95) continue;
+    const mark = add(svg, "g", { class: "other", "data-old": String(other.old), transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` });
     add(mark, "path", { d: "M0-8L4.5 6H-4.5Z", transform: `rotate(${Math.round(other.headingDeg)})` });
-    // The number sits on the side away from the yacht.
-    add(mark, "text", { x: other.place[0] < (view.boat?.[0] ?? 0) ? -13 : 13, y: 3.5 }).textContent = String(index + 1);
-  });
+    // On the side away from the yacht, clear of her own distance.
+    const [bx, by] = view.boat ? drawn(view.boat) : [0, 0];
+    const apart = Math.hypot(x - bx, y - by) || 1;
+    write(mark, `${Math.round(other.distanceM)} m`, ((x - bx) / apart) * 24, ((y - by) / apart) * 17 + 4);
+  }
   if (view.boat) {
-    const boat = add(svg, "g", { class: "own", transform: `translate(${spot(view.boat)}) rotate(${Math.round(headingDeg ?? 0)})` });
+    const [x, y] = drawn(view.boat);
+    const boat = add(svg, "g", { class: "own", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${Math.round(headingDeg ?? 0)})` });
     if (headingDeg === null) add(boat, "circle", { class: "boat", r: 5 });
     else {
       add(boat, "path", { class: "boat", d: "M0-11C4-5 4.5 2 3 9H-3C-4.5 2-4-5 0-11Z" });
       add(boat, "path", { class: "deck", d: "M0-4V5" });
     }
+    if (view.distanceM !== null) write(svg, `${Math.round(view.distanceM)} m`, x + ux * 26, y + uy * 20 + 4);
   }
-  const bar = [200, 100, 50, 25, 10].find((metres) => metres <= reach * 0.6)!;
-  add(svg, "path", { class: "scale", d: `M-92 89V92H${(-92 + bar * scale).toFixed(1)}V89` });
-  add(svg, "text", { class: "scale-text", x: -92, y: 86 }).textContent = `${bar} m`;
+  // A lost signal must not look like an empty anchorage.
+  const lost = [...(view.boat ? [] : ["GPS --"]), ...(view.neighbours.length ? [] : ["AIS --"])];
+  if (lost.length) write(svg, lost.join("  "), -142, -86, "metric lost");
   return svg;
 }

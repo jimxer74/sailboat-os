@@ -11,12 +11,12 @@ const draw = (scene: Partial<Scene>) => drawScene(document as unknown as Documen
 const turn = (scene: SVGElement, selector: string) => scene.querySelector(selector)!.getAttribute("transform");
 
 test("wind, waves and boat are turned to their own directions, north up", () => {
-  const scene = draw({ wind: { fromDeg: 180, speedKn: 21, gustKn: 30 }, waves: { fromDeg: 200, heightM: 1.6 }, headingDeg: 175 });
+  const scene = draw({ wind: { fromDeg: 180, speedKn: 21 }, waves: { fromDeg: 200, heightM: 1.6 }, headingDeg: 175 });
   assert.equal(turn(scene, ".wind"), "rotate(180)");
   assert.equal(turn(scene, ".waves"), "rotate(200)");
   assert.equal(scene.querySelector(".boat")!.parentElement!.getAttribute("transform"), "rotate(175)");
-  assert.equal(scene.querySelector(".steady")!.getAttribute("fill"), windColour(21));
-  assert.equal(scene.querySelector(".gusts")!.getAttribute("fill"), windColour(30));
+  assert.equal(scene.querySelectorAll(".wind path").length, 1, "one wind arrow");
+  assert.equal(scene.querySelector(".wind path")!.getAttribute("fill"), windColour(21));
 });
 
 test("colours are the same as on v0.1's route options", async () => {
@@ -31,7 +31,19 @@ test("nothing is drawn for what is not known", () => {
   assert.equal(empty.querySelector(".boat")!.tagName.toLowerCase(), "circle", "no heading, so no bow");
   assert.equal(draw({ waves: { fromDeg: null, heightM: 2 } }).querySelector(".waves"), null);
   assert.equal(draw({ waves: { fromDeg: 90, heightM: null } }).querySelector(".waves"), null);
-  assert.equal(draw({ wind: { fromDeg: 90, speedKn: 10, gustKn: null } }).querySelector(".gusts"), null);
+  assert.equal(draw({ wind: { fromDeg: 90, speedKn: null } }).querySelector(".wind path")!.getAttribute("fill"), "none", "no colour without a speed");
+});
+
+test("in the supplied bays, waves come from open water and never from the land", () => {
+  for (const name of ["settled-anchorage", "changing-anchorage"]) {
+    const { map, forecasts } = supplied(name);
+    const from = new Set(forecasts.flatMap((forecast) => forecast.points.map((point) => point.waveFromDeg!)));
+    assert.ok(from.size > 1);
+    for (const deg of from) {
+      const angle = (deg * Math.PI) / 180;
+      for (const metres of [150, 250, 350, 600]) assert.ok(!map!.land.some((outline) => isInside([Math.sin(angle) * metres, Math.cos(angle) * metres], outline)), `${name}: ${deg}° at ${metres} m`);
+    }
+  }
 });
 
 test("the wave arrow stays on water and clear of the wind arrow for any wind", () => {

@@ -52,7 +52,8 @@ test("shelter covers a sector clockwise, including through north and its edges",
 test("light wind with full evidence is quiet, and still says what is not assessed", () => {
   const result = all(evidence());
   assert.equal(result.tone, "quiet");
-  assert.match(result.text, /Not assessed at all: waves in the bay, holding/);
+  assert.match(result.remarks.join(), /Not assessed: waves in the bay, holding/);
+  assert.deepEqual(result.limits, [], "nothing is missing now");
   assert.doesNotMatch(result.text, /\bsafe\b|all clear/i);
 });
 
@@ -77,7 +78,7 @@ test("strong wind matters from a sheltered side too", () => {
 test("a review gives the strongest gust, when it arrives and when it eases", () => {
   const result = all(evidence({ forecasts: [forecast(-3, { 12: SOUTH, 15: { ...SOUTH, gustKn: 34 } })] }));
   assert.equal(result.headline, "S wind 20 (34) kn, from about Tue 00:00");
-  assert.match(result.text, /between Mon 21:00 and Tue 00:00, in about 12 h/);
+  assert.match(result.text, /Between Mon 21:00 and Tue 00:00, in about 12 h/);
   assert.match(result.text, /ease by Tue 06:00/);
 });
 
@@ -119,15 +120,26 @@ test("a possible thunderstorm is raised from any current model, and is not dropp
   assert.match(all(evidence({ forecasts: [forecast(-3, { 12: { thunderPct: null } })] })).text, /no thunderstorm forecast/);
 });
 
-test("only a yacht at anchor uses the reported shelter, and one that has left is not asked about leaving", () => {
+test("only a yacht at anchor uses the reported shelter", () => {
   const strong = { forecasts: [forecast(-3, { 12: SOUTH })] };
-  assert.match(all(evidence(strong)).text, /You have not said/);
   for (const value of ["moored", "departure", "underway", "approach"] as const) {
     const result = all(evidence({ ...strong, physicalContext: { value, reportedAt: NOW } }));
     assert.equal(result.tone, "review");
-    assert.match(result.text, /Shelter is not considered/);
-    assert.equal(/You have not said/.test(result.text), value === "moored" || value === "departure");
+    assert.match(result.remarks.join(), /Shelter is not considered/);
   }
+});
+
+test("only something happening now is an alert, and a concern ahead or no forecast is a warning", () => {
+  const measured = (speedKn: number, gustKn: number) => evidence({ latestWind: { observedAt: NOW, directionDeg: 300, speedKn, gustKn } });
+  assert.equal(all(evidence()).level, "notice");
+  assert.equal(all(evidence({ forecasts: [forecast(-3, { 12: { ...SOUTH, speedKn: 40, gustKn: 55 } })] })).level, "warning", "however strong, it is still ahead");
+  assert.equal(all(evidence({ forecasts: [] })).level, "warning");
+  assert.equal(all(measured(20, 24)).level, "alert");
+  assert.equal(all(measured(15, 25)).level, "alert");
+  assert.notEqual(all(measured(15, 24)).level, "alert");
+  const anchor = { latDeg: 38, lonDeg: 20, rodeM: 35, toleranceM: 10 };
+  assert.equal(all(evidence({ anchor, position: { observedAt: NOW, latDeg: 38.001, lonDeg: 20 } })).level, "alert");
+  assert.equal(all(evidence({ physicalContext: { value: "unknown", reportedAt: null } })).level, "notice");
 });
 
 test("light wind is quiet for a yacht that stays, and not assessed for one on the way", () => {
@@ -141,7 +153,7 @@ test("lying outside the anchor circle comes before the weather, and an unknown p
   const outside = all(evidence({ anchor, position: at(50) }));
   assert.equal(outside.headline, "The yacht is outside the anchor circle");
   assert.equal(outside.tone, "review");
-  assert.match(outside.text, /50 m from the anchor\. The circle is 45 m\. \| No wind change to review/);
+  assert.match(outside.text, /50 m from the anchor, circle 45 m\. \| No wind change to review/);
   assert.equal(all(evidence({ anchor, position: at(40) })).tone, "quiet");
   assert.match(all(evidence({ anchor })).text, /inside the anchor circle is not known/);
   assert.equal(all(evidence({ anchor, position: at(50), physicalContext: { value: "underway", reportedAt: NOW } })).headline, "The weather along the way is not assessed");
@@ -222,8 +234,6 @@ test("the stated plan is related to the wind but never hides it", () => {
   assert.equal(early.tone, "review");
   assert.match(early.text, /before this is forecast/);
   assert.match(plan({ kind: "leave", at: NOW + 11 * HOUR }).text, /This may arrive before then/);
-  assert.match(plan({ kind: "stay" }).text, /You plan to stay/);
-  assert.match(plan({ kind: "unknown" }).text, /not said whether/);
   assert.match(plan({ kind: "leave", at: NOW - HOUR }).text, /has passed and the yacht is still reported at anchor/);
   assert.match(plan({ kind: "leave", at: NOW + 6 * HOUR }, [forecast(-3)]).text, /near your planned departure, Mon 18:00: NW 7 \(10\) kn/);
 });

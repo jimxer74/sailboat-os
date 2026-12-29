@@ -1,5 +1,5 @@
 import { assess, hasLeft, RULES, type Assessment } from "./assess.js";
-import { currentPosition, viewAnchor, type AnchorView } from "./anchor.js";
+import { currentPosition, viewAnchor } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
 import { INSTRUMENTS, type Evidence, type InstrumentId } from "./evidence.js";
 import { clock, compass, duration, position, strength } from "./format.js";
@@ -14,14 +14,14 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const SVG = "http://www.w3.org/2000/svg";
 const PLAY_EVERY_MS = 900;
-const TONES: Record<Assessment["tone"], string> = { quiet: "Nothing to decide", review: "Worth a look", unknown: "Not enough information" };
+const LEVELS: Record<Assessment["level"], string> = { notice: "Notification", warning: "Warning", alert: "Alert" };
 const CONTEXTS: Record<PhysicalContext, { name: string; note: string }> = {
   "at-anchor": { name: "at anchor", note: "" },
   moored: { name: "moored", note: "The berth, lines and fenders are not covered yet." },
   departure: { name: "preparing for departure", note: "Preparations and the passage are not covered yet." },
   underway: { name: "underway", note: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
   approach: { name: "approaching", note: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
-  unknown: { name: "not reported", note: "Choose what the yacht is doing. Press the same button again to clear it." },
+  unknown: { name: "not reported", note: "" },
 };
 /** Contexts in which the yacht is still at the scenario's place. */
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
@@ -79,11 +79,15 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     renderReadings(evidence);
     renderReports(evidence);
     get("outlook").dataset.tone = result.tone;
-    get("tone").textContent = TONES[result.tone];
+    get("outlook").dataset.level = result.level;
+    get("tone").replaceChildren(picture(`level-${result.level}`, "level"), make("span", LEVELS[result.level]));
     // Only touch the live region when it changes, so a screen reader is not told the same thing again.
     if (get("headline").textContent !== result.headline) get("headline").textContent = result.headline;
     list("details", "p", result.details);
     list("limits", "li", result.limits);
+    get("unknowns").hidden = result.limits.length === 0;
+    const { note } = CONTEXTS[evidence.physicalContext.value];
+    list("standing", "li", note ? [...result.remarks, note] : result.remarks);
     renderAhead(evidence, result);
     renderAnchor(evidence);
     renderWeather(evidence, result);
@@ -118,7 +122,6 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
     for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.context === context));
-    get("context-note").textContent = CONTEXTS[context].note;
     get("plan").hidden = hasLeft(context);
     const intention = evidence.intention.value;
     const first = Math.ceil((evidence.now + 1) / (3 * HOUR)) * 3 * HOUR;
@@ -131,20 +134,17 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     );
   }
 
-  const ANCHOR_STATES: Record<AnchorView["state"], string> = { inside: "Inside the circle", outside: "Outside the circle", "no-position": "Position not known", "not-set": "No anchor watch set" };
-
   function renderAnchor(evidence: Evidence): void {
     get("anchor").hidden = evidence.physicalContext.value !== "at-anchor";
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
-    get("anchor-scene").replaceChildren(drawAnchor(doc, view, evidence.anchor ? mapOf(evidence) : null, measuredHeading(evidence)));
-    get("anchor-state").dataset.state = view.state;
-    if (get("anchor-state").textContent !== ANCHOR_STATES[view.state]) get("anchor-state").textContent = ANCHOR_STATES[view.state];
-    const circle = view.radiusM === null ? "" : `Circle ${Math.round(view.radiusM)} m.${view.depthKnown ? "" : " Drawn at its widest, because the depth is not known."}`;
-    get("anchor-text").textContent = view.distanceM === null ? circle : `${Math.round(view.distanceM)} m from the anchor. ${circle}`;
-    const from = view.boat ? "" : " from the anchor";
-    list("neighbours", "li", view.neighbours.map((other) => `${other.name}, ${Math.round(other.distanceM)} m ${compass(other.bearingDeg)}${from}${other.old ? ", old signal" : ""}`));
-    get("neighbours-note").textContent = `${view.neighbours.length ? "" : "No AIS signals now. "}Boats without AIS are not shown.`;
+    // The picture speaks for itself. This is the same for those who cannot see it.
+    const spoken = [
+      view.state === "not-set" ? "No anchor watch set" : view.state === "no-position" ? "Position not known" : `${Math.round(view.distanceM!)} m from the anchor, ${view.state} the circle of ${Math.round(view.radiusM!)} m`,
+      ...view.neighbours.map((other) => `${other.name}, ${Math.round(other.distanceM)} m ${compass(other.bearingDeg)}${other.old ? ", old signal" : ""}`),
+      ...(view.neighbours.length ? [] : ["No AIS signals"]),
+    ];
+    get("anchor-scene").replaceChildren(drawAnchor(doc, view, evidence.anchor ? mapOf(evidence) : null, measuredHeading(evidence), spoken.join(". ")));
   }
 
   /** The map belongs to the place, so it is shown only when the yacht is reported there. */
@@ -284,7 +284,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     get("days").replaceChildren();
     if (!outlook) {
-      get("days-note").textContent = "There is no current forecast to show.";
+      get("days-note").textContent = "";
       return;
     }
     const days = summariseDays(outlook.points, evidence.now, evidence.utcOffsetMinutes);
@@ -312,7 +312,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
           card.append(
             drawScene(doc, {
               map: mapOf(evidence),
-              wind: { fromDeg: day.directionDeg, speedKn: day.speedKn, gustKn: day.gustKn },
+              wind: { fromDeg: day.directionDeg, speedKn: day.speedKn },
               waves: { fromDeg: day.waveFromDeg, heightM: day.waveM },
               headingDeg: headingOn(evidence, day),
             }),
@@ -338,13 +338,11 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       get("days").append(card);
     });
     get("days").dataset.style = cardStyle;
-    get("picture-key").hidden = cardStyle !== "map";
-    get("days-note").textContent = `Tap a day for details. Typical daytime wind in knots, gusts in brackets.${cardStyle === "map" ? " Waves are outside the bay." : ""} ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
+    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets. Waves are outside the bay. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
   }
 
   function renderWeather(evidence: Evidence, result: Assessment): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
-    get("weather-headline").textContent = result.headline;
     list("forecast-notes", "p", result.forecastNotes);
     const days = dayStarts(evidence.now, evidence.utcOffsetMinutes);
     options("day", days.map((start, day) => ({ value: String(day), label: day === 0 ? "Today" : at(start).split(" ")[0]! })), String(dayShown));
@@ -505,6 +503,10 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       render();
     });
   }
+  get("remarks-toggle").addEventListener("click", () => {
+    get("remarks").hidden = !get("remarks").hidden;
+    get("remarks-toggle").setAttribute("aria-expanded", String(!get("remarks").hidden));
+  });
   get("close-weather").addEventListener("click", closeWeather);
   get("day").addEventListener("change", (event) => {
     dayShown = Number(valueOf(event));

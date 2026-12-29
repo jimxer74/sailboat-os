@@ -1,4 +1,4 @@
-/* Greys only. Colour is kept for wind speed and wave height, so it always means one of those. */
+/* Greys. Colour is kept for wind speed and wave height, and for how serious a message is. */
 :root {
   color-scheme: light dark;
   --paper: light-dark(#eceeef, #111314);
@@ -8,6 +8,13 @@
   --line: light-dark(#c2c8cb, #383e42);
   --wash: light-dark(#dde1e3, #2a2f32);
   --sea: light-dark(#e1e5e7, #1f2326);
+  --notice: light-dark(#1f5f9e, #7cb5ec);
+  --notice-wash: light-dark(#e2ebf4, #16232e);
+  --warning: light-dark(#eda31a, #f2b441);
+  --warning-wash: light-dark(#fbefd3, #30270f);
+  --alert: light-dark(#c42121, #ff7163);
+  --alert-wash: light-dark(#fadfdc, #3a1816);
+  --on-strong: light-dark(#ffffff, #111314);
   --land: light-dark(#b6bdc1, #454c50);
 }
 * { box-sizing: border-box; }
@@ -57,14 +64,12 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 .contexts button:first-child { margin-left: 0; }
 .contexts svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .contexts [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
-.plan { color: var(--soft); }
-.plan select { color: var(--ink); margin-left: 0.25rem; }
 
-.outlook { border-left: 2px solid var(--line); padding: 0.1rem 0 0.1rem 1rem; }
-.outlook[data-tone="review"] { border-left-width: 6px; border-color: var(--ink); background: var(--wash); padding-block: 0.75rem; }
-.outlook[data-tone="unknown"] { border-left-style: dashed; border-color: var(--soft); }
-.tone { color: var(--soft); }
-[data-tone="review"] .tone { width: fit-content; background: var(--ink); color: var(--paper); padding: 0.05rem 0.45rem; font-size: 0.875rem; font-weight: 600; }
+.outlook { --level: var(--notice); --on: var(--on-strong); border-left: 6px solid var(--level); background: var(--notice-wash); padding: 0.75rem 1rem; }
+.outlook[data-level="warning"] { --level: var(--warning); --on: #1c2124; background: var(--warning-wash); }
+.outlook[data-level="alert"] { --level: var(--alert); background: var(--alert-wash); }
+.tone { display: flex; align-items: center; gap: 0.3rem; width: fit-content; background: var(--level); color: var(--on); padding: 0.1rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.level { width: 1.05rem; height: 1.05rem; }
 h1 { font-weight: 600; font-size: clamp(1.4rem, 1.15rem + 1.2vw, 1.85rem); line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; margin: 0.15rem 0 0.75rem; }
 #details { display: grid; gap: 0.35rem; max-width: 60ch; }
 
@@ -87,11 +92,11 @@ ul { padding-left: 1.2rem; }
 .blow { display: flex; align-items: center; gap: 0.3rem; }
 .blow .wind-arrow { width: 1.4rem; height: 1.4rem; }
 .strength { font-size: 1.4rem; margin-bottom: 0.4rem; }
-.day[data-review="true"] { border: 2px solid var(--ink); }
+.day[data-review="true"] { border: 2px solid var(--warning); }
 .day.empty { border-style: dashed; color: var(--soft); padding-bottom: 0.4rem; }
 .events { width: 100%; margin-top: auto; display: grid; }
 .event { display: grid; justify-items: center; padding: 0.2rem 0.1rem; font-size: 0.875rem; background: var(--paper); border-top: 1px solid var(--line); }
-.event[data-review="true"] { background: var(--wash); border-color: var(--ink); }
+.event[data-review="true"] { background: var(--warning-wash); border-color: var(--warning); }
 .event .what { display: flex; align-items: center; gap: 0.2rem; font-weight: 650; }
 .event .wind-arrow { width: 1rem; height: 1rem; }
 .event .sky { width: 1.4rem; height: 1.4rem; }
@@ -105,10 +110,15 @@ ul { padding-left: 1.2rem; }
 .casing { stroke: var(--soft); }
 .waves { opacity: 0.8; }
 .wave-arrow .clear { fill: var(--sea); }
-.gusts, .steady { stroke: var(--ink); stroke-width: 0.8; stroke-linejoin: round; }
+.wind path { stroke: var(--ink); stroke-width: 0.8; stroke-linejoin: round; }
 .boat { fill: var(--ink); stroke: var(--sea); stroke-width: 1; }
 .deck { stroke: var(--sea); stroke-width: 1.2; }
-.heading-row { display: flex; justify-content: flex-end; }
+.info-row { display: flex; justify-content: flex-end; margin-top: -0.35rem; }
+#remarks-toggle { display: grid; place-items: center; width: 44px; border: 0; background: none; padding: 0; color: var(--soft); }
+#remarks-toggle[aria-expanded="true"] { color: var(--ink); }
+#remarks-toggle svg, .level { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#remarks-toggle svg { width: 1.5rem; height: 1.5rem; }
+#remarks { display: grid; gap: 0.5rem; max-width: 62ch; }
 .switch { display: flex; }
 .switch button { border-radius: 0; margin-left: -1px; padding: 0.3rem 0.7rem; font-size: 0.875rem; }
 .switch [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
@@ -119,26 +129,20 @@ ul { padding-left: 1.2rem; }
 .wave-mark { width: 1.4rem; height: 0.7rem; fill: none; stroke-linecap: round; }
 .wave-mark .casing { stroke-width: 3.8; }
 .wave-mark .crest { stroke: currentColor; stroke-width: 2.4; }
-#picture-key p { max-width: 62ch; }
 .key-row { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.4rem; font-size: 0.875rem; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; border: 1px solid var(--soft); }
 /* The anchor circle, in the same greys as the day cards. */
-.anchor-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem 1.25rem; margin-top: 0.5rem; }
+#anchor-scene .scene { aspect-ratio: 3 / 2; }
 #anchor-scene { border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
 .circle { fill: none; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
-.circle[data-state="outside"] { stroke-width: 2.5; stroke-dasharray: none; }
+.circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.5; stroke-dasharray: none; }
 .rode { fill: none; stroke: var(--soft); stroke-width: 0.8; }
 .anchor { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
 .other path { fill: var(--raised); stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
-.other text { fill: var(--ink); font-size: 10px; font-weight: 600; text-anchor: middle; }
+.metric { fill: var(--ink); stroke: var(--sea); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.metric.soft { fill: var(--soft); font-weight: 400; }
+.metric.lost { text-anchor: start; }
 .other[data-old="true"] { opacity: 0.5; }
-.scale { fill: none; stroke: var(--ink); stroke-width: 1; }
-.scale-text { fill: var(--ink); font-size: 8px; }
-.anchor-state { width: fit-content; font-size: 1.15rem; font-weight: 600; }
-.anchor-state[data-state="outside"] { background: var(--ink); color: var(--paper); padding: 0.05rem 0.5rem; }
-#anchor h3 { margin-top: 0.75rem; }
-#neighbours { padding-left: 1.4rem; }
-#anchor .note { margin-top: 0.35rem; }
 
 #weather h1 { margin-top: 1rem; }
 :is(#weather h1, #headline):focus { outline: none; }
@@ -194,5 +198,5 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
 }
 
 @media (min-width: 40rem) {
-  .anchor-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+  .metric { font-size: 7.5px; }
 }
