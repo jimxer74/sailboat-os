@@ -1,5 +1,7 @@
 # Running Sailboat OS as an appliance
 
+**Scope:** v0.1 appliance/run instructions, preserved as reference. Next-version launch/build structure is selected in its first UI-led slice; [AGENTS](../AGENTS.md) governs development. Do not modify or start v0.1 merely to test the richer simulator.
+
 `npm run local` builds the app and starts the supervisor in the foreground. Ctrl+C stops every child. That is the dev loop.
 
 The supervisor (`scripts/supervisor.mjs`) is what you leave running. If Signal K, the alarm engine, the web server, the playback feed, or the notifier stub exits, only that process is started again. The wait is 1 second, then 2, 4, 8, 16, and then 30 seconds. Logs rotate in `logs/`. `npm run service:status` prints PIDs, uptime, restart counts, and `GET /api/health`.
