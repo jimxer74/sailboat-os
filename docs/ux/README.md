@@ -77,3 +77,5 @@ This folder is the design reference, not a second product or release process. Th
 ## Transition to practical delivery
 
 [Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to UI-led existing-app development and real-world learning. Build a clean-slate contextual UI alongside the intact existing UI; selectively reuse shared capabilities, not old screen structure. T0 canonical documentation reconciliation is essential before new dispatch; T0–T6 sequence, contract crosswalk and protected pre-season readiness are proposed. The UX research corpus is evidence, not a second canonical requirements catalog. No accepted backlog reorder or implementation yet.
+
+[Simulation and validation](../features/simulation-and-validation.md) supports UI-led experimentation with realistic variable scenarios, optional AI scenario authoring and reproducible isolated playback. Treat as a shared enabling specification, not another UX research catalogue.
