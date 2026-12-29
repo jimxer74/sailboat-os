@@ -56,3 +56,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-06A conceptual knowledge landscape](CONCEPTUAL-KNOWLEDGE-LANDSCAPE.md): first-cycle cross-context concept consolidation, semantic distinctions, relationship vocabulary, narrative traceability and bridge to intelligence exploration; no feature or architecture selection.
 
 - [UX-06B nature of the intelligence](INTELLIGENCE-EXPLORATION.md): competing human/deterministic/AI assistance, authored research probes, falsifiable hypotheses and proposed evaluation; no architecture or implementation approval.
+
+- [UX-06C coherent contextual experience](COHERENT-EXPERIENCE.md) · [interactive cruising-cycle reference](reference-designs/cruising-cycle.html): nine fictional snapshots, stable interaction, optional insights, evidence access and degraded cases; no final UI or implementation approval.
