@@ -1,6 +1,6 @@
 # SailboatOS — technical reference links
 
-Read only the relevant reference when needed. Existing accepted technical contracts remain; drafts do not authorize development.
+Read only the relevant reference when needed. Existing accepted technical contracts remain; drafts do not authorize development. The 29 Dec clean-slate contextual presentation direction is prepared in PR #86; see [integration plan](docs/ux/INTEGRATION-PLAN.md). Existing UI and specialist workflows remain intact. Introduce a separate presentation entry surface in the same app and reuse the shared data/analytical/state contracts below; avoid a separate runtime, copied business logic or a competing operational state. Physical state and selected/active intention remain distinct. The exact route/component boundaries are implementation choices for the first UI-led slice; shared data or safety changes retain focused review. No change to existing provider/release restrictions.
 
 - [Vision](VISION.md), [roadmap](ROADMAP.md), [development plan](docs/DEVELOPMENT_PLAN.md)
 - [Technical architecture](docs/architecture.md)
@@ -12,7 +12,7 @@ Read only the relevant reference when needed. Existing accepted technical contra
 
 ## Shared intelligence architecture — 22 December 2026
 
-This is the logical responsibility map for incremental development, not a deployed service inventory, mandatory package layout or authorization to implement. Follow the [prioritized engineering backlog](docs/engineering-reconciliation-backlog.md), starting with existing Voyage verification, then Watchkeeper corrections and the shared decision timeline. Reuse the TypeScript/Signal K foundation and extract common contracts when a useful slice needs them; avoid a platform rewrite, duplicate databases, message brokers and parallel agent streams.
+This is the logical responsibility map for incremental development, not a deployed service inventory, mandatory package layout or authorization to implement. Follow the [prioritized engineering backlog](docs/engineering-reconciliation-backlog.md), using the current reconciled priorities rather than older sequence prose. Existing Voyage verification, Watchkeeper corrections and shared decision continuity remain relevant; contextual UI is an incremental second consumer of existing capabilities. Reuse the TypeScript/Signal K foundation and extract common contracts when a useful slice needs them; avoid a platform rewrite, duplicate databases, message brokers and parallel agent streams.
 
 | Concern | Authoritative logical responsibility | Reuse / maturity |
 | --- | --- | --- |
