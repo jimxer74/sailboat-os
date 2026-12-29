@@ -38,6 +38,7 @@ const REJECTED: [string, (scenario: Json) => void, RegExp][] = [
   ["an anchor watch without rode", (s) => (s.anchorWatch = { rodeM: 0, toleranceM: 5 }), /rodeM/],
   ["an anchor on land", (s) => (s.place.map = { widthM: 500, land: [[[-50, -50], [50, -50], [0, 80]]] }), /puts the anchor on land/],
   ["a coastline with two corners", (s) => (s.place.map = { widthM: 500, land: [[[100, 0], [200, 0]]] }), /place\.map\.land/],
+  ["an impossible temperature", (s) => (s.forecasts[0].points[0].tempC = 99), /tempC/],
   ["a negative wave height", (s) => (s.forecasts[0].points[0].waveM = -1), /waveM/],
   ["a forecast from an unlisted model", (s) => (s.forecasts[0].model = "Model Z"), /must be one of Model A, Model B/],
   ["the same model listed twice", (s) => (s.models = ["Model A", "Model A"]), /must not repeat/],

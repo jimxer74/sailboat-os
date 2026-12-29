@@ -41,7 +41,7 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - Times are UTC, such as `2027-06-14T06:00Z`. Wind is in knots, and direction is where it comes from, in degrees true.
 - `truth` is what the weather really does. `forecasts` are what the crew receives, and may differ from it.
 - `models` lists the forecast models in order of preference. The advice uses the first one with a current forecast and points out when another one shows wind it does not.
-- `cloudPct` is cloud cover. `rainMm` is rain in the hour from that time. `thunderPct` is the chance of a thunderstorm in that hour.
+- `cloudPct` is cloud cover. `rainMm` is rain in the hour from that time. `thunderPct` is the chance of a thunderstorm in that hour. `tempC` is the air temperature.
 - `place.position` is where the anchor lies, in decimal degrees. The yacht lies `fromAnchorM` metres from it, with her bow towards it. The app sees her position only while the `navigation` sensor sends it.
 - `anchorWatch` is the rode and tolerance the skipper has set, or `null`.
 - `traffic` lists other boats, in metres east and north of the anchor. Each is heard on AIS between its first and last point.

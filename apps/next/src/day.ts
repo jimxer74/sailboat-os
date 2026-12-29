@@ -37,6 +37,8 @@ export type DaySummary = {
   /** Typical daytime waves in open water outside the anchorage. */
   waveM: number | null;
   waveFromDeg: number | null;
+  /** Highest temperature left in the day. Null when an hour is missing, because that could be the warmest. */
+  highC: number | null;
   /** Most of the day is worth a look, not just an event. */
   review: boolean;
   events: DayEvent[];
@@ -90,7 +92,7 @@ export function summariseDays(points: OutlookPoint[], now: number, utcOffsetMinu
     const end = start + DAY;
     const from = Math.max(start, now);
     const hours = ahead.filter((point) => point.at >= start && point.at < end);
-    if (!hours.length) return { start, coverage: "none", sky: "unknown", directionDeg: null, speedKn: null, gustKn: null, waveM: null, waveFromDeg: null, review: false, events: [] };
+    if (!hours.length) return { start, coverage: "none", sky: "unknown", directionDeg: null, speedKn: null, gustKn: null, waveM: null, waveFromDeg: null, highC: null, review: false, events: [] };
 
     const isDaytime = (at: number) => at >= start + CARD.dayFromHour * HOUR && at < start + CARD.dayToHour * HOUR;
     const daytime = hours.filter((point) => isDaytime(point.at));
@@ -130,6 +132,7 @@ export function summariseDays(points: OutlookPoint[], now: number, utcOffsetMinu
       speedKn,
       gustKn,
       waveM,
+      highC: covered && hours.every((point) => point.tempC !== null) ? Math.max(...given(hours.map((point) => point.tempC))) : null,
       waveFromDeg: meanDirection(main.map((point) => ({ directionDeg: point.waveFromDeg, strength: point.waveM }))),
       review,
       events: [

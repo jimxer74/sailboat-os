@@ -8,7 +8,7 @@ import type { Forecast, ForecastPoint } from "../src/scenario.js";
 const HOUR = 3_600_000;
 const NOW = Date.parse("2027-06-14T12:00Z");
 const LIGHT = { directionDeg: 300, speedKn: 7, gustKn: 10 };
-const SUNNY = { cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300 };
+const SUNNY = { cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300, tempC: 25 };
 
 type Change = Partial<Omit<ForecastPoint, "at">>;
 /** Three-hourly from `issued` hours after NOW, light except where changed. Keys are hours after NOW. */

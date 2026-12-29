@@ -69,7 +69,8 @@ test("the overview shows one card a day for three days, and nothing hourly", () 
   assert.equal(app.get("days").children.length, 3);
   assert.equal(app.get("front").querySelectorAll("table").length, 0);
   const today = app.get("days").children[0]!;
-  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from S?E\. NW \d+ \(\d+\), night 22–24\. Open details$/);
+  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, up to \d+ degrees, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from S?E\. NW \d+ \(\d+\), night 22–24\. Open details$/);
+  assert.match(today.querySelector(".name")!.textContent!, /^Today\d\d°$/);
   assert.equal((today as HTMLElement).dataset.review, undefined, "a sheltered night breeze is shown but needs no review");
 });
 

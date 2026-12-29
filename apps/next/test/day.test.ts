@@ -7,13 +7,13 @@ import { supplied, SUPPLIED } from "./helpers.js";
 
 const HOUR = 3_600_000;
 const MIDNIGHT = Date.parse("2027-06-14T00:00Z");
-const base: OutlookPoint = { at: 0, directionDeg: 300, speedKn: 7, gustKn: 10, cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300, exposure: "sheltered", verdict: "minor" };
+const base: OutlookPoint = { at: 0, directionDeg: 300, speedKn: 7, gustKn: 10, cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300, tempC: 25, exposure: "sheltered", verdict: "minor" };
 const hourly = (changes: Record<number, Partial<OutlookPoint>> = {}, hours = 72): OutlookPoint[] => Array.from({ length: hours }, (_, hour) => ({ ...base, at: MIDNIGHT + hour * HOUR, ...changes[hour] }));
 const range = (from: number, to: number, change: Partial<OutlookPoint>) => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [from + i, change]));
 const days = (changes: Record<number, Partial<OutlookPoint>> = {}, hours = 72, now = MIDNIGHT) => summariseDays(hourly(changes, hours), now, 0);
 
 test("an even day has a picture, typical wind and no events", () => {
-  assert.deepEqual(days()[0], { start: MIDNIGHT, coverage: "complete", sky: "sun", directionDeg: 300, speedKn: 7, gustKn: 10, waveM: 0.3, waveFromDeg: 300, review: false, events: [] });
+  assert.deepEqual(days()[0], { start: MIDNIGHT, coverage: "complete", sky: "sun", directionDeg: 300, speedKn: 7, gustKn: 10, waveM: 0.3, waveFromDeg: 300, highC: 25, review: false, events: [] });
 });
 
 test("one windy hour at any time of any day becomes an event and leaves the typical wind alone", () => {
@@ -41,6 +41,15 @@ test("higher waves for a few hours are an event, and missing waves stay missing"
   assert.deepEqual([day.waveM, day.events], [0.3, [{ kind: "waves", from: MIDNIGHT + HOUR, to: MIDNIGHT + 4 * HOUR, night: true, review: false, waveM: 1.2 }]]);
   const missing = days(range(0, 24, { waveM: null, waveFromDeg: null }))[0]!;
   assert.deepEqual([missing.waveM, missing.waveFromDeg], [null, null]);
+});
+
+test("the temperature is the highest left in the day, and unknown when an hour is missing", () => {
+  assert.equal(days({ 15: { tempC: 31.4 }, 3: { tempC: 12 } })[0]!.highC, 31.4);
+  assert.equal(days({ 10: { tempC: 31 } }, 72, MIDNIGHT + 12 * HOUR)[0]!.highC, 25, "what has passed does not count");
+  assert.equal(days({ 15: { tempC: null } })[0]!.highC, null);
+  assert.equal(days({}, 30)[1]!.highC, null, "the forecast ends before the day does");
+  assert.equal(summariseDays(hourly().filter((_, hour) => hour % 3 === 0), MIDNIGHT, 0)[0]!.highC, 25, "a forecast every three hours is enough");
+  assert.equal(days(range(0, 24, { tempC: 0 }))[0]!.highC, 0, "freezing is a value, not a gap");
 });
 
 test("a thunderstorm chance is an event with its hours", () => {

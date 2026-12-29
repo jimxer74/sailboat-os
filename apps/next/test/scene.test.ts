@@ -3,7 +3,9 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { isInside } from "../src/angle.js";
 import { waveColour, windColour } from "../src/ramp.js";
-import { drawScene, waveArrowBearing, type Scene } from "../src/scene.js";
+import { viewAnchor } from "../src/anchor.js";
+import { evidenceAt } from "../src/world.js";
+import { anchorReachM, drawScene, waveArrowBearing, type Scene } from "../src/scene.js";
 import { supplied } from "./helpers.js";
 
 const { document } = parseHTML("<html><body></body></html>");
@@ -32,6 +34,20 @@ test("nothing is drawn for what is not known", () => {
   assert.equal(draw({ waves: { fromDeg: null, heightM: 2 } }).querySelector(".waves"), null);
   assert.equal(draw({ waves: { fromDeg: 90, heightM: null } }).querySelector(".waves"), null);
   assert.equal(draw({ wind: { fromDeg: 90, speedKn: null } }).querySelector(".wind path")!.getAttribute("fill"), "none", "no colour without a speed");
+});
+
+test("in the supplied bays, the shore shows on the anchor map and no boat is ever on land", () => {
+  for (const name of ["settled-anchorage", "changing-anchorage"]) {
+    const scenario = supplied(name);
+    const { land } = scenario.map!;
+    for (let now = scenario.start; now <= scenario.end; now += 3_600_000) {
+      const view = viewAnchor(evidenceAt(scenario, [], now), 20 * 60_000);
+      for (const place of [view.boat!, ...view.neighbours.map((other) => other.place)]) assert.ok(!land.some((outline) => isInside(place, outline)), `${name}: boat at ${place.map(Math.round)}`);
+      const reach = anchorReachM(view);
+      const shore = land[0]!.filter(([east, north]) => Math.abs(east) < reach * 1.5 && Math.abs(north) < reach);
+      assert.ok(shore.length >= 5, `${name}: ${shore.length} shore points in view`);
+    }
+  }
 });
 
 test("in the supplied bays, waves come from open water and never from the land", () => {

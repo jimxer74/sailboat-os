@@ -280,6 +280,12 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     return badge;
   };
 
+  const makeName = (name: string): HTMLElement => {
+    const element = make("span", "", "name");
+    element.append(make("span", name));
+    return element;
+  };
+
   function renderAhead(evidence: Evidence, { outlook, models }: Assessment): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     get("days").replaceChildren();
@@ -293,7 +299,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       const name = index === 0 ? "Today" : at(day.start).split(" ")[0]!;
       const card = make("button", "", "day");
       card.setAttribute("type", "button");
-      card.append(make("span", name, "name"));
+      card.append(makeName(name));
       const spoken = [name];
       if (day.coverage === "none") {
         card.classList.add("empty");
@@ -303,6 +309,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         const blow = make("span", "", "blow");
         if (day.directionDeg !== null) blow.append(windArrow(day.directionDeg, day.speedKn));
         blow.append(make("span", day.directionDeg === null ? "?" : compass(day.directionDeg)));
+        card.querySelector(".name")!.append(make("span", day.highC === null ? "--°" : `${Math.round(day.highC)}°`, "high"));
         if (cardStyle === "map") {
           card.classList.add("mapped");
           card.querySelector(".name")!.prepend(picture(`sky-${day.sky}`, "sky"));
@@ -338,7 +345,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       get("days").append(card);
     });
     get("days").dataset.style = cardStyle;
-    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets. Waves are outside the bay. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
+    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets. Waves are outside the bay. Temperature is the day's highest, in °C. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
   }
 
   function renderWeather(evidence: Evidence, result: Assessment): void {
@@ -550,7 +557,7 @@ function describeEvent(event: DayEvent, at: (time: number) => string): string {
 
 function describeDay(day: DaySummary, at: (time: number) => string): string {
   const from = day.directionDeg === null ? "" : `${compass(day.directionDeg)} `;
-  const parts = [`${SKIES[day.sky]}, wind ${from}${strength(day)} knots, gusts in brackets`, `waves outside the bay ${day.waveM === null ? "not given" : `${day.waveM.toFixed(1)} metres${day.waveFromDeg === null ? "" : ` from ${compass(day.waveFromDeg)}`}`}`, ...day.events.map((event) => describeEvent(event, at))];
+  const parts = [`${SKIES[day.sky]}, ${day.highC === null ? "temperature not known" : `up to ${Math.round(day.highC)} degrees`}, wind ${from}${strength(day)} knots, gusts in brackets`, `waves outside the bay ${day.waveM === null ? "not given" : `${day.waveM.toFixed(1)} metres${day.waveFromDeg === null ? "" : ` from ${compass(day.waveFromDeg)}`}`}`, ...day.events.map((event) => describeEvent(event, at))];
   if (day.coverage === "partial") parts.push("Incomplete forecast");
   return parts.join(". ");
 }

@@ -36,6 +36,8 @@ export type ForecastPoint = {
   /** Significant wave height in open water outside the anchorage, not at the boat. */
   waveM: number | null;
   waveFromDeg: number | null;
+  /** Air temperature. */
+  tempC: number | null;
 };
 
 /** A simple picture of the anchorage: land outlines around the anchor, which is at 0, 0. */
@@ -332,7 +334,7 @@ export function parseScenario(text: string): ParseResult {
     if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
     const points = r.list(fields.points, `${path}.points`, 1, 200).map((pointEntry, pointIndex): ForecastPoint => {
       const pointPath = `${path}.points[${pointIndex}]`;
-      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm", "thunderPct", "waveM", "waveFromDeg"]);
+      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm", "thunderPct", "waveM", "waveFromDeg", "tempC"]);
       const speedKn = r.optionalNumber(point.speedKn, `${pointPath}.speedKn`, 0, 100);
       const gustKn = r.optionalNumber(point.gustKn, `${pointPath}.gustKn`, 0, 150);
       if (speedKn !== null && gustKn !== null && gustKn < speedKn) r.fail(`${pointPath}.gustKn`, "must not be below speedKn");
@@ -346,6 +348,7 @@ export function parseScenario(text: string): ParseResult {
         thunderPct: r.optionalNumber(point.thunderPct, `${pointPath}.thunderPct`, 0, 100),
         waveM: r.optionalNumber(point.waveM, `${pointPath}.waveM`, 0, 30),
         waveFromDeg: r.optionalNumber(point.waveFromDeg, `${pointPath}.waveFromDeg`, 0, 359),
+        tempC: r.optionalNumber(point.tempC, `${pointPath}.tempC`, -60, 60),
       };
     });
     r.ascending(points.map((point) => point.at), `${path}.points`);
