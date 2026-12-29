@@ -29,3 +29,6 @@ The primary view could answer four questions: trend (worse/steady/improving or u
 ## Relationships to investigate across states
 Course/velocity -> apparent wind -> sail balance/workload/motion -> crew experience; forecast evolution -> exposure duration -> preparation timing and anxiety; actual observation vs expectation -> confidence in projected experience; equipment status + coverage -> evidence-limited assessment; resource and crew state + changing conditions -> adaptive intention.
 A recurring theme is reducing uncertainty about both future environment and present yacht response while preserving honest limits. Explore what evidence and presentation support calibrated confidence, and what should stay silent. Retain the owner's stories as probes, not fixed rules.
+
+## Normal underway and attention (UX-04.3)
+See [underway watch and attention](underway-watch-and-attention.md): course, threats and sail suitability recur during ordinary passages; night watch workload and off-watch rest are central concerns. Grounded confidence requires explicit coverage limitations and cannot authorize sleeping on watch or replace lookout.
