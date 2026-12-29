@@ -58,3 +58,9 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-06B nature of the intelligence](INTELLIGENCE-EXPLORATION.md): competing human/deterministic/AI assistance, authored research probes, falsifiable hypotheses and proposed evaluation; no architecture or implementation approval.
 
 - [UX-06C coherent contextual experience](COHERENT-EXPERIENCE.md) · [interactive cruising-cycle reference](reference-designs/cruising-cycle.html): nine fictional snapshots, stable interaction, optional insights, evidence access and degraded cases; no final UI or implementation approval.
+
+## Research R1 — independent critical review
+
+- [Research dossier](peer-review/README.md): pinned A–C corpus, reading order, hypotheses and comparison designs.
+- [Evidence and limitations register](peer-review/EVIDENCE-REGISTER.md): narrative provenance, authored examples, verification, literature and missing validation.
+- [Independent review protocol](peer-review/REVIEW-PROTOCOL.md): identical assignment, finding rubric, counterexamples and experimental proposals. Review a supplied immutable commit; return separate private reports before synthesis. No product implementation or reviewer dispatch implied.
