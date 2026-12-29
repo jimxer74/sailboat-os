@@ -24,6 +24,7 @@
       <symbol id="level-notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.2v.1" /></symbol>
       <symbol id="level-warning" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.7v.1" /></symbol>
       <symbol id="level-alert" viewBox="0 0 24 24"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8zM12 7v6M12 16.7v.1" /></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" /></symbol>
       <symbol id="configure" viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9" /><circle cx="15" cy="7" r="2.6" /><circle cx="9" cy="17" r="2.6" /></symbol>
       <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
       <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
@@ -35,7 +36,7 @@
       <div class="readings">
         <strong class="sim-mark" title="Simulation">SIM</strong>
         <dl id="readings" aria-label="Yacht readings"></dl>
-        <button type="button" id="edit-readings" aria-expanded="false" aria-controls="readings-panel" aria-label="Choose readings" title="Choose readings"><svg aria-hidden="true"><use href="#configure" /></svg></button>
+        <button type="button" id="edit-readings" class="icon-button" aria-expanded="false" aria-controls="readings-panel" aria-label="Choose readings" title="Choose readings"><svg aria-hidden="true"><use href="#configure" /></svg></button>
       </div>
       <section id="readings-panel" aria-labelledby="readings-title" hidden>
         <h2 id="readings-title">Readings always shown</h2>
@@ -62,7 +63,7 @@
         <section aria-labelledby="ahead-title">
           <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
           <div id="days" class="days"></div>
-          <div class="info-row"><button type="button" id="remarks-toggle" aria-expanded="false" aria-controls="remarks" aria-label="About the weather cards" title="About the weather cards"><svg aria-hidden="true"><use href="#level-notice" /></svg></button></div>
+          <div class="info-row"><button type="button" id="remarks-toggle" class="icon-button" aria-expanded="false" aria-controls="remarks" aria-label="About the weather cards" title="About the weather cards"><svg aria-hidden="true"><use href="#level-notice" /></svg></button></div>
           <div id="remarks" class="note" hidden>
             <p id="days-note"></p>
             <p>North is up. The large arrow is the wind and the small one the waves. At anchor the boat is drawn bow to the wind. No waves are drawn around her, because they are not known in the bay.</p>
@@ -80,37 +81,33 @@
         </section>
       </main>
       <main id="weather" hidden>
-        <div>
-          <button type="button" id="close-weather">Back to overview</button>
+        <section aria-labelledby="weather-title">
           <h1 id="weather-title" class="hidden-text" tabindex="-1">Hourly weather</h1>
-          <div id="forecast-notes"></div>
-        </div>
-        <section aria-labelledby="hours-title">
-          <h2 id="hours-title">Hour by hour</h2>
           <div class="pickers">
-            <label>Day <select id="day"></select></label>
-            <label>Model <select id="model"></select></label>
+            <button type="button" id="close-weather" class="icon-button" aria-label="Back to overview" title="Back to overview"><svg aria-hidden="true"><use href="#back" /></svg></button>
+            <div class="switch" id="day" role="group" aria-label="Day"></div>
+            <div class="switch" id="model" role="group" aria-label="Forecast model"></div>
           </div>
           <p class="note" id="forecast-source"></p>
-          <div class="table-wrap"><table class="hours">
-            <thead><tr><th scope="col">Time</th><th scope="col">Sky</th><th scope="col">Rain</th><th scope="col">From</th><th scope="col">Wind</th><th scope="col">Gusts</th><th scope="col">Before</th><th scope="col">Waves</th></tr></thead>
+          <div class="table-wrap"><table class="hours" id="hours">
+            <thead><tr><th scope="col"><span class="hidden-text">Time</span></th><th scope="col"><span class="hidden-text">Sky</span></th><th scope="col">Rain mm</th><th scope="col">Wind kn</th><th scope="col">Waves m</th></tr></thead>
             <tbody id="forecast-rows"></tbody>
           </table></div>
-          <p class="note" id="hours-note"></p>
         </section>
         <section aria-labelledby="models-title">
-          <h2 id="models-title">Forecast models compared</h2>
-          <p class="note">Typical daytime wind in knots, with gusts in brackets, and anything that stands out.</p>
-          <div class="table-wrap"><table>
+          <h2 id="models-title">Models</h2>
+          <div class="table-wrap"><table class="models">
             <thead><tr id="model-names"></tr></thead>
             <tbody id="model-rows"></tbody>
           </table></div>
+          <div class="info-row"><button type="button" id="rules-toggle" class="icon-button" aria-expanded="false" aria-controls="rules-panel" aria-label="About this forecast" title="About this forecast"><svg aria-hidden="true"><use href="#level-notice" /></svg></button></div>
+          <div id="rules-panel" class="note" hidden>
+            <div id="forecast-notes"></div>
+            <p>Gusts are in brackets. Waves are outside the bay. ? means not given.</p>
+            <p id="shelter"></p>
+            <ul id="rules"></ul>
+          </div>
         </section>
-        <details class="evidence" id="evidence">
-          <summary>Shelter and rules used</summary>
-          <p id="shelter"></p>
-          <ul id="rules"></ul>
-        </details>
       </main>
       <aside aria-labelledby="sim-title">
         <h2 id="sim-title">Simulation controls</h2>
@@ -120,22 +117,19 @@
           <button type="button" id="play">Play</button>
         </div>
         <label class="field">Scenario <select id="scenario"></select></label>
-        <p id="scenario-text"></p>
         <label class="field" id="plan">Plan <select id="intention"></select></label>
         <div class="switch" role="group" aria-label="Weather cards">
           <button type="button" id="style-map" aria-pressed="true">Map cards</button>
           <button type="button" id="style-simple" aria-pressed="false">Simple cards</button>
         </div>
         <div class="row">
-          <button type="button" id="reset">Reset</button>
-          <button type="button" id="replay">Replay this run</button>
+          <button type="button" id="reset" title="Start again without your reports">Reset</button>
+          <button type="button" id="replay" title="Repeat this run from the start">Replay this run</button>
         </div>
-        <p class="note">Reset clears what you reported. Replay goes back to the start and repeats it.</p>
-        <label class="field">Import a scenario file <input type="file" id="import" accept=".json,application/json" /></label>
+        <label class="field">Import <input type="file" id="import" accept=".json,application/json" /></label>
         <div id="import-result" role="status"></div>
-        <h3>So far in this run</h3>
-        <ol id="events" class="events"></ol>
-        <details><summary>About this scenario</summary><ul id="assumptions"></ul></details>
+        <details><summary>Log</summary><ol id="events" class="log"></ol></details>
+        <details><summary>About this scenario</summary><p id="scenario-text"></p><ul id="assumptions"></ul></details>
       </aside>
     </div>
     <footer>Prototype. Not for navigation.</footer>

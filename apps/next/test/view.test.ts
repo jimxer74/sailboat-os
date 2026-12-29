@@ -145,6 +145,17 @@ test("a card opens that day hour by hour, and Back returns to the overview", () 
   assert.equal(app.get("weather").hidden, false);
   assert.equal(app.get("forecast-rows").children.length, 24);
   assert.equal(app.get("model-names").children.length, 3);
+  const click = (id: string, index: number) => app.get(id).children[index]!.dispatchEvent(new (app.get(id).ownerDocument.defaultView as any).Event("click", { bubbles: true }));
+  const chosen = (id: string) => app.get(id).querySelector("[aria-pressed='true']")!.textContent;
+  assert.deepEqual([chosen("day"), chosen("model")], ["Tue", "Model A"]);
+  const kept = app.get("model").children[1];
+  click("day", 2);
+  click("model", 1);
+  assert.deepEqual([chosen("day"), chosen("model")], ["Wed", "Model B"]);
+  assert.equal(app.get("model").children[1], kept, "the button is kept, so keyboard focus is too");
+  assert.equal(app.get("rules-panel").hidden, true);
+  app.fire("rules-toggle", "click");
+  assert.equal(app.get("rules-panel").hidden, false);
   app.fire("close-weather", "click");
   assert.equal(app.get("front").hidden, false);
 });
@@ -190,6 +201,7 @@ test("without a usable forecast no forecast is drawn", () => {
   assert.equal(app.get("days").children.length, 0);
   assert.equal(app.get("days").children.length, 0);
   assert.match(app.text("forecast-source"), /Too old, so not used/);
+  assert.equal(app.get("hours").hidden, true);
 });
 
 test("the weather remarks open and close with the i button, and nothing unknown means no such section", () => {

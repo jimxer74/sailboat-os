@@ -47,6 +47,32 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     );
   };
 
+  /** A row of buttons, one of them chosen. The buttons are kept while their labels stay the same, so focus is not lost. */
+  const choices = (id: string, entries: { value: string; label: string }[], selected: string) => {
+    const group = get(id);
+    if ([...group.children].map((button) => button.textContent).join("|") !== entries.map(({ label }) => label).join("|")) {
+      group.replaceChildren(
+        ...entries.map(({ label }) => {
+          const button = make("button", label);
+          button.setAttribute("type", "button");
+          return button;
+        }),
+      );
+    }
+    entries.forEach(({ value }, index) => {
+      const button = group.children[index] as HTMLElement;
+      button.dataset.value = value;
+      button.setAttribute("aria-pressed", String(value === selected));
+    });
+  };
+  const onChoice = (id: string, choose: (value: string) => void) =>
+    get(id).addEventListener("click", (event) => {
+      const value = (event.target as HTMLElement).dataset.value;
+      if (value === undefined) return;
+      choose(value);
+      render();
+    });
+
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   let run: Run = startRun(scenarios[0]!.scenario);
@@ -354,44 +380,43 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     list("forecast-notes", "p", result.forecastNotes);
     const days = dayStarts(evidence.now, evidence.utcOffsetMinutes);
-    options("day", days.map((start, day) => ({ value: String(day), label: day === 0 ? "Today" : at(start).split(" ")[0]! })), String(dayShown));
+    choices("day", days.map((start, day) => ({ value: String(day), label: day === 0 ? "Today" : at(start).split(" ")[0]! })), String(dayShown));
     const { models } = result;
     const shown = models.find((model) => model.name === modelShown) ?? models.find((model) => model.used) ?? models[0]!;
-    options("model", models.map((model) => ({ value: model.name, label: `${model.name}${model.used ? " (used for advice)" : model.fresh ? "" : " (no current forecast)"}` })), shown.name);
-    const { latest, previous } = shown;
-    get("forecast-source").textContent = !latest
-      ? "No forecast has been received from this model."
-      : `Simulated forecast, issued ${at(latest.issuedAt)}, received ${at(latest.receivedAt)}.${shown.fresh ? "" : " Too old, so not used and not shown."}`;
+    choices("model", models.map(({ name }) => ({ value: name, label: name })), shown.name);
+    const { latest } = shown;
+    get("forecast-source").textContent = !latest ? "No forecast received" : `Issued ${at(latest.issuedAt)}${shown.fresh ? "" : ". Too old, so not used."}`;
     const from = days[dayShown]!;
     const hours = shown.fresh ? shown.points.filter((point) => point.at < from + DAY && (point.at >= from || dayShown === 0)) : [];
+    get("hours").hidden = hours.length === 0;
+    const cell = (...content: (string | Node)[]) => {
+      const element = make("td");
+      element.append(...content);
+      return element;
+    };
+    const skyCell = (sky: Sky) => cell(picture(`sky-${sky}`, "sky"), make("span", SKIES[sky], "hidden-text"));
+    const windOf = (wind: { directionDeg: number | null; speedKn: number | null; gustKn: number | null }) => {
+      const element = make("span", "", "what");
+      if (wind.directionDeg !== null) element.append(windArrow(wind.directionDeg, wind.speedKn));
+      element.append(`${wind.directionDeg === null ? "?" : compass(wind.directionDeg)} ${strength(wind)}`);
+      return element;
+    };
+    const wavesOf = (waveM: number | null, fromDeg: number | null) => {
+      const element = make("span", "", "what");
+      if (waveM !== null) element.append(waveMark(waveM));
+      element.append(waveM === null ? "?" : `${waveM.toFixed(1)}${fromDeg === null ? "" : ` ${compass(fromDeg)}`}`);
+      return element;
+    };
     get("forecast-rows").replaceChildren(
       ...hours.map((point) => {
         const row = make("tr");
-        row.dataset.verdict = point.verdict;
-        const cell = (content: string | Node) => {
-          const element = make("td");
-          element.append(content);
-          return element;
-        };
-        const sky = make("td");
-        const kind = skyOfHour(point);
-        sky.append(picture(`sky-${kind}`, "sky"), make("span", SKIES[kind], "hidden-text"));
-        const direction = make("td");
-        if (point.directionDeg !== null) direction.append(windArrow(point.directionDeg, point.speedKn));
-        direction.append(point.directionDeg === null ? "?" : compass(point.directionDeg));
-        const gust = make("td", "", "gust-cell");
-        const bar = make("span", "", "bar");
-        bar.style.setProperty("width", `${Math.min(100, ((point.gustKn ?? 0) / 45) * 100)}%`);
-        if (point.gustKn !== null) bar.style.setProperty("background-color", windColour(point.gustKn));
-        gust.append(bar, make("span", `${point.gustKn === null ? "?" : Math.round(point.gustKn)}${point.verdict === "review" ? " !" : ""}`));
-        const before = previous?.points.find((old) => old.at === point.at)?.gustKn;
-        row.append(cell(at(point.at).split(" ")[1]!), sky, cell(point.rainMm === null ? "?" : point.rainMm.toFixed(1)), direction, cell(point.speedKn === null ? "?" : String(Math.round(point.speedKn))), gust, cell(before == null ? "–" : String(Math.round(before))), cell(point.waveM === null ? "?" : `${point.waveM.toFixed(1)}${point.waveFromDeg === null ? "" : ` ${compass(point.waveFromDeg)}`}`));
+        row.dataset.review = String(point.verdict === "review");
+        const wind = cell(windOf(point));
+        if (point.verdict === "review") wind.append(make("span", ", worth a look", "hidden-text"));
+        row.append(cell(at(point.at).split(" ")[1]!), skyCell(skyOfHour(point)), cell(point.rainMm === null ? "?" : point.rainMm.toFixed(1)), wind, cell(wavesOf(point.waveM, point.waveFromDeg)));
         return row;
       }),
     );
-    get("hours-note").textContent = hours.length
-      ? `Rain is in mm, wind and gusts in knots, waves in metres outside the bay. ! means worth a look. "Before" is the gust in ${previous ? `the forecast issued ${at(previous.issuedAt)}` : "an earlier forecast, and there is none"}. ? means not given.`
-      : "There are no hourly values to show.";
     get("model-names").replaceChildren(...["", ...models.map((model) => model.name)].map((name) => make("th", name)));
     const columns = models.map((model) => (model.fresh ? summariseDays(model.points, evidence.now, evidence.utcOffsetMinutes) : null));
     get("model-rows").replaceChildren(
@@ -403,18 +428,15 @@ export function mount(doc: Document, supplied: Scenario[]): void {
           name,
           ...columns.map((column) => {
             const day = column?.[index];
-            const cell = make("td");
-            if (!day || day.coverage === "none") cell.textContent = column ? "No forecast" : "No current forecast";
-            else {
-              cell.append(make("p", `${day.directionDeg === null ? "?" : compass(day.directionDeg)} ${strength(day)}${day.review ? " !" : ""}`));
-              for (const event of day.events) {
-                const line = make("p", `${describeEvent(event, at)}${event.review ? " !" : ""}`);
-                if (event.review) line.className = "warned";
-                cell.append(line);
-              }
-              if (day.coverage === "partial") cell.append(make("p", "Incomplete"));
-            }
-            return cell;
+            if (!day || day.coverage === "none") return cell(column ? "No forecast" : "No current forecast");
+            const main = make("div", "", "model-day");
+            const sky = day.events.some(({ kind }) => kind === "thunder") ? "thunder" : day.sky;
+            main.append(picture(`sky-${sky}`, "sky"), make("span", SKIES[sky], "hidden-text"), windOf(day), wavesOf(day.waveM, day.waveFromDeg));
+            const element = cell(main);
+            element.dataset.review = String(day.review);
+            element.append(...day.events.filter(({ kind }) => kind !== "thunder").map((event) => eventBadge(event, at)));
+            if (day.coverage === "partial") element.append(make("span", "Incomplete", "note"));
+            return element;
           }),
         );
         return row;
@@ -483,7 +505,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     play(() => run.now >= stopAt);
   });
   // Rebuilding a menu while it is open would close it, so time stops while a report is being made.
-  for (const id of ["intention", "scenario", "day", "model"]) get(id).addEventListener("focus", pause);
+  for (const id of ["intention", "scenario"]) get(id).addEventListener("focus", pause);
   for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
@@ -512,19 +534,15 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       render();
     });
   }
-  get("remarks-toggle").addEventListener("click", () => {
-    get("remarks").hidden = !get("remarks").hidden;
-    get("remarks-toggle").setAttribute("aria-expanded", String(!get("remarks").hidden));
-  });
+  for (const [toggle, panel] of [["remarks-toggle", "remarks"], ["rules-toggle", "rules-panel"]] as const) {
+    get(toggle).addEventListener("click", () => {
+      get(panel).hidden = !get(panel).hidden;
+      get(toggle).setAttribute("aria-expanded", String(!get(panel).hidden));
+    });
+  }
   get("close-weather").addEventListener("click", closeWeather);
-  get("day").addEventListener("change", (event) => {
-    dayShown = Number(valueOf(event));
-    render();
-  });
-  get("model").addEventListener("change", (event) => {
-    modelShown = valueOf(event);
-    render();
-  });
+  onChoice("day", (value) => (dayShown = Number(value)));
+  onChoice("model", (value) => (modelShown = value));
   get("scenario").addEventListener("change", (event) => load(Number(valueOf(event))));
   get("import").addEventListener("change", async (event) => {
     const input = event.target as HTMLInputElement;
