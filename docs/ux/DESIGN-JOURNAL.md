@@ -29,3 +29,6 @@ Owner identifies fuel as another top resource, often harder to replenish than wa
 
 ## 2026-12-29 — UX-02.4 crew and shore opportunities
 Owner example: dinner in a nearby town while anchored, with adequate current energy but cloudy days ahead; going ashore can be enjoyable and avoid induction use. Correlate crew interests, shore access, weather/shelter and energy autonomy into one optional opportunity. [Scenario](scenarios/crew-shore-opportunities.md). Do not imply safe unattended anchoring or verified restaurant access. Exploratory, no production implementation.
+
+## 2026-12-29 — UX-02.5 consolidation and discovery principle
+Owner clarifies anecdotes/use cases are exploratory probes for shared concepts, data and relationships, not automatic features. Avoid premature technical design. Explore AI as a possibly non-deterministic orchestrator of connected concerns, opportunities and intentions, grounded in deterministic evidence/relationships and controlled safety boundaries. Consolidate life at anchor through authored alternative briefings (same facts, different optional proposals or none), with missing/changed evidence variants. [Synthesis](scenarios/anchor-synthesis.md) · [integrated reference](reference-designs/anchor-synthesis.html). No actual AI, architecture decision, feature selection or implementation approval.
