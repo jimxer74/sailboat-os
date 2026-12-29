@@ -1,6 +1,6 @@
 # SailboatOS — Product vision
 
-**Canonical product direction · 17 December 2026 · Owner-approved expansion of scope**
+**Canonical product direction · 17 December 2026 · Owner-approved expansion of scope. 29 December 2026 experience and delivery direction clarified by owner; integration via PR #86 pending.**
 
 SailboatOS is a local-first intelligent operating companion for recreational sailing yachts that learns the individual vessel, anticipates operational needs, coordinates the entire sailing experience and supports the skipper in making better-informed decisions, particularly during short-handed and single-handed sailing.
 
@@ -16,9 +16,19 @@ The goal is not merely better instruments, weather routing or an intelligent aut
 | SailboatOS Engineer | Vessel Intelligence | How is this yacht behaving, and what resources or capabilities remain? |
 | SailboatOS Cruising Companion | Cruising & Shore Intelligence | How can we manage life aboard, ownership, arrivals and coordination ashore? |
 
-These are proposed product experiences, not separate apps or claims of implementation. The shared Yacht Digital Twin, operational state and evidence layer connect all five. Voyage Intelligence remains the first existing substantial development stream; Operational Intelligence is the recommended next architectural expansion, not a reason to interrupt active work.
+These are logical intelligence responsibilities, not five required user-facing sections, separate apps or claims of implementation. The shared Yacht Digital Twin, operational state and evidence layer connect all five. Voyage Intelligence remains the first existing substantial development stream; Operational Intelligence is the recommended next architectural expansion, not a reason to interrupt active work.
 
 **Proactive Weather Intelligence and Weather Watchkeeping:** The [proposed design](docs/features/proactive-weather-intelligence.md) makes persistent weather awareness a cross-cutting product capability, not just an input to routing. Based on owner cruising experience, reduce repeated manual weather checks underway, at anchor, in marinas and ashore through meaningful forecast-change detection, thunderstorm/squall awareness, anchorage exposure, standing weather-window discovery and contextual preparation advisories. Support horizons from immediate threats to strategic cruising outlooks, with explicit uncertainty, freshness, coverage and degraded monitoring. The skipper retains decisions, independent weather awareness and proper lookout; no new control authority or implementation claim.
+
+## Context-aware experience and evolution — 29 December 2026
+
+SailboatOS is a complementary intelligent companion, not the sole view of navigation or yacht systems. The skipper continues to use independent charts, radar, wind instruments and specialist tools. Reduce continuous avoidable mental effort by maintaining qualified context, anticipating implications, comparing alternatives and corroborating or challenging the skipper's understanding with evidence. A known relationship may need quantification, not rediscovery. Aim for calibrated confidence, not agreement or increased trust for its own sake.
+
+Build a clean-slate context-aware user experience alongside the existing UI, using the same product and shared analytical/data foundation. Preserve existing workflows and selectively reuse their good parts; do not constrain the new information hierarchy to the old screens. The contextual experience is simple by default with direct detailed evidence and specialist access. Physical situation, intentions, predicted conditions, decisions and actual outcomes are distinct. Independent alarms, source limitations, proper lookout and human authority remain essential.
+
+Development is UI-led and concept/specification-supported: select small usable experiences, make them work in the existing application early, evaluate with the owner and refine the corresponding logic and documentation. Begin predominantly deterministically; preserve long-term aspirations for discovery, learning and bounded cognitive autonomy as evidence and foundations mature. Real-world sailing experience informs subsequent design; no extensive further conceptual or bench research programme is a prerequisite to ordinary development. Correctness/failure checks and separately authorized operational trials remain necessary.
+
+See the [integration plan](docs/ux/INTEGRATION-PLAN.md) for the transition proposal, [UX philosophy](docs/ux/DESIGN-PHILOSOPHY.md) for experience principles, and [R1 synthesis and owner responses](docs/ux/peer-review/R1/CRITICAL-SYNTHESIS.md) for research evidence. These research materials do not independently authorize features or supersede SAFETY, current delivery rules or the owner-selected roadmap. Full documentation reconciliation remains a T0 task.
 
 ## Strategic principles
 
