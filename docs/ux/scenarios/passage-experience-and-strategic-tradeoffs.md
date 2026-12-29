@@ -41,3 +41,6 @@ Explore alternative authored briefings, not a required UI panel: "wait for comfo
 - How do actual passage experiences and changing crew preferences inform future estimates without turning anecdotes into hard thresholds?
 
 Discovery status only. Do not add a standalone feature/backlog item or technical design from this story. Revisit alongside other operational-state explorations.
+
+## Collaborative and adaptive decision extension (UX-03.3)
+See [collaborative passage exploration and adaptive intent](collaborative-passage-exploration.md). Crew discussion can challenge strategic benefit; compare sustained conditions, changes and maneuvers, timing and daylight arrival. Candidate stopovers/alternatives may remain unused as actual wind and resource/crew conditions change. Do not equate strategic intent with a confirmed route or destination.
