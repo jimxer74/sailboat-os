@@ -20,3 +20,6 @@ Owner emphasis: simple visual weather for today/tomorrow/next days, expected dur
 
 ## 2026-12-29 — UX-02.2 cruising intent
 Owner example: a flexible summer aim to reach the Ionian from Motril, with no predefined itinerary, choosing legs by weather windows. Add an independent strategic intent above tactical opportunities and individual passages. Timeframe optional/soft by default; rest, waiting, detours and changing intent valid; no goal pressure or invented arrival ETA. [Scenario](scenarios/cruising-intent.md) · [interactive reference](reference-designs/cruising-intent.html). Exploratory; no production implementation approved.
+
+## 2026-12-29 — UX-02.3 freshwater autonomy
+Owner context: no watermaker currently; freshwater tank refills depend on marina visits. Forecast usable water at current consumption, identify replenishment options, and combine a suitable weather window, strategic cruising intent and qualified refill stop. Avoid independent competing water/sailing cards or assuming a marina water service is available. [Scenario](scenarios/freshwater-autonomy.md) · [interactive reference](reference-designs/freshwater-opportunities.html). Fictional quantities and candidates; exploratory, no implementation approval.
