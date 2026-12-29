@@ -274,7 +274,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       if (event.directionDeg !== null) what.append(windArrow(event.directionDeg, event.speedKn));
       what.append(strength(event));
     } else if (event.kind === "waves") what.append(waveMark(event.waveM), `${event.waveM.toFixed(1)} m`);
-    else what.append(picture(event.kind === "thunder" ? "sky-thunder" : "sky-rain", "sky"), event.kind === "thunder" ? "Thunder" : "Rain");
+    else what.append(picture("sky-rain", "sky"), "Rain");
     badge.append(what, make("span", eventTime(event, at), "when"));
     if (model) badge.append(make("span", model, "when"));
     return badge;
@@ -301,6 +301,9 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       card.setAttribute("type", "button");
       card.append(makeName(name));
       const spoken = [name];
+      // Another model's warning is shown when this model has nothing of the kind that day.
+      const extra = others.flatMap((other) => warnings(other.days[index]!).filter((event) => !warnings(day).some((own) => own.kind === event.kind)).map((event) => ({ event, name: other.name })));
+      const sky = [...day.events, ...extra.map(({ event }) => event)].some(({ kind }) => kind === "thunder") ? "thunder" : day.sky;
       if (day.coverage === "none") {
         card.classList.add("empty");
         card.append(make("span", "No forecast"));
@@ -312,7 +315,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         card.querySelector(".name")!.append(make("span", day.highC === null ? "--°" : `${Math.round(day.highC)}°`, "high"));
         if (cardStyle === "map") {
           card.classList.add("mapped");
-          card.querySelector(".name")!.prepend(picture(`sky-${day.sky}`, "sky"));
+          card.querySelector(".name")!.prepend(picture(`sky-${sky}`, "sky"));
           const waves = make("span", "", "wave-height");
           if (day.waveM !== null) waves.append(waveMark(day.waveM));
           waves.append(day.waveM === null ? "waves ?" : `${day.waveM.toFixed(1)} m`);
@@ -326,12 +329,11 @@ export function mount(doc: Document, supplied: Scenario[]): void {
             make("strong", `${day.directionDeg === null ? "?" : compass(day.directionDeg)} ${strength(day)}`, "strength"),
             waves,
           );
-        } else card.append(picture(`sky-${day.sky}`, "sky"), blow, make("strong", strength(day), "strength"));
+        } else card.append(picture(`sky-${sky}`, "sky"), blow, make("strong", strength(day), "strength"));
         spoken.push(describeDay(day, at));
       }
-      // Another model's warning is shown when this model has nothing of the kind that day.
-      const extra = others.flatMap((other) => warnings(other.days[index]!).filter((event) => !warnings(day).some((own) => own.kind === event.kind)).map((event) => ({ event, name: other.name })));
-      const badges = [...day.events.map((event) => eventBadge(event, at)), ...extra.map(({ event, name: model }) => eventBadge(event, at, model))];
+      // Thunder is the picture in the card's header, so it has no badge.
+      const badges = [...day.events.filter(({ kind }) => kind !== "thunder").map((event) => eventBadge(event, at)), ...extra.filter(({ event }) => event.kind !== "thunder").map(({ event, name: model }) => eventBadge(event, at, model))];
       if (day.coverage === "partial") badges.push(make("span", "Incomplete", "event"));
       if (badges.length) {
         const overlay = make("span", "", "events");

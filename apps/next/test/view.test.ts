@@ -154,7 +154,11 @@ test("a card shows a warning that only the other model gives", () => {
   app.fire("scenario", "change", { value: "1" });
   for (let n = 0; n < 3; n += 1) app.fire("step", "click");
   assert.equal(app.text("headline"), "The forecast models do not agree");
-  assert.match(app.get("days").children[1]!.textContent!, /Thunder.*Model B/);
+  const card = app.get("days").children[1]!;
+  assert.match(card.textContent!, /21 \(30\).*Model B/);
+  assert.equal(card.querySelector(".name use")!.getAttribute("href"), "#sky-thunder", "thunder is the header picture");
+  assert.doesNotMatch(card.textContent!, /Thunder/, "and has no box of its own");
+  assert.match(card.getAttribute("aria-label")!, /Model B: Thunderstorm possible, 12–18/);
 });
 
 test("the header starts with apparent wind, depth and house battery, and can be changed", () => {
