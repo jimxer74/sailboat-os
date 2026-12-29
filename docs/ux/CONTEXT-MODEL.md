@@ -53,3 +53,6 @@ A tentative passage interest and watched candidate window can persist independen
 
 ## Conditional passage experience and downstream opportunities (UX-03.2)
 A tentative leg's value depends on arrival state and possible later windows, not just immediate weather or speed. Comfort depends on relative wind/wave direction, height/period/steepness, propulsion, motion, duration, recovery, crew and mission. Subjective preferences differ from safety/operating limits. See [passage experience](scenarios/passage-experience-and-strategic-tradeoffs.md).
+
+## Collaborative deliberation and adaptive passage intent (UX-03.3)
+Tentative scenarios, crew questions and counterproposals, passage-specific preferences, candidate destinations/stopovers and their decision conditions can coexist with confirmed navigation intent. Route/time/propulsion comparisons change predicted experience and arrival/resource outcomes; distinguish altered assumptions from changed evidence. Keep candidate possibilities, verified alternatives and selected plan semantically separate. See [collaborative passage exploration](scenarios/collaborative-passage-exploration.md).
