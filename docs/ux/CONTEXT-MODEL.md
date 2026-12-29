@@ -62,3 +62,6 @@ Present position, course, vessel state and actions change future reachability of
 
 ## Encountered conditions and grounded confidence (UX-04.2)
 Course and velocity alter experienced apparent wind and relative sea state; future maneuvers and weather evolution may change preparation needs. During demanding conditions, correlate observed yacht/crew response, forecast trajectory, remaining exposure, evidence quality and relevant review needs. Distinguish subjective discomfort from verified safety margins and monitored from unmonitored systems. See [experienced conditions and confidence](scenarios/underway-conditions-and-confidence.md).
+
+## Watch, attention and coverage (UX-04.3)
+Navigation context, external hazards, sailing balance, crew watch/rest arrangements, visibility and evidence coverage determine underway attention needs. Distinguish immediate independent alarms, time-sensitive advisories and passive evidence. A quiet view or lack of targets does not establish safety or replace human lookout. See [underway watch and attention](scenarios/underway-watch-and-attention.md).
