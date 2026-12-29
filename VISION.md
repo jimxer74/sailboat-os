@@ -16,7 +16,7 @@ The goal is not merely better instruments, weather routing or an intelligent aut
 | SailboatOS Engineer | Vessel Intelligence | How is this yacht behaving, and what resources or capabilities remain? |
 | SailboatOS Cruising Companion | Cruising & Shore Intelligence | How can we manage life aboard, ownership, arrivals and coordination ashore? |
 
-These are logical intelligence responsibilities, not five required user-facing sections, separate apps or claims of implementation. The shared Yacht Digital Twin, operational state and evidence layer connect all five. Voyage Intelligence remains the first existing substantial development stream; Operational Intelligence is the recommended next architectural expansion, not a reason to interrupt active work.
+These are logical intelligence responsibilities, not five required user-facing sections, separate apps or claims of implementation. The shared Yacht Digital Twin, operational state and evidence layer connect all five. Voyage Intelligence is a substantial existing capability; the clean-slate contextual experience and incremental integration are the current evolution direction. ROADMAP alone sets the next selected work.
 
 **Proactive Weather Intelligence and Weather Watchkeeping:** The [proposed design](docs/features/proactive-weather-intelligence.md) makes persistent weather awareness a cross-cutting product capability, not just an input to routing. Based on owner cruising experience, reduce repeated manual weather checks underway, at anchor, in marinas and ashore through meaningful forecast-change detection, thunderstorm/squall awareness, anchorage exposure, standing weather-window discovery and contextual preparation advisories. Support horizons from immediate threats to strategic cruising outlooks, with explicit uncertainty, freshness, coverage and degraded monitoring. The skipper retains decisions, independent weather awareness and proper lookout; no new control authority or implementation claim.
 
@@ -32,7 +32,7 @@ See the [integration plan](docs/ux/INTEGRATION-PLAN.md) for the transition propo
 
 ## Strategic principles
 
-- **Simplicity and relevance — explore broadly, implement selectively.** Filter feature proposals strictly by demonstrated practical need, expected usefulness, cognitive and maintenance cost, and safety obligations. Prefer the smallest effective solution; specifications are hypotheses, not commitments. Use realistic bench simulations and later onboard trial and error to retain, simplify, combine or defer features based on evidence. See [simulation-led validation](docs/features/simulation-and-validation.md). Never trade away required safety or reliability for simplicity.
+- **Simplicity and relevance — explore broadly, implement selectively.** Filter feature proposals strictly by demonstrated practical need, expected usefulness, cognitive and maintenance cost, and safety obligations. Prefer the smallest effective solution; specifications are hypotheses, not commitments. Use varied, reusable realistic bench simulations (including optionally generated scenarios with qualified reproducible execution) and later onboard trial and error to retain, simplify, combine or defer features based on evidence. See [simulation-led validation](docs/features/simulation-and-validation.md). Never trade away required safety or reliability for simplicity.
 - Human attention is a scarce resource. Reduce interpretation and task conflicts instead of multiplying displays and notifications.
 - Learn the individual boat: measured performance, systems, normal behaviour, dependencies and service history. Never silently change safety limits.
 - Optimize the whole voyage, not just speed or distance: comfort, workload, energy, fuel, water, forecast uncertainty, arrival, contingency and crew preferences.
@@ -81,7 +81,7 @@ Arrows describe data flow only. Keep TypeScript/Node and Signal K, Raspberry Pi 
 
 ## Development governance
 
-[AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) define current lean development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, evidence requirements and operational release boundaries. The [historical AI-native SDLC](docs/governance/AI-SDLC.md) is reference evidence, not a routine workflow gate. The human owner retains scope, risk and operational release authority. Implementation is guided by practical usefulness and simulation-led learning, not feature count.
+[AGENTS.md](AGENTS.md) and [DELIVERY.md](DELIVERY.md) define current lean development: one owner-selected end-to-end task, focused checks and CI, direct delivery to the existing Windows app. [SAFETY.md](SAFETY.md) preserves technical safety, evidence requirements and operational release boundaries. The [historical AI-native SDLC](docs/governance/AI-SDLC.md) is reference evidence, not a routine workflow gate. The human owner retains scope, risk and operational release authority. Implementation is UI-led, concept/specification-supported and guided by practical usefulness, realistic simulation and later real-world learning, not feature count.
 
 ## Evidence and success
 
@@ -91,8 +91,8 @@ Distinguish concept, specified, prototype, bench verified, dockside verified and
 
 1. This file defines the current product vision and enduring safety boundaries.
 2. [ROADMAP.md](ROADMAP.md) defines strategic priorities, dependencies and gates.
-3. [Development schedule](docs/DEVELOPMENT_PLAN.md) defines delivery sequencing and existing commissioning commitments.
+3. [Development schedule](docs/DEVELOPMENT_PLAN.md) defines calendar/readiness targets and commissioning commitments; ROADMAP is the only current task sequence.
 4. [Strategic opportunity analysis](docs/strategic-opportunities.md) records the research hypotheses and feature catalogue.
-5. [Operational Intelligence design](docs/features/operational-intelligence.md) starts the detailed design of the next architectural capability.
+5. [Architecture](ARCHITECTURE.md) and current feature specifications define technical and behavioral contracts; [UX references](docs/ux/README.md) support selected UI work. Historical or exploratory designs and peer reviews are evidence, not requirements or task authorization.
 6. [Original product concept](docs/product-concept.md), [architecture](docs/architecture.md) and existing feature specifications remain technical and historical references; older three-pillar descriptions are superseded by this vision, not by changes to safety or validated technical contracts.
 7. [Agent coordination](AGENTS.md) remains authoritative for ownership and safe collaboration. New implementation ownership requires owner assignment.
