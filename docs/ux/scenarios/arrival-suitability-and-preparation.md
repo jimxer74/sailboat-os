@@ -34,3 +34,6 @@ Preparation items as conceptual examples, not required checklist: anchor securin
 Complementarity of external expertise; destination suitability over intended stay; vessel configuration as context; geometric/weather/resource feasibility interactions; partial observations and provenance; preparation timing as a context-dependent tradeoff; external commitments and confirmation; recovery and continuity into settled life. AI synthesis may relate qualified information and suggest comparisons, but not generate unverified chart clearance, anchor safety, berth access, maneuver instructions or override independent alarms. Discovery only; no new technical architecture, production feature or actual arrival assessment.
 
 Next explore the transition from arrival to being settled: how the crew verifies anchoring/holding, establishes the desired swing/monitoring context, deals with changes in weather or neighboring boats, and decides that it is time to relax or leave. Then consolidate the first cruising cycle.
+
+## Settling and changing exposure (UX-05.3)
+See [anchoring and changing exposure](anchoring-settlement-and-convective-risk.md) for owner-described local survey, seagrass avoidance, multiple anchoring attempts, actual vs intended spatial arrangement and Kastos thunderstorm while ashore. Keep selection, verification and ongoing assessment separate.
