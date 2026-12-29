@@ -1,5 +1,7 @@
 # SailboatOS — technical reference links
 
+**Simulation boundary:** [Simulation and validation](docs/features/simulation-and-validation.md) defines reusable scenarios, separate qualification/execution and isolated observations/forecasts. Optional LLM authorship is untrusted declarative input; no direct product or vessel writes. Preserve fixed regression fixture, normal app, shared services and independent alarms; evolve simulation only for useful UI-led slices.
+
 Read only the relevant reference when needed. Existing accepted technical contracts remain; drafts do not authorize development. The 29 Dec clean-slate contextual presentation direction is prepared in PR #86; see [integration plan](docs/ux/INTEGRATION-PLAN.md). Existing UI and specialist workflows remain intact. Introduce a separate presentation entry surface in the same app and reuse the shared data/analytical/state contracts below; avoid a separate runtime, copied business logic or a competing operational state. Physical state and selected/active intention remain distinct. The exact route/component boundaries are implementation choices for the first UI-led slice; shared data or safety changes retain focused review. No change to existing provider/release restrictions.
 
 - [Vision](VISION.md), [roadmap](ROADMAP.md), [development plan](docs/DEVELOPMENT_PLAN.md)
