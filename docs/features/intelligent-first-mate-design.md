@@ -191,7 +191,7 @@ A flat phase enum alone is insufficient. Support independent dimensions:
 | Capability | available, degraded, unavailable, unknown |
 | Intent | current destination/activity and confirmed objectives |
 
-The initial phase vocabulary in [operational-intelligence.md](operational-intelligence.md) remains suitable for v0.1; evolve additively to these dimensions. Lifecycle: berth -> preparation -> departure -> underway -> approach -> manoeuvring -> confirmed anchored/moored; permit interruption, diversion, maintenance and unknown. Manual phase confirmation initially; later suggest state with provenance from position, speed, RPM, wind, heading changes, active voyage and anchor watch. Do not infer berth/anchor from low speed alone. Human override must have timestamp and applicability; stale inference cannot silently replace a confirmed state.
+The initial phase vocabulary in [operational-intelligence.md](operational-intelligence.md) is historical input; adapt relevant semantics for the next-version experience. Lifecycle: berth -> preparation -> departure -> underway -> approach -> manoeuvring -> confirmed anchored/moored; permit interruption, diversion, maintenance and unknown. Manual phase confirmation initially; later suggest state with provenance from position, speed, RPM, wind, heading changes, active voyage and anchor watch. Do not infer berth/anchor from low speed alone. Human override must have timestamp and applicability; stale inference cannot silently replace a confirmed state.
 
 Intent fields: voyage/intent ID and revision, selected destination, ETA range/source, confirmed objectives, preference weights or ordering, crew count/capabilities/preferences, known limitations, source and timestamp. Keep active versus hypothetical plan separate. New destination withdraws irrelevant pending tasks with reason; preserve historical completion.
 
@@ -302,7 +302,7 @@ Information classes: routine (on demand/brief), upcoming preparation (task list)
 
 ## 13. MVP scope and proposed module layout
 
-v0.1: confirmed operational phase, intent/destination/ETA range/crew preferences, versioned contextual checklists (departure/arrival first), task lifecycle and dependencies, simple preparation windows and conflicts, next-priority view, local operational history, restart/replay and basic post-voyage debrief. Runs offline with no new sensors or LLM, on laptop and later Pi. Start with fixtures and manual input. Integrate actual voyage data after agreeing adapter contracts.
+Original First Mate MVP concept (candidate requirements, not SailboatOS v0.1 or a selected task): confirmed operational phase, intent/destination/ETA range/crew preferences, versioned contextual checklists (departure/arrival first), task lifecycle and dependencies, simple preparation windows and conflicts, next-priority view, local operational history, restart/replay and basic post-voyage debrief. Runs offline with no new sensors or LLM, on laptop and later Pi. Start with fixtures and manual input. Integrate actual voyage data after agreeing adapter contracts.
 
 ```text
 packages/operational-intelligence/
