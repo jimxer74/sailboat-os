@@ -6,7 +6,7 @@
 
 | Order | Next usable outcome |
 | --- | --- |
-| T0 — in progress | Owner authorized documentation reconciliation in #86; align current direction, implementation status and active contracts, preserve R1 and historical evidence, then seek authorization to merge. |
+| T0 — document alignment complete on #86; integration pending | Targeted reconciliation complete; see [result](docs/documentation-reconciliation-plan.md). Preserve R1 and historical evidence. Integrate documentation after checks/owner authorization, then select T2. |
 | T1 — lightweight preparation within T2 | Preserve v0.1 and inspect only relevant reusable components and actual new-version blockers. No legacy completion, integration or full regression/phone verification programme. Correct HR38 discrepancy in applicable configuration when selected. |
 | T2 — first practical new experience | Clean-slate contextual UI and [SIM-1](docs/features/simulation-and-validation.md) for the new version only, using normal Windows development. Owner can explore reusable validated scenarios, see concise context/intent/review and inspect evidence. No LLM prerequisite or simulator hookup to v0.1. |
 | T3 | Next-version persisted passage/decision continuity, distinct physical context and intent, then persistent unresolved concern. Reuse VL/E07 logic selectively; no migration or synchronization with v0.1. |
