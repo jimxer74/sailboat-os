@@ -8,7 +8,7 @@ import type { Forecast, ForecastPoint } from "../src/scenario.js";
 const HOUR = 3_600_000;
 const NOW = Date.parse("2027-06-14T12:00Z");
 const LIGHT = { directionDeg: 300, speedKn: 7, gustKn: 10 };
-const SUNNY = { cloudPct: 0, rainMm: 0, thunderPct: 0 };
+const SUNNY = { cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300 };
 
 type Change = Partial<Omit<ForecastPoint, "at">>;
 /** Three-hourly from `issued` hours after NOW, light except where changed. Keys are hours after NOW. */
@@ -25,6 +25,7 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   physicalContext: { value: "at-anchor", reportedAt: NOW - HOUR },
   intention: { value: { kind: "unknown" }, reportedAt: null },
   shelter: [{ fromDeg: 240, toDeg: 20 }],
+  map: null,
   latestWind: { observedAt: NOW, ...LIGHT },
   instruments: Object.fromEntries(INSTRUMENTS.map((id) => [id, null])) as Evidence["instruments"],
   models: ["Model A", "Model B"],
@@ -48,7 +49,7 @@ test("shelter covers a sector clockwise, including through north and its edges",
 test("light wind with full evidence is quiet, and still says what is not assessed", () => {
   const result = all(evidence());
   assert.equal(result.tone, "quiet");
-  assert.match(result.text, /Not assessed at all: swell, holding/);
+  assert.match(result.text, /Not assessed at all: waves in the bay, holding/);
   assert.doesNotMatch(result.text, /\bsafe\b|all clear/i);
 });
 

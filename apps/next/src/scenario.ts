@@ -4,6 +4,8 @@
  * A scenario is data, never code. Everything is checked against fixed bounds, and unknown fields are
  * rejected rather than ignored, so a typo cannot silently change what a scenario means.
  */
+import { isInside, type Place } from "./angle.js";
+
 export const FORMAT = "sailboatos-scenario";
 export const VERSION = 1;
 export const MAX_TEXT_LENGTH = 256 * 1024;
@@ -30,7 +32,13 @@ export type ForecastPoint = {
   rainMm: number | null;
   /** Chance of a thunderstorm in that hour. */
   thunderPct: number | null;
+  /** Significant wave height in open water outside the anchorage, not at the boat. */
+  waveM: number | null;
+  waveFromDeg: number | null;
 };
+
+/** A simple picture of the anchorage: land outlines around the anchor, which is at 0, 0. */
+export type AnchorageMap = { widthM: number; land: Place[][] };
 export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
 export const SENSORS = ["wind", "depth", "battery", "navigation"] as const;
 export type Sensor = (typeof SENSORS)[number];
@@ -60,6 +68,8 @@ export type Scenario = {
   stepMs: number;
   utcOffsetMinutes: number;
   placeName: string;
+  /** Null when there is no picture of the place. */
+  map: AnchorageMap | null;
   /** Null when nobody has described the shelter. */
   shelter: Sector[] | null;
   initial: { physicalContext: PhysicalContext; intention: Intention };
@@ -187,7 +197,21 @@ export function parseScenario(text: string): ParseResult {
   const end = start + r.number(root.durationHours, "scenario.durationHours", 1, 14 * 24) * HOUR;
   const stepMs = r.number(root.stepMinutes, "scenario.stepMinutes", 10, 360, true) * MINUTE;
 
-  const place = r.object(root.place, "place", ["name", "shelteredFrom"]);
+  const place = r.object(root.place, "place", ["name", "shelteredFrom", "map"]);
+  let map: AnchorageMap | null = null;
+  if (place.map !== null) {
+    const fields = r.object(place.map, "place.map", ["widthM", "land"]);
+    const widthM = r.number(fields.widthM, "place.map.widthM", 100, 5000);
+    const land = r.list(fields.land, "place.map.land", 0, 20).map((entry, index) =>
+      r.list(entry, `place.map.land[${index}]`, 3, 100).map((corner, cornerIndex): Place => {
+        const path = `place.map.land[${index}][${cornerIndex}]`;
+        const [east, north] = r.list(corner, path, 2, 2);
+        return [r.number(east, `${path}[0]`, -20_000, 20_000), r.number(north, `${path}[1]`, -20_000, 20_000)];
+      }),
+    );
+    if (land.some((outline) => isInside([0, 0], outline))) r.fail("place.map.land", "puts the anchor on land");
+    map = { widthM, land };
+  }
   let shelter: Sector[] | null = null;
   if (place.shelteredFrom !== null) {
     shelter = r.list(place.shelteredFrom, "place.shelteredFrom", 1, 8).map((entry, index) => {
@@ -274,7 +298,7 @@ export function parseScenario(text: string): ParseResult {
     if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
     const points = r.list(fields.points, `${path}.points`, 1, 200).map((pointEntry, pointIndex): ForecastPoint => {
       const pointPath = `${path}.points[${pointIndex}]`;
-      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm", "thunderPct"]);
+      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn", "cloudPct", "rainMm", "thunderPct", "waveM", "waveFromDeg"]);
       const speedKn = r.optionalNumber(point.speedKn, `${pointPath}.speedKn`, 0, 100);
       const gustKn = r.optionalNumber(point.gustKn, `${pointPath}.gustKn`, 0, 150);
       if (speedKn !== null && gustKn !== null && gustKn < speedKn) r.fail(`${pointPath}.gustKn`, "must not be below speedKn");
@@ -286,6 +310,8 @@ export function parseScenario(text: string): ParseResult {
         cloudPct: r.optionalNumber(point.cloudPct, `${pointPath}.cloudPct`, 0, 100),
         rainMm: r.optionalNumber(point.rainMm, `${pointPath}.rainMm`, 0, 200),
         thunderPct: r.optionalNumber(point.thunderPct, `${pointPath}.thunderPct`, 0, 100),
+        waveM: r.optionalNumber(point.waveM, `${pointPath}.waveM`, 0, 30),
+        waveFromDeg: r.optionalNumber(point.waveFromDeg, `${pointPath}.waveFromDeg`, 0, 359),
       };
     });
     r.ascending(points.map((point) => point.at), `${path}.points`);
@@ -306,6 +332,7 @@ export function parseScenario(text: string): ParseResult {
     stepMs,
     utcOffsetMinutes: r.number(root.utcOffsetMinutes, "scenario.utcOffsetMinutes", -720, 840, true),
     placeName: r.text(place.name, "place.name", 60),
+    map,
     shelter,
     initial: { physicalContext, intention },
     truth,

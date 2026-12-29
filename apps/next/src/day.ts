@@ -10,6 +10,7 @@ export const CARD = {
   /** This much above the typical wind stands out. */
   extraSpeedKn: 6,
   extraGustKn: 8,
+  extraWaveM: 0.5,
   /** Rain in fewer daytime hours than this share is an event, not the day's weather. */
   rainyShare: 1 / 3,
   /** Hours this close together are one event. */
@@ -20,6 +21,7 @@ export type Sky = "sun" | "part-cloud" | "cloud" | "showers" | "rain" | "thunder
 
 /** Something shorter than the day. `to` is the end of its last hour. */
 export type DayEvent =
+  | { kind: "waves"; from: number; to: number; night: boolean; review: false; waveM: number }
   | { kind: "thunder" | "rain"; from: number; to: number; night: boolean; review: boolean }
   | { kind: "wind"; from: number; to: number; night: boolean; review: boolean; directionDeg: number | null; speedKn: number | null; gustKn: number | null };
 
@@ -32,6 +34,9 @@ export type DaySummary = {
   directionDeg: number | null;
   speedKn: number | null;
   gustKn: number | null;
+  /** Typical daytime waves in open water outside the anchorage. */
+  waveM: number | null;
+  waveFromDeg: number | null;
   /** Most of the day is worth a look, not just an event. */
   review: boolean;
   events: DayEvent[];
@@ -44,12 +49,13 @@ function middle(values: (number | null)[]): number | null {
   return sorted.length ? sorted[Math.floor(sorted.length / 2)]! : null;
 }
 
-function meanDirection(points: OutlookPoint[]): number | null {
+/** Average direction, with stronger hours counting for more. */
+function meanDirection(entries: { directionDeg: number | null; strength: number | null }[]): number | null {
   let x = 0;
   let y = 0;
-  for (const { directionDeg, speedKn } of points) {
+  for (const { directionDeg, strength } of entries) {
     if (directionDeg === null) continue;
-    const weight = Math.max(1, speedKn ?? 1);
+    const weight = Math.max(0.1, strength ?? 0.1);
     x += Math.cos((directionDeg * Math.PI) / 180) * weight;
     y += Math.sin((directionDeg * Math.PI) / 180) * weight;
   }
@@ -84,13 +90,14 @@ export function summariseDays(points: OutlookPoint[], now: number, utcOffsetMinu
     const end = start + DAY;
     const from = Math.max(start, now);
     const hours = ahead.filter((point) => point.at >= start && point.at < end);
-    if (!hours.length) return { start, coverage: "none", sky: "unknown", directionDeg: null, speedKn: null, gustKn: null, review: false, events: [] };
+    if (!hours.length) return { start, coverage: "none", sky: "unknown", directionDeg: null, speedKn: null, gustKn: null, waveM: null, waveFromDeg: null, review: false, events: [] };
 
     const isDaytime = (at: number) => at >= start + CARD.dayFromHour * HOUR && at < start + CARD.dayToHour * HOUR;
     const daytime = hours.filter((point) => isDaytime(point.at));
     const main = daytime.length ? daytime : hours;
     const speedKn = middle(main.map((point) => point.speedKn));
     const gustKn = middle(main.map((point) => point.gustKn));
+    const waveM = middle(main.map((point) => point.waveM));
     const review = main.filter((point) => point.verdict === "review").length > main.length / 2;
     const rainy = main.filter(isWet).length >= main.length * CARD.rainyShare;
 
@@ -119,9 +126,11 @@ export function summariseDays(points: OutlookPoint[], now: number, utcOffsetMinu
       start,
       coverage: covered && hours.every(isComplete) ? "complete" : "partial",
       sky: skyFrom(main, rainy),
-      directionDeg: meanDirection(main),
+      directionDeg: meanDirection(main.map((point) => ({ directionDeg: point.directionDeg, strength: point.speedKn }))),
       speedKn,
       gustKn,
+      waveM,
+      waveFromDeg: meanDirection(main.map((point) => ({ directionDeg: point.waveFromDeg, strength: point.waveM }))),
       review,
       events: [
         ...spells(mayThunder).map((spell): DayEvent => ({ kind: "thunder", ...span(spell), review: true })),
@@ -129,6 +138,7 @@ export function summariseDays(points: OutlookPoint[], now: number, utcOffsetMinu
           const { directionDeg, speedKn: speed, gustKn: gust } = strongest(spell);
           return { kind: "wind", ...span(spell), review: spell.some((point) => point.verdict === "review"), directionDeg, speedKn: speed, gustKn: gust };
         }),
+        ...spells((point) => point.waveM !== null && waveM !== null && point.waveM >= waveM + CARD.extraWaveM).map((spell): DayEvent => ({ kind: "waves", ...span(spell), review: false, waveM: Math.max(...given(spell.map((point) => point.waveM))) })),
         ...(rainy ? [] : spells(isWet).map((spell): DayEvent => ({ kind: "rain", ...span(spell), review: false }))),
       ],
     };

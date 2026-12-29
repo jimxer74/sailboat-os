@@ -55,9 +55,21 @@
           <div id="details"></div>
         </section>
         <section aria-labelledby="ahead-title">
-          <h2 id="ahead-title">Weather ahead</h2>
+          <div class="heading-row">
+            <h2 id="ahead-title">Weather ahead</h2>
+            <div class="switch" role="group" aria-label="Card style">
+              <button type="button" id="style-map" aria-pressed="true">Map</button>
+              <button type="button" id="style-simple" aria-pressed="false">Simple</button>
+            </div>
+          </div>
           <div id="days" class="days"></div>
           <p class="note" id="days-note"></p>
+          <details id="picture-key">
+            <summary>What the picture shows</summary>
+            <p>North is up. The thin arrow is the typical wind and the wide arrow behind it is the gusts. Blue crests are waves in open water, and the blue arrow shows where they go. The boat is drawn as if lying bow to the wind, and is not to scale.</p>
+            <p>The blank ring around the boat means the waves in the bay are not known.</p>
+            <div id="key"></div>
+          </details>
           <button type="button" id="open-weather">Weather in detail</button>
         </section>
         <section class="unknowns" aria-labelledby="unknowns-title">
@@ -66,8 +78,14 @@
         </section>
         <section aria-labelledby="now-title">
           <h2 id="now-title">Wind here now</h2>
-          <p class="now" id="now-wind"></p>
-          <p class="note" id="now-note"></p>
+          <div class="now-row">
+            <div id="now-scene"></div>
+            <div>
+              <p class="now" id="now-wind"></p>
+              <p id="now-relative"></p>
+              <p class="note" id="now-note"></p>
+            </div>
+          </div>
         </section>
       </main>
       <main id="weather" hidden>
@@ -85,7 +103,7 @@
           </div>
           <p class="note" id="forecast-source"></p>
           <div class="table-wrap"><table class="hours">
-            <thead><tr><th scope="col">Time</th><th scope="col">Sky</th><th scope="col">Rain</th><th scope="col">From</th><th scope="col">Wind</th><th scope="col">Gusts</th><th scope="col">Before</th></tr></thead>
+            <thead><tr><th scope="col">Time</th><th scope="col">Sky</th><th scope="col">Rain</th><th scope="col">From</th><th scope="col">Wind</th><th scope="col">Gusts</th><th scope="col">Before</th><th scope="col">Waves</th></tr></thead>
             <tbody id="forecast-rows"></tbody>
           </table></div>
           <p class="note" id="hours-note"></p>

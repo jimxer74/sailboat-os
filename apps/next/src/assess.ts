@@ -306,7 +306,7 @@ export function assess(evidence: Evidence): Assessment {
   }
   if (!atAnchor) limits.push("Shelter is not considered until the yacht is reported at anchor.");
   else if (!evidence.shelter) limits.push("Nobody has described the shelter here, so any fresh wind is raised for review.");
-  limits.push("Not assessed at all: swell, holding, whether the depth is enough, other boats, and storms that no forecast shows.");
+  limits.push("Not assessed at all: waves in the bay, holding, whether the depth is enough, other boats, and storms that no forecast shows.");
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {

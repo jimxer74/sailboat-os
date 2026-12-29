@@ -7,13 +7,13 @@ import { supplied, SUPPLIED } from "./helpers.js";
 
 const HOUR = 3_600_000;
 const MIDNIGHT = Date.parse("2027-06-14T00:00Z");
-const base: OutlookPoint = { at: 0, directionDeg: 300, speedKn: 7, gustKn: 10, cloudPct: 0, rainMm: 0, thunderPct: 0, exposure: "sheltered", verdict: "minor" };
+const base: OutlookPoint = { at: 0, directionDeg: 300, speedKn: 7, gustKn: 10, cloudPct: 0, rainMm: 0, thunderPct: 0, waveM: 0.3, waveFromDeg: 300, exposure: "sheltered", verdict: "minor" };
 const hourly = (changes: Record<number, Partial<OutlookPoint>> = {}, hours = 72): OutlookPoint[] => Array.from({ length: hours }, (_, hour) => ({ ...base, at: MIDNIGHT + hour * HOUR, ...changes[hour] }));
 const range = (from: number, to: number, change: Partial<OutlookPoint>) => Object.fromEntries(Array.from({ length: to - from }, (_, i) => [from + i, change]));
 const days = (changes: Record<number, Partial<OutlookPoint>> = {}, hours = 72, now = MIDNIGHT) => summariseDays(hourly(changes, hours), now, 0);
 
 test("an even day has a picture, typical wind and no events", () => {
-  assert.deepEqual(days()[0], { start: MIDNIGHT, coverage: "complete", sky: "sun", directionDeg: 300, speedKn: 7, gustKn: 10, review: false, events: [] });
+  assert.deepEqual(days()[0], { start: MIDNIGHT, coverage: "complete", sky: "sun", directionDeg: 300, speedKn: 7, gustKn: 10, waveM: 0.3, waveFromDeg: 300, review: false, events: [] });
 });
 
 test("one windy hour at any time of any day becomes an event and leaves the typical wind alone", () => {
@@ -34,6 +34,13 @@ test("stronger wind that needs no review is still shown, without a warning", () 
 test("wind that needs review most of the day is the day's weather, not an event", () => {
   const day = days(range(4, 22, { speedKn: 20, gustKn: 30, verdict: "review" }))[0]!;
   assert.deepEqual([day.review, day.speedKn, day.gustKn, day.events.length], [true, 20, 30, 0]);
+});
+
+test("higher waves for a few hours are an event, and missing waves stay missing", () => {
+  const day = days(range(1, 4, { waveM: 1.2 }))[0]!;
+  assert.deepEqual([day.waveM, day.events], [0.3, [{ kind: "waves", from: MIDNIGHT + HOUR, to: MIDNIGHT + 4 * HOUR, night: true, review: false, waveM: 1.2 }]]);
+  const missing = days(range(0, 24, { waveM: null, waveFromDeg: null }))[0]!;
+  assert.deepEqual([missing.waveM, missing.waveFromDeg], [null, null]);
 });
 
 test("a thunderstorm chance is an event with its hours", () => {

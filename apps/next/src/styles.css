@@ -11,6 +11,18 @@
   --buff-wash: light-dark(#fbe9c8, #33260f);
   --sun: light-dark(#d08a00, #d9a637);
   --cloud: light-dark(#8b9ca4, #7f8b8f);
+  --sea: light-dark(#e4eef0, #10222a);
+  --land: light-dark(#d8cfa9, #4a4632);
+  --hull: light-dark(#14262e, #f3efe2);
+  /* One hue each, stronger is further from the sea colour. Checked for contrast and colour blindness. */
+  --wind-0: light-dark(#c08457, #8f6040);
+  --wind-1: light-dark(#a85a2a, #c07c4a);
+  --wind-2: light-dark(#833a14, #eca566);
+  --wind-3: light-dark(#541f08, #ffd3a6);
+  --wave-0: light-dark(#6d9dc2, #4a7698);
+  --wave-1: light-dark(#417bab, #6a9dc6);
+  --wave-2: light-dark(#1f5789, #98c6ea);
+  --wave-3: light-dark(#0c335a, #d0e9ff);
   --sim: light-dark(#55408a, #b8a5e6);
 }
 * { box-sizing: border-box; }
@@ -91,6 +103,43 @@ ul { padding-left: 1.2rem; }
 .event .what { display: flex; align-items: center; gap: 0.2rem; font-weight: 650; }
 .event .wind-arrow { width: 1rem; height: 1rem; }
 .event .sky { width: 1.4rem; height: 1.4rem; }
+
+/* The anchorage seen from above. */
+:is(.gusts, .steady, .wind-swatch) { --step: var(--wind-0); }
+:is(.gusts, .steady, .wind-swatch)[data-step="1"] { --step: var(--wind-1); }
+:is(.gusts, .steady, .wind-swatch)[data-step="2"] { --step: var(--wind-2); }
+:is(.gusts, .steady, .wind-swatch)[data-step="3"] { --step: var(--wind-3); }
+:is(.waves, .wave-arrow, .wave-mark, .wave-swatch) { --step: var(--wave-0); }
+:is(.waves, .wave-arrow, .wave-mark, .wave-swatch)[data-step="1"] { --step: var(--wave-1); }
+:is(.waves, .wave-arrow, .wave-mark, .wave-swatch)[data-step="2"] { --step: var(--wave-2); }
+:is(.waves, .wave-arrow, .wave-mark, .wave-swatch)[data-step="3"] { --step: var(--wave-3); }
+.scene { display: block; width: 100%; aspect-ratio: 1; overflow: hidden; }
+.water, .unknown-water { fill: var(--sea); }
+.unknown-water { stroke: var(--soft); stroke-width: 0.6; stroke-dasharray: 2 2; }
+.land { fill: var(--land); stroke: var(--soft); stroke-width: 0.8; stroke-linejoin: round; }
+.waves { fill: none; stroke: var(--step); stroke-width: 1.3; opacity: 0.75; }
+.waves[data-step="2"] { stroke-width: 1.9; }
+.waves[data-step="3"] { stroke-width: 2.5; }
+.wave-arrow { fill: none; stroke: var(--step); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.wave-arrow .ring { stroke: var(--sea); stroke-width: 7; }
+.gusts { fill: color-mix(in srgb, var(--step) 45%, var(--raised)); stroke: var(--raised); stroke-width: 1; }
+.steady { fill: var(--step); }
+.boat { fill: var(--hull); stroke: var(--sea); stroke-width: 1; }
+.deck { stroke: var(--sea); stroke-width: 1.2; }
+.heading-row { display: flex; justify-content: space-between; align-items: center; }
+.switch { display: flex; }
+.switch button { border-radius: 0; margin-left: -1px; padding: 0.3rem 0.7rem; font-size: 0.875rem; }
+.switch [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.day.mapped .name { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem; }
+.day.mapped .name .sky { width: 1.9rem; height: 1.9rem; }
+.day.mapped .strength { font-size: 1.15rem; margin: 0.3rem 0 0; }
+.wave-height { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.4rem; }
+.wave-mark { width: 1.4rem; height: 0.7rem; fill: none; stroke: var(--step); stroke-width: 2.5; stroke-linecap: round; }
+#picture-key p { max-width: 62ch; }
+.key-row { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.4rem; font-size: 0.875rem; }
+.wind-swatch, .wave-swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; background: var(--step); }
+.now-row { display: flex; gap: 1rem; align-items: center; margin-top: 0.5rem; }
+#now-scene { flex: 0 0 9rem; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 #open-weather { width: 100%; margin-top: 0.75rem; }
 
 #weather h1 { margin-top: 1rem; }
@@ -144,4 +193,9 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
   .hours { font-size: 0.8125rem; }
   .hours :is(th, td) { padding-right: 0.25rem; }
   .gust-cell { min-width: 3.5rem; }
+}
+
+@media (max-width: 25rem) {
+  .day.mapped .strength { font-size: 1rem; }
+  #now-scene { flex-basis: 7.5rem; }
 }

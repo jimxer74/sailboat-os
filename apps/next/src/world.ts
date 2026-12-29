@@ -118,6 +118,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       ? { value: intention.value, reportedAt: intention.at }
       : { value: initial.intention, reportedAt: initial.intention.kind === "unknown" ? null : scenario.start },
     shelter: scenario.shelter,
+    map: scenario.map,
     latestWind,
     instruments: readInstruments(scenario, now, latestWind),
     models: scenario.models,

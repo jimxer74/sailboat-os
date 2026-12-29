@@ -1,4 +1,4 @@
-import type { Forecast, Intention, PhysicalContext, Sector } from "./scenario.js";
+import type { AnchorageMap, Forecast, Intention, PhysicalContext, Sector } from "./scenario.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
 export type WindReading = { observedAt: number; directionDeg: number; speedKn: number; gustKn: number };
@@ -19,6 +19,7 @@ export type Evidence = {
   intention: { value: Intention; reportedAt: number | null };
   /** Skipper-described. Null when nobody has described it. */
   shelter: Sector[] | null;
+  map: AnchorageMap | null;
   latestWind: WindReading | null;
   instruments: Record<InstrumentId, InstrumentReading | null>;
   /** Forecast models in order of preference. */

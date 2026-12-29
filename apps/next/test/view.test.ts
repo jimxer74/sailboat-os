@@ -69,8 +69,18 @@ test("the overview shows one card a day for three days, and nothing hourly", () 
   assert.equal(app.get("days").children.length, 3);
   assert.equal(app.get("front").querySelectorAll("table").length, 0);
   const today = app.get("days").children[0]!;
-  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. NW \d+ \(\d+\), night 22–24\. Open details$/);
+  assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from NW\. NW \d+ \(\d+\), night 22–24\. Open details$/);
   assert.equal((today as HTMLElement).dataset.review, undefined, "a sheltered night breeze is shown but needs no review");
+});
+
+test("map cards draw the boat, wind and waves, and the simple style is one tap away", () => {
+  const app = open();
+  assert.equal(app.get("days").querySelectorAll(".scene").length, 3);
+  assert.equal(app.get("days").querySelectorAll(".scene .land").length, 3);
+  assert.match(app.text("now-relative"), /^Wind (dead ahead|\d+° (port|starboard) of the bow)$/);
+  app.fire("style-simple", "click");
+  assert.equal(app.get("days").querySelectorAll(".scene").length, 0);
+  assert.equal(app.get("picture-key").hidden, true);
 });
 
 test("a card opens that day hour by hour, and Back returns to the overview", () => {

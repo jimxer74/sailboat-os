@@ -3,6 +3,7 @@ import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySumma
 import { INSTRUMENTS, type Evidence, type InstrumentId } from "./evidence.js";
 import { clock, compass, duration, strength, wind } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
+import { drawScene, stepOf, WAVE_STEPS, WIND_STEPS } from "./scene.js";
 import { loadHeader, saveHeader } from "./preferences.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { MAX_TEXT_LENGTH, parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
@@ -39,6 +40,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   let current = 0;
   let run: Run = startRun(scenarios[0]!.scenario);
   let points = parsePoints(loadHeader());
+  let cardStyle: "map" | "simple" = "map";
   let dayShown = 0;
   let modelShown: string | null = null;
   let openedFrom: number | null = null;
@@ -113,12 +115,27 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     );
   }
 
-  function renderNow(evidence: Evidence, { observed }: Assessment): void {
+  function renderNow(evidence: Evidence, { observed, outlook }: Assessment): void {
+    const heading = readPoint(evidence, "heading", RULES.readingStaleMs) === null ? null : evidence.instruments.heading!.value;
+    const angle = observed.wind ? readPoint(evidence, "awa", RULES.readingStaleMs) : null;
+    const hour = outlook?.points[0];
+    get("now-scene").replaceChildren(
+      drawScene(doc, {
+        map: mapOf(evidence),
+        wind: observed.wind && { fromDeg: observed.wind.directionDeg, speedKn: observed.wind.speedKn, gustKn: observed.wind.gustKn },
+        waves: hour ? { fromDeg: hour.waveFromDeg, heightM: hour.waveM } : null,
+        headingDeg: heading,
+      }),
+    );
+    get("now-relative").textContent = angle === null ? "Wind angle to the boat is not known" : angle === "0°" ? "Wind dead ahead" : `Wind ${angle.replace("stbd", "starboard")} of the bow`;
     get("now-wind").textContent = observed.wind ? wind(observed.wind) : "No usable reading";
     get("now-note").textContent = observed.wind
-      ? `Simulated reading, ${duration(evidence.now - observed.observedAt!)} old.`
+      ? `Simulated reading, ${duration(evidence.now - observed.observedAt!)} old. Boat and wind are measured.${hour && hour.waveM !== null ? " Waves are from the forecast." : ""}`
       : `Reason: ${observed.problem}.`;
   }
+
+  /** The map belongs to the anchorage, so it is shown only when the yacht is reported there. */
+  const mapOf = (evidence: Evidence) => (evidence.physicalContext.value === "at-anchor" ? evidence.map : null);
 
   const picture = (symbol: string, className: string, turnedDeg = 0): SVGElement => {
     const svg = doc.createElementNS(SVG, "svg") as SVGElement;
@@ -193,6 +210,36 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     get(focusId).focus();
   }
 
+  /** A crest in the colour of its height. */
+  const waveMark = (heightM: number): SVGElement => {
+    const svg = doc.createElementNS(SVG, "svg") as SVGElement;
+    svg.setAttribute("viewBox", "0 0 24 12");
+    svg.setAttribute("class", "wave-mark");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("data-step", String(stepOf(heightM, WAVE_STEPS)));
+    const path = doc.createElementNS(SVG, "path");
+    path.setAttribute("d", "M2 4q5 7 10 0q5 7 10 0");
+    svg.append(path);
+    return svg;
+  };
+
+  function renderKey(): void {
+    const row = (title: string, steps: readonly number[], unit: string, className: string) => {
+      const line = make("div", "", "key-row");
+      line.append(make("span", title));
+      for (let step = 0; step <= steps.length; step += 1) {
+        const mark = make("i", "", className);
+        mark.dataset.step = String(step);
+        const entry = make("span");
+        entry.append(mark, step === 0 ? `under ${steps[0]}` : step === steps.length ? `${steps[step - 1]}+` : `${steps[step - 1]}–${steps[step]}`);
+        line.append(entry);
+      }
+      line.append(make("span", unit));
+      return line;
+    };
+    get("key").replaceChildren(row("Wind and gusts", WIND_STEPS, "kn", "wind-swatch"), row("Waves", WAVE_STEPS, "m", "wave-swatch"));
+  }
+
   const eventBadge = (event: DayEvent, at: (time: number) => string, model = ""): HTMLElement => {
     const badge = make("span", "", "event");
     badge.dataset.review = String(event.review);
@@ -200,7 +247,8 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     if (event.kind === "wind") {
       if (event.directionDeg !== null) what.append(picture("wind-arrow", "wind-arrow", event.directionDeg));
       what.append(strength(event));
-    } else what.append(picture(event.kind === "thunder" ? "sky-thunder" : "sky-rain", "sky"), event.kind === "thunder" ? "Thunder" : "Rain");
+    } else if (event.kind === "waves") what.append(waveMark(event.waveM), `${event.waveM.toFixed(1)} m`);
+    else what.append(picture(event.kind === "thunder" ? "sky-thunder" : "sky-rain", "sky"), event.kind === "thunder" ? "Thunder" : "Rain");
     badge.append(what, make("span", eventTime(event, at), "when"));
     if (model) badge.append(make("span", model, "when"));
     return badge;
@@ -229,7 +277,23 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         const blow = make("span", "", "blow");
         if (day.directionDeg !== null) blow.append(picture("wind-arrow", "wind-arrow", day.directionDeg));
         blow.append(make("span", day.directionDeg === null ? "?" : compass(day.directionDeg)));
-        card.append(picture(`sky-${day.sky}`, "sky"), blow, make("strong", strength(day), "strength"));
+        if (cardStyle === "map") {
+          card.classList.add("mapped");
+          card.querySelector(".name")!.prepend(picture(`sky-${day.sky}`, "sky"));
+          const waves = make("span", "", "wave-height");
+          if (day.waveM !== null) waves.append(waveMark(day.waveM));
+          waves.append(day.waveM === null ? "waves ?" : `${day.waveM.toFixed(1)} m`);
+          card.append(
+            drawScene(doc, {
+              map: mapOf(evidence),
+              wind: { fromDeg: day.directionDeg, speedKn: day.speedKn, gustKn: day.gustKn },
+              waves: { fromDeg: day.waveFromDeg, heightM: day.waveM },
+              headingDeg: day.directionDeg,
+            }),
+            make("strong", `${day.directionDeg === null ? "?" : compass(day.directionDeg)} ${strength(day)}`, "strength"),
+            waves,
+          );
+        } else card.append(picture(`sky-${day.sky}`, "sky"), blow, make("strong", strength(day), "strength"));
         spoken.push(describeDay(day, at));
       }
       // Another model's warning is shown when this model has nothing of the kind that day.
@@ -247,7 +311,9 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       card.addEventListener("click", () => openWeather(index, index));
       get("days").append(card);
     });
-    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets. ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
+    get("days").dataset.style = cardStyle;
+    get("picture-key").hidden = cardStyle !== "map";
+    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets.${cardStyle === "map" ? " Waves are outside the bay." : ""} ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
   }
 
   function renderWeather(evidence: Evidence, result: Assessment): void {
@@ -285,12 +351,12 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         bar.style.setProperty("width", `${Math.min(100, ((point.gustKn ?? 0) / 45) * 100)}%`);
         gust.append(bar, make("span", `${point.gustKn === null ? "?" : Math.round(point.gustKn)}${point.verdict === "review" ? " !" : ""}`));
         const before = previous?.points.find((old) => old.at === point.at)?.gustKn;
-        row.append(cell(at(point.at).split(" ")[1]!), sky, cell(point.rainMm === null ? "?" : point.rainMm.toFixed(1)), direction, cell(point.speedKn === null ? "?" : String(Math.round(point.speedKn))), gust, cell(before == null ? "–" : String(Math.round(before))));
+        row.append(cell(at(point.at).split(" ")[1]!), sky, cell(point.rainMm === null ? "?" : point.rainMm.toFixed(1)), direction, cell(point.speedKn === null ? "?" : String(Math.round(point.speedKn))), gust, cell(before == null ? "–" : String(Math.round(before))), cell(point.waveM === null ? "?" : `${point.waveM.toFixed(1)}${point.waveFromDeg === null ? "" : ` ${compass(point.waveFromDeg)}`}`));
         return row;
       }),
     );
     get("hours-note").textContent = hours.length
-      ? `Rain is in mm, wind and gusts in knots. ! means worth a look. "Before" is the gust in ${previous ? `the forecast issued ${at(previous.issuedAt)}` : "an earlier forecast, and there is none"}. ? means not given.`
+      ? `Rain is in mm, wind and gusts in knots, waves in metres outside the bay. ! means worth a look. "Before" is the gust in ${previous ? `the forecast issued ${at(previous.issuedAt)}` : "an earlier forecast, and there is none"}. ? means not given.`
       : "There are no hourly values to show.";
     get("model-names").replaceChildren(...["", ...models.map((model) => model.name)].map((name) => make("th", name)));
     const columns = models.map((model) => (model.fresh ? summariseDays(model.points, evidence.now, evidence.utcOffsetMinutes) : null));
@@ -328,7 +394,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       `Review wind of ${RULES.strongSpeedKn} kn or gusts of ${RULES.strongGustKn} kn from any side.`,
       `Review a thunderstorm chance of ${RULES.thunderPct}% or more in any current model.`,
       "Review when another current model shows such wind and the one in use does not.",
-      `A day card shows typical wind from ${String(CARD.dayFromHour).padStart(2, "0")}:00 to ${CARD.dayToHour}:00. Wind at any hour that is ${CARD.extraSpeedKn} kn stronger, has gusts ${CARD.extraGustKn} kn stronger, or needs review is marked with its time.`,
+      `A day card shows typical wind from ${String(CARD.dayFromHour).padStart(2, "0")}:00 to ${CARD.dayToHour}:00. Waves ${CARD.extraWaveM} m higher are marked too. Wind at any hour that is ${CARD.extraSpeedKn} kn stronger, has gusts ${CARD.extraGustKn} kn stronger, or needs review is marked with its time.`,
       `Do not use a forecast more than ${duration(RULES.forecastStaleMs)} old or a wind reading more than ${duration(RULES.readingStaleMs)} old.`,
       `Do not call the outlook quiet with less than ${duration(RULES.minimumOutlookMs)} of complete forecast ahead.`,
       "These numbers are provisional. They are not limits for your yacht.",
@@ -400,6 +466,13 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     get("edit-readings").textContent = panel.hidden ? "Edit" : "Done";
     if (!panel.hidden) renderChoices();
   });
+  for (const style of ["map", "simple"] as const) {
+    get(`style-${style}`).addEventListener("click", () => {
+      cardStyle = style;
+      for (const other of ["map", "simple"]) get(`style-${other}`).setAttribute("aria-pressed", String(other === style));
+      render();
+    });
+  }
   get("open-weather").addEventListener("click", () => openWeather(0, null));
   get("close-weather").addEventListener("click", closeWeather);
   get("day").addEventListener("change", (event) => {
@@ -426,6 +499,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     problems(`Imported "${result.scenario.title}".`, []);
   });
 
+  renderKey();
   render();
 }
 
@@ -437,13 +511,13 @@ function eventTime(event: DayEvent, at: (time: number) => string): string {
 }
 
 function describeEvent(event: DayEvent, at: (time: number) => string): string {
-  const what = event.kind === "wind" ? `${event.directionDeg === null ? "" : `${compass(event.directionDeg)} `}${strength(event)}` : event.kind === "thunder" ? "Thunderstorm possible" : "Rain";
+  const what = event.kind === "wind" ? `${event.directionDeg === null ? "" : `${compass(event.directionDeg)} `}${strength(event)}` : event.kind === "waves" ? `Waves ${event.waveM.toFixed(1)} m outside the bay` : event.kind === "thunder" ? "Thunderstorm possible" : "Rain";
   return `${what}, ${eventTime(event, at)}`;
 }
 
 function describeDay(day: DaySummary, at: (time: number) => string): string {
   const from = day.directionDeg === null ? "" : `${compass(day.directionDeg)} `;
-  const parts = [`${SKIES[day.sky]}, wind ${from}${strength(day)} knots, gusts in brackets`, ...day.events.map((event) => describeEvent(event, at))];
+  const parts = [`${SKIES[day.sky]}, wind ${from}${strength(day)} knots, gusts in brackets`, `waves outside the bay ${day.waveM === null ? "not given" : `${day.waveM.toFixed(1)} metres${day.waveFromDeg === null ? "" : ` from ${compass(day.waveFromDeg)}`}`}`, ...day.events.map((event) => describeEvent(event, at))];
   if (day.coverage === "partial") parts.push("Incomplete forecast");
   return parts.join(". ");
 }
