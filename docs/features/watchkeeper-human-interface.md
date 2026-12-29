@@ -98,7 +98,7 @@ Treat attention management as a small shared application service or pure policy 
 
 Keep priority/validity/reminder rules testable, bounded and transparent. Stale data withdraws dependent proposals; contradictory/absent inputs are visible and never assumed safe. Rate limiting and correlation apply only to advisory delivery, not independent alarms. On service restart recover valid unresolved decisions or explicitly indicate loss; never replay an obsolete proposal as current. On failure, provide a visible degraded state and preserve instruments and alarms. No command adapters or equipment writes.
 
-## 6. Small vertical MVP in the existing Windows app
+## 6. Original small vertical MVP — candidate reuse requirements
 
 After current integration and verification and the E02–E03 Watchkeeper corrective work, select a single owner-approved end-to-end slice, using existing Watchkeeper observer/advisory cores, Signal K, fixtures, recorder and normal app delivery. No separate Preview, ZIP, new service stack or LLM purchase prerequisite. Start with current-state brief, stable timeline, expandable decision cards, deterministic spoken advisory and touch/text fallback. Use three reproducible simulated scenarios: developing AIS encounter, forecast wind increase after sunset, and competing weather/traffic/energy decisions. Existing test harness and simulated data only; operational boat connections and recipients disconnected. Do not authorize live gust/provider access or vessel release.
 
