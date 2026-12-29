@@ -109,3 +109,7 @@ E1 and E3 isolate generated content from presentation. E2 isolates useful timing
 Accept, challenge or revise this synthesis. Revisit where the owner believes the actual cognitive burden arises; prior anecdotes can reflect several simultaneous bottlenecks. Preserve research distinctions and the broad whole-yacht vision, but make narrower, independently rejectable claims. Do not automatically turn reviewer suggestions into a backlog, architecture or additional governance. A cheap formative research iteration is compatible with ongoing stabilization of the existing product; keep those decisions separate.
 
 All four original assessments and R1 frozen evidence remain available. No reviewer agreement constitutes empirical validation. No source literature was newly verified, no new experiments run, no product changes approved, and no reviewer report altered. This document is the lead's proposed synthesis, not a fifth independent review.
+
+## Subsequent owner discussion
+
+[Owner response 01](OWNER-RESPONSE-01.md) clarifies analytical corroboration of already-known relationships as a distinct possible value mechanism and the complementary multi-instrument environment as the appropriate UX comparison boundary. The original synthesis remains the pre-discussion appraisal; refinements are proposed for R2, not accepted results.
