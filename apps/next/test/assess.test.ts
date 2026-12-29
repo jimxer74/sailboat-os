@@ -26,6 +26,9 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   intention: { value: { kind: "unknown" }, reportedAt: null },
   shelter: [{ fromDeg: 240, toDeg: 20 }],
   map: null,
+  position: null,
+  anchor: null,
+  ais: [],
   latestWind: { observedAt: NOW, ...LIGHT },
   instruments: Object.fromEntries(INSTRUMENTS.map((id) => [id, null])) as Evidence["instruments"],
   models: ["Model A", "Model B"],
@@ -114,6 +117,34 @@ test("a possible thunderstorm is raised from any current model, and is not dropp
   assert.match(all(evidence({ forecasts: [forecast(-3, { 12: { ...SOUTH, thunderPct: 60 } })] })).text, /^S wind .* Thunderstorms possible from about Tue 00:00, according to Model A/);
   assert.match(all(evidence({ forecasts: [forecast(-15, stormy)] })).text, /possible thunderstorms, from about Tue 00:00\. This has not been ruled out/);
   assert.match(all(evidence({ forecasts: [forecast(-3, { 12: { thunderPct: null } })] })).text, /no thunderstorm forecast/);
+});
+
+test("only a yacht at anchor uses the reported shelter, and one that has left is not asked about leaving", () => {
+  const strong = { forecasts: [forecast(-3, { 12: SOUTH })] };
+  assert.match(all(evidence(strong)).text, /You have not said/);
+  for (const value of ["moored", "departure", "underway", "approach"] as const) {
+    const result = all(evidence({ ...strong, physicalContext: { value, reportedAt: NOW } }));
+    assert.equal(result.tone, "review");
+    assert.match(result.text, /Shelter is not considered/);
+    assert.equal(/You have not said/.test(result.text), value === "moored" || value === "departure");
+  }
+});
+
+test("light wind is quiet for a yacht that stays, and not assessed for one on the way", () => {
+  const tone = (value: Evidence["physicalContext"]["value"]) => all(evidence({ physicalContext: { value, reportedAt: NOW } })).tone;
+  assert.deepEqual((["at-anchor", "moored", "departure", "underway", "approach", "unknown"] as const).map(tone), ["quiet", "quiet", "quiet", "unknown", "unknown", "unknown"]);
+});
+
+test("lying outside the anchor circle comes before the weather, and an unknown position is said", () => {
+  const anchor = { latDeg: 38, lonDeg: 20, rodeM: 35, toleranceM: 10 };
+  const at = (metresNorth: number) => ({ observedAt: NOW, latDeg: 38 + metresNorth / 111_195, lonDeg: 20 });
+  const outside = all(evidence({ anchor, position: at(50) }));
+  assert.equal(outside.headline, "The yacht is outside the anchor circle");
+  assert.equal(outside.tone, "review");
+  assert.match(outside.text, /50 m from the anchor\. The circle is 45 m\. \| No wind change to review/);
+  assert.equal(all(evidence({ anchor, position: at(40) })).tone, "quiet");
+  assert.match(all(evidence({ anchor })).text, /inside the anchor circle is not known/);
+  assert.equal(all(evidence({ anchor, position: at(50), physicalContext: { value: "underway", reportedAt: NOW } })).headline, "The weather along the way is not assessed");
 });
 
 test("a second model takes over when the preferred one is old, and this is stated", () => {

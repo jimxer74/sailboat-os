@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { assess } from "../src/assess.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "../src/run.js";
 import type { Scenario } from "../src/scenario.js";
+import { viewAnchor } from "../src/anchor.js";
 import { chargeAt } from "../src/scenario.js";
 import { evidenceAt, latestReading, truthAt } from "../src/world.js";
 import { supplied, SUPPLIED } from "./helpers.js";
@@ -27,9 +28,21 @@ test("the same scenario gives exactly the same run", () => {
 
 test("the settled run never raises a review and the changing run raises one and then clears it", () => {
   assert.deepEqual(new Set(history(startRun(supplied("settled-anchorage"))).tones), new Set(["quiet"]));
-  const { tones } = history(startRun(supplied("changing-anchorage")));
+  // Without the anchor watch, because the yacht drags in this run and stays outside her circle.
+  const { tones } = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null }));
   const phases = tones.filter((tone, index) => tone !== tones[index - 1]);
   assert.deepEqual(phases, ["quiet", "review", "quiet"]);
+});
+
+test("the yacht stays inside her circle in the settled run and drags out of it in the changing run", () => {
+  const states = (name: "settled-anchorage" | "changing-anchorage") => {
+    const scenario = supplied(name);
+    const found: string[] = [];
+    for (let now = scenario.start; now <= scenario.end; now += HOUR) found.push(viewAnchor(evidenceAt(scenario, [], now), 20 * 60_000).state);
+    return found.filter((state, index) => state !== found[index - 1]);
+  };
+  assert.deepEqual(states("settled-anchorage"), ["inside"]);
+  assert.deepEqual(states("changing-anchorage"), ["inside", "outside"]);
 });
 
 test("the run with patchy information is never called quiet, even once the yacht is reported at anchor", () => {

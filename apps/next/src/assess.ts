@@ -5,9 +5,10 @@
  * not used, and a concern that can no longer be checked is reported as unchecked, not as gone.
  */
 import { classify, isUsable, REASON_TEXT, type Envelope } from "@sailboat/data-quality";
+import { viewAnchor } from "./anchor.js";
 import type { Evidence } from "./evidence.js";
 import { clock, compass, duration, strength, wind } from "./format.js";
-import type { Forecast, ForecastPoint, Sector } from "./scenario.js";
+import type { Forecast, ForecastPoint, PhysicalContext, Sector } from "./scenario.js";
 import { turnDeg } from "./angle.js";
 
 const HOUR = 3_600_000;
@@ -171,6 +172,8 @@ const SHELTER_TEXT: Record<Exposure, string> = {
   unknown: "The shelter from that side is not known.",
 };
 
+export const hasLeft = (context: PhysicalContext): boolean => context === "underway" || context === "approach";
+
 export function assess(evidence: Evidence): Assessment {
   const { now, intention } = evidence;
   const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
@@ -237,9 +240,13 @@ export function assess(evidence: Evidence): Assessment {
   } else if (!fresh) {
     tone = "unknown";
     headline = "The weather ahead cannot be assessed";
-  } else if (!atAnchor) {
+  } else if (evidence.physicalContext.value === "unknown") {
     tone = "unknown";
     headline = "The yacht's location has not been reported";
+  } else if (hasLeft(evidence.physicalContext.value)) {
+    // The forecast is for one place, so it cannot call a passage quiet.
+    tone = "unknown";
+    headline = "The weather along the way is not assessed";
   } else if (knownUntil === null || knownUntil - now < RULES.minimumOutlookMs) {
     tone = "unknown";
     headline = knownUntil === null ? "The forecast has gaps, so the weather ahead is not known" : `The weather is only known until ${at(knownUntil)}`;
@@ -306,7 +313,17 @@ export function assess(evidence: Evidence): Assessment {
   }
   if (!atAnchor) limits.push("Shelter is not considered until the yacht is reported at anchor.");
   else if (!evidence.shelter) limits.push("Nobody has described the shelter here, so any fresh wind is raised for review.");
-  limits.push("Not assessed at all: waves in the bay, holding, whether the depth is enough, other boats, and storms that no forecast shows.");
+  limits.push("Not assessed at all: waves in the bay, holding, whether the depth is enough, the risk of touching other boats, and storms that no forecast shows.");
+
+  if (atAnchor && evidence.anchor) {
+    const anchor = viewAnchor(evidence, RULES.readingStaleMs);
+    if (anchor.state === "outside") {
+      // Nothing about the weather matters more than this, but it stays readable below.
+      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor. The circle is ${Math.round(anchor.radiusM!)} m.`, `${headline}.`);
+      headline = "The yacht is outside the anchor circle";
+      tone = "review";
+    } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
+  }
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {
@@ -355,6 +372,8 @@ function forecastChange(current: Episode | null, previous: Forecast, now: number
 }
 
 function intentionNotes(evidence: Evidence, episode: Episode | null, points: OutlookPoint[], at: (time: number) => string): string[] {
+  // Staying or leaving is not a question once the yacht has left.
+  if (hasLeft(evidence.physicalContext.value)) return [];
   const { now } = evidence;
   const intention = evidence.intention.value;
   if (intention.kind === "leave") {

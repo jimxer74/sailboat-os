@@ -1,7 +1,11 @@
-import type { AnchorageMap, Forecast, Intention, PhysicalContext, Sector } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, Forecast, Intention, PhysicalContext, Sector } from "./scenario.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
 export type WindReading = { observedAt: number; directionDeg: number; speedKn: number; gustKn: number };
+
+export type PositionReading = { observedAt: number; latDeg: number; lonDeg: number };
+
+export type AisReport = PositionReading & { name: string; headingDeg: number };
 
 /** Readings the header can show, in the units it shows them in. */
 export const INSTRUMENTS = ["aws", "awa", "depth", "houseSoc", "houseCurrent", "houseVoltage", "starterVoltage", "sog", "heading"] as const;
@@ -20,6 +24,11 @@ export type Evidence = {
   /** Skipper-described. Null when nobody has described it. */
   shelter: Sector[] | null;
   map: AnchorageMap | null;
+  position: PositionReading | null;
+  /** The anchor watch the skipper has set: where the anchor was dropped, and the rode and tolerance. */
+  anchor: ({ latDeg: number; lonDeg: number } & AnchorWatch) | null;
+  /** The last report heard from each other boat. */
+  ais: AisReport[];
   latestWind: WindReading | null;
   instruments: Record<InstrumentId, InstrumentReading | null>;
   /** Forecast models in order of preference. */

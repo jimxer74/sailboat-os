@@ -14,7 +14,8 @@ const HOUR = 3_600_000;
 const MINUTE = 60_000;
 const MAX_ERRORS = 12;
 
-export type PhysicalContext = "at-anchor" | "unknown";
+export const CONTEXTS = ["at-anchor", "moored", "departure", "underway", "approach", "unknown"] as const;
+export type PhysicalContext = (typeof CONTEXTS)[number];
 export type Intention = { kind: "stay" } | { kind: "leave"; at: number } | { kind: "unknown" };
 
 /** Degrees true, clockwise from one edge to the other. */
@@ -40,9 +41,14 @@ export type ForecastPoint = {
 /** A simple picture of the anchorage: land outlines around the anchor, which is at 0, 0. */
 export type AnchorageMap = { widthM: number; land: Place[][] };
 export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
-export const SENSORS = ["wind", "depth", "battery", "navigation"] as const;
+export const SENSORS = ["wind", "depth", "battery", "navigation", "ais"] as const;
 export type Sensor = (typeof SENSORS)[number];
 export type SensorFault = { sensor: Sensor; from: number; to: number; kind: "silent" | "implausible" };
+
+/** The circle is the reach of the rode at the measured depth, plus the tolerance, as in v0.1. */
+export type AnchorWatch = { rodeM: number; toleranceM: number };
+/** Metres east and north of the yacht's anchor. */
+export type Vessel = { name: string; track: { at: number; place: Place; headingDeg: number }[] };
 
 /** True instrument values. Battery charge is not listed: it follows from the current. */
 export type InstrumentState = {
@@ -50,6 +56,8 @@ export type InstrumentState = {
   depthM: number;
   headingDeg: number;
   sogKn: number;
+  /** Metres from the anchor. The yacht lies downwind of it, so the anchor is ahead. */
+  fromAnchorM: number;
   /** Positive while charging. */
   houseCurrentA: number;
   houseVoltageV: number;
@@ -68,6 +76,8 @@ export type Scenario = {
   stepMs: number;
   utcOffsetMinutes: number;
   placeName: string;
+  /** Where the anchor lies. The yacht's own position follows from it. */
+  position: { latDeg: number; lonDeg: number };
   /** Null when there is no picture of the place. */
   map: AnchorageMap | null;
   /** Null when nobody has described the shelter. */
@@ -77,6 +87,10 @@ export type Scenario = {
   truth: WindState[];
   battery: { capacityAh: number; startSocPct: number };
   instruments: InstrumentState[];
+  /** The anchor watch the skipper has set, or null. */
+  anchorWatch: AnchorWatch | null;
+  /** Other boats that send AIS, between their first and last point. */
+  traffic: Vessel[];
   sensor: { everyMs: number; speedNoiseKn: number; directionNoiseDeg: number; faults: SensorFault[] };
   /** Forecast models in order of preference. The advice uses the first one that is fresh. */
   models: string[];
@@ -185,7 +199,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "sensor", "models", "forecasts",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -197,7 +211,8 @@ export function parseScenario(text: string): ParseResult {
   const end = start + r.number(root.durationHours, "scenario.durationHours", 1, 14 * 24) * HOUR;
   const stepMs = r.number(root.stepMinutes, "scenario.stepMinutes", 10, 360, true) * MINUTE;
 
-  const place = r.object(root.place, "place", ["name", "shelteredFrom", "map"]);
+  const place = r.object(root.place, "place", ["name", "position", "shelteredFrom", "map"]);
+  const position = r.object(place.position, "place.position", ["latDeg", "lonDeg"]);
   let map: AnchorageMap | null = null;
   if (place.map !== null) {
     const fields = r.object(place.map, "place.map", ["widthM", "land"]);
@@ -222,7 +237,7 @@ export function parseScenario(text: string): ParseResult {
   }
 
   const initial = r.object(root.initial, "initial", ["physicalContext", "intention"]);
-  const physicalContext = r.choice(initial.physicalContext, "initial.physicalContext", ["at-anchor", "unknown"] as const);
+  const physicalContext = r.choice(initial.physicalContext, "initial.physicalContext", CONTEXTS);
   const intentionFields = r.object(initial.intention, "initial.intention", ["kind", "at"]);
   const kind = r.choice(intentionFields.kind, "initial.intention.kind", ["unknown", "stay", "leave"] as const);
   let intention: Intention;
@@ -254,12 +269,13 @@ export function parseScenario(text: string): ParseResult {
   const battery = { capacityAh: r.number(batteryFields.capacityAh, "battery.capacityAh", 10, 5000), startSocPct: r.number(batteryFields.startSocPct, "battery.startSocPct", 0, 100) };
   const instruments = r.list(root.instruments, "instruments", 2, 400).map((entry, index): InstrumentState => {
     const path = `instruments[${index}]`;
-    const fields = r.object(entry, path, ["at", "depthM", "headingDeg", "sogKn", "houseCurrentA", "houseVoltageV", "starterVoltageV"]);
+    const fields = r.object(entry, path, ["at", "depthM", "headingDeg", "sogKn", "fromAnchorM", "houseCurrentA", "houseVoltageV", "starterVoltageV"]);
     return {
       at: r.time(fields.at, `${path}.at`),
       depthM: r.number(fields.depthM, `${path}.depthM`, 0, 1000),
       headingDeg: r.number(fields.headingDeg, `${path}.headingDeg`, 0, 359),
       sogKn: r.number(fields.sogKn, `${path}.sogKn`, 0, 50),
+      fromAnchorM: r.number(fields.fromAnchorM, `${path}.fromAnchorM`, 0, 2000),
       houseCurrentA: r.number(fields.houseCurrentA, `${path}.houseCurrentA`, -1000, 1000),
       houseVoltageV: r.number(fields.houseVoltageV, `${path}.houseVoltageV`, 0, 70),
       starterVoltageV: r.number(fields.starterVoltageV, `${path}.starterVoltageV`, 0, 70),
@@ -271,6 +287,24 @@ export function parseScenario(text: string): ParseResult {
     const charge = [...instruments.map((state) => state.at).filter((at) => at > start && at < end), end].map((at) => chargeAt({ start, battery, instruments }, at));
     if (charge.some((value) => value < 0 || value > 100)) r.fail("instruments", "the current would take the battery below 0 or above 100 percent");
   }
+
+  let anchorWatch: AnchorWatch | null = null;
+  if (root.anchorWatch !== null) {
+    const fields = r.object(root.anchorWatch, "anchorWatch", ["rodeM", "toleranceM"]);
+    anchorWatch = { rodeM: r.number(fields.rodeM, "anchorWatch.rodeM", 1, 500), toleranceM: r.number(fields.toleranceM, "anchorWatch.toleranceM", 0, 200) };
+  }
+  const traffic = r.list(root.traffic, "traffic", 0, 30).map((entry, index): Vessel => {
+    const path = `traffic[${index}]`;
+    const fields = r.object(entry, path, ["name", "track"]);
+    const track = r.list(fields.track, `${path}.track`, 2, 200).map((point, pointIndex) => {
+      const pointPath = `${path}.track[${pointIndex}]`;
+      const values = r.object(point, pointPath, ["at", "eastM", "northM", "headingDeg"]);
+      const place: Place = [r.number(values.eastM, `${pointPath}.eastM`, -20_000, 20_000), r.number(values.northM, `${pointPath}.northM`, -20_000, 20_000)];
+      return { at: r.time(values.at, `${pointPath}.at`), place, headingDeg: r.number(values.headingDeg, `${pointPath}.headingDeg`, 0, 359) };
+    });
+    r.ascending(track.map((point) => point.at), `${path}.track`);
+    return { name: r.text(fields.name, `${path}.name`, 40), track };
+  });
 
   const sensorFields = r.object(root.sensor, "sensor", ["everyMinutes", "speedNoiseKn", "directionNoiseDeg", "faults"]);
   const sensor = {
@@ -332,12 +366,15 @@ export function parseScenario(text: string): ParseResult {
     stepMs,
     utcOffsetMinutes: r.number(root.utcOffsetMinutes, "scenario.utcOffsetMinutes", -720, 840, true),
     placeName: r.text(place.name, "place.name", 60),
+    position: { latDeg: r.number(position.latDeg, "place.position.latDeg", -90, 90), lonDeg: r.number(position.lonDeg, "place.position.lonDeg", -180, 180) },
     map,
     shelter,
     initial: { physicalContext, intention },
     truth,
     battery,
     instruments,
+    anchorWatch,
+    traffic,
     sensor,
     models,
     forecasts,

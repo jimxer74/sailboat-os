@@ -77,10 +77,66 @@ test("map cards draw the boat, wind and waves, and the simple style is one tap a
   const app = open();
   assert.equal(app.get("days").querySelectorAll(".scene").length, 3);
   assert.equal(app.get("days").querySelectorAll(".scene .land").length, 3);
-  assert.match(app.text("now-relative"), /^Wind (dead ahead|\d+° (port|starboard) of the bow)$/);
   app.fire("style-simple", "click");
   assert.equal(app.get("days").querySelectorAll(".scene").length, 0);
   assert.equal(app.get("picture-key").hidden, true);
+});
+
+test("the position follows the place name, and the context is chosen with five buttons", () => {
+  const app = open();
+  assert.match(app.text("place"), /^Petra Bay/);
+  assert.match(app.text("position"), /^38°\d\d\.\d{3}′N 020°\d\d\.\d{3}′E$/);
+  const pressed = () => [...app.get("contexts").querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent!.trim());
+  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "Moored", "Departure", "Underway", "Approach"]);
+  assert.deepEqual(pressed(), ["At anchor"]);
+  app.fire("context-button-underway", "click");
+  assert.deepEqual(pressed(), ["Underway"]);
+  assert.match(app.text("context-note"), /not covered yet/);
+  assert.equal(app.get("plan").hidden, true);
+  assert.equal(app.get("days").querySelectorAll(".land").length, 0, "the bay is not drawn once she has left");
+  app.fire("context-button-underway", "click");
+  assert.deepEqual(pressed(), [], "pressing it again clears the report");
+});
+
+test("only at anchor is the boat drawn bow to the wind", () => {
+  const app = open();
+  const turns = () => [...app.get("days").querySelectorAll(".scene")].map((scene) => scene.querySelector(".boat")!.parentElement!.getAttribute("transform"));
+  assert.ok(new Set(turns()).size > 1, "turns with each day's wind");
+  app.fire("context-button-moored", "click");
+  assert.equal(new Set(turns()).size, 1, "stays as she lies");
+  app.fire("context-button-departure", "click");
+  assert.deepEqual(turns(), [null, null, null]);
+});
+
+test("the anchor map shows the yacht in her circle and boats heard on AIS", () => {
+  const app = open();
+  assert.equal(app.text("anchor-state"), "Inside the circle");
+  assert.match(app.text("anchor-text"), /^30 m from the anchor\. Circle 44 m\.$/);
+  assert.match(app.text("neighbours"), /^Thalia, \d+ m [NESW]+$/);
+  assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
+  app.fire("context-button-moored", "click");
+  assert.equal(app.get("anchor").hidden, true);
+});
+
+test("dragging out of the circle is shown on the map and in the headline", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  for (let n = 0; n < 32; n += 1) app.fire("step", "click");
+  assert.equal(app.text("anchor-state"), "Outside the circle");
+  assert.equal(app.text("headline"), "The yacht is outside the anchor circle");
+  assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "outside");
+});
+
+test("without a watch or AIS the anchor map says so and draws no circle", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "2" });
+  app.fire("context-button-at-anchor", "click");
+  assert.equal(app.text("anchor-state"), "No anchor watch set");
+  assert.equal(app.get("anchor-scene").querySelector(".circle"), null);
+  assert.match(app.text("neighbours"), /Alkyon/);
+  for (let n = 0; n < 6; n += 1) app.fire("step", "click");
+  assert.equal(app.text("neighbours"), "");
+  assert.match(app.text("neighbours-note"), /No AIS signals now\. Boats without AIS are not shown/);
 });
 
 test("a card opens that day hour by hour, and Back returns to the overview", () => {

@@ -10,7 +10,8 @@
     "The wind is a smooth hand-drawn curve, not a weather model.",
     "Successive forecasts differ from each other and from the simulated weather on purpose.",
     "The shelter sector is an invented skipper report, not chart data. The coastline is invented too.",
-    "Waves are for open water outside the bay. Waves in the bay, holding and other boats are not simulated."
+    "The position is invented and is not this place on a real chart.",
+    "Waves are for open water outside the bay. Waves in the bay, and how well the anchor holds, are not simulated. Other boats are invented."
   ],
   "seed": 8821,
   "start": "2027-06-14T04:00Z",
@@ -19,6 +20,10 @@
   "utcOffsetMinutes": 180,
   "place": {
     "name": "Akti Cove (fictional)",
+    "position": {
+      "latDeg": 38.6402,
+      "lonDeg": 20.9125
+    },
     "shelteredFrom": [
       {
         "fromDeg": 240,
@@ -126,31 +131,310 @@
     "startSocPct": 74
   },
   "instruments": [
-    { "at": "2027-06-14T04:00Z", "depthM": 4.8, "headingDeg": 290, "sogKn": 0, "houseCurrentA": -6, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T06:00Z", "depthM": 4.9, "headingDeg": 287, "sogKn": 0, "houseCurrentA": 2, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T08:00Z", "depthM": 4.9, "headingDeg": 284, "sogKn": 0, "houseCurrentA": 8.5, "houseVoltageV": 13.2, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T10:00Z", "depthM": 4.8, "headingDeg": 281, "sogKn": 0, "houseCurrentA": 13.5, "houseVoltageV": 13.3, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T12:00Z", "depthM": 4.8, "headingDeg": 280, "sogKn": 0, "houseCurrentA": 12.2, "houseVoltageV": 13.2, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T14:00Z", "depthM": 4.7, "headingDeg": 280, "sogKn": 0, "houseCurrentA": 4.6, "houseVoltageV": 13.2, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T16:00Z", "depthM": 4.7, "headingDeg": 280, "sogKn": 0, "houseCurrentA": -3, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T18:00Z", "depthM": 4.8, "headingDeg": 275, "sogKn": 0, "houseCurrentA": -9, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T20:00Z", "depthM": 4.8, "headingDeg": 259, "sogKn": 0, "houseCurrentA": -8.7, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-14T22:00Z", "depthM": 4.9, "headingDeg": 243, "sogKn": 0, "houseCurrentA": -8.5, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T00:00Z", "depthM": 4.9, "headingDeg": 226, "sogKn": 0, "houseCurrentA": -8.2, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T02:00Z", "depthM": 4.9, "headingDeg": 210, "sogKn": 0, "houseCurrentA": -8, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T04:00Z", "depthM": 4.7, "headingDeg": 193, "sogKn": 0, "houseCurrentA": -5.3, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T06:00Z", "depthM": 4.6, "headingDeg": 184, "sogKn": 0, "houseCurrentA": -3, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T08:00Z", "depthM": 4.5, "headingDeg": 183, "sogKn": 0, "houseCurrentA": -1, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T10:00Z", "depthM": 4.4, "headingDeg": 181, "sogKn": 0, "houseCurrentA": 1, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T12:00Z", "depthM": 4.5, "headingDeg": 184, "sogKn": 0, "houseCurrentA": -0.4, "houseVoltageV": 13.1, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T14:00Z", "depthM": 4.6, "headingDeg": 192, "sogKn": 0, "houseCurrentA": -5.2, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T16:00Z", "depthM": 4.7, "headingDeg": 200, "sogKn": 0, "houseCurrentA": -10, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T18:00Z", "depthM": 4.7, "headingDeg": 215, "sogKn": 0, "houseCurrentA": -9.5, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T20:00Z", "depthM": 4.7, "headingDeg": 230, "sogKn": 0, "houseCurrentA": -9, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-15T22:00Z", "depthM": 4.8, "headingDeg": 245, "sogKn": 0, "houseCurrentA": -8.5, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-16T00:00Z", "depthM": 4.8, "headingDeg": 260, "sogKn": 0, "houseCurrentA": -8, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-16T02:00Z", "depthM": 4.8, "headingDeg": 275, "sogKn": 0, "houseCurrentA": -7.5, "houseVoltageV": 13, "starterVoltageV": 12.7 },
-    { "at": "2027-06-16T04:00Z", "depthM": 4.8, "headingDeg": 290, "sogKn": 0, "houseCurrentA": -7, "houseVoltageV": 13, "starterVoltageV": 12.7 }
+    {
+      "at": "2027-06-14T04:00Z",
+      "depthM": 4.8,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -6,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T06:00Z",
+      "depthM": 4.9,
+      "headingDeg": 287,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": 2,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T08:00Z",
+      "depthM": 4.9,
+      "headingDeg": 284,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": 8.5,
+      "houseVoltageV": 13.2,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T10:00Z",
+      "depthM": 4.8,
+      "headingDeg": 281,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": 13.5,
+      "houseVoltageV": 13.3,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T12:00Z",
+      "depthM": 4.8,
+      "headingDeg": 280,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": 12.2,
+      "houseVoltageV": 13.2,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T14:00Z",
+      "depthM": 4.7,
+      "headingDeg": 280,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": 4.6,
+      "houseVoltageV": 13.2,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T16:00Z",
+      "depthM": 4.7,
+      "headingDeg": 280,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -3,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T18:00Z",
+      "depthM": 4.8,
+      "headingDeg": 275,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -9,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T20:00Z",
+      "depthM": 4.8,
+      "headingDeg": 259,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -8.7,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-14T22:00Z",
+      "depthM": 4.9,
+      "headingDeg": 243,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -8.5,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T00:00Z",
+      "depthM": 4.9,
+      "headingDeg": 226,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -8.2,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T02:00Z",
+      "depthM": 4.9,
+      "headingDeg": 210,
+      "sogKn": 0,
+      "fromAnchorM": 30,
+      "houseCurrentA": -8,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T04:00Z",
+      "depthM": 4.7,
+      "headingDeg": 193,
+      "sogKn": 0,
+      "fromAnchorM": 32,
+      "houseCurrentA": -5.3,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T06:00Z",
+      "depthM": 4.6,
+      "headingDeg": 184,
+      "sogKn": 0,
+      "fromAnchorM": 33,
+      "houseCurrentA": -2.8,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T08:00Z",
+      "depthM": 4.5,
+      "headingDeg": 182,
+      "sogKn": 0,
+      "fromAnchorM": 34,
+      "houseCurrentA": -0.4,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T10:00Z",
+      "depthM": 4.5,
+      "headingDeg": 180,
+      "sogKn": 0,
+      "fromAnchorM": 34,
+      "houseCurrentA": 2,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T12:00Z",
+      "depthM": 4.2,
+      "headingDeg": 180,
+      "sogKn": 0,
+      "fromAnchorM": 56,
+      "houseCurrentA": 1,
+      "houseVoltageV": 13.1,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T14:00Z",
+      "depthM": 4.2,
+      "headingDeg": 190,
+      "sogKn": 0,
+      "fromAnchorM": 57,
+      "houseCurrentA": -4.5,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T16:00Z",
+      "depthM": 4.1,
+      "headingDeg": 200,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -10,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T18:00Z",
+      "depthM": 4.1,
+      "headingDeg": 215,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -9.5,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T20:00Z",
+      "depthM": 4.1,
+      "headingDeg": 230,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -9,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-15T22:00Z",
+      "depthM": 4.2,
+      "headingDeg": 245,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -8.5,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-16T00:00Z",
+      "depthM": 4.2,
+      "headingDeg": 260,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -8,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-16T02:00Z",
+      "depthM": 4.2,
+      "headingDeg": 275,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -7.5,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    },
+    {
+      "at": "2027-06-16T04:00Z",
+      "depthM": 4.2,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 58,
+      "houseCurrentA": -7,
+      "houseVoltageV": 13,
+      "starterVoltageV": 12.7
+    }
+  ],
+  "anchorWatch": {
+    "rodeM": 35,
+    "toleranceM": 10
+  },
+  "traffic": [
+    {
+      "name": "Merope",
+      "track": [
+        { "at": "2027-06-14T04:00Z", "eastM": 119, "northM": 6, "headingDeg": 299 },
+        { "at": "2027-06-14T06:00Z", "eastM": 120, "northM": 8, "headingDeg": 296 },
+        { "at": "2027-06-14T08:00Z", "eastM": 121, "northM": 9, "headingDeg": 293 },
+        { "at": "2027-06-14T10:00Z", "eastM": 121, "northM": 10, "headingDeg": 290 },
+        { "at": "2027-06-14T12:00Z", "eastM": 121, "northM": 11, "headingDeg": 289 },
+        { "at": "2027-06-14T14:00Z", "eastM": 121, "northM": 11, "headingDeg": 289 },
+        { "at": "2027-06-14T16:00Z", "eastM": 121, "northM": 11, "headingDeg": 289 },
+        { "at": "2027-06-14T18:00Z", "eastM": 122, "northM": 13, "headingDeg": 284 },
+        { "at": "2027-06-14T20:00Z", "eastM": 123, "northM": 21, "headingDeg": 268 },
+        { "at": "2027-06-14T22:00Z", "eastM": 122, "northM": 29, "headingDeg": 252 },
+        { "at": "2027-06-15T00:00Z", "eastM": 118, "northM": 36, "headingDeg": 235 },
+        { "at": "2027-06-15T02:00Z", "eastM": 113, "northM": 42, "headingDeg": 219 },
+        { "at": "2027-06-15T04:00Z", "eastM": 105, "northM": 46, "headingDeg": 202 },
+        { "at": "2027-06-15T06:00Z", "eastM": 101, "northM": 47, "headingDeg": 193 },
+        { "at": "2027-06-15T08:00Z", "eastM": 100, "northM": 47, "headingDeg": 191 },
+        { "at": "2027-06-15T10:00Z", "eastM": 99, "northM": 48, "headingDeg": 189 },
+        { "at": "2027-06-15T12:00Z", "eastM": 99, "northM": 48, "headingDeg": 189 },
+        { "at": "2027-06-15T14:00Z", "eastM": 104, "northM": 46, "headingDeg": 199 },
+        { "at": "2027-06-15T16:00Z", "eastM": 109, "northM": 44, "headingDeg": 209 },
+        { "at": "2027-06-15T18:00Z", "eastM": 114, "northM": 40, "headingDeg": 224 },
+        { "at": "2027-06-15T20:00Z", "eastM": 119, "northM": 34, "headingDeg": 239 },
+        { "at": "2027-06-15T22:00Z", "eastM": 122, "northM": 28, "headingDeg": 254 },
+        { "at": "2027-06-16T00:00Z", "eastM": 123, "northM": 20, "headingDeg": 269 },
+        { "at": "2027-06-16T02:00Z", "eastM": 122, "northM": 13, "headingDeg": 284 },
+        { "at": "2027-06-16T04:00Z", "eastM": 119, "northM": 6, "headingDeg": 299 }
+      ]
+    },
+    {
+      "name": "Kestrel",
+      "track": [
+        { "at": "2027-06-14T04:00Z", "eastM": 34, "northM": -134, "headingDeg": 299 },
+        { "at": "2027-06-14T06:00Z", "eastM": 35, "northM": -132, "headingDeg": 296 },
+        { "at": "2027-06-14T08:00Z", "eastM": 36, "northM": -131, "headingDeg": 293 },
+        { "at": "2027-06-14T10:00Z", "eastM": 36, "northM": -130, "headingDeg": 290 },
+        { "at": "2027-06-14T12:00Z", "eastM": 36, "northM": -129, "headingDeg": 289 },
+        { "at": "2027-06-14T14:00Z", "eastM": 36, "northM": -129, "headingDeg": 289 },
+        { "at": "2027-06-14T16:00Z", "eastM": 36, "northM": -129, "headingDeg": 289 },
+        { "at": "2027-06-14T18:00Z", "eastM": 37, "northM": -127, "headingDeg": 284 },
+        { "at": "2027-06-14T20:00Z", "eastM": 38, "northM": -119, "headingDeg": 268 },
+        { "at": "2027-06-14T22:00Z", "eastM": 37, "northM": -111, "headingDeg": 252 },
+        { "at": "2027-06-15T00:00Z", "eastM": 33, "northM": -104, "headingDeg": 235 },
+        { "at": "2027-06-15T02:00Z", "eastM": 28, "northM": -98, "headingDeg": 219 },
+        { "at": "2027-06-15T04:00Z", "eastM": 20, "northM": -94, "headingDeg": 202 }
+      ]
+    }
   ],
   "sensor": {
     "everyMinutes": 10,

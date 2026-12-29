@@ -25,3 +25,14 @@ export function strength({ speedKn, gustKn }: Omit<Wind, "directionDeg">): strin
 export function wind(value: Wind): string {
   return `${value.directionDeg === null ? "Direction not given," : compass(value.directionDeg)} ${strength(value)} kn`;
 }
+
+/** Degrees and minutes to a thousandth, as a GPS shows them: 38°25.278′N 020°38.622′E. */
+export function position(latDeg: number, lonDeg: number): string {
+  const part = (deg: number, digits: number, positive: string, negative: string) => {
+    // Rounded before splitting, so 59.9996 minutes becomes the next degree and not 60.000.
+    const thousandths = Math.round(Math.abs(deg) * 60_000);
+    const minutes = ((thousandths % 60_000) / 1000).toFixed(3).padStart(6, "0");
+    return `${String(Math.floor(thousandths / 60_000)).padStart(digits, "0")}°${minutes}′${deg < 0 ? negative : positive}`;
+  };
+  return `${part(latDeg, 2, "N", "S")} ${part(lonDeg, 3, "E", "W")}`;
+}

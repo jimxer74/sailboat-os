@@ -1,9 +1,11 @@
-import { assess, RULES, type Assessment } from "./assess.js";
+import { assess, hasLeft, RULES, type Assessment } from "./assess.js";
+import { currentPosition, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
 import { INSTRUMENTS, type Evidence, type InstrumentId } from "./evidence.js";
-import { clock, compass, duration, strength, wind } from "./format.js";
+import { clock, compass, duration, position, strength } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
-import { drawScene, stepOf, WAVE_STEPS, WIND_STEPS } from "./scene.js";
+import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
+import { drawAnchor, drawScene } from "./scene.js";
 import { loadHeader, saveHeader } from "./preferences.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { MAX_TEXT_LENGTH, parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
@@ -13,7 +15,16 @@ const DAY = 24 * HOUR;
 const SVG = "http://www.w3.org/2000/svg";
 const PLAY_EVERY_MS = 900;
 const TONES: Record<Assessment["tone"], string> = { quiet: "Nothing to decide", review: "Worth a look", unknown: "Not enough information" };
-const CONTEXTS: Record<PhysicalContext, string> = { "at-anchor": "at anchor", unknown: "not reported" };
+const CONTEXTS: Record<PhysicalContext, { name: string; note: string }> = {
+  "at-anchor": { name: "at anchor", note: "" },
+  moored: { name: "moored", note: "The berth, lines and fenders are not covered yet." },
+  departure: { name: "preparing for departure", note: "Preparations and the passage are not covered yet." },
+  underway: { name: "underway", note: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
+  approach: { name: "approaching", note: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
+  unknown: { name: "not reported", note: "Choose what the yacht is doing. Press the same button again to clear it." },
+};
+/** Contexts in which the yacht is still at the scenario's place. */
+const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
 export function mount(doc: Document, supplied: Scenario[]): void {
@@ -73,8 +84,8 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     if (get("headline").textContent !== result.headline) get("headline").textContent = result.headline;
     list("details", "p", result.details);
     list("limits", "li", result.limits);
-    renderNow(evidence, result);
     renderAhead(evidence, result);
+    renderAnchor(evidence);
     renderWeather(evidence, result);
   }
 
@@ -94,7 +105,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       ...scenario.forecasts.filter((forecast) => forecast.receivedAt <= run.now).map((forecast) => ({ at: forecast.receivedAt, text: `${forecast.model} forecast received, issued ${at(forecast.issuedAt)}` })),
       ...run.reports
         .filter((entry) => entry.at <= run.now)
-        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : `You reported the yacht: ${CONTEXTS[entry.value]}` })),
+        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
       ...(atEnd(run) ? [{ at: run.now, text: "End of the scenario" }] : []),
     ];
     list("events", "li", events.sort((a, b) => b.at - a.at).map((event) => `${at(event.at)} ${event.text}`));
@@ -102,8 +113,13 @@ export function mount(doc: Document, supplied: Scenario[]): void {
 
   function renderReports(evidence: Evidence): void {
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
-    get("place").textContent = evidence.physicalContext.value === "at-anchor" ? run.scenario.placeName : "Location not reported";
-    options("context", Object.entries(CONTEXTS).map(([value, label]) => ({ value, label })), evidence.physicalContext.value);
+    const context = evidence.physicalContext.value;
+    get("place").textContent = AT_PLACE.includes(context) ? run.scenario.placeName : "Place not reported";
+    const fix = currentPosition(evidence, RULES.readingStaleMs);
+    get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
+    for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.context === context));
+    get("context-note").textContent = CONTEXTS[context].note;
+    get("plan").hidden = hasLeft(context);
     const intention = evidence.intention.value;
     const first = Math.ceil((evidence.now + 1) / (3 * HOUR)) * 3 * HOUR;
     const times = Array.from({ length: 16 }, (_, index) => first + index * 3 * HOUR);
@@ -115,34 +131,40 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     );
   }
 
-  function renderNow(evidence: Evidence, { observed, outlook }: Assessment): void {
-    const heading = readPoint(evidence, "heading", RULES.readingStaleMs) === null ? null : evidence.instruments.heading!.value;
-    const angle = observed.wind ? readPoint(evidence, "awa", RULES.readingStaleMs) : null;
-    const hour = outlook?.points[0];
-    get("now-scene").replaceChildren(
-      drawScene(doc, {
-        map: mapOf(evidence),
-        wind: observed.wind && { fromDeg: observed.wind.directionDeg, speedKn: observed.wind.speedKn, gustKn: observed.wind.gustKn },
-        waves: hour ? { fromDeg: hour.waveFromDeg, heightM: hour.waveM } : null,
-        headingDeg: heading,
-      }),
-    );
-    get("now-relative").textContent = angle === null ? "Wind angle to the boat is not known" : angle === "0°" ? "Wind dead ahead" : `Wind ${angle.replace("stbd", "starboard")} of the bow`;
-    get("now-wind").textContent = observed.wind ? wind(observed.wind) : "No usable reading";
-    get("now-note").textContent = observed.wind
-      ? `Simulated reading, ${duration(evidence.now - observed.observedAt!)} old. Boat and wind are measured.${hour && hour.waveM !== null ? " Waves are from the forecast." : ""}`
-      : `Reason: ${observed.problem}.`;
+  const ANCHOR_STATES: Record<AnchorView["state"], string> = { inside: "Inside the circle", outside: "Outside the circle", "no-position": "Position not known", "not-set": "No anchor watch set" };
+
+  function renderAnchor(evidence: Evidence): void {
+    get("anchor").hidden = evidence.physicalContext.value !== "at-anchor";
+    if (get("anchor").hidden) return;
+    const view = viewAnchor(evidence, RULES.readingStaleMs);
+    get("anchor-scene").replaceChildren(drawAnchor(doc, view, evidence.anchor ? mapOf(evidence) : null, measuredHeading(evidence)));
+    get("anchor-state").dataset.state = view.state;
+    if (get("anchor-state").textContent !== ANCHOR_STATES[view.state]) get("anchor-state").textContent = ANCHOR_STATES[view.state];
+    const circle = view.radiusM === null ? "" : `Circle ${Math.round(view.radiusM)} m.${view.depthKnown ? "" : " Drawn at its widest, because the depth is not known."}`;
+    get("anchor-text").textContent = view.distanceM === null ? circle : `${Math.round(view.distanceM)} m from the anchor. ${circle}`;
+    const from = view.boat ? "" : " from the anchor";
+    list("neighbours", "li", view.neighbours.map((other) => `${other.name}, ${Math.round(other.distanceM)} m ${compass(other.bearingDeg)}${from}${other.old ? ", old signal" : ""}`));
+    get("neighbours-note").textContent = `${view.neighbours.length ? "" : "No AIS signals now. "}Boats without AIS are not shown.`;
   }
 
-  /** The map belongs to the anchorage, so it is shown only when the yacht is reported there. */
-  const mapOf = (evidence: Evidence) => (evidence.physicalContext.value === "at-anchor" ? evidence.map : null);
+  /** The map belongs to the place, so it is shown only when the yacht is reported there. */
+  const mapOf = (evidence: Evidence) => (AT_PLACE.includes(evidence.physicalContext.value) ? evidence.map : null);
 
-  const picture = (symbol: string, className: string, turnedDeg = 0): SVGElement => {
+  const measuredHeading = (evidence: Evidence) => (readPoint(evidence, "heading", RULES.readingStaleMs) === null ? null : evidence.instruments.heading!.value);
+
+  /** Only a yacht at anchor turns with the wind. Moored she stays as she lies, and otherwise nobody knows. */
+  const headingOn = (evidence: Evidence, day: DaySummary) => {
+    const context = evidence.physicalContext.value;
+    return context === "at-anchor" ? day.directionDeg : context === "moored" ? measuredHeading(evidence) : null;
+  };
+
+  const picture = (symbol: string, className: string, turnedDeg = 0, colour = ""): SVGElement => {
     const svg = doc.createElementNS(SVG, "svg") as SVGElement;
     svg.setAttribute("class", className);
     svg.setAttribute("aria-hidden", "true");
     const use = doc.createElementNS(SVG, "use");
     use.setAttribute("href", `#${symbol}`);
+    if (colour) svg.setAttribute("color", colour);
     if (turnedDeg) use.setAttribute("transform", `rotate(${Math.round(turnedDeg)})`);
     // The arrow turns about its centre, so its drawing has the centre at 0, 0.
     if (symbol === "wind-arrow") {
@@ -210,34 +232,38 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     get(focusId).focus();
   }
 
+  const windArrow = (fromDeg: number, speedKn: number | null) => picture("wind-arrow", "wind-arrow", fromDeg, speedKn === null ? "" : windColour(speedKn));
+
   /** A crest in the colour of its height. */
   const waveMark = (heightM: number): SVGElement => {
     const svg = doc.createElementNS(SVG, "svg") as SVGElement;
     svg.setAttribute("viewBox", "0 0 24 12");
     svg.setAttribute("class", "wave-mark");
     svg.setAttribute("aria-hidden", "true");
-    svg.setAttribute("data-step", String(stepOf(heightM, WAVE_STEPS)));
-    const path = doc.createElementNS(SVG, "path");
-    path.setAttribute("d", "M2 4q5 7 10 0q5 7 10 0");
-    svg.append(path);
+    svg.setAttribute("color", waveColour(heightM));
+    for (const className of ["casing", "crest"]) {
+      const path = doc.createElementNS(SVG, "path");
+      path.setAttribute("class", className);
+      path.setAttribute("d", "M2 4q5 7 10 0q5 7 10 0");
+      svg.append(path);
+    }
     return svg;
   };
 
   function renderKey(): void {
-    const row = (title: string, steps: readonly number[], unit: string, className: string) => {
+    const row = (title: string, stops: typeof WIND_STOPS, unit: string, colour: (value: number) => string) => {
       const line = make("div", "", "key-row");
-      line.append(make("span", title));
-      for (let step = 0; step <= steps.length; step += 1) {
-        const mark = make("i", "", className);
-        mark.dataset.step = String(step);
+      line.append(make("span", `${title}, ${unit}`));
+      stops.forEach(([at], index) => {
+        const mark = make("i", "", "swatch");
+        mark.style.setProperty("background-color", colour(at));
         const entry = make("span");
-        entry.append(mark, step === 0 ? `under ${steps[0]}` : step === steps.length ? `${steps[step - 1]}+` : `${steps[step - 1]}–${steps[step]}`);
+        entry.append(mark, `${at}${index === stops.length - 1 ? "+" : ""}`);
         line.append(entry);
-      }
-      line.append(make("span", unit));
+      });
       return line;
     };
-    get("key").replaceChildren(row("Wind and gusts", WIND_STEPS, "kn", "wind-swatch"), row("Waves", WAVE_STEPS, "m", "wave-swatch"));
+    get("key").replaceChildren(row("Wind and gusts", WIND_STOPS, "kn", windColour), row("Waves", WAVE_STOPS, "m", waveColour));
   }
 
   const eventBadge = (event: DayEvent, at: (time: number) => string, model = ""): HTMLElement => {
@@ -245,7 +271,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     badge.dataset.review = String(event.review);
     const what = make("span", "", "what");
     if (event.kind === "wind") {
-      if (event.directionDeg !== null) what.append(picture("wind-arrow", "wind-arrow", event.directionDeg));
+      if (event.directionDeg !== null) what.append(windArrow(event.directionDeg, event.speedKn));
       what.append(strength(event));
     } else if (event.kind === "waves") what.append(waveMark(event.waveM), `${event.waveM.toFixed(1)} m`);
     else what.append(picture(event.kind === "thunder" ? "sky-thunder" : "sky-rain", "sky"), event.kind === "thunder" ? "Thunder" : "Rain");
@@ -275,7 +301,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         spoken.push("no forecast");
       } else {
         const blow = make("span", "", "blow");
-        if (day.directionDeg !== null) blow.append(picture("wind-arrow", "wind-arrow", day.directionDeg));
+        if (day.directionDeg !== null) blow.append(windArrow(day.directionDeg, day.speedKn));
         blow.append(make("span", day.directionDeg === null ? "?" : compass(day.directionDeg)));
         if (cardStyle === "map") {
           card.classList.add("mapped");
@@ -288,7 +314,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
               map: mapOf(evidence),
               wind: { fromDeg: day.directionDeg, speedKn: day.speedKn, gustKn: day.gustKn },
               waves: { fromDeg: day.waveFromDeg, heightM: day.waveM },
-              headingDeg: day.directionDeg,
+              headingDeg: headingOn(evidence, day),
             }),
             make("strong", `${day.directionDeg === null ? "?" : compass(day.directionDeg)} ${strength(day)}`, "strength"),
             waves,
@@ -308,12 +334,12 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       spoken.push(...extra.map(({ event, name: model }) => `${model}: ${describeEvent(event, at)}`));
       if (day.review || extra.length || day.events.some((event) => event.review)) card.dataset.review = "true";
       card.setAttribute("aria-label", `${spoken.join(". ")}. Open details`);
-      card.addEventListener("click", () => openWeather(index, index));
+      card.addEventListener("click", () => openWeather(index));
       get("days").append(card);
     });
     get("days").dataset.style = cardStyle;
     get("picture-key").hidden = cardStyle !== "map";
-    get("days-note").textContent = `Typical daytime wind in knots, gusts in brackets.${cardStyle === "map" ? " Waves are outside the bay." : ""} ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
+    get("days-note").textContent = `Tap a day for details. Typical daytime wind in knots, gusts in brackets.${cardStyle === "map" ? " Waves are outside the bay." : ""} ${outlook.model}, issued ${duration(evidence.now - outlook.issuedAt)} ago.`;
   }
 
   function renderWeather(evidence: Evidence, result: Assessment): void {
@@ -344,11 +370,12 @@ export function mount(doc: Document, supplied: Scenario[]): void {
         const kind = skyOfHour(point);
         sky.append(picture(`sky-${kind}`, "sky"), make("span", SKIES[kind], "hidden-text"));
         const direction = make("td");
-        if (point.directionDeg !== null) direction.append(picture("wind-arrow", "wind-arrow", point.directionDeg));
+        if (point.directionDeg !== null) direction.append(windArrow(point.directionDeg, point.speedKn));
         direction.append(point.directionDeg === null ? "?" : compass(point.directionDeg));
         const gust = make("td", "", "gust-cell");
         const bar = make("span", "", "bar");
         bar.style.setProperty("width", `${Math.min(100, ((point.gustKn ?? 0) / 45) * 100)}%`);
+        if (point.gustKn !== null) bar.style.setProperty("background-color", windColour(point.gustKn));
         gust.append(bar, make("span", `${point.gustKn === null ? "?" : Math.round(point.gustKn)}${point.verdict === "review" ? " !" : ""}`));
         const before = previous?.points.find((old) => old.at === point.at)?.gustKn;
         row.append(cell(at(point.at).split(" ")[1]!), sky, cell(point.rainMm === null ? "?" : point.rainMm.toFixed(1)), direction, cell(point.speedKn === null ? "?" : String(Math.round(point.speedKn))), gust, cell(before == null ? "–" : String(Math.round(before))), cell(point.waveM === null ? "?" : `${point.waveM.toFixed(1)}${point.waveFromDeg === null ? "" : ` ${compass(point.waveFromDeg)}`}`));
@@ -395,17 +422,18 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       `Review a thunderstorm chance of ${RULES.thunderPct}% or more in any current model.`,
       "Review when another current model shows such wind and the one in use does not.",
       `A day card shows typical wind from ${String(CARD.dayFromHour).padStart(2, "0")}:00 to ${CARD.dayToHour}:00. Waves ${CARD.extraWaveM} m higher are marked too. Wind at any hour that is ${CARD.extraSpeedKn} kn stronger, has gusts ${CARD.extraGustKn} kn stronger, or needs review is marked with its time.`,
+      "The anchor circle is the reach of the rode at the measured depth, plus a tolerance, as in v0.1.",
       `Do not use a forecast more than ${duration(RULES.forecastStaleMs)} old or a wind reading more than ${duration(RULES.readingStaleMs)} old.`,
       `Do not call the outlook quiet with less than ${duration(RULES.minimumOutlookMs)} of complete forecast ahead.`,
       "These numbers are provisional. They are not limits for your yacht.",
     ]);
   }
 
-  /** The detail view replaces the overview. `from` is the tile to return to. */
-  function openWeather(day: number, from: number | null): void {
+  /** The detail view replaces the overview. Back returns to the card it was opened from. */
+  function openWeather(day: number): void {
     pause();
     dayShown = day;
-    openedFrom = from;
+    openedFrom = day;
     render();
     get("front").hidden = true;
     get("weather").hidden = false;
@@ -416,7 +444,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     get("weather").hidden = true;
     get("front").hidden = false;
     const tiles = get("days").querySelectorAll<HTMLElement>(".day");
-    ((openedFrom === null ? null : tiles[openedFrom]) ?? get("open-weather")).focus();
+    ((openedFrom === null ? null : tiles[openedFrom]) ?? get("headline")).focus();
   }
 
   const load = (index: number) => {
@@ -448,11 +476,15 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     play(() => run.now >= stopAt);
   });
   // Rebuilding a menu while it is open would close it, so time stops while a report is being made.
-  for (const id of ["context", "intention", "scenario", "day", "model"]) get(id).addEventListener("focus", pause);
-  get("context").addEventListener("change", (event) => {
-    run = report(run, { kind: "physical-context", value: valueOf(event) === "at-anchor" ? "at-anchor" : "unknown" });
-    render();
-  });
+  for (const id of ["intention", "scenario", "day", "model"]) get(id).addEventListener("focus", pause);
+  for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
+    button.addEventListener("click", () => {
+      const context = button.dataset.context as PhysicalContext;
+      // Pressing the chosen one again takes the report back.
+      run = report(run, { kind: "physical-context", value: evidenceOf(run).physicalContext.value === context ? "unknown" : context });
+      render();
+    });
+  }
   get("intention").addEventListener("change", (event) => {
     const value = valueOf(event);
     const intention: Intention = value.startsWith("leave:") ? { kind: "leave", at: Number(value.slice(6)) } : { kind: value === "stay" ? "stay" : "unknown" };
@@ -463,7 +495,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const panel = get("readings-panel");
     panel.hidden = !panel.hidden;
     get("edit-readings").setAttribute("aria-expanded", String(!panel.hidden));
-    get("edit-readings").textContent = panel.hidden ? "Edit" : "Done";
+    get("edit-readings").setAttribute("aria-label", panel.hidden ? "Choose readings" : "Close the choice of readings");
     if (!panel.hidden) renderChoices();
   });
   for (const style of ["map", "simple"] as const) {
@@ -473,7 +505,6 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       render();
     });
   }
-  get("open-weather").addEventListener("click", () => openWeather(0, null));
   get("close-weather").addEventListener("click", closeWeather);
   get("day").addEventListener("change", (event) => {
     dayShown = Number(valueOf(event));

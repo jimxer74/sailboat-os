@@ -20,7 +20,13 @@
       <symbol id="sky-rain" viewBox="0 0 40 40"><use class="cloud" href="#shape-cloud" transform="translate(0 -4)" /><path class="drops" d="M13 27l-3 8M20 27l-3 8M27 27l-3 8" /></symbol>
       <symbol id="sky-thunder" viewBox="0 0 40 40"><use class="cloud" href="#shape-cloud" transform="translate(0 -4)" /><path class="bolt" d="M21 22l-6 8h5l-2 7 7-9h-5l2-6z" /></symbol>
       <symbol id="sky-unknown" viewBox="0 0 40 40"><use class="missing" href="#shape-cloud" /><path class="drops" d="M17 19a3 3 0 1 1 3 3v2" /></symbol>
-      <symbol id="wind-arrow" viewBox="-12 -12 24 24"><path d="M0-10V9M-5 3l5 7 5-7" /></symbol>
+      <symbol id="wind-arrow" viewBox="-12 -12 24 24"><path d="M0 11L5.5-9L0-4.5L-5.5-9Z" /></symbol>
+      <symbol id="configure" viewBox="0 0 24 24"><path d="M3 7h9M18 7h3M3 17h3M12 17h9" /><circle cx="15" cy="7" r="2.6" /><circle cx="9" cy="17" r="2.6" /></symbol>
+      <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
+      <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
+      <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
+      <symbol id="context-underway" viewBox="0 0 24 24"><path d="M12 3v13M12 4c4 3 6 7 6.5 10H12M10 7c-2 2-4 5-4.5 7H10M3 17h18l-3 4H6z" /></symbol>
+      <symbol id="context-approach" viewBox="0 0 24 24"><path d="M21 3v18M4 12h12M11 7l5 5-5 5" /></symbol>
     </svg>
     <header class="top">
       <div class="sim-bar">
@@ -33,7 +39,7 @@
       </div>
       <div class="readings">
         <dl id="readings" aria-label="Yacht readings"></dl>
-        <button type="button" id="edit-readings" aria-expanded="false" aria-controls="readings-panel">Edit</button>
+        <button type="button" id="edit-readings" aria-expanded="false" aria-controls="readings-panel" aria-label="Choose readings" title="Choose readings"><svg aria-hidden="true"><use href="#configure" /></svg></button>
       </div>
       <section id="readings-panel" aria-labelledby="readings-title" hidden>
         <h2 id="readings-title">Readings always shown</h2>
@@ -43,20 +49,25 @@
     <div class="page">
       <main id="front">
         <section class="situation" aria-label="What you have reported">
-          <p class="place" id="place"></p>
-          <div class="reports">
-            <label>The yacht is <select id="context"></select></label>
-            <label>Plan <select id="intention"></select></label>
+          <p class="where"><span class="place" id="place"></span> <span class="position" id="position"></span></p>
+          <div class="contexts" id="contexts" role="group" aria-label="What the yacht is doing">
+            <button type="button" id="context-button-at-anchor" data-context="at-anchor" aria-pressed="false"><svg aria-hidden="true"><use href="#context-at-anchor" /></svg>At anchor</button>
+            <button type="button" id="context-button-moored" data-context="moored" aria-pressed="false"><svg aria-hidden="true"><use href="#context-moored" /></svg>Moored</button>
+            <button type="button" id="context-button-departure" data-context="departure" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Departure</button>
+            <button type="button" id="context-button-underway" data-context="underway" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Underway</button>
+            <button type="button" id="context-button-approach" data-context="approach" aria-pressed="false"><svg aria-hidden="true"><use href="#context-approach" /></svg>Approach</button>
           </div>
+          <p class="note" id="context-note"></p>
+          <label class="plan" id="plan">Plan <select id="intention"></select></label>
         </section>
         <section class="outlook" id="outlook" aria-labelledby="headline">
           <p class="tone" id="tone"></p>
-          <h1 id="headline" aria-live="polite"></h1>
+          <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
           <div id="details"></div>
         </section>
         <section aria-labelledby="ahead-title">
           <div class="heading-row">
-            <h2 id="ahead-title">Weather ahead</h2>
+            <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
             <div class="switch" role="group" aria-label="Card style">
               <button type="button" id="style-map" aria-pressed="true">Map</button>
               <button type="button" id="style-simple" aria-pressed="false">Simple</button>
@@ -66,26 +77,28 @@
           <p class="note" id="days-note"></p>
           <details id="picture-key">
             <summary>What the picture shows</summary>
-            <p>North is up. The thin arrow is the typical wind and the wide arrow behind it is the gusts. Blue crests are waves in open water, and the blue arrow shows where they go. The boat is drawn as if lying bow to the wind, and is not to scale.</p>
+            <p>North is up. The thin arrow is the typical wind and the wide arrow behind it is the gusts. The curved lines are waves in open water, and the double chevron shows where they go. At anchor the boat is drawn bow to the wind, and moored as she lies now. A dot means her direction is not known. She is not to scale.</p>
             <p>The blank ring around the boat means the waves in the bay are not known.</p>
             <div id="key"></div>
           </details>
-          <button type="button" id="open-weather">Weather in detail</button>
+        </section>
+        <section id="anchor" aria-labelledby="anchor-title">
+          <h2 id="anchor-title">Anchor alarm</h2>
+          <div class="anchor-row">
+            <div id="anchor-scene"></div>
+            <div>
+              <p class="anchor-state" id="anchor-state" role="status"></p>
+              <p id="anchor-text"></p>
+              <h3>Boats on AIS</h3>
+              <ol id="neighbours"></ol>
+              <p class="note" id="neighbours-note"></p>
+              <p class="note">A picture only. It makes no sound, so keep your own anchor alarm on. North is up, and boats are not to scale.</p>
+            </div>
+          </div>
         </section>
         <section class="unknowns" aria-labelledby="unknowns-title">
           <h2 id="unknowns-title">Not known</h2>
           <ul id="limits"></ul>
-        </section>
-        <section aria-labelledby="now-title">
-          <h2 id="now-title">Wind here now</h2>
-          <div class="now-row">
-            <div id="now-scene"></div>
-            <div>
-              <p class="now" id="now-wind"></p>
-              <p id="now-relative"></p>
-              <p class="note" id="now-note"></p>
-            </div>
-          </div>
         </section>
       </main>
       <main id="weather" hidden>

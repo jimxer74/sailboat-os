@@ -1,4 +1,4 @@
-import { turnDeg } from "./angle.js";
+import { positionAt, turnDeg, type Place } from "./angle.js";
 import type { Evidence, InstrumentReading, WindReading } from "./evidence.js";
 import { chargeAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 
@@ -71,10 +71,39 @@ function instrumentsAt(scenario: Scenario, at: number): Omit<InstrumentState, "a
     depthM: mix("depthM"),
     headingDeg: wrapDeg(a.headingDeg + turnDeg(a.headingDeg, b.headingDeg) * part),
     sogKn: mix("sogKn"),
+    fromAnchorM: mix("fromAnchorM"),
     houseCurrentA: mix("houseCurrentA"),
     houseVoltageV: mix("houseVoltageV"),
     starterVoltageV: mix("starterVoltageV"),
   };
+}
+
+const NONSENSE = { latDeg: 99_999, lonDeg: 99_999 };
+
+/** `metres` away from the anchor with the bow pointing at it. */
+const lyingAt = (headingDeg: number, metres: number): Place => {
+  const away = ((headingDeg + 180) * Math.PI) / 180;
+  return [Math.sin(away) * metres, Math.cos(away) * metres];
+};
+
+function readPosition(scenario: Scenario, now: number): Evidence["position"] {
+  const sample = lastSample(scenario, "navigation", now);
+  if (!sample) return null;
+  const { headingDeg, fromAnchorM } = instrumentsAt(scenario, sample.observedAt);
+  return { observedAt: sample.observedAt, ...(sample.implausible ? NONSENSE : positionAt(scenario.position, lyingAt(headingDeg, fromAnchorM))) };
+}
+
+/** The last report from each boat, up to the moment it stopped sending or the receiver failed. */
+function hearAis(scenario: Scenario, now: number): Evidence["ais"] {
+  return scenario.traffic.flatMap(({ name, track }) => {
+    const sample = lastSample(scenario, "ais", Math.min(now, track.at(-1)!.at));
+    if (!sample || sample.observedAt < track[0]!.at) return [];
+    const index = Math.max(1, track.findIndex((point) => point.at >= sample.observedAt));
+    const [a, b] = [track[index - 1]!, track[index]!];
+    const part = (sample.observedAt - a.at) / (b.at - a.at);
+    const place: Place = [a.place[0] + (b.place[0] - a.place[0]) * part, a.place[1] + (b.place[1] - a.place[1]) * part];
+    return [{ name, observedAt: sample.observedAt, headingDeg: wrapDeg(a.headingDeg + turnDeg(a.headingDeg, b.headingDeg) * part), ...(sample.implausible ? NONSENSE : positionAt(scenario.position, place)) }];
+  });
 }
 
 function readInstruments(scenario: Scenario, now: number, windReading: WindReading | null): Evidence["instruments"] {
@@ -119,6 +148,9 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       : { value: initial.intention, reportedAt: initial.intention.kind === "unknown" ? null : scenario.start },
     shelter: scenario.shelter,
     map: scenario.map,
+    position: readPosition(scenario, now),
+    anchor: scenario.anchorWatch && { ...scenario.position, ...scenario.anchorWatch },
+    ais: hearAis(scenario, now),
     latestWind,
     instruments: readInstruments(scenario, now, latestWind),
     models: scenario.models,

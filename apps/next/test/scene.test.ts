@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { isInside } from "../src/angle.js";
-import { drawScene, stepOf, WAVE_STEPS, waveArrowBearing, WIND_STEPS, type Scene } from "../src/scene.js";
+import { waveColour, windColour } from "../src/ramp.js";
+import { drawScene, waveArrowBearing, type Scene } from "../src/scene.js";
 import { supplied } from "./helpers.js";
 
 const { document } = parseHTML("<html><body></body></html>");
@@ -14,13 +15,14 @@ test("wind, waves and boat are turned to their own directions, north up", () => 
   assert.equal(turn(scene, ".wind"), "rotate(180)");
   assert.equal(turn(scene, ".waves"), "rotate(200)");
   assert.equal(scene.querySelector(".boat")!.parentElement!.getAttribute("transform"), "rotate(175)");
-  assert.equal(scene.querySelector(".steady")!.getAttribute("data-step"), "2");
-  assert.equal(scene.querySelector(".gusts")!.getAttribute("data-step"), "3");
+  assert.equal(scene.querySelector(".steady")!.getAttribute("fill"), windColour(21));
+  assert.equal(scene.querySelector(".gusts")!.getAttribute("fill"), windColour(30));
 });
 
-test("colour steps change exactly at their edges", () => {
-  assert.deepEqual([0, 11.9, 12, 19.9, 20, 28, 60].map((value) => stepOf(value, WIND_STEPS)), [0, 0, 1, 1, 2, 3, 3]);
-  assert.deepEqual([0, 0.4, 0.5, 1, 2, 9].map((value) => stepOf(value, WAVE_STEPS)), [0, 0, 1, 2, 3, 3]);
+test("colours are the same as on v0.1's route options", async () => {
+  const old = await import("../../web/src/voyage-wizard-results.js");
+  for (let kn = 0; kn <= 60; kn += 0.5) assert.equal(windColour(kn), old.windArrowColor(kn));
+  for (let metres = 0; metres <= 6; metres += 0.05) assert.equal(waveColour(metres), old.waveHeightColor(metres));
 });
 
 test("nothing is drawn for what is not known", () => {
