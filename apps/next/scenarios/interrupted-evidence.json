@@ -1,0 +1,138 @@
+{
+  "format": "sailboatos-scenario",
+  "version": 1,
+  "id": "interrupted-evidence",
+  "title": "Patchy information",
+  "description": "A fictional bay whose shelter nobody has described. Forecasts and the wind sensor are unreliable.",
+  "author": "Claude (authored for issue #87)",
+  "fictional": true,
+  "assumptions": [
+    "The wind is a smooth hand-drawn curve, not a weather model.",
+    "Missing forecasts and sensor faults are injected on purpose.",
+    "Swell, holding, depth and other boats are not simulated."
+  ],
+  "seed": 1530,
+  "start": "2027-06-14T04:00Z",
+  "durationHours": 42,
+  "stepMinutes": 60,
+  "utcOffsetMinutes": 180,
+  "place": {
+    "name": "Mavro Inlet (fictional)",
+    "shelteredFrom": null
+  },
+  "initial": {
+    "physicalContext": "unknown",
+    "intention": {
+      "kind": "unknown"
+    }
+  },
+  "truth": {
+    "wind": [
+      { "at": "2027-06-14T04:00Z", "directionDeg": 293, "speedKn": 9, "gustKn": 13 },
+      { "at": "2027-06-14T07:00Z", "directionDeg": 290, "speedKn": 10, "gustKn": 14 },
+      { "at": "2027-06-14T10:00Z", "directionDeg": 287, "speedKn": 10, "gustKn": 15 },
+      { "at": "2027-06-14T13:00Z", "directionDeg": 283, "speedKn": 11, "gustKn": 15 },
+      { "at": "2027-06-14T16:00Z", "directionDeg": 280, "speedKn": 11, "gustKn": 16 },
+      { "at": "2027-06-14T19:00Z", "directionDeg": 260, "speedKn": 11, "gustKn": 16 },
+      { "at": "2027-06-14T22:00Z", "directionDeg": 240, "speedKn": 12, "gustKn": 17 },
+      { "at": "2027-06-15T01:00Z", "directionDeg": 220, "speedKn": 12, "gustKn": 17 },
+      { "at": "2027-06-15T04:00Z", "directionDeg": 200, "speedKn": 12, "gustKn": 17 },
+      { "at": "2027-06-15T07:00Z", "directionDeg": 193, "speedKn": 13, "gustKn": 19 },
+      { "at": "2027-06-15T10:00Z", "directionDeg": 185, "speedKn": 15, "gustKn": 21 },
+      { "at": "2027-06-15T13:00Z", "directionDeg": 178, "speedKn": 16, "gustKn": 22 },
+      { "at": "2027-06-15T16:00Z", "directionDeg": 170, "speedKn": 17, "gustKn": 24 },
+      { "at": "2027-06-15T19:00Z", "directionDeg": 175, "speedKn": 16, "gustKn": 22 },
+      { "at": "2027-06-15T22:00Z", "directionDeg": 180, "speedKn": 15, "gustKn": 21 }
+    ]
+  },
+  "sensor": {
+    "everyMinutes": 10,
+    "speedNoiseKn": 1,
+    "directionNoiseDeg": 6,
+    "faults": [
+      {
+        "from": "2027-06-14T12:00Z",
+        "to": "2027-06-14T16:00Z",
+        "kind": "silent"
+      },
+      {
+        "from": "2027-06-15T00:00Z",
+        "to": "2027-06-15T02:00Z",
+        "kind": "implausible"
+      }
+    ]
+  },
+  "forecasts": [
+    {
+      "issuedAt": "2027-06-14T02:00Z",
+      "receivedAt": "2027-06-14T03:00Z",
+      "points": [
+        { "at": "2027-06-14T02:00Z", "directionDeg": 296, "speedKn": 9, "gustKn": 13 },
+        { "at": "2027-06-14T05:00Z", "directionDeg": 292, "speedKn": 9, "gustKn": 14 },
+        { "at": "2027-06-14T08:00Z", "directionDeg": 289, "speedKn": 10, "gustKn": 14 },
+        { "at": "2027-06-14T11:00Z", "directionDeg": 286, "speedKn": 10, "gustKn": 15 },
+        { "at": "2027-06-14T14:00Z", "directionDeg": 282, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T17:00Z", "directionDeg": 273, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T20:00Z", "directionDeg": 253, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T23:00Z", "directionDeg": 233, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-15T02:00Z", "directionDeg": 213, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-15T05:00Z", "directionDeg": 198, "speedKn": 12, "gustKn": 18 },
+        { "at": "2027-06-15T08:00Z", "directionDeg": 190, "speedKn": 14, "gustKn": 19 },
+        { "at": "2027-06-15T11:00Z", "directionDeg": 183, "speedKn": 15, "gustKn": 21 },
+        { "at": "2027-06-15T14:00Z", "directionDeg": 175, "speedKn": 16, "gustKn": 23 },
+        { "at": "2027-06-15T17:00Z", "directionDeg": 172, "speedKn": 17, "gustKn": 23 },
+        { "at": "2027-06-15T20:00Z", "directionDeg": 177, "speedKn": 15, "gustKn": 22 },
+        { "at": "2027-06-15T23:00Z", "directionDeg": 182, "speedKn": 14, "gustKn": 20 },
+        { "at": "2027-06-16T02:00Z", "directionDeg": 187, "speedKn": 13, "gustKn": 18 },
+        { "at": "2027-06-16T05:00Z", "directionDeg": 191, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T08:00Z", "directionDeg": 193, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T11:00Z", "directionDeg": 196, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T14:00Z", "directionDeg": 198, "speedKn": 11, "gustKn": 16 }
+      ]
+    },
+    {
+      "issuedAt": "2027-06-14T08:00Z",
+      "receivedAt": "2027-06-14T09:00Z",
+      "points": [
+        { "at": "2027-06-14T08:00Z", "directionDeg": 289, "speedKn": 10, "gustKn": 14 },
+        { "at": "2027-06-14T11:00Z", "directionDeg": 286, "speedKn": 10, "gustKn": 15 },
+        { "at": "2027-06-14T14:00Z", "directionDeg": 282, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T17:00Z", "directionDeg": 273, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T20:00Z", "directionDeg": 253, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-14T23:00Z", "directionDeg": 233, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-15T02:00Z", "directionDeg": 213, "speedKn": 12, "gustKn": null },
+        { "at": "2027-06-15T05:00Z", "directionDeg": 198, "speedKn": 12, "gustKn": null },
+        { "at": "2027-06-15T08:00Z", "directionDeg": 190, "speedKn": 14, "gustKn": null },
+        { "at": "2027-06-15T11:00Z", "directionDeg": 183, "speedKn": 15, "gustKn": 21 },
+        { "at": "2027-06-15T14:00Z", "directionDeg": 175, "speedKn": 16, "gustKn": 23 },
+        { "at": "2027-06-15T17:00Z", "directionDeg": 172, "speedKn": 17, "gustKn": 23 },
+        { "at": "2027-06-15T20:00Z", "directionDeg": 177, "speedKn": 15, "gustKn": 22 },
+        { "at": "2027-06-15T23:00Z", "directionDeg": 182, "speedKn": 14, "gustKn": 20 },
+        { "at": "2027-06-16T02:00Z", "directionDeg": 187, "speedKn": 13, "gustKn": 18 },
+        { "at": "2027-06-16T05:00Z", "directionDeg": 191, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T08:00Z", "directionDeg": 193, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T11:00Z", "directionDeg": 196, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T14:00Z", "directionDeg": 198, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-16T17:00Z", "directionDeg": 201, "speedKn": 11, "gustKn": 16 },
+        { "at": "2027-06-16T20:00Z", "directionDeg": 203, "speedKn": 11, "gustKn": 16 }
+      ]
+    },
+    {
+      "issuedAt": "2027-06-15T10:00Z",
+      "receivedAt": "2027-06-15T11:00Z",
+      "points": [
+        { "at": "2027-06-15T10:00Z", "directionDeg": 185, "speedKn": 15, "gustKn": 21 },
+        { "at": "2027-06-15T13:00Z", "directionDeg": 178, "speedKn": 16, "gustKn": 22 },
+        { "at": "2027-06-15T16:00Z", "directionDeg": 170, "speedKn": 17, "gustKn": 24 },
+        { "at": "2027-06-15T19:00Z", "directionDeg": 175, "speedKn": 16, "gustKn": 22 },
+        { "at": "2027-06-15T22:00Z", "directionDeg": 180, "speedKn": 15, "gustKn": 21 },
+        { "at": "2027-06-16T01:00Z", "directionDeg": 185, "speedKn": 13, "gustKn": 19 },
+        { "at": "2027-06-16T04:00Z", "directionDeg": 190, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T07:00Z", "directionDeg": 193, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T10:00Z", "directionDeg": 195, "speedKn": 12, "gustKn": 17 },
+        { "at": "2027-06-16T13:00Z", "directionDeg": 198, "speedKn": 12, "gustKn": 16 },
+        { "at": "2027-06-16T16:00Z", "directionDeg": 200, "speedKn": 11, "gustKn": 16 }
+      ]
+    }
+  ]
+}

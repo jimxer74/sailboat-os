@@ -1,0 +1,241 @@
+/**
+ * The scenario file format, and the only way into the simulator.
+ *
+ * A scenario is data, never code. Everything is checked against fixed bounds, and unknown fields are
+ * rejected rather than ignored, so a typo cannot silently change what a scenario means.
+ */
+export const FORMAT = "sailboatos-scenario";
+export const VERSION = 1;
+export const MAX_TEXT_LENGTH = 256 * 1024;
+
+const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const MAX_ERRORS = 12;
+
+export type PhysicalContext = "at-anchor" | "unknown";
+export type Intention = { kind: "stay" } | { kind: "leave"; at: number } | { kind: "unknown" };
+
+/** Degrees true, clockwise from one edge to the other. */
+export type Sector = { fromDeg: number; toDeg: number };
+
+export type WindState = { at: number; directionDeg: number; speedKn: number; gustKn: number };
+/** A forecast may leave a field out. It is then null, never zero. */
+export type ForecastPoint = { at: number; directionDeg: number | null; speedKn: number | null; gustKn: number | null };
+export type Forecast = { issuedAt: number; receivedAt: number; points: ForecastPoint[] };
+export type SensorFault = { from: number; to: number; kind: "silent" | "implausible" };
+
+export type Scenario = {
+  id: string;
+  title: string;
+  description: string;
+  author: string;
+  assumptions: string[];
+  seed: number;
+  start: number;
+  end: number;
+  stepMs: number;
+  utcOffsetMinutes: number;
+  placeName: string;
+  /** Null when nobody has described the shelter. */
+  shelter: Sector[] | null;
+  initial: { physicalContext: PhysicalContext; intention: Intention };
+  /** What the simulated weather really does. Never shown to the advice logic. */
+  truth: WindState[];
+  sensor: { everyMs: number; speedNoiseKn: number; directionNoiseDeg: number; faults: SensorFault[] };
+  forecasts: Forecast[];
+};
+
+export type ParseResult = { ok: true; scenario: Scenario } | { ok: false; errors: string[] };
+
+type Fields = Record<string, unknown>;
+
+class Reader {
+  readonly errors: string[] = [];
+
+  fail(path: string, problem: string): void {
+    if (this.errors.length < MAX_ERRORS) this.errors.push(`${path}: ${problem}`);
+    else if (this.errors.length === MAX_ERRORS) this.errors.push("More problems were found. Fix these first.");
+  }
+
+  object(value: unknown, path: string, allowed: readonly string[]): Fields {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      this.fail(path, "must be an object");
+      return {};
+    }
+    for (const key of Object.keys(value)) {
+      if (!allowed.includes(key)) this.fail(`${path}.${key}`, "is not a known field");
+    }
+    return value as Fields;
+  }
+
+  text(value: unknown, path: string, max: number): string {
+    if (typeof value !== "string" || value.trim() === "") this.fail(path, "must be non-empty text");
+    else if (value.length > max) this.fail(path, `must be at most ${max} characters`);
+    else return value.trim();
+    return "";
+  }
+
+  number(value: unknown, path: string, min: number, max: number, integer = false): number {
+    if (typeof value !== "number" || !Number.isFinite(value)) this.fail(path, "must be a number");
+    else if (value < min || value > max) this.fail(path, `must be from ${min} to ${max}`);
+    else if (integer && !Number.isInteger(value)) this.fail(path, "must be a whole number");
+    else return value;
+    return min;
+  }
+
+  /** A field that has to be present, but may be null to say "not given". */
+  optionalNumber(value: unknown, path: string, min: number, max: number): number | null {
+    if (value === null) return null;
+    if (value === undefined) {
+      this.fail(path, "is missing. Use null when the value is not given");
+      return null;
+    }
+    return this.number(value, path, min, max);
+  }
+
+  time(value: unknown, path: string): number {
+    if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?Z$/.test(value)) {
+      const parsed = Date.parse(value);
+      // Date.parse rolls 31 June over to 1 July, so compare the date back.
+      if (Number.isFinite(parsed) && new Date(parsed).toISOString().startsWith(value.slice(0, 16))) return parsed;
+    }
+    this.fail(path, "must be a real UTC time such as 2027-06-14T06:00Z");
+    return 0;
+  }
+
+  list(value: unknown, path: string, min: number, max: number): unknown[] {
+    if (!Array.isArray(value)) this.fail(path, "must be a list");
+    else if (value.length < min || value.length > max) this.fail(path, `must have ${min} to ${max} entries`);
+    else return value;
+    return [];
+  }
+
+  choice<T extends string>(value: unknown, path: string, choices: readonly T[]): T {
+    if (typeof value === "string" && (choices as readonly string[]).includes(value)) return value as T;
+    this.fail(path, `must be one of ${choices.join(", ")}`);
+    return choices[0]!;
+  }
+
+  ascending(times: number[], path: string): void {
+    if (times.some((time, index) => index > 0 && time <= times[index - 1]!)) this.fail(path, "times must increase");
+  }
+}
+
+export function parseScenario(text: string): ParseResult {
+  if (text.length > MAX_TEXT_LENGTH) return { ok: false, errors: [`The file is larger than ${MAX_TEXT_LENGTH / 1024} KB.`] };
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, errors: ["The file is not valid JSON."] };
+  }
+
+  const r = new Reader();
+  const root = r.object(raw, "scenario", [
+    "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "sensor", "forecasts",
+  ]);
+  if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
+  if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
+  if (root.fictional !== true) r.fail("scenario.fictional", "must be true. Only fictional scenarios can be run");
+
+  const id = r.text(root.id, "scenario.id", 60);
+  if (id && !/^[a-z0-9-]+$/.test(id)) r.fail("scenario.id", "may use only a-z, 0-9 and hyphens");
+  const start = r.time(root.start, "scenario.start");
+  const end = start + r.number(root.durationHours, "scenario.durationHours", 1, 14 * 24) * HOUR;
+  const stepMs = r.number(root.stepMinutes, "scenario.stepMinutes", 10, 360, true) * MINUTE;
+
+  const place = r.object(root.place, "place", ["name", "shelteredFrom"]);
+  let shelter: Sector[] | null = null;
+  if (place.shelteredFrom !== null) {
+    shelter = r.list(place.shelteredFrom, "place.shelteredFrom", 1, 8).map((entry, index) => {
+      const path = `place.shelteredFrom[${index}]`;
+      const sector = r.object(entry, path, ["fromDeg", "toDeg"]);
+      return { fromDeg: r.number(sector.fromDeg, `${path}.fromDeg`, 0, 359), toDeg: r.number(sector.toDeg, `${path}.toDeg`, 0, 359) };
+    });
+  }
+
+  const initial = r.object(root.initial, "initial", ["physicalContext", "intention"]);
+  const physicalContext = r.choice(initial.physicalContext, "initial.physicalContext", ["at-anchor", "unknown"] as const);
+  const intentionFields = r.object(initial.intention, "initial.intention", ["kind", "at"]);
+  const kind = r.choice(intentionFields.kind, "initial.intention.kind", ["unknown", "stay", "leave"] as const);
+  let intention: Intention;
+  if (kind === "leave") {
+    intention = { kind, at: r.time(intentionFields.at, "initial.intention.at") };
+    if (intention.at < start) r.fail("initial.intention.at", "must not be before the start");
+  } else {
+    intention = { kind };
+    if (intentionFields.at !== undefined) r.fail("initial.intention.at", "is only used with leave");
+  }
+
+  const truthFields = r.object(root.truth, "truth", ["wind"]);
+  const truth = r.list(truthFields.wind, "truth.wind", 2, 400).map((entry, index) => {
+    const path = `truth.wind[${index}]`;
+    const wind = r.object(entry, path, ["at", "directionDeg", "speedKn", "gustKn"]);
+    const state = {
+      at: r.time(wind.at, `${path}.at`),
+      directionDeg: r.number(wind.directionDeg, `${path}.directionDeg`, 0, 359),
+      speedKn: r.number(wind.speedKn, `${path}.speedKn`, 0, 100),
+      gustKn: r.number(wind.gustKn, `${path}.gustKn`, 0, 150),
+    };
+    if (state.gustKn < state.speedKn) r.fail(`${path}.gustKn`, "must not be below speedKn");
+    return state;
+  });
+  r.ascending(truth.map((state) => state.at), "truth.wind");
+  if (truth.length && (truth[0]!.at > start || truth.at(-1)!.at < end)) r.fail("truth.wind", "must cover the whole run");
+
+  const sensorFields = r.object(root.sensor, "sensor", ["everyMinutes", "speedNoiseKn", "directionNoiseDeg", "faults"]);
+  const sensor = {
+    everyMs: r.number(sensorFields.everyMinutes, "sensor.everyMinutes", 1, 60, true) * MINUTE,
+    speedNoiseKn: r.number(sensorFields.speedNoiseKn, "sensor.speedNoiseKn", 0, 5),
+    directionNoiseDeg: r.number(sensorFields.directionNoiseDeg, "sensor.directionNoiseDeg", 0, 30),
+    faults: r.list(sensorFields.faults, "sensor.faults", 0, 20).map((entry, index): SensorFault => {
+      const path = `sensor.faults[${index}]`;
+      const fault = r.object(entry, path, ["from", "to", "kind"]);
+      const from = r.time(fault.from, `${path}.from`);
+      const to = r.time(fault.to, `${path}.to`);
+      if (to <= from) r.fail(`${path}.to`, "must be after from");
+      return { from, to, kind: r.choice(fault.kind, `${path}.kind`, ["silent", "implausible"] as const) };
+    }),
+  };
+
+  const forecasts = r.list(root.forecasts, "forecasts", 0, 60).map((entry, index): Forecast => {
+    const path = `forecasts[${index}]`;
+    const fields = r.object(entry, path, ["issuedAt", "receivedAt", "points"]);
+    const issuedAt = r.time(fields.issuedAt, `${path}.issuedAt`);
+    const receivedAt = r.time(fields.receivedAt, `${path}.receivedAt`);
+    if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
+    const points = r.list(fields.points, `${path}.points`, 1, 200).map((pointEntry, pointIndex): ForecastPoint => {
+      const pointPath = `${path}.points[${pointIndex}]`;
+      const point = r.object(pointEntry, pointPath, ["at", "directionDeg", "speedKn", "gustKn"]);
+      const speedKn = r.optionalNumber(point.speedKn, `${pointPath}.speedKn`, 0, 100);
+      const gustKn = r.optionalNumber(point.gustKn, `${pointPath}.gustKn`, 0, 150);
+      if (speedKn !== null && gustKn !== null && gustKn < speedKn) r.fail(`${pointPath}.gustKn`, "must not be below speedKn");
+      return { at: r.time(point.at, `${pointPath}.at`), directionDeg: r.optionalNumber(point.directionDeg, `${pointPath}.directionDeg`, 0, 359), speedKn, gustKn };
+    });
+    r.ascending(points.map((point) => point.at), `${path}.points`);
+    if (points.length && points[0]!.at < issuedAt) r.fail(`${path}.points[0].at`, "must not be before issuedAt");
+    return { issuedAt, receivedAt, points };
+  });
+  r.ascending(forecasts.map((forecast) => forecast.issuedAt), "forecasts issuedAt");
+
+  const scenario: Scenario = {
+    id,
+    title: r.text(root.title, "scenario.title", 80),
+    description: r.text(root.description, "scenario.description", 600),
+    author: r.text(root.author, "scenario.author", 80),
+    assumptions: r.list(root.assumptions, "scenario.assumptions", 1, 12).map((entry, index) => r.text(entry, `scenario.assumptions[${index}]`, 300)),
+    seed: r.number(root.seed, "scenario.seed", 0, 0xffffffff, true),
+    start,
+    end,
+    stepMs,
+    utcOffsetMinutes: r.number(root.utcOffsetMinutes, "scenario.utcOffsetMinutes", -720, 840, true),
+    placeName: r.text(place.name, "place.name", 60),
+    shelter,
+    initial: { physicalContext, intention },
+    truth,
+    sensor,
+    forecasts,
+  };
+  return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };
+}

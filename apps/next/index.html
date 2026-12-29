@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SailboatOS next (simulation)</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header class="sim-bar">
+      <p class="sim-mark"><strong>Simulation</strong> <span>Not real conditions</span></p>
+      <p class="sim-time" id="sim-time"></p>
+      <div class="sim-buttons">
+        <button type="button" id="step"></button>
+        <button type="button" id="play">Play</button>
+      </div>
+    </header>
+    <div class="page">
+      <main>
+        <section class="situation" aria-label="What you have reported">
+          <p class="place" id="place"></p>
+          <div class="reports">
+            <label>The yacht is <select id="context"></select></label>
+            <label>Plan <select id="intention"></select></label>
+          </div>
+        </section>
+        <section class="outlook" id="outlook" aria-labelledby="headline">
+          <p class="tone" id="tone"></p>
+          <h1 id="headline" aria-live="polite"></h1>
+          <div id="details"></div>
+        </section>
+        <section class="unknowns" aria-labelledby="unknowns-title">
+          <h2 id="unknowns-title">Not known</h2>
+          <ul id="limits"></ul>
+        </section>
+        <section aria-labelledby="now-title">
+          <h2 id="now-title">Wind here now</h2>
+          <p class="now" id="now-wind"></p>
+          <p class="note" id="now-note"></p>
+        </section>
+        <section aria-labelledby="ahead-title">
+          <h2 id="ahead-title">Forecast, next 48 hours</h2>
+          <div id="strip" class="strip" aria-hidden="true"></div>
+          <p class="note" id="strip-note"></p>
+        </section>
+        <details class="evidence" id="evidence">
+          <summary>Evidence and rules used</summary>
+          <h3>Forecast values</h3>
+          <p class="note" id="forecast-source"></p>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">Wind</th><th scope="col">Gusts</th><th scope="col">Shelter</th><th scope="col">Result</th></tr></thead>
+            <tbody id="forecast-rows"></tbody>
+          </table></div>
+          <h3>Forecast before that</h3>
+          <p class="note" id="previous-source"></p>
+          <h3>Shelter</h3>
+          <p id="shelter"></p>
+          <h3>Rules</h3>
+          <ul id="rules"></ul>
+        </details>
+      </main>
+      <aside aria-labelledby="sim-title">
+        <h2 id="sim-title">Simulation controls</h2>
+        <label class="field">Scenario <select id="scenario"></select></label>
+        <p id="scenario-text"></p>
+        <div class="row">
+          <button type="button" id="reset">Reset</button>
+          <button type="button" id="replay">Replay this run</button>
+        </div>
+        <p class="note">Reset clears what you reported. Replay goes back to the start and repeats it.</p>
+        <label class="field">Import a scenario file <input type="file" id="import" accept=".json,application/json" /></label>
+        <div id="import-result" role="status"></div>
+        <h3>So far in this run</h3>
+        <ol id="events" class="events"></ol>
+        <details><summary>About this scenario</summary><ul id="assumptions"></ul></details>
+      </aside>
+    </div>
+    <footer>Development prototype. Not for navigation. It raises no alarms and is connected to no yacht, weather service or other system.</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

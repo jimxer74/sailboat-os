@@ -1,0 +1,167 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { assess, exposureOf } from "../src/assess.js";
+import type { Evidence } from "../src/evidence.js";
+import type { Forecast, ForecastPoint } from "../src/scenario.js";
+
+// Built by hand, separate from the supplied scenarios. Times are UTC, Monday 14 June 2027.
+const HOUR = 3_600_000;
+const NOW = Date.parse("2027-06-14T12:00Z");
+const LIGHT = { directionDeg: 300, speedKn: 7, gustKn: 10 };
+
+type Change = Partial<Omit<ForecastPoint, "at">>;
+/** Three-hourly from `issued` hours after NOW, light except where changed. Keys are hours after NOW. */
+function forecast(issued: number, changes: Record<number, Change> = {}, hours = 60): Forecast {
+  const points = Array.from({ length: hours / 3 + 1 }, (_, index) => {
+    const hour = issued + index * 3;
+    return { at: NOW + hour * HOUR, ...LIGHT, ...changes[hour] };
+  });
+  return { issuedAt: NOW + issued * HOUR, receivedAt: NOW + issued * HOUR, points };
+}
+const evidence = (change: Partial<Evidence> = {}): Evidence => ({
+  now: NOW,
+  utcOffsetMinutes: 0,
+  physicalContext: { value: "at-anchor", reportedAt: NOW - HOUR },
+  intention: { value: { kind: "unknown" }, reportedAt: null },
+  shelter: [{ fromDeg: 240, toDeg: 20 }],
+  latestWind: { observedAt: NOW, ...LIGHT },
+  forecasts: [forecast(-3)],
+  ...change,
+});
+const all = (value: Evidence) => {
+  const result = assess(value);
+  return { ...result, text: [result.headline, ...result.details, ...result.limits].join(" | ") };
+};
+const SOUTH = { directionDeg: 180, speedKn: 20, gustKn: 30 };
+
+test("shelter covers a sector clockwise, including through north and its edges", () => {
+  const shelter = [{ fromDeg: 240, toDeg: 20 }];
+  for (const inside of [240, 300, 0, 359.9, 20]) assert.equal(exposureOf(inside, shelter), "sheltered", String(inside));
+  for (const outside of [20.5, 90, 180, 239]) assert.equal(exposureOf(outside, shelter), "exposed", String(outside));
+  assert.equal(exposureOf(180, null), "unknown");
+  assert.equal(exposureOf(null, shelter), "unknown");
+});
+
+test("light wind with full evidence is quiet, and still says what is not assessed", () => {
+  const result = all(evidence());
+  assert.equal(result.tone, "quiet");
+  assert.match(result.text, /Not assessed at all: swell, holding/);
+  assert.doesNotMatch(result.text, /\bsafe\b|all clear/i);
+});
+
+test("light wind from an open side is not worth a review", () => {
+  assert.equal(all(evidence({ forecasts: [forecast(-3, { 12: { directionDeg: 180 } })] })).tone, "quiet");
+});
+
+test("fresh wind matters only from a side not known to be sheltered", () => {
+  const fresh = (directionDeg: number) => [forecast(-3, { 12: { directionDeg, speedKn: 14, gustKn: 20 } })];
+  assert.equal(all(evidence({ forecasts: fresh(300) })).tone, "quiet");
+  assert.equal(all(evidence({ forecasts: fresh(180) })).tone, "review");
+  assert.equal(all(evidence({ forecasts: fresh(300), shelter: null })).tone, "review");
+  assert.equal(all(evidence({ forecasts: fresh(300), physicalContext: { value: "unknown", reportedAt: null } })).tone, "review");
+});
+
+test("strong wind matters from a sheltered side too", () => {
+  const result = all(evidence({ forecasts: [forecast(-3, { 12: { speedKn: 22, gustKn: 32 } })] }));
+  assert.equal(result.tone, "review");
+  assert.match(result.text, /reported as sheltered, but the wind is strong/);
+});
+
+test("a review gives the strongest gust, when it arrives and when it eases", () => {
+  const result = all(evidence({ forecasts: [forecast(-3, { 12: SOUTH, 15: { ...SOUTH, gustKn: 34 } })] }));
+  assert.equal(result.headline, "S wind, gusts 34 kn, from about Tue 00:00");
+  assert.match(result.text, /between Mon 21:00 and Tue 00:00, in about 12 h/);
+  assert.match(result.text, /ease by Tue 06:00/);
+});
+
+test("a second spell of wind is mentioned", () => {
+  assert.match(all(evidence({ forecasts: [forecast(-3, { 12: SOUTH, 24: SOUTH })] })).text, /More follows from about Tue 12:00/);
+});
+
+test("a changed forecast is explained against the one before", () => {
+  const compare = (before: Forecast, after: Forecast) => all(evidence({ forecasts: [before, after] })).text;
+  assert.match(compare(forecast(-9), forecast(-3, { 12: SOUTH })), /This is new/);
+  assert.match(compare(forecast(-9, {}, 12), forecast(-3, { 12: SOUTH })), /did not reach far enough/);
+  assert.match(compare(forecast(-9, { 18: SOUTH }), forecast(-3, { 12: SOUTH })), /6 h earlier/);
+  assert.match(compare(forecast(-9, { 12: SOUTH }), forecast(-3, { 18: SOUTH })), /6 h later/);
+  assert.match(compare(forecast(-9, { 12: SOUTH }), forecast(-3)), /showed S wind, gusts 30 kn, from about Tue 00:00\. The latest one does not/);
+});
+
+test("forecasts are ordered by issue time, not by arrival", () => {
+  const late = { ...forecast(-9, { 12: SOUTH }), receivedAt: NOW };
+  assert.equal(all(evidence({ forecasts: [forecast(-3), late] })).tone, "quiet");
+});
+
+test("an old forecast is not used, and what it warned of is not dropped", () => {
+  assert.equal(all(evidence({ forecasts: [forecast(-12)] })).tone, "quiet", "exactly at the limit");
+  const result = all(evidence({ forecasts: [forecast(-15, { 12: SOUTH })] }));
+  assert.equal(result.tone, "unknown");
+  assert.equal(result.outlook, null);
+  assert.match(result.text, /gusts 30 kn, from about Tue 00:00\. This has not been ruled out/);
+});
+
+test("nothing received at all is unknown, never quiet", () => {
+  const result = all(evidence({ forecasts: [], latestWind: null }));
+  assert.equal(result.tone, "unknown");
+  assert.match(result.text, /No forecast has been received/);
+  assert.match(result.text, /no data received/);
+});
+
+test("missing forecast values are never read as calm", () => {
+  for (const field of ["speedKn", "gustKn", "directionDeg"]) {
+    const result = all(evidence({ forecasts: [forecast(-3, { 6: { [field]: null } })] }));
+    assert.equal(result.tone, "unknown", field);
+    assert.match(result.text, /Some forecast values are missing/);
+  }
+  const windy = all(evidence({ forecasts: [forecast(-3, { 6: { ...SOUTH, gustKn: null } })] }));
+  assert.equal(windy.tone, "review");
+  assert.match(windy.text, /Some forecast values are missing/);
+});
+
+test("a gap or an early end in the forecast is not quiet", () => {
+  const holed = forecast(-3);
+  holed.points = holed.points.filter((point) => point.at <= NOW + 6 * HOUR || point.at >= NOW + 15 * HOUR);
+  assert.equal(all(evidence({ forecasts: [holed] })).headline, "The weather is only known until Mon 18:00");
+  assert.equal(all(evidence({ forecasts: [forecast(-3, {}, 18)] })).tone, "unknown");
+  assert.equal(all(evidence({ forecasts: [forecast(-9, {}, 6)] })).tone, "unknown");
+});
+
+test("a silent, old or impossible wind reading is not shown or used", () => {
+  const cases = [null, { observedAt: NOW - HOUR, ...LIGHT }, { observedAt: NOW, directionDeg: 0, speedKn: 999, gustKn: 999 }, { observedAt: NOW, ...LIGHT, gustKn: Number.NaN }, { observedAt: NOW + HOUR, ...LIGHT }];
+  for (const latestWind of cases) {
+    const result = all(evidence({ latestWind }));
+    assert.equal(result.observed.wind, null);
+    assert.equal(result.tone, "unknown");
+    assert.match(result.text, /No usable wind reading/);
+  }
+});
+
+test("wind measured now comes before the forecast, even with no usable forecast", () => {
+  const latestWind = { observedAt: NOW, ...SOUTH };
+  assert.match(all(evidence({ latestWind })).headline, /^Now: S wind, gusts 30 kn/);
+  assert.match(all(evidence({ latestWind, forecasts: [] })).headline, /^Now: /);
+});
+
+test("a reading that disagrees with the forecast is raised", () => {
+  const stronger = all(evidence({ latestWind: { observedAt: NOW, directionDeg: 300, speedKn: 14, gustKn: 17 } }));
+  assert.equal(stronger.tone, "review");
+  assert.match(stronger.text, /stronger than forecast/);
+  assert.match(all(evidence({ latestWind: { observedAt: NOW, directionDeg: 180, speedKn: 9, gustKn: 12 } })).text, /is from S, not the forecast direction/);
+  assert.equal(all(evidence({ latestWind: { observedAt: NOW, directionDeg: 180, speedKn: 3, gustKn: 5 } })).tone, "quiet", "direction means little in very light wind");
+});
+
+test("the stated plan is related to the wind but never hides it", () => {
+  const plan = (value: Evidence["intention"]["value"], forecasts = [forecast(-3, { 12: SOUTH })]) => all(evidence({ forecasts, intention: { value, reportedAt: NOW } }));
+  const early = plan({ kind: "leave", at: NOW + 6 * HOUR });
+  assert.equal(early.tone, "review");
+  assert.match(early.text, /before this is forecast/);
+  assert.match(plan({ kind: "leave", at: NOW + 11 * HOUR }).text, /This may arrive before then/);
+  assert.match(plan({ kind: "stay" }).text, /You plan to stay/);
+  assert.match(plan({ kind: "unknown" }).text, /not said whether/);
+  assert.match(plan({ kind: "leave", at: NOW - HOUR }).text, /has passed and the yacht is still reported at anchor/);
+  assert.match(plan({ kind: "leave", at: NOW + 6 * HOUR }, [forecast(-3)]).text, /near your planned departure, Mon 18:00: NW 7 kn, gusts 10/);
+});
+
+test("without a reported location the outlook is not called quiet", () => {
+  assert.equal(all(evidence({ physicalContext: { value: "unknown", reportedAt: null } })).tone, "unknown");
+});

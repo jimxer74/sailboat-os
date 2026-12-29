@@ -1,19 +1,40 @@
 name: CI
 
+# Scope rules are in scripts/ci-scope.mjs. A manual run always checks everything, including all of v0.1.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Decide which checks apply
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: node scripts/ci-scope.mjs
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.next != 'false'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.scope.outputs.next != 'false'
+      - run: npm run test:next
+        if: steps.scope.outputs.next != 'false'
+      - run: npm run typecheck:next
+        if: steps.scope.outputs.next != 'false'
+      - run: npm run build:next
+        if: steps.scope.outputs.next != 'false'
       - run: npm test
+        if: steps.scope.outputs.full != 'false'
       - run: npm run typecheck
+        if: steps.scope.outputs.full != 'false'
       - run: npm run build -w @sailboat/web
+        if: steps.scope.outputs.full != 'false'

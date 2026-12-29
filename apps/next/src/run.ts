@@ -1,0 +1,33 @@
+import type { Evidence } from "./evidence.js";
+import type { Scenario } from "./scenario.js";
+import { evidenceAt, type Report } from "./world.js";
+
+/** One run of one scenario. Same scenario, reports and time always give the same evidence. */
+export type Run = {
+  readonly scenario: Scenario;
+  readonly now: number;
+  /** The latest time reached, which is where a replay stops. */
+  readonly furthest: number;
+  readonly reports: readonly Report[];
+};
+
+type NewReport = Report extends infer R ? (R extends Report ? Omit<R, "at"> : never) : never;
+
+export const startRun = (scenario: Scenario): Run => ({ scenario, now: scenario.start, furthest: scenario.start, reports: [] });
+
+export function step(run: Run): Run {
+  const now = Math.min(run.scenario.end, run.now + run.scenario.stepMs);
+  return { ...run, now, furthest: Math.max(run.furthest, now) };
+}
+
+/** Back to the start, keeping what the skipper reported so it happens again at the same times. */
+export const rewind = (run: Run): Run => ({ ...run, now: run.scenario.start });
+
+/** A new report during a replay starts a different history, so the old one from here on is dropped. */
+export function report(run: Run, entry: NewReport): Run {
+  const kept = run.reports.filter((old) => old.at <= run.now);
+  return { ...run, furthest: run.now, reports: [...kept, { ...entry, at: run.now } as Report] };
+}
+
+export const atEnd = (run: Run): boolean => run.now >= run.scenario.end;
+export const evidenceOf = (run: Run): Evidence => evidenceAt(run.scenario, [...run.reports], run.now);
