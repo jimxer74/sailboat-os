@@ -74,3 +74,6 @@ See [underway synthesis](scenarios/underway-synthesis.md) for shared conceptual 
 
 ## Complementary place knowledge and context-dependent preparation (UX-05.2)
 Do not duplicate Navily. Explore relationships between skipper/external place knowledge, intended stay, future weather, vessel-specific equipment, scope/depth/space constraints, partial occupancy evidence and arrival readiness. Preparation timing balances present and future operating conditions; earlier is not universally better. Distinguish external listing, request and confirmed booking/access. See [arrival suitability and preparation](scenarios/arrival-suitability-and-preparation.md).
+
+## Anchoring settlement and exposure (UX-05.3)
+Distinguish candidate area, intended drop, actual release/set, settled yacht and possible future swing/veer envelope; neighboring yacht positions do not establish anchor positions or clearance. Local observations, environmental constraints, vessel/rode configuration and changing weather inform assessment. A shore intention changes response capability; consider event uncertainty, return access, communications and coverage without asserting unattended safety. See [anchoring and changing exposure](scenarios/anchoring-settlement-and-convective-risk.md).
