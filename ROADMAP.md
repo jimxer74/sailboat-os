@@ -1,34 +1,24 @@
 # Roadmap
 
-**Simulation for UI-led development (29 December 2026):** [simulation specification](docs/features/simulation-and-validation.md). Introduce importable, validated scenarios and reproducible simulated evolution alongside the first clean-slate UI slices, reusing existing playback and normal app. Optional LLM scenario authorship later; no LLM prerequisite or separate deployment. Preserve the fixed regression loop and isolation.
+**Current direction — 29 December 2026, prepared in PR #86.** Owner directs UI-led development of a clean-slate contextual companion alongside the intact existing UI in the normal app. Retain shared capabilities and independent safety functions; deterministic-first delivery, richer variable simulation, and eventual real-world learning. Discovery and bounded cognitive autonomy remain longer-term ambitions. See [VISION](VISION.md), [integration plan](docs/ux/INTEGRATION-PLAN.md), [AGENTS](AGENTS.md), [SAFETY](SAFETY.md). This sequence replaces previous task ordering upon integration; no implementation assignment, release, spending or schedule change.
 
+## Current delivery sequence — 29 December 2026
 
-**29 December 2026 owner direction; proposed transition sequence on PR #86 (not yet merged):** [From UX research to the existing product](docs/ux/INTEGRATION-PLAN.md). Develop a clean-slate context-aware UI alongside the intact existing UI in the same app, with selective reuse of good components and shared capabilities. UI-led, concept/specification-supported delivery. T0 reconcile canonical vision, roadmap, backlog, agent instructions and feature/technical contracts before finalizing #86 or new dispatch; do not leave contradictory old priorities active. Preserve the A–C research and four reviews as historical evidence. Then verify the normal app and resolve actual residuals, deliver the first new contextual UI slice, extend shared passage/decision state and qualified analytical corroboration and anchor/resource outlooks. Protect independent alarms, commissioning and recorder readiness. The dated queue below predates merged WC/VL work and must be reconciled, not re-executed. No new task authorization, dates or safety boundaries.
+| Order | Next usable outcome |
+| --- | --- |
+| T0 — in progress | Owner authorized documentation reconciliation in #86; align current direction, implementation status and active contracts, preserve R1 and historical evidence, then seek authorization to merge. |
+| T1 — first practical selection | Verify existing Windows app and actual residuals (E01–E05, E07, WC/VL): saved/active passage, normal planner, shared weather, Watchkeeper, alarms/audio, offline/restart and paired-phone check. Correct confirmed vessel fact discrepancy in a separate focused code/config task. |
+| T2 — first new experience | Clean-slate contextual UI in same app, existing UI intact. Working UI early; concise context/intent/review, evidence and direct specialist access. Add [SIM-1](docs/features/simulation-and-validation.md) near this slice: importable validated scenarios using existing playback, fixed regression preserved. Grow simulation with UI needs; no LLM prerequisite. |
+| T3 | Shared persisted passage/decision continuity across authorized paired devices, distinct physical context and intent, then persistent unresolved concern. Reuse VL/E07; no competing state authority. |
+| T4 | Qualified performance/sail-state and analytical corroboration, forecast revision history/assessment (E08/E09), one useful scenario comparison at a time. |
+| T5 | At-anchor weather/resource outlook, preparation and First Mate contextual assistance, expanding reusable SIM scenarios and optional generated authorship. |
+| T6 — protected throughout | E04/E05 independent alarms/audio, E10 recorder/context/motion readiness, bench stabilization and authorized commissioning. Bring forward as needed; not a final waterfall stage. |
 
-**Voyage Lifecycle Management (28 December 2026, owner-approved design):** [canonical specification](docs/features/voyage-lifecycle-management.md). P1 cross-pillar enabler: save candidate passages, explicitly activate one persistent execution and share confirmed route intent with Watchkeeper, First Mate, Weather, Vessel and recorder. Prioritize VL-01–03 early in existing Voyage integration after the current selected slice, before active-route reassessment; VL-04–06 add progress, revisions and debrief. No new delivery dates, assignment or operational authorization.
+[Engineering backlog](docs/engineering-reconciliation-backlog.md) records detailed residuals, not an independent competing delivery sequence. [Voyage lifecycle](docs/features/voyage-lifecycle-management.md), [weather cache](docs/features/weather-cache-and-quota-management.md) and [animated weather](docs/features/animated-voyage-weather-visualization.md) remain canonical behavioral/design references; WC-01–05, VL-01–06 and AV-01–04 are merged source, not fully owner-verified or onboard-qualified. Do not reimplement those slices. No dated agent assignment remains active; check local work and capacity before owner-selected dispatch.
 
 ## Current delivery sequence — 28 December 2026
 
-**Owner-approved priority:** consolidate the newly integrated Voyage capabilities in the existing Windows application, then make the saved-plan → activation → Watchkeeper workflow work end to end. Do not start another planning experiment or duplicate work already in progress. This sequence supersedes older priority ordering below; detailed completion checks and residuals are in the [engineering backlog](docs/engineering-reconciliation-backlog.md).
-
-| Order | Priority | Next usable outcome |
-| --- | --- | --- |
-| 1 | P0 | Verify latest integrated Windows application (E01 follow-up); fix material regressions. |
-| 1a — next selected | P0 | [WC-01: persistent weather cache and cache-first reuse](docs/features/weather-cache-and-quota-management.md). Codex next after preserving/finishing current work; address owner-reported quota block. WC-02/03 follow based on evidence; no rate-limit bypass. |
-| 2 | P1 | VL-01: saved passage library. Check for local work before taking ownership. |
-| 3 | P1 | VL-02: explicit activation and persistent active execution. |
-| 4 | P1 | VL-03: read-only Watchkeeper active-passage context. |
-| 5 | P1 | Complete E02 validity corrections; retain E03 coverage/wording safeguards. |
-| 6 | P1 | VL-04: progress, deviation and updated ETA. |
-| 7 | P1 | E08/VL-05: durable comparable forecast history and active-passage reassessment, with explicit skipper-approved revisions. |
-| 8 | P2 | E09: configurable, versioned vessel/sail inventory, performance and reviewed limits; do not rank routes on invented polars. |
-| 9 | P1, protected pre-season | E04/E05: independent deterministic alarms and dependable local audio. Bring forward if readiness or a safety defect requires it. |
-| 10 | P2 | E07: shared decision timeline and basic spoken advisories. |
-| Following | P2/P3 | VL-06 debrief, proactive weather/location watch and First Mate; protect E10 recorder/motion-context readiness before 2027 sailing data collection. E06/E11 only as needed; E12 later. |
-
-**Temporary capacity constraint (28 December, Helsinki time):** owner reports Codex unavailable until 13:00; only Claude is available before then. Finish the current slice, inspect local status/worktrees (VL-01 may already be in progress), verify the normal app and take VL-01 only if unclaimed/nonconflicting. If VL-01 is blocked by existing work, select a bounded non-overlapping E02 residual instead, subject to owner selection. Do not assume Codex is available at 13:00 without checking; do not interrupt ongoing work or bypass required independent review. This is a dated capacity note, not a standing agent assignment or permission to launch parallel work.
-
-**Future P2 UI enhancement (28 December 2026):** [Animated Voyage Weather Visualization — AV-01–06](docs/features/animated-voyage-weather-visualization.md). Route-clipped wind particles, moving wave crests with period spacing and height coloring, combined mode and forecast/encounter playback. Concept only, after initial VL-01–03 and protected higher-priority work; no change to the current delivery sequence, provider access or implementation authorization.
+Historical sequence superseded by the 29 December direction above. Original [queue and capacity note](https://github.com/jimxer74/sailboat-os/blob/fac7a4843874c193f915a64a539d1cb0d54a2c23/ROADMAP.md) retained at immutable main baseline. Do not execute it as current guidance.
 
 ## Canonical strategic roadmap — 17 December 2026
 
@@ -64,7 +54,7 @@ Stages A–C may proceed as small bench-only slices alongside existing work if c
 
 The owner requested that the source-review findings be queued for future development. See the [prioritized engineering reconciliation backlog](docs/engineering-reconciliation-backlog.md) for individual findings, source evidence and completion checks. The [separate documentation reconciliation plan](docs/documentation-reconciliation-plan.md) tracks text corrections only.
 
-The **Current delivery sequence — 28 December 2026** above replaces the original 22 December ordering. Existing E01–E12 requirements remain in the engineering backlog; no acceptance or scope is inferred from this reprioritization.
+The **Current delivery sequence — 29 December 2026** above is the only current priority ordering. Existing E01–E12 residual requirements remain in the engineering backlog; no acceptance or scope is inferred from this reprioritization.
 
 Early Watchkeeper correctness, the Voyage lifecycle bridge and subsequent timeline/voice MVP are sequenced above. This does not move the May stabilization or June commissioning baseline. The strategic epics below remain the longer-term product direction. No separate Preview, new orchestration or upfront rewrite.
 
@@ -85,7 +75,7 @@ The [OT sensor and instrumentation research](docs/research/ot-sensor-instrumenta
 | ENG | Manuals, maintenance and observed anomaly history | Diagnostic hypotheses, condition-based service |
 | SHORE | Manual approved status/check-in packet | Opt-in integrations, delivery and privacy controls |
 
-After the current integration and prioritized engineering reconciliation above, retain OPS and ARR as the first new First Mate design experiments, then RES and ALT using existing Voyage capabilities. Early Watchkeeper corrective work and the timeline/voice slice take precedence over starting unrelated new product areas, subject to owner selection. TWIN is a shared incremental foundation, not a large up-front rewrite. Emergency reference and debrief are low-cost parallel design candidates only if core delivery is protected. All ten epics are planned, except overlaps with separately documented existing prototypes.
+These epics are a catalogue of candidate outcomes, not a second ordered queue. Select UI-led vertical slices from them using the current T0–T6 sequence; reuse existing implementations and extend TWIN incrementally when needed. Preserve protected safety and data readiness; no parallel dispatch or implied commitment to every epic.
 
 Success measures: less manual preparation, fewer missed noncritical tasks and unnecessary notices, faster information retrieval and voyage reassessment, lower resource forecast error, useful skipper feedback, preserved offline operation and independent safety equipment. Record concept/specification/prototype/bench/dockside/underway evidence separately. No release or date commitment beyond the existing [development schedule](docs/DEVELOPMENT_PLAN.md).
 
