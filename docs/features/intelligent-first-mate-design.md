@@ -1,5 +1,7 @@
 # SailboatOS Intelligent First Mate — detailed product and architectural design
 
+**29 December 2026 alignment:** First Mate is a logical coordination capability within the clean-slate contextual companion, not a required standalone app/tab or a prerequisite generic orchestration platform. The initial value is deterministic understanding, projections, preparation and continuity; physical state, strategic intention, tentative options and confirmed passage remain distinct. Reuse existing Voyage, Watchkeeper, weather, recorder and vessel contracts; do not generate domain calculations twice or make UI depend on AI. Analytical corroboration must support, challenge or qualify the skipper's view on the same evidence, not echo it. Flexible discovery and bounded cognitive autonomy remain later ambitions. Use the [current integration direction](../ux/INTEGRATION-PLAN.md), [simulation](simulation-and-validation.md) and ROADMAP to select the next UI-led slice; detailed screens, modules and MVP sequences below are candidate designs, not concurrent assignments. No change to authority or safety.
+
 **Passage lifecycle dependency:** the [canonical Voyage Lifecycle Management specification](voyage-lifecycle-management.md) defines candidate plans, selected next intention, active execution and explicit completion. First Mate consumes this context for preparations, phase, arrival and debrief rather than maintaining a second route library.
 
 17 December 2026 · Proposed design, not implementation or release authorization.
