@@ -53,3 +53,6 @@ Owner identifies course, external threats and sail suitability as the three main
 
 ## 2026-12-29 — UX-04.4 watch continuity and deliberate pacing
 Owner describes handover starting with threats (AIS/radar/land), navigation, weather, sail plan, course, overall situation and changes/incidents. Crew relief, limiting conditions and daylight arrival can justify considering deliberate slowing or heaving to rather than maximizing progress. [Exploration](scenarios/watch-handover-and-deliberate-pacing.md). Retain human lookout, qualified feasibility and explicit authority; no feature or architecture approval.
+
+## 2026-12-29 — UX-04.5 consolidation and UX-05.1 opening
+Owner agrees to consolidate underway exploration and continue to approach/arrival. [Underway synthesis](scenarios/underway-synthesis.md) connects navigation, external threats and sailing to shared intent, encountered conditions, capability/response, human capacity, place, time, evidence and decision continuity; no new feature backlog or architecture. [Approach/arrival opening](scenarios/approach-and-arrival.md) is an authored discovery probe pending owner narrative. No separate prototype or production changes.
