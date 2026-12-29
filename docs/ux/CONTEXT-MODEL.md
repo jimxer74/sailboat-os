@@ -77,3 +77,6 @@ Do not duplicate Navily. Explore relationships between skipper/external place kn
 
 ## Anchoring settlement and exposure (UX-05.3)
 Distinguish candidate area, intended drop, actual release/set, settled yacht and possible future swing/veer envelope; neighboring yacht positions do not establish anchor positions or clearance. Local observations, environmental constraints, vessel/rode configuration and changing weather inform assessment. A shore intention changes response capability; consider event uncertainty, return access, communications and coverage without asserting unattended safety. See [anchoring and changing exposure](scenarios/anchoring-settlement-and-convective-risk.md).
+
+## Shared conceptual landscape (UX-06A)
+The [conceptual knowledge landscape](CONCEPTUAL-KNOWLEDGE-LANDSCAPE.md) consolidates concepts and relations across anchor, passage and arrival. This context model remains the UX projection of overlapping physical state, intentions, environment, yacht, crew and evidence. Do not equate state, forecast, concern, opportunity, decision and outcome, or introduce parallel authoritative stores. No technical model or feature commitment implied.
