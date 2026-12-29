@@ -37,3 +37,6 @@ Progress should be framed as geographic/strategic context rather than percent co
 - Different horizons visually/semantically distinct. Exploring a candidate preserves existing plan and is reversible.
 - Stale/missing forecast, unassessed destination/route and target feasibility remain visible. No fabricated opportunities or safety guarantee.
 - Exact UI, naming, opportunity generation and persistence architecture are exploratory. Standalone reference demonstrates interpretation only; no actual routing, weather, alerts, storage or boat commands. Future implementation requires qualified evidence and agreed UX revision, normal Windows app verification.
+
+## Replenishment as an opportunity criterion (UX-02.3)
+A suitable candidate passage may combine strategic progress with replenishing freshwater. Compare local refill, combined passage/stop and waiting against actual reserve and qualified conditions; do not assume water availability from marina presence or let strategic progress override reserve or safety. See [freshwater autonomy](freshwater-autonomy.md).
