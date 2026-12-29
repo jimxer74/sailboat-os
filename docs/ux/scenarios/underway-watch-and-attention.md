@@ -25,3 +25,6 @@ Authored illustrative variants:
 
 ## Research questions
 What actually consumes attention at night? Which checks are required vs repeated interpretation? What do the crew need at a glance and during handover? Which material changes warrant interruption, and how can false positives, missed events, latency and unavailable sensors be handled? How should the view change offshore vs coast without hiding relevant hazards? What evidence and validation would be needed before relying on any assistance? Preserve safety-first, observe/advisory role and human control. Future feasibility/validation is separate from UX exploration; no product feature or new technical solution selected.
+
+## Handover and pacing extension (UX-04.4)
+See [watch continuity and deliberate pacing](watch-handover-and-deliberate-pacing.md) for owner-described handover order, material change and incident continuity, crew relief and conditional slowing/heaving-to alternatives. No replacement for human lookout or automatic watch transfer.
