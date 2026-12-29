@@ -73,3 +73,7 @@ This folder is the design reference, not a second product or release process. Th
 - [R1 owner response 01](peer-review/R1/OWNER-RESPONSE-01.md): analytical corroboration versus confirmation bias; SailboatOS as a complementary interface in the existing instrument environment; proposed R2 refinements.
 
 - [R1 owner response 02](peer-review/R1/OWNER-RESPONSE-02.md): graduated intelligence ambitions, deterministic-first delivery, discovery retained and autonomy subject to evidence and separate scope approval.
+
+## Transition to practical delivery
+
+[Integration plan](INTEGRATION-PLAN.md): owner direction to move from conceptual exploration to incremental existing-app development and real-world learning. Proposed T0–T6 sequence, existing-contract crosswalk and protected pre-season readiness. No accepted backlog reorder or implementation yet.
