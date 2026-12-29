@@ -113,3 +113,5 @@ All four original assessments and R1 frozen evidence remain available. No review
 ## Subsequent owner discussion
 
 [Owner response 01](OWNER-RESPONSE-01.md) clarifies analytical corroboration of already-known relationships as a distinct possible value mechanism and the complementary multi-instrument environment as the appropriate UX comparison boundary. The original synthesis remains the pre-discussion appraisal; refinements are proposed for R2, not accepted results.
+
+[Owner response 02](OWNER-RESPONSE-02.md) retains discovery and longer-term autonomy as explicit aspirations, while staging predominantly deterministic foundations before more ambitious intelligence and requiring evidence at each progression. Negative results narrow tested mechanisms, not automatically the whole vision. Physical autonomy remains separately governed future research; no change in present authority.
