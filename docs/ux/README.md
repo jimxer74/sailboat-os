@@ -34,3 +34,5 @@ This folder is the design reference, not a second product or release process. Th
 - [UX-03.1 weather-window awareness](scenarios/weather-window-awareness.md): continuous tentative passage thinking, forecast evolution, timing sensitivity, comfort and sailing characteristics. Discovery, not feature commitment.
 
 - [UX-03.2 passage experience and strategic trade-offs](scenarios/passage-experience-and-strategic-tradeoffs.md): Palma narrative, downstream windows, subjective comfort and exposure over time. Discovery only.
+
+- [UX-03.3 collaborative passage exploration and adaptive intent](scenarios/collaborative-passage-exploration.md): crew deliberation, detailed weather/experience what-ifs, daylight arrival and contingent destination choices. Discovery only.
