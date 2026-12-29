@@ -2,7 +2,7 @@
 
 **Owner-approved design · 28 December 2026 · P1 shared product enabler.** Documentation and roadmap approval only; not an agent assignment, implementation acceptance, provider authorization or operational release. Follow [AGENTS.md](../../AGENTS.md), [DELIVERY.md](../../DELIVERY.md) and [SAFETY.md](../../SAFETY.md).
 
-**Current maturity (29 Dec):** VL-01 (#77) and VL-02–06 (#85) merged; see [as built](#as-built-vl-02-to-vl-06-28-december-2026-awaiting-owner-test). Browser-local storage and simulated-only tracking; shared persistence, device consistency and broader consumption remain. Contextual UI reuses this lifecycle; physical situation is distinct from selected/active intention. No second authority or automatic activation. ROADMAP determines next task.
+**Current maturity (29 Dec):** VL-01 (#77) and VL-02–06 (#85) merged; see [as built](#as-built-vl-02-to-vl-06-28-december-2026-awaiting-owner-test). Browser-local storage and simulated-only tracking; shared persistence, device consistency and broader consumption remain. The next version may selectively reuse lifecycle logic and semantics; no legacy record migration, runtime integration or state synchronization required. Physical situation is distinct from selected/active intention; maintain coherent authority within the new version. No automatic activation. ROADMAP determines next task.
 
 ## 1. Purpose and current gap
 
@@ -84,7 +84,7 @@ Prioritize VL-01–03 early in existing Voyage integration, after the current se
 
 ## 8. Acceptance and exclusions
 
-Minimum integrated scenario: save two distinct candidate routes in MapLibre; restart offline; reopen one, explicitly activate it with visible expired forecast status, open Watchkeeper and see the same execution/revision; simulate progress, missing GPS and material plan changes; verify unrelated independent alarms unchanged; switch only after explicit confirmation; finish and preserve original and revised history. Verify cancellation, unsupported data, failed persistence and concurrent changes; no vessel commands or network requests caused merely by save/reopen/activate. Report actual Windows app evidence separately from fixtures and automated tests.
+Original v0.1 integrated acceptance scenario (reference; adapt only relevant checks for next-version use): save two distinct candidate routes in MapLibre; restart offline; reopen one, explicitly activate it with visible expired forecast status, open Watchkeeper and see the same execution/revision; simulate progress, missing GPS and material plan changes; verify unrelated independent alarms unchanged; switch only after explicit confirmation; finish and preserve original and revised history. Verify cancellation, unsupported data, failed persistence and concurrent changes; no vessel commands or network requests caused merely by save/reopen/activate. Report actual Windows app evidence separately from fixtures and automated tests.
 
 Advisory only. No chartplotter route push, autopilot control, autonomous navigation, automatic physical actions, automatic activation/diversion, unattended watch or operational notifications. Activation is not a safety clearance; no “all clear” inferred from positive margins or silence. Qualified provider restrictions, independent alarms, proper lookout, independent navigation equipment, existing safety/release requirements and owner authority remain unchanged.
 
