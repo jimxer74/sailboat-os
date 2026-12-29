@@ -1,5 +1,7 @@
 # Experience philosophy and anti-patterns
 
+**29 Dec owner direction:** use a clean-slate contextual UI alongside the intact specialist UI, in the same app; the skipper also retains dedicated marine instruments. UI-led slices are supported by this philosophy, qualified data and current feature contracts. Prefer calibrated analytical corroboration over agreement, then optional discovery as evidence matures. Use varied realistic [simulation](../features/simulation-and-validation.md) and later real sailing feedback. These principles do not prescribe a final screen or authorize implementation.
+
 2026-12-28 · Owner direction recorded; detailed design hypotheses exploratory.
 
 ## North star
