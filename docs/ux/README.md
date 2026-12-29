@@ -69,3 +69,5 @@ This folder is the design reference, not a second product or release process. Th
 
 - [Codex](peer-review/R1/codex-review.md), [Claude](peer-review/R1/claude-review.md), [Grok](peer-review/R1/grok-review.md), [Muse (Spark)](peer-review/R1/spark-review.md): complete original reports, verified against original Git blobs or uploaded file hash. All review the frozen R1 package.
 - [Comparative critical synthesis](peer-review/R1/CRITICAL-SYNTHESIS.md): common and distinct findings, proposed narrower hypotheses and experimental sequence, for owner discussion. No R2 acceptance, product changes or validation implied.
+
+- [R1 owner response 01](peer-review/R1/OWNER-RESPONSE-01.md): analytical corroboration versus confirmation bias; SailboatOS as a complementary interface in the existing instrument environment; proposed R2 refinements.
