@@ -41,3 +41,6 @@ Candidate C: wait and consider refill Day 3 at 16:00 (56h elapsed), service/rout
 5. Higher consumption/near reserve elevates concern; option B loses preference if estimated arrival reserve is breached; a reserve violation in high-use sensitivity is visible before commit. No forced reduction in essentials; no automatic itinerary changes.
 6. Confirm actual refill only after measured/skipper-entered event; not implemented in reference. Future operational UI must preserve manual corrections, freshness and actual vs planned distinction.
 7. Phone-first, simple default, evidence on demand; no network, real service data, boat controls, notifications or new provider access. Owner review of UX precedes production implementation.
+
+## Shared replenishment model: fuel
+See [fuel autonomy](fuel-autonomy.md). Combine freshwater and fuel needs when a destination can plausibly satisfy both, but qualify each service independently. Fuel differs from water because demand depends strongly on the chosen propulsion strategy and route.
