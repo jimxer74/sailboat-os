@@ -26,3 +26,6 @@ Owner context: no watermaker currently; freshwater tank refills depend on marina
 
 ## 2026-12-29 — UX-02.3 fuel extension
 Owner identifies fuel as another top resource, often harder to replenish than water. Weather-led replenishment opportunities should support cruising intent. Fuel inventory and time priority also change passage alternatives: sail-first when fuel is constrained, motoring-assisted when ample fuel and schedule justify it. [Fuel design](scenarios/fuel-autonomy.md). Preserve explicit preferences, reserve and evidence boundaries. Exploratory, no production implementation.
+
+## 2026-12-29 — UX-02.4 crew and shore opportunities
+Owner example: dinner in a nearby town while anchored, with adequate current energy but cloudy days ahead; going ashore can be enjoyable and avoid induction use. Correlate crew interests, shore access, weather/shelter and energy autonomy into one optional opportunity. [Scenario](scenarios/crew-shore-opportunities.md). Do not imply safe unattended anchoring or verified restaurant access. Exploratory, no production implementation.
