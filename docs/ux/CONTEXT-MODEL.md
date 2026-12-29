@@ -41,3 +41,6 @@ Resource autonomy is a forward-looking context dimension, not just a tank readin
 
 ## Fuel-aware opportunity and passage context
 Fuel and freshwater are finite resources that can change the relevance of destinations and opportunities. Propulsion demand is route-dependent; available fuel, engine consumption evidence, reserves, confirmed refuel access and current mission tradeoffs inform routing alternatives without silently changing constraints or preferences. See [fuel autonomy](scenarios/fuel-autonomy.md).
+
+## Crew activity and lifestyle opportunities (UX-02.4)
+Tentative crew activities and shore intentions coexist with physical state, cruising intent and passage lifecycle. Correlate weather/shelter, practical shore access, destination knowledge, user preferences and resource impact; do not infer consent or optimize away enjoyment. See [crew intentions and shore opportunities](scenarios/crew-shore-opportunities.md).
