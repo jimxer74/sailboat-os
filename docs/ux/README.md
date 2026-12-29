@@ -64,3 +64,8 @@ This folder is the design reference, not a second product or release process. Th
 - [Research dossier](peer-review/README.md): pinned A–C corpus, reading order, hypotheses and comparison designs.
 - [Evidence and limitations register](peer-review/EVIDENCE-REGISTER.md): narrative provenance, authored examples, verification, literature and missing validation.
 - [Independent review protocol](peer-review/REVIEW-PROTOCOL.md): identical assignment, finding rubric, counterexamples and experimental proposals. Review a supplied immutable commit; return separate private reports before synthesis. No product implementation or reviewer dispatch implied.
+
+### R1 — four assessments received
+
+- [Codex](peer-review/R1/codex-review.md), [Claude](peer-review/R1/claude-review.md), [Grok](peer-review/R1/grok-review.md), [Muse (Spark)](peer-review/R1/spark-review.md): complete original reports, verified against original Git blobs or uploaded file hash. All review the frozen R1 package.
+- [Comparative critical synthesis](peer-review/R1/CRITICAL-SYNTHESIS.md): common and distinct findings, proposed narrower hypotheses and experimental sequence, for owner discussion. No R2 acceptance, product changes or validation implied.
