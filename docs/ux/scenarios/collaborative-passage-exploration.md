@@ -37,3 +37,6 @@ Review questions: what minimum experience summary helps crew decide to inspect d
 
 ## Underway continuation (UX-04.1)
 The [Sardinia passage narrative](underway-anticipation-and-option-preservation.md) shows that candidate options are shaped by earlier course decisions, changing wind angles, preparation, observed comfort and crew choices. Preserve why alternatives were considered and when evidence suggests reassessment, without assuming any route change is safe or authorized.
+
+## Deliberate pacing (UX-04.4)
+See [watch continuity and deliberate pacing](watch-handover-and-deliberate-pacing.md). Explore intentional slower progress or a qualified pause as alternatives to shortest duration when crew relief or arrival timing matters. Preserve exposure, drift, traffic, weather, resources and actual navigation constraints; no maneuver prescription.
