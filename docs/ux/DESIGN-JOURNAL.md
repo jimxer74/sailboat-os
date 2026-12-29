@@ -47,3 +47,6 @@ Owner recounts Sardinia departure in light drifter conditions, anticipated S/SE 
 
 ## 2026-12-29 — UX-04.2 encountered weather and grounded confidence
 Owner describes forecast colors masking tight apparent angles in Sardinia–Sicily; Roscoff–Brest broad-reaching 16–18 kn apparent increasing to about 30 kn apparent after a turn, with reefing easier beforehand in hindsight. Rough-night concerns: worsening/easing and duration, violent motion, breakage, system condition, course-keeping, autopilot, sail balance and weather helm; distinguish felt severity from verified operating evidence. [Exploration](scenarios/underway-conditions-and-confidence.md). No retrospective verification, feature or architecture approval.
+
+## 2026-12-29 — UX-04.3 normal underway and watchkeeping workload
+Owner identifies course, external threats and sail suitability as the three main concerns; offshore traffic/wind/course versus coastal navigation and local hazards. Night monitoring competes with crew rest; reducing workload for short-handed sailing is a central value aspiration. [Exploration](scenarios/underway-watch-and-attention.md). Proper human lookout remains required; no unattended or sleep interval assurance, current radar access limitation preserved. No feature or architecture approval.
