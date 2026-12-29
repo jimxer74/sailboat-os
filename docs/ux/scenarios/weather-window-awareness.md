@@ -39,3 +39,6 @@ At anchor, retain a small persistent contextual indication of watched possibilit
 What makes the skipper start watching a window? What distinguishes attractive, tolerable and unacceptable passage conditions for different mission profiles? How does duration affect willingness to accept a short unpleasant segment vs prolonged discomfort? How should wind/wave direction, period, trend and vessel motion interact with point of sail, speed, sail changes and motoring? How early does a likely window change preparations? What makes the skipper stop watching, switch destination or commit? Which changes justify an advisory rather than passive display? What can be expressed in one glance without sacrificing material uncertainty?
 
 The aim is discovering the skipper's mental model and shared knowledge, not choosing a technical solution or adding a backlog item. Revisit as we explore opportunity-to-passage transitions.
+
+## Owner narrative extension (UX-03.2)
+The [Palma-to-Sardinia story](passage-experience-and-strategic-tradeoffs.md) reveals downstream window opportunities, the cost of waiting and mission-dependent comfort. Do not isolate next-leg weather-window quality from the subsequent journey or extrapolate forecast beyond coverage. Preserve subjective wave/period/direction tolerances as contextual examples, not hard thresholds.
