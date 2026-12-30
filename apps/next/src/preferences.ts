@@ -1,6 +1,9 @@
+import type { Layouts } from "./layout.js";
+
 /** Display choices kept in this browser. The only things the app stores, and separate from v0.1. */
 const HEADER_KEY = "sailboat-next-header";
 const ENERGY_KEY = "sailboat-next-energy";
+const LAYOUT_KEY = "sailboat-next-layout";
 
 /** How the energy panel is shown. It changes no reading, calculation or warning. */
 export type EnergyDisplay = { mode: "trend" | "now"; unit: "kWh" | "%" };
@@ -23,6 +26,8 @@ function save(key: string, value: unknown): void {
 
 export const loadHeader = (): string | null => load(HEADER_KEY);
 export const saveHeader = (points: readonly string[]): void => save(HEADER_KEY, points);
+export const loadLayouts = (): string | null => load(LAYOUT_KEY);
+export const saveLayouts = (layouts: Layouts): void => save(LAYOUT_KEY, layouts);
 export const loadEnergy = (): string | null => load(ENERGY_KEY);
 export const saveEnergy = (display: EnergyDisplay): void => save(ENERGY_KEY, display);
 
