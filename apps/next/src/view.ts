@@ -21,7 +21,7 @@ import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
-import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
+import { atEnd, evidenceOf, heldOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
 
 const HOUR = 3_600_000;
@@ -56,6 +56,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
+  const contextButtons = ["contexts", "hold"].flatMap((id) => [...get(id).querySelectorAll<HTMLElement>("button")]);
 
   /** A row of buttons, one of them chosen. The buttons are kept while their labels stay the same, so focus is not lost. */
   const choices = (id: string, entries: { value: string; label: string }[], selected: string) => {
@@ -150,7 +151,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderPassage(evidence);
     renderResources(evidence);
     renderWeather(evidence, result);
-    showArrangement(evidence.physicalContext.value);
+    showArrangement(evidence.physicalContext.value === "moored" ? "at-anchor" : evidence.physicalContext.value);
     publish();
   }
 
@@ -160,7 +161,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("place").textContent = AT_PLACE.includes(context) ? run.scenario.placeName : "Place not reported";
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
-    for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.context === context));
+    const staying = isStationary(context);
+    for (const button of contextButtons) button.setAttribute("aria-pressed", String(button.dataset.context === "stay" ? staying : button.dataset.context === context));
+    // How she is held is a fact about the yacht, said once on arrival. It is not a page of its own.
+    get("hold").hidden = !staying;
+    get("stay-icon").setAttribute("href", `#context-${heldOf(run)}`);
   }
 
   /** Settings that still need the skipper are counted on the gear in the header, and marked in their own row. */
@@ -239,10 +244,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   function renderAnchor(evidence: Evidence): void {
     // Departure is about the passage, so the weather for this place is left out. Its warnings still show at the top.
     doc.querySelector<HTMLElement>('[data-component="weather"]')!.hidden = evidence.physicalContext.value === "departure";
-    // At a marina there is no anchor to watch, and Departure is only about the passage, so the panel is left out there.
-    // The alarm goes on, and its alert still shows, as in every context.
+    // Departure is only about the passage, so the panel is left out there. The alarm goes on, and its alert still shows.
+    // Elsewhere it is there while the alarm is on or paused, also at a marina, and always at anchor.
     const context = evidence.physicalContext.value;
-    get("anchor").hidden = context === "moored" || context === "departure" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
+    get("anchor").hidden = context === "departure" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.
@@ -1143,17 +1148,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   link.listen(obey);
   get("open-controls").addEventListener("click", openControls);
 
-  for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
+  for (const button of contextButtons) {
     button.addEventListener("click", () => {
-      const context = button.dataset.context as PhysicalContext;
       // The menu is also there on the hourly page and in the settings, where it leads back to the front page.
       if (!get("settings").hidden) {
         showSettings(false);
         button.focus();
       }
       if (!get("weather").hidden) closeWeather();
-      if (evidenceOf(run).physicalContext.value === context) return;
-      run = report(run, { kind: "physical-context", value: context });
+      const now = evidenceOf(run).physicalContext.value;
+      const stay = button.dataset.context === "stay";
+      const context = stay ? heldOf(run) : (button.dataset.context as PhysicalContext);
+      if (now === context || (stay && isStationary(now))) return;
+      run = report(run, { kind: "physical-context", value: context, ...(!isStationary(context) && { held: heldOf(run) }) });
       render();
     });
   }

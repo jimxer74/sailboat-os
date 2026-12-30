@@ -113,7 +113,7 @@ input[type="text"]:disabled { border-style: dashed; opacity: 0.8; }
 
 /* The context menu stays at the bottom of the window, within reach of a thumb. */
 .menu { --safe: env(safe-area-inset-bottom, 0px); position: fixed; inset: auto 0 0; z-index: 2; padding-bottom: var(--safe); background: var(--raised); border-top: 1px solid var(--line); }
-.contexts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 46rem; margin: 0 auto; }
+.contexts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 46rem; margin: 0 auto; }
 .contexts button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.75rem; line-height: 1.2; color: var(--soft); }
 .contexts button:focus-visible { outline-offset: -3px; }
 .contexts svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -262,6 +262,7 @@ ul { padding-left: 1.2rem; }
 /* The views of one component, as quiet words along its bottom edge. They look small but are 44 px high to press. */
 .views { display: flex; margin: 0 -0.6rem -0.3rem; }
 .views button { min-width: 44px; padding: 0 0.6rem; border: 0; background: none; color: var(--soft); font-size: 0.875rem; font-weight: 400; }
+#hold { margin-bottom: 0; }
 .views [aria-pressed="true"] { color: var(--ink); font-weight: 600; text-decoration: underline 1.5px; text-underline-offset: 6px; }
 .info { margin-top: 0.5rem; max-width: 62ch; }
 /* Shows the battery in kWh or percent. The dotted line says that it can be pressed. */

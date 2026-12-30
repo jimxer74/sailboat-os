@@ -258,7 +258,8 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   }
   press("context-button-underway");
   assert.equal(get("suggestion").hidden, true);
-  press("context-button-moored");
+  press("context-button-stay");
+  press("hold-moored");
   assert.deepEqual([get("suggestion").hidden, get("passage").hidden], [false, false], "still open");
   steps(6);
   assert.deepEqual([text("suggestion-text"), get("passage-conditions").hidden, text("passage-chosen"), parts().length], [`${name} · forecast expired`, true, "Not known Mon 11:00–Wed 23:00Forecast expired", 1]);

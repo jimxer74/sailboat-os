@@ -23,10 +23,10 @@ test("a part that a saved layout does not know goes after the one it follows by 
 
 test("each context has its own layout, and damaged storage gives the defaults", () => {
   for (const raw of [null, "", "{", "null", "[]", "7", '{"at-anchor":"x","elsewhere":[["water"],[]]}']) assert.deepEqual(parseLayouts(raw), {}, String(raw));
-  const saved = parseLayouts('{"at-anchor":[["energy"],["water","anchor-alarm","weather"]],"moored":[["water","weather","anchor-alarm","energy"],[]]}');
+  const saved = parseLayouts('{"at-anchor":[["energy"],["water","anchor-alarm","weather"]],"moored":[["fuel"],[]],"departure":[["water","weather","anchor-alarm","energy"],[]]}');
   assert.equal(text(saved["at-anchor"]!), "energy | water fuel anchor-alarm weather");
-  assert.equal(text(saved.moored!), "water fuel weather anchor-alarm energy | ");
-  assert.equal(saved.underway, undefined);
+  assert.equal(text(saved.departure!), "water fuel weather anchor-alarm energy | ");
+  assert.deepEqual([saved.underway, saved.moored], [undefined, undefined], "a marina shares the layout of Stay");
 });
 
 test("on a wide screen a part moves within its column or across", () => {
@@ -113,24 +113,26 @@ test("an arrangement is remembered for its context, and the default can be resto
     app.go("water", "up");
     assert.equal(app.order(), "weather water anchor-alarm energy fuel | ");
     assert.equal(app.get("arrange-said").textContent, "Fresh water, 2 of 5");
-    app.click("context-button-moored");
-    assert.equal(app.order(), "weather anchor-alarm energy water fuel | ", "moored starts with its own default");
-    app.go("energy", "up");
-    app.go("energy", "up");
-    assert.equal(app.order(), "energy weather anchor-alarm water fuel | ");
-    app.click("context-button-at-anchor");
+    app.click("hold-moored");
+    assert.equal(app.order(), "weather water anchor-alarm energy fuel | ", "a marina is the same page");
+    app.click("context-button-underway");
+    assert.equal(app.order(), "weather anchor-alarm energy water fuel | ", "underway starts with its own default");
+    app.click("arrange");
+    app.go("anchor-alarm", "up");
+    assert.equal(app.order(), "anchor-alarm weather energy water fuel | ");
+    app.click("context-button-stay");
     assert.equal(app.order(), "weather water anchor-alarm energy fuel | ");
     app.click("anchor-power");
     app.click("context-button-underway");
     assert.deepEqual([app.get("arrange").hidden, app.get("arrange-bar").hidden], [true, true], "one part cannot be arranged");
-    app.click("context-button-moored");
-    assert.equal(app.order(), "energy weather anchor-alarm water fuel | ");
+    assert.equal(app.order(), "anchor-alarm weather energy water fuel | ");
+    app.click("context-button-stay");
     const again = open();
     assert.equal(again.order(), "weather water anchor-alarm energy fuel | ");
     again.click("arrange");
     again.click("arrange-reset");
     assert.equal(again.order(), "weather anchor-alarm energy water fuel | ");
-    assert.equal(kept.get("sailboat-next-layout"), '{"moored":[["energy","weather","anchor-alarm","water","fuel"],[]]}', "only this context is restored");
+    assert.equal(kept.get("sailboat-next-layout"), '{"underway":[["anchor-alarm","weather","energy","water","fuel"],[]]}', "only this context is restored");
   });
 });
 
@@ -189,7 +191,8 @@ test("time, warnings and alerts never move anything, and the message stays above
 test("a column whose parts are all hidden takes no room", () => {
   withApp(({ open }) => {
     const app = open();
-    app.click("context-button-moored");
+    app.click("hold-moored");
+    app.click("anchor-power");
     app.click("arrange");
     for (const id of ["weather", "energy", "water", "fuel"] as const) app.go(id, "right");
     app.click("arrange-done");

@@ -114,7 +114,7 @@ test("on the page: choose, prepare, review, change and clear", () => {
   assert.doesNotMatch(text("standing"), /not covered/);
   const hidden = () => ["weather", "anchor-alarm"].map((id) => (document.querySelector(`[data-component="${id}"]`) as HTMLElement).hidden);
   assert.deepEqual([hidden(), get("arrange").hidden], [[true, true], true], "only the passage is shown");
-  press("context-button-at-anchor");
+  press("context-button-stay");
   assert.deepEqual(hidden(), [false, false]);
   press("suggestion-toggle");
   const before = advice();
@@ -136,7 +136,7 @@ test("on the page: choose, prepare, review, change and clear", () => {
   for (let n = 0; n < 5; n += 1) send({ kind: "step" });
   assert.deepEqual([text("departure-status"), text("departure-time"), get("departure-keep").hidden, get("departure-open").hidden], ["Needs review", "Leave Tue 06:00", true, true]);
   assert.deepEqual(items("departure-reasons"), ["New forecast since you chose", "Not possible any more", "Gusts 27 kn, limit 22", "Waves 1.1 m, limit 1"]);
-  press("context-button-at-anchor");
+  press("context-button-stay");
   assert.equal(line(), "chosen Tue 06:00 · needs review");
   press("context-button-departure");
   press("departure-later");
@@ -144,7 +144,7 @@ test("on the page: choose, prepare, review, change and clear", () => {
   press("departure-clear");
   assert.deepEqual([text("departure-status"), get("departure-panel").hidden, get("departure-toggle").hidden], ["None chosen", true, true]);
   assert.deepEqual(state!.run.reports.filter(({ kind }) => kind === "departure-choice").map((entry) => entry.kind === "departure-choice" && entry.value && write(entry.value.departure)), ["Tue 06:00", null], "one report for each moment");
-  press("context-button-at-anchor");
+  press("context-button-stay");
   assert.equal(text("anchor-status"), "Active");
   send({ kind: "scenario", index: 1 });
   press("context-button-departure");
