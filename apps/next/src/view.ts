@@ -627,7 +627,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("anchor-toggle", "anchor-panel");
   opens("reserves-info-toggle", "reserves-info");
   opens("reserves-toggle", "reserves-panel");
-  // Closing the pane ends the what-if, so the front page always shows what is expected.
+  // Every what-if starts from what is expected, and closing the pane ends it, so the front page always shows what is expected.
   get("reserves-toggle").addEventListener("click", () => {
     whatIf = NO_CHANGE;
     render();

@@ -32,6 +32,9 @@ test("the settled run never raises a review and the changing run raises one and 
   const { tones } = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null, energy: null, water: null }));
   const phases = tones.filter((tone, index) => tone !== tones[index - 1]);
   assert.deepEqual(phases, ["quiet", "review", "quiet"]);
+  // With them, the calmer weather at the end does not make the outlook quiet.
+  const whole = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null })).tones;
+  assert.deepEqual(whole.filter((tone, index) => tone !== whole[index - 1]), ["quiet", "review"]);
 });
 
 test("the yacht stays inside her circle in the settled run and drags out of it in the changing run", () => {

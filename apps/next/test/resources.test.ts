@@ -91,6 +91,18 @@ test("a gap in the solar forecast ends the outlook there", () => {
   assert.equal(result.complete, false);
 });
 
+test("a gap in the less-sun forecast alone is never called above reserve", () => {
+  const sunny = Array.from({ length: 72 }, () => 100);
+  const lower = (gap: number) => sunny.map((_, hour) => (hour === gap ? null : hour < gap ? 100 : 0));
+  const of = (lowGenerationWh: (number | null)[]) => view(hand({ forecasts: [{ issuedAt: NOW - HOUR, receivedAt: NOW, expiresAt: NOW + 12 * HOUR, startsAt: NOW, stepHours: 1, generationWh: sunny, lowGenerationWh }] })).energy!;
+  assert.deepEqual([of(sunny).summary, of(sunny).complete], ["Lowest 1.0 kWh above reserve", true]);
+  // After the gap there would be no sun at all, which must not go unmentioned.
+  assert.deepEqual([of(lower(6)).summary, of(lower(6)).complete], ["Lowest 1.0 kWh above reserve. Less sun known only until Mon 06:00", false]);
+  assert.deepEqual([of(lower(0)).summary, of(lower(0)).complete], ["Lowest 1.0 kWh above reserve. Less sun not known", false]);
+  const early = of(sunny.map((_, hour) => (hour === 20 ? null : 0)));
+  assert.match(early.concern!, /if there is less sun$/, "a shortfall before the gap is still raised");
+});
+
 test("the supplied runs are quiet, low ahead, and unknown", () => {
   for (let run = after("settled-anchorage", 0); ; run = step(run)) {
     const { energy, water } = view(evidenceOf(run));

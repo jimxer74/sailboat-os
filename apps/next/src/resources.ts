@@ -110,16 +110,19 @@ function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: numb
   if (belowNow) concern = "Battery is below your reserve";
   else if (breach !== null) concern = `Battery below reserve by ${at(breach)}`;
   else if (lowBreach !== null) concern = `Battery below reserve by ${at(lowBreach)} if there is less sun`;
-  const complete = main.status === "complete";
+  // Less sun that is known for a shorter time says nothing about the rest, so it cannot support "above reserve".
+  const lowEnds = low && low.coveredH < main.coveredH ? low.coveredH : null;
+  const complete = main.status === "complete" && lowEnds === null;
   const spare = main.minimumCoveredMarginWh;
-  const worstSpare = Math.min(spare ?? 0, low?.minimumCoveredMarginWh ?? spare ?? 0);
+  const worstSpare = Math.min(spare ?? 0, (lowEnds === null ? low?.minimumCoveredMarginWh : null) ?? spare ?? 0);
   let summary: string;
   if (concern) {
     summary = concern.replace(/^Battery (is )?b/, "B");
     if (breach && lowBreach && lowBreach < breach) summary += `, ${at(lowBreach)} with less sun`;
   } else if (main.coveredH === 0 || spare === null) summary = !forecast && main.currentWh !== null ? "No solar forecast" : problem(main.reasons);
-  else if (!complete) summary = `Known only until ${at(main.coveredH)}`;
+  else if (main.status !== "complete") summary = `Known only until ${at(main.coveredH)}`;
   else summary = `Lowest ${range(kWh(worstSpare), kWh(spare))} kWh above reserve`;
+  if (lowEnds !== null) summary += lowEnds === 0 ? ". Less sun not known" : `. Less sun known only until ${at(lowEnds)}`;
   const points = (result: typeof main): Point[] => (result.coveredH > 0 ? result.trajectory.map((step) => ({ hours: step.elapsedH, level: step.energyWh })) : []);
   return { now: main.currentWh, capacity: inputs.usableWh, reserve: inputs.reserveWh, usual: points(main), worse: low ? points(low) : [], concern, belowNow, summary, complete };
 }
