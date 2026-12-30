@@ -1,0 +1,242 @@
+/* Greys. Colour is kept for wind speed and wave height, the sky pictures, and how serious a message is. */
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#eceeef, #111314);
+  --raised: light-dark(#fafbfb, #1a1d1f);
+  --ink: light-dark(#1c2124, #dfe2e3);
+  --soft: light-dark(#566066, #9aa3a7);
+  --line: light-dark(#c2c8cb, #383e42);
+  --wash: light-dark(#dde1e3, #2a2f32);
+  --sea: light-dark(#e1e5e7, #1f2326);
+  --notice: light-dark(#1f5f9e, #7cb5ec);
+  --notice-wash: light-dark(#e2ebf4, #16232e);
+  --warning: light-dark(#eda31a, #f2b441);
+  --warning-wash: light-dark(#fbefd3, #30270f);
+  --alert: light-dark(#c42121, #ff7163);
+  --alert-wash: light-dark(#fadfdc, #3a1816);
+  --active: light-dark(#1b7f45, #58c987);
+  --on-strong: light-dark(#ffffff, #111314);
+  --land: light-dark(#b6bdc1, #454c50);
+  --sun: light-dark(#f7bd2b, #ffcb47);
+  --sun-edge: light-dark(#b97a00, #ffcb47);
+  --cloud: light-dark(#d5e0e8, #9fb0bc);
+  --cloud-dark: light-dark(#93a4b1, #6d7f8c);
+  --cloud-edge: light-dark(#5b6d7a, #c6d2da);
+  --rain: light-dark(#1f78c1, #6fb7f2);
+  --bolt: light-dark(#ffb800, #ffd23d);
+  --bolt-edge: light-dark(#8a5a00, #111314);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+h2 { font-size: 1.05rem; font-weight: 650; }
+.note { color: var(--soft); font-size: 0.875rem; }
+
+button, select, input[type="file"] { font: inherit; color: inherit; min-height: 44px; max-width: 100%; }
+button, select { background: var(--raised); border: 1px solid var(--line); border-radius: 2px; padding: 0.4rem 0.8rem; }
+button { cursor: pointer; }
+button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.top { position: sticky; top: 0; z-index: 1; background: var(--raised); border-bottom: 1px solid var(--line); }
+
+.sim-mark { background: var(--ink); color: var(--paper); padding: 0.05rem 0.35rem; font-size: 0.75rem; font-weight: 600; }
+.sim-open { flex: none; min-width: 44px; margin-left: -0.5rem; padding: 0 0.5rem; border: 0; background: none; }
+.sim-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.sim-time { margin-right: auto; font-variant-numeric: tabular-nums; font-weight: 650; }
+.readings { display: flex; align-items: center; gap: 0.5rem; padding: 0.2rem 1rem; }
+#readings { display: flex; flex-wrap: wrap; gap: 0.1rem 1.25rem; margin: 0; flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+#readings > div { display: flex; align-items: baseline; gap: 0.35rem; white-space: nowrap; }
+#readings dt { color: var(--soft); font-size: 0.875rem; }
+#readings dd { margin: 0; font-weight: 650; font-size: 1.125rem; }
+#readings .missing-reading { color: var(--soft); }
+.icon-button { display: grid; place-items: center; width: 44px; border: 0; background: none; padding: 0; }
+.icon-button svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.icon-button[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
+#readings-panel { padding: 0.5rem 1rem 1rem; max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--line); }
+#reading-choices { list-style: none; padding: 0; margin-top: 0.5rem; display: grid; gap: 0.35rem; max-width: 26rem; }
+#reading-choices li { display: flex; gap: 0.35rem; }
+#reading-choices .choice { flex: 1; text-align: left; }
+#reading-choices [aria-pressed="true"] { border-color: var(--ink); font-weight: 650; }
+#reading-choices [aria-disabled="true"] { opacity: 0.4; }
+
+.page { max-width: 46rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-width: 0; align-content: start; }
+.where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
+.place { font-weight: 650; }
+.position { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.contexts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0.5rem 0 0.4rem; }
+.contexts button { display: grid; justify-items: center; gap: 0.15rem; padding: 0.45rem 0; border-radius: 0; margin-left: -1px; font-size: 0.875rem; line-height: 1.2; color: var(--soft); }
+.contexts button:first-child { margin-left: 0; }
+.contexts svg { width: 1.6rem; height: 1.6rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.contexts [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 600; }
+
+.outlook { --level: var(--notice); --on: var(--on-strong); border-left: 6px solid var(--level); background: var(--notice-wash); padding: 0.75rem 1rem; }
+.outlook[data-level="warning"] { --level: var(--warning); --on: #1c2124; background: var(--warning-wash); }
+.outlook[data-level="alert"] { --level: var(--alert); background: var(--alert-wash); }
+.tone { display: flex; align-items: center; gap: 0.3rem; width: fit-content; background: var(--level); color: var(--on); padding: 0.1rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
+.level { width: 1.05rem; height: 1.05rem; }
+h1 { font-weight: 600; font-size: clamp(1.4rem, 1.15rem + 1.2vw, 1.85rem); line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; margin: 0.15rem 0 0.75rem; }
+#details { display: grid; gap: 0.35rem; max-width: 60ch; }
+
+ul { padding-left: 1.2rem; }
+#limits { margin-top: 0.25rem; max-width: 62ch; }
+
+/* The front page forecast: one card a day, with short events laid over its lower edge. */
+.symbols { position: absolute; }
+.sun { fill: var(--sun); stroke: var(--sun-edge); stroke-width: 1.8; stroke-linecap: round; }
+.cloud { fill: var(--cloud); stroke: var(--cloud-edge); stroke-width: 1.7; }
+.cloud.dark { fill: var(--cloud-dark); }
+.missing { fill: none; stroke: var(--soft); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.drops { fill: none; stroke: var(--rain); stroke-width: 1.8; stroke-linecap: round; }
+.wind-arrow { fill: currentColor; stroke: var(--ink); stroke-width: 1; stroke-linejoin: round; }
+
+.bolt { fill: var(--bolt); stroke: var(--bolt-edge); stroke-width: 0.9; stroke-linejoin: round; }
+.days { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; margin: 0.5rem 0; }
+.day { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0.4rem 0 0; overflow: hidden; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.day .name { font-weight: 650; }
+.high { font-weight: 400; }
+.day:not(.mapped) .name { display: flex; gap: 0.4rem; }
+.day > .sky { width: 4rem; height: 4rem; }
+.blow { display: flex; align-items: center; gap: 0.3rem; }
+.blow .wind-arrow { width: 1.4rem; height: 1.4rem; }
+.strength { font-size: 1.4rem; margin-bottom: 0.4rem; }
+.day[data-review="true"] { border: 2px solid var(--warning); }
+.day.empty { border-style: dashed; color: var(--soft); padding-bottom: 0.4rem; }
+.events { width: 100%; margin-top: auto; display: grid; }
+.event { display: grid; justify-items: center; padding: 0.2rem 0.1rem; font-size: 0.875rem; background: var(--paper); border-top: 1px solid var(--line); }
+.event[data-review="true"] { background: var(--warning-wash); border-color: var(--warning); }
+.event .what { display: flex; align-items: center; gap: 0.2rem; font-weight: 650; }
+.event .wind-arrow { width: 1rem; height: 1rem; }
+.event .sky { width: 1.4rem; height: 1.4rem; }
+
+/* The anchorage seen from above. */
+.scene { display: block; width: 100%; aspect-ratio: 1; overflow: hidden; }
+.water, .unknown-water { fill: var(--sea); }
+.unknown-water { stroke: var(--soft); stroke-width: 0.6; stroke-dasharray: 2 2; }
+.land { fill: var(--land); stroke: var(--soft); stroke-width: 0.8; stroke-linejoin: round; }
+.waves path, .wave-arrow path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.casing { stroke: var(--soft); }
+.waves { opacity: 0.8; }
+.wave-arrow .clear { fill: var(--sea); }
+.wind path { stroke: var(--ink); stroke-width: 0.8; stroke-linejoin: round; }
+.boat { fill: var(--ink); stroke: var(--sea); stroke-width: 1; }
+.deck { stroke: var(--sea); stroke-width: 1.2; }
+.info-row { display: flex; justify-content: flex-end; }
+.days + .info-row { margin-top: -0.35rem; }
+/* A component is a picture with its heading and status at the top left, its icon at the top right,
+   and a pane that opens over its right side. The anchor alarm is the first one. */
+.component { --pane: min(15rem, 53%); position: relative; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+/* The picture runs on under the heading and icon, but nothing that matters is drawn there. */
+.component-picture { padding-top: 44px; }
+.component-picture .scene { overflow: visible; }
+.component-head { position: absolute; top: 0.4rem; left: 0.6rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; pointer-events: none; }
+.component-head h2 { text-shadow: 0 0 3px var(--sea), 0 0 3px var(--sea); }
+.status { padding: 0 0.45rem; font-size: 0.875rem; font-weight: 600; background: var(--soft); color: var(--paper); }
+.status[data-status="active"] { background: var(--active); color: var(--on-strong); }
+.status[data-status="alarm"] { background: var(--alert); color: var(--on-strong); }
+.status[data-status="warning"] { background: var(--warning); color: #1c2124; }
+.component > .icon-button { position: absolute; top: 0; right: 0; z-index: 1; }
+.pane { position: absolute; inset: 0 0 0 auto; width: var(--pane); display: grid; align-content: start; gap: 4px; padding: 45px 6px 0; background: color-mix(in srgb, var(--paper) 78%, transparent); border-left: 1px solid var(--line); }
+.pane button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 44px; padding: 0.2rem; font-size: 0.875rem; }
+.pane [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* The picture moves aside for the pane, so what is being changed stays in view. */
+.component:has(> .pane:not([hidden])) .scene { transform: translateX(calc(var(--pane) / -2)); }
+.component:has(> .pane:not([hidden])) .component-head { max-width: calc(100% - var(--pane) - 0.6rem); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pair.last { grid-template-columns: auto 1fr; }
+.pair.last [hidden] + button { grid-column: 1 / -1; }
+.radius { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.radius output { text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.action { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.level { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#remarks, #rules-panel { display: grid; gap: 0.5rem; max-width: 62ch; }
+.switch { display: flex; }
+.switch button { border-radius: 0; margin-left: -1px; padding: 0.3rem 0.7rem; font-size: 0.875rem; }
+.switch [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.day.mapped .name { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.2rem; }
+.day.mapped .name .sky { width: 1.9rem; height: 1.9rem; }
+.day.mapped .strength { font-size: 1.15rem; margin: 0.3rem 0 0; }
+.wave-height { display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.4rem; }
+.wave-mark { width: 1.4rem; height: 0.7rem; fill: none; stroke-linecap: round; }
+.wave-mark .casing { stroke-width: 3.8; }
+.wave-mark .crest { stroke: currentColor; stroke-width: 2.4; }
+.key-row { display: flex; flex-wrap: wrap; gap: 0.2rem 0.8rem; margin-top: 0.4rem; font-size: 0.875rem; }
+.swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; border: 1px solid var(--soft); }
+/* The anchor circle, in the same greys as the day cards. */
+#anchor-scene .scene { aspect-ratio: 3 / 2; }
+.circle { fill: none; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
+.circle[data-state="inside"] { stroke: var(--active); stroke-width: 1.8; }
+.circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.2; }
+.circle[data-state="paused"] { stroke: var(--soft); opacity: 0.6; }
+/* Where the boat has been. */
+.covered { fill: var(--soft); fill-opacity: 0.2; stroke: var(--soft); stroke-opacity: 0.45; stroke-width: 0.7; stroke-linejoin: round; }
+.rode { fill: none; stroke: var(--soft); stroke-width: 0.8; }
+.anchor { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
+.other path { fill: var(--raised); stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; }
+.metric { fill: var(--ink); stroke: var(--sea); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; font-size: 11px; font-weight: 600; text-anchor: middle; }
+.metric.soft { fill: var(--soft); font-weight: 400; }
+.metric.lost { text-anchor: start; }
+.other[data-old="true"] { opacity: 0.5; }
+
+:is(#weather h1, #headline):focus { outline: none; }
+.pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
+.pickers .icon-button { margin-left: -0.6rem; }
+.what { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
+table .wind-arrow { width: 1.1rem; height: 1.1rem; flex: none; }
+table .wave-mark { flex: none; }
+table .sky { width: 1.75rem; height: 1.75rem; display: block; }
+tr[data-review="true"] { background: var(--warning-wash); }
+.models td { vertical-align: top; border-left: 1px solid var(--line); padding: 0; }
+.model-day { display: grid; justify-items: center; gap: 0.1rem; padding: 0.35rem 0.25rem; }
+.models td[data-review="true"] .model-day { background: var(--warning-wash); }
+.models thead th { text-align: center; }
+.models td > .note { display: block; text-align: center; }
+.hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+summary { cursor: pointer; min-height: 44px; display: list-item; padding: 0.6rem 0; font-weight: 650; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.875rem; font-variant-numeric: tabular-nums; margin-top: 0.5rem; }
+th, td { text-align: left; padding: 0.3rem 0.5rem 0.3rem 0; border-bottom: 1px solid var(--line); }
+
+.controls { max-width: 26rem; margin: 0 auto; padding: 1rem; gap: 0.75rem; }
+.controls h1 { font-size: 1.05rem; font-weight: 650; margin: 0; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+fieldset:disabled { opacity: 0.5; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
+.row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.log { list-style: none; padding: 0; font-size: 0.875rem; max-height: 14rem; overflow-y: auto; font-variant-numeric: tabular-nums; }
+footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--soft); font-size: 0.875rem; }
+
+@media (max-width: 30rem) {
+  .page { padding-top: 0.75rem; }
+  main { gap: 1.25rem; }
+  .contexts button { font-size: 0.75rem; }
+  .day > .sky { width: 3.25rem; height: 3.25rem; }
+  .strength { font-size: 1.25rem; }
+  .readings { padding: 0 0.75rem; gap: 0.25rem; }
+  #readings { column-gap: 0.75rem; }
+  #readings dd { font-size: 1rem; }
+}
+
+@media (max-width: 25rem) {
+  .day.mapped .strength { font-size: 1rem; }
+}
+
+@media (min-width: 40rem) {
+  .metric { font-size: 7.5px; }
+}
+
+/* Three columns are narrow on a phone, so the day goes above its picture and temperature. */
+@media (max-width: 30rem) {
+  .day.mapped .name { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 0.35rem; }
+  .day.mapped .name > span:not(.high) { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+}
+
+@media (max-width: 40rem) {
+  .pane .action { display: none; }
+}
+@media (max-width: 30rem) {
+  .component:has(> .pane:not([hidden])) .scene { transform: translateX(calc(var(--pane) / -2)) scale(0.8); }
+}

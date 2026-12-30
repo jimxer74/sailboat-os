@@ -1,0 +1,94 @@
+# SailboatOS next version
+
+The first slice of the clean-slate contextual UI (T2 + SIM-1, issue #87). It runs on simulated scenarios only. It is not for navigation, raises no alarms and connects to nothing. v0.1 is separate and unchanged.
+
+## Run it
+
+From the repository folder:
+
+```
+npm install
+npm run next
+```
+
+This builds the app and opens http://127.0.0.1:5180/ on this computer. It can run beside v0.1. Stop it with Ctrl+C. For live reload while developing, use `npm run dev -w @sailboat/next`.
+
+Checks: `npm run test:next`, `npm run typecheck:next`, `npm run build:next`.
+
+## UI principles
+
+Agreed with the owner on the first screen. Every new screen follows them.
+
+- **Show, do not tell.** Use a picture with its number beside it. Leave out text that the picture already makes obvious, and disclaimers.
+- **Glance first.** The front page answers "do I need to do something?". Detail is one tap away. Nothing is shown twice.
+- **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is. Green on a function means it is running on current data and has nothing to raise.
+- **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
+- **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
+- **Buttons and icons, not menus,** for choices the crew makes.
+- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
+- **Missing is shown as missing** (`--` or `?`), never as zero or calm.
+- **Simulation tools stay out of the app.** They have a window of their own, opened by the SIM tag, which is the only trace of them in the app.
+
+### The baseline component
+
+The anchor alarm is the model for every component with a picture. Build new ones from the same parts in `src/styles.css`, and do not restyle them one by one.
+
+| Part | Class | Rule |
+| --- | --- | --- |
+| Frame | `.component` | One picture at full width. No header bar, and no text beside or below it. |
+| Picture | `.component-picture` | Carries the state in its own colour, such as the ring. Numbers lie next to what they measure. Its top 44 px stay free of anything that matters. |
+| Heading | `.component-head` | Over the top left: the name, then the status. |
+| Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber and `idle` grey. Missing data is never `active`. |
+| Icon | `.icon-button` | Over the top right: manage, configure or information. |
+| Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
+
+## How it works
+
+| File | Job |
+| --- | --- |
+| `src/scenario.ts` | Checks a scenario file. Unknown fields and impossible values are rejected. |
+| `src/world.ts` | The simulated weather and wind sensor. Turns a scenario and a time into evidence. |
+| `src/evidence.ts` | What the yacht and crew could know at that time. The only input to the advice. |
+| `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
+| `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
+| `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. Otherwise only notifications, warnings and alerts have colour. |
+| `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
+| `src/scene.ts` | Draws the anchorage from above: land, waves outside the bay, wind with gusts, and the boat. An experiment. |
+| `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
+| `src/preferences.ts` | Remembers the header choice in the browser. Nothing else is stored. |
+| `src/run.ts` | Step, reset and replay. The same scenario and reports always give the same run. |
+| `src/view.ts` | The app's page. It owns the run. |
+| `src/controls.ts` | The simulation controls' page, `controls.html`. It sends commands and shows the state the app sends back. |
+| `src/link.ts` | The channel between the two pages. It stays inside the browser. |
+
+Reading quality uses the shared `@sailboat/data-quality` rules. The review limits at the top of `assess.ts` are provisional prototype values, not limits for a real yacht.
+
+## Write a scenario
+
+Copy a file from `scenarios/`, change it and import it in the app. No source change is needed.
+
+- Times are UTC, such as `2027-06-14T06:00Z`. Wind is in knots, and direction is where it comes from, in degrees true.
+- `truth` is what the weather really does. `forecasts` are what the crew receives, and may differ from it.
+- `models` lists the forecast models in order of preference. The advice uses the first one with a current forecast and points out when another one shows wind it does not.
+- `cloudPct` is cloud cover. `rainMm` is rain in the hour from that time. `thunderPct` is the chance of a thunderstorm in that hour. `tempC` is the air temperature.
+- `place.position` is where the anchor lies, in decimal degrees. The yacht lies `fromAnchorM` metres from it, with her bow towards it. The app sees her position only while the `navigation` sensor sends it.
+- `anchorWatch` is the rode and tolerance the skipper has set, or `null`.
+- `traffic` lists other boats, in metres east and north of the anchor. Each is heard on AIS between its first and last point.
+- `initial.physicalContext` is `at-anchor`, `moored`, `departure`, `underway`, `approach` or `unknown`.
+- `waveM` and `waveFromDeg` are the wave height and direction in open water outside the anchorage. Waves inside it are not known.
+- `place.map` is a simple picture of the coast, or `null`. `land` holds outlines in metres east and north of the anchor, and `widthM` is the width shown. A file that puts the anchor on land is rejected.
+- `instruments` are the true values behind the header readings. `battery` gives the size and starting charge. The charge then follows from the current, and a file that would go below 0% or above 100% is rejected.
+- Use `null` for a forecast value that is not given. It is shown as unknown, never as zero.
+- `shelteredFrom` lists sectors clockwise, or is `null` when nobody has described the shelter.
+- `sensor.faults` name a sensor (`wind`, `depth`, `battery`, `navigation` or `ais`) and are `silent` or `implausible`.
+
+## Limits of this slice
+
+- The grey area on the anchor map is the outline around every measured position since the start or the last reset. It can include spots the boat only passed around, and it is not kept when the page is reloaded.
+- The simulated boat swings up to 18° to each side and up to 5 m closer to the anchor. The swing is random but the same in every replay.
+- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. There is no water data. AIS boats are drawn, but closest approach is not worked out. The anchor watch comes from the scenario and cannot be set in the app yet. Only the at-anchor situation is worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
+- The yacht is assumed not to move, so apparent wind is the measured wind.
+- At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
+- Waves are shown but not judged, and shelter from waves is not worked out.
+- A run is not saved. Reloading the page starts again.
+- Near a review limit, the message can change between steps, because each step is judged on its own.

@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>SailboatOS next (simulation)</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" width="0" height="0">
+      <defs>
+        <g id="shape-sun"><circle cx="0" cy="0" r="6" /><path d="M0-10v-3M0 10v3M-10 0h-3M10 0h3M-7-7l-2-2M7-7l2-2M-7 7l-2 2M7 7l2 2" /></g>
+        <path id="shape-cloud" d="M11 27a6 6 0 0 1 .6-12A8.5 8.5 0 0 1 28 14.5a6.3 6.3 0 0 1 1 12.5z" />
+      </defs>
+      <symbol id="sky-sun" viewBox="0 0 40 40"><use class="sun" href="#shape-sun" transform="translate(20 20) scale(1.25)" /></symbol>
+      <symbol id="sky-part-cloud" viewBox="0 0 40 40"><use class="sun" href="#shape-sun" transform="translate(27 14) scale(.8)" /><use class="cloud" href="#shape-cloud" transform="translate(-3 5)" /></symbol>
+      <symbol id="sky-cloud" viewBox="0 0 40 40"><use class="cloud" href="#shape-cloud" transform="translate(0 0)" /></symbol>
+      <symbol id="sky-showers" viewBox="0 0 40 40"><use class="sun" href="#shape-sun" transform="translate(28 12) scale(.75)" /><use class="cloud" href="#shape-cloud" transform="translate(-3 1)" /><path class="drops" d="M12 31l-2 5M19 31l-2 5" /></symbol>
+      <symbol id="sky-rain" viewBox="0 0 40 40"><use class="cloud dark" href="#shape-cloud" transform="translate(0 -4)" /><path class="drops" d="M13 27l-3 8M20 27l-3 8M27 27l-3 8" /></symbol>
+      <symbol id="sky-thunder" viewBox="0 0 40 40"><use class="cloud dark" href="#shape-cloud" transform="translate(0 -4)" /><path class="bolt" d="M21 22l-6 8h5l-2 7 7-9h-5l2-6z" /></symbol>
+      <symbol id="sky-unknown" viewBox="0 0 40 40"><use class="missing" href="#shape-cloud" /><path class="drops" d="M17 19a3 3 0 1 1 3 3v2" /></symbol>
+      <symbol id="wind-arrow" viewBox="-12 -12 24 24"><path d="M0 11L5.5-9L0-4.5L-5.5-9Z" /></symbol>
+      <symbol id="level-notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.2v.1" /></symbol>
+      <symbol id="level-warning" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.7v.1" /></symbol>
+      <symbol id="level-alert" viewBox="0 0 24 24"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8zM12 7v6M12 16.7v.1" /></symbol>
+      <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" /></symbol>
+      <symbol id="configure" viewBox="0 0 24 24"><path d="M3 7h9.2M17.8 7H21M3 17h3.2M11.8 17H21" /><circle cx="15" cy="7" r="2.8" /><circle cx="9" cy="17" r="2.8" /></symbol>
+      <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11.2v5.3M12 7.6v.01" /></symbol>
+      <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
+      <symbol id="start" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z" /></symbol>
+      <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
+      <symbol id="stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></symbol>
+      <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
+      <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
+      <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
+      <symbol id="context-underway" viewBox="0 0 24 24"><path d="M12 3v13M12 4c4 3 6 7 6.5 10H12M10 7c-2 2-4 5-4.5 7H10M3 17h18l-3 4H6z" /></symbol>
+      <symbol id="context-approach" viewBox="0 0 24 24"><path d="M21 3v18M4 12h12M11 7l5 5-5 5" /></symbol>
+    </svg>
+    <header class="top">
+      <div class="readings">
+        <button type="button" id="open-controls" class="sim-open" aria-label="Simulation. Open its controls" title="Simulation controls"><strong class="sim-mark">SIM</strong></button>
+        <dl id="readings" aria-label="Yacht readings"></dl>
+        <button type="button" id="edit-readings" class="icon-button" aria-expanded="false" aria-controls="readings-panel" aria-label="Configure readings" title="Configure"><svg aria-hidden="true"><use href="#configure" /></svg></button>
+      </div>
+      <section id="readings-panel" aria-labelledby="readings-title" hidden>
+        <h2 id="readings-title">Readings always shown</h2>
+        <ul id="reading-choices"></ul>
+      </section>
+    </header>
+    <div class="page">
+      <main id="front">
+        <section class="situation" aria-label="What you have reported">
+          <p class="where"><span class="place" id="place"></span> <span class="position" id="position"></span></p>
+          <div class="contexts" id="contexts" role="group" aria-label="What the yacht is doing">
+            <button type="button" id="context-button-at-anchor" data-context="at-anchor" aria-pressed="false"><svg aria-hidden="true"><use href="#context-at-anchor" /></svg>At anchor</button>
+            <button type="button" id="context-button-moored" data-context="moored" aria-pressed="false"><svg aria-hidden="true"><use href="#context-moored" /></svg>Moored</button>
+            <button type="button" id="context-button-departure" data-context="departure" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Departure</button>
+            <button type="button" id="context-button-underway" data-context="underway" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Underway</button>
+            <button type="button" id="context-button-approach" data-context="approach" aria-pressed="false"><svg aria-hidden="true"><use href="#context-approach" /></svg>Approach</button>
+          </div>
+        </section>
+        <section class="outlook" id="outlook" aria-labelledby="headline">
+          <p class="tone" id="tone"></p>
+          <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
+          <div id="details"></div>
+        </section>
+        <section aria-labelledby="ahead-title">
+          <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
+          <div id="days" class="days"></div>
+          <div class="info-row"><button type="button" id="remarks-toggle" class="icon-button" aria-expanded="false" aria-controls="remarks" aria-label="Information about the weather cards" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+          <div id="remarks" class="note" hidden>
+            <p id="days-note"></p>
+            <p>North is up. The large arrow is the wind and the small one the waves. At anchor the boat is drawn bow to the wind. No waves are drawn around her, because they are not known in the bay.</p>
+            <div id="key"></div>
+            <ul id="standing"></ul>
+          </div>
+        </section>
+        <section id="anchor" aria-labelledby="anchor-title">
+          <div class="component" id="anchor-frame">
+            <div id="anchor-scene" class="component-picture"></div>
+            <div class="component-head"><h2 id="anchor-title">Anchor alarm</h2><p id="anchor-status" class="status"></p></div>
+            <button type="button" id="anchor-toggle" class="icon-button" aria-expanded="false" aria-controls="anchor-panel" aria-label="Manage the anchor alarm" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+            <div id="anchor-panel" class="pane" role="group" aria-label="Anchor alarm" hidden>
+              <div class="pair">
+                <button type="button" id="anchor-power"></button>
+                <button type="button" id="anchor-pause"></button>
+              </div>
+              <div class="radius" role="group" aria-label="Radius">
+                <button type="button" id="radius-less" aria-label="Smaller radius">−</button>
+                <output id="radius" aria-live="polite"></output>
+                <button type="button" id="radius-more" aria-label="Larger radius">+</button>
+              </div>
+              <div class="pair last">
+                <button type="button" id="radius-auto" title="Radius from the rode and the measured depth">Auto</button>
+                <button type="button" id="anchor-here">Anchor here</button>
+              </div>
+              <button type="button" id="area-reset" title="Start the grey area the boat has covered again from here">Reset area</button>
+            </div>
+          </div>
+        </section>
+        <section class="unknowns" id="unknowns" aria-labelledby="unknowns-title">
+          <h2 id="unknowns-title">Not known</h2>
+          <ul id="limits"></ul>
+        </section>
+      </main>
+      <main id="weather" hidden>
+        <section aria-labelledby="weather-title">
+          <h1 id="weather-title" class="hidden-text" tabindex="-1">Hourly weather</h1>
+          <div class="pickers">
+            <button type="button" id="close-weather" class="icon-button" aria-label="Back to overview" title="Back to overview"><svg aria-hidden="true"><use href="#back" /></svg></button>
+            <div class="switch" id="day" role="group" aria-label="Day"></div>
+            <div class="switch" id="model" role="group" aria-label="Forecast model"></div>
+          </div>
+          <p class="note" id="forecast-source"></p>
+          <div class="table-wrap"><table class="hours" id="hours">
+            <thead><tr><th scope="col"><span class="hidden-text">Time</span></th><th scope="col"><span class="hidden-text">Sky</span></th><th scope="col">Rain mm</th><th scope="col">Wind kn</th><th scope="col">Waves m</th></tr></thead>
+            <tbody id="forecast-rows"></tbody>
+          </table></div>
+        </section>
+        <section aria-labelledby="models-title">
+          <h2 id="models-title">Models</h2>
+          <div class="table-wrap"><table class="models">
+            <thead><tr id="model-names"></tr></thead>
+            <tbody id="model-rows"></tbody>
+          </table></div>
+          <div class="info-row"><button type="button" id="rules-toggle" class="icon-button" aria-expanded="false" aria-controls="rules-panel" aria-label="Information about this forecast" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+          <div id="rules-panel" class="note" hidden>
+            <div id="forecast-notes"></div>
+            <p>Gusts are in brackets. Waves are outside the bay. ? means not given.</p>
+            <p id="shelter"></p>
+            <ul id="rules"></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+    <footer>Prototype. Not for navigation.</footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

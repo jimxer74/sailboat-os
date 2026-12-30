@@ -38,7 +38,11 @@
     "firewall:install": "node scripts/firewall.mjs install",
     "firewall:uninstall": "node scripts/firewall.mjs uninstall",
     "dev:alarm": "npm run dev -w @sailboat/alarm-engine",
-    "dev:web": "npm run dev -w @sailboat/web"
+    "dev:web": "npm run dev -w @sailboat/web",
+    "next": "npm run build:next && npm run preview -w @sailboat/next -- --open",
+    "build:next": "npm run build -w @sailboat/data-quality && npm run build -w @sailboat/next",
+    "typecheck:next": "npm run build -w @sailboat/data-quality && npm run typecheck -w @sailboat/next",
+    "test:next": "npm run build -w @sailboat/data-quality && node --import tsx --test apps/next/test/*.test.ts packages/data-quality/test/*.test.ts scripts/ci-scope.test.mjs"
   },
   "devDependencies": {
     "linkedom": "^0.18.12",
