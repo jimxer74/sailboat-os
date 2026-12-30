@@ -25,9 +25,22 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Buttons and icons, not menus,** for choices the crew makes.
-- **Three icons open everything else,** at the right of the part they belong to, or at the top right on a map. On a map the panel lies over its right side. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
+- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay in the Simulation controls box.** Only the SIM tag is outside it.
+
+### The baseline component
+
+The anchor alarm is the model for every component with a picture. Build new ones from the same parts in `src/styles.css`, and do not restyle them one by one.
+
+| Part | Class | Rule |
+| --- | --- | --- |
+| Frame | `.component` | One picture at full width. No header bar, and no text beside or below it. |
+| Picture | `.component-picture` | Carries the state in its own colour, such as the ring. Numbers lie next to what they measure. Its top 44 px stay free of anything that matters. |
+| Heading | `.component-head` | Over the top left: the name, then the status. |
+| Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber and `idle` grey. Missing data is never `active`. |
+| Icon | `.icon-button` | Over the top right: manage, configure or information. |
+| Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
 ## How it works
 

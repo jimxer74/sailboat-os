@@ -16,8 +16,16 @@ const DAY = 24 * HOUR;
 const SVG = "http://www.w3.org/2000/svg";
 const PLAY_EVERY_MS = 900;
 const LEVELS: Record<Assessment["level"], string> = { notice: "Notification", warning: "Warning", alert: "Alert" };
+/** The status colours every component shares: green, red, amber and grey. */
+type Status = "active" | "alarm" | "warning" | "idle";
 /** Active only with a current position inside the circle, so green never stands for something unknown. */
-const ALARM: Record<AnchorView["state"], string> = { inside: "Active", outside: "Alarm", paused: "Paused", "no-position": "No position", "not-set": "Off" };
+const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
+  inside: { text: "Active", status: "active" },
+  outside: { text: "Alarm", status: "alarm" },
+  paused: { text: "Paused", status: "idle" },
+  "no-position": { text: "No position", status: "warning" },
+  "not-set": { text: "Off", status: "idle" },
+};
 const CONTEXTS: Record<PhysicalContext, { name: string; note: string }> = {
   "at-anchor": { name: "at anchor", note: "" },
   moored: { name: "moored", note: "The berth, lines and fenders are not covered yet." },
@@ -174,8 +182,8 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       ...(view.neighbours.length ? [] : ["No AIS signals"]),
     ];
     get("anchor-scene").replaceChildren(drawAnchor(doc, view, mapAround(evidence), measuredHeading(evidence), spoken.join(". ")));
-    get("anchor-frame").dataset.state = view.state;
-    get("anchor-status").textContent = ALARM[view.state];
+    get("anchor-status").dataset.status = ALARM[view.state].status;
+    get("anchor-status").textContent = ALARM[view.state].text;
     const { anchor } = evidence;
     const running = anchor !== null && anchor.state !== "off";
     const label = (id: string, symbol: string, text: string) => get(id).replaceChildren(picture(symbol, "action"), make("span", text));

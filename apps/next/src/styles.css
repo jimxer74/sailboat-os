@@ -124,15 +124,30 @@ ul { padding-left: 1.2rem; }
 .deck { stroke: var(--sea); stroke-width: 1.2; }
 .info-row { display: flex; justify-content: flex-end; }
 .days + .info-row { margin-top: -0.35rem; }
-/* Settings lie over the right part of the map. The map moves aside, so the boat and ring stay in view. */
-.manage { --pane: min(15rem, 53%); position: absolute; inset: 0 0 0 auto; width: var(--pane); display: grid; align-content: start; gap: 4px; padding: 48px 6px 0; background: color-mix(in srgb, var(--paper) 78%, transparent); border-left: 1px solid var(--line); }
-.manage button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 44px; padding: 0.2rem; font-size: 0.875rem; }
-.manage [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* A component is a picture with its heading and status at the top left, its icon at the top right,
+   and a pane that opens over its right side. The anchor alarm is the first one. */
+.component { --pane: min(15rem, 53%); position: relative; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+/* The picture runs on under the heading and icon, but nothing that matters is drawn there. */
+.component-picture { padding-top: 44px; }
+.component-picture .scene { overflow: visible; }
+.component-head { position: absolute; top: 0.4rem; left: 0.6rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; pointer-events: none; }
+.component-head h2 { text-shadow: 0 0 3px var(--sea), 0 0 3px var(--sea); }
+.status { padding: 0 0.45rem; font-size: 0.875rem; font-weight: 600; background: var(--soft); color: var(--paper); }
+.status[data-status="active"] { background: var(--active); color: var(--on-strong); }
+.status[data-status="alarm"] { background: var(--alert); color: var(--on-strong); }
+.status[data-status="warning"] { background: var(--warning); color: #1c2124; }
+.component > .icon-button { position: absolute; top: 0; right: 0; z-index: 1; }
+.pane { position: absolute; inset: 0 0 0 auto; width: var(--pane); display: grid; align-content: start; gap: 4px; padding: 48px 6px 0; background: color-mix(in srgb, var(--paper) 78%, transparent); border-left: 1px solid var(--line); }
+.pane button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 44px; padding: 0.2rem; font-size: 0.875rem; }
+.pane [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+/* The picture moves aside for the pane, so what is being changed stays in view. */
+.component:has(> .pane:not([hidden])) .scene { transform: translateX(calc(var(--pane) / -2)); }
+.component:has(> .pane:not([hidden])) .component-head { max-width: calc(100% - var(--pane) - 0.6rem); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
 .pair.last { grid-template-columns: auto 1fr; }
 .pair.last [hidden] + button { grid-column: 1 / -1; }
 .radius { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
-.manage output { text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.radius output { text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
 .action { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .level { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #remarks, #rules-panel { display: grid; gap: 0.5rem; max-width: 62ch; }
@@ -150,19 +165,6 @@ ul { padding-left: 1.2rem; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; border: 1px solid var(--soft); }
 /* The anchor circle, in the same greys as the day cards. */
 #anchor-scene .scene { aspect-ratio: 3 / 2; }
-/* Sea and land run on under the heading and the gear, but boats are only drawn below them. */
-#anchor-scene { padding-top: 44px; }
-#anchor-scene .scene { overflow: visible; }
-.anchor-frame { position: relative; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
-.anchor-frame:has(#anchor-panel:not([hidden])) .scene { transform: translateX(calc(min(15rem, 53%) / -2)); }
-.anchor-frame:has(#anchor-panel:not([hidden])) .anchor-head { max-width: calc(100% - min(15rem, 53%) - 0.6rem); }
-#anchor-toggle { position: absolute; top: 0; right: 0; z-index: 1; }
-.anchor-head { position: absolute; top: 0.4rem; left: 0.6rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; pointer-events: none; }
-#anchor-title { text-shadow: 0 0 3px var(--sea), 0 0 3px var(--sea); }
-#anchor-status { padding: 0 0.45rem; font-size: 0.875rem; font-weight: 600; background: var(--soft); color: var(--paper); }
-[data-state="inside"] #anchor-status { background: var(--active); color: var(--on-strong); }
-[data-state="outside"] #anchor-status { background: var(--alert); color: var(--on-strong); }
-[data-state="no-position"] #anchor-status { background: var(--warning); color: #1c2124; }
 .circle { fill: none; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
 .circle[data-state="inside"] { stroke: var(--active); stroke-width: 1.8; }
 .circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.2; }
@@ -231,8 +233,8 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
 }
 
 @media (max-width: 40rem) {
-  .manage .action { display: none; }
+  .pane .action { display: none; }
 }
 @media (max-width: 30rem) {
-  .anchor-frame:has(#anchor-panel:not([hidden])) .scene { transform: translateX(calc(min(15rem, 53%) / -2)) scale(0.8); }
+  .component:has(> .pane:not([hidden])) .scene { transform: translateX(calc(var(--pane) / -2)) scale(0.8); }
 }
