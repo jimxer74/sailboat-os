@@ -1,4 +1,4 @@
-import type { Planning } from "./index.js";
+import type { Planning, SearchInput } from "./index.js";
 
 // Local fictional metres only. Two 3-4-5 triangles, no geographic coordinates.
 export function example(): Planning {
@@ -35,6 +35,27 @@ export function example(): Planning {
         windKn: 10, windFromDeg, gustKn: id === "north" && !i ? 23 : 14,
         waveM: 1, waveFromDeg: 90, periodS: 7,
       }))),
+    },
+  };
+}
+
+/** Two separate snapshots, each with only its received run. Before 06:00
+ * the revision moves the crosswind from the later sample to the early one. */
+export function searchExample(revised = false): SearchInput {
+  const { corridor: { paths, ...corridor }, ...p } = example();
+  const start = p.now;
+  const now = start - (revised ? 10 : 30) * 60_000;
+  const f = p.forecast!;
+  return {
+    ...p, now, corridor,
+    forecast: {
+      ...f, receivedAt: now, issuedAt: now - 5 * 60_000, revision: revised ? "run-2" : "run-1",
+      intervals: f.intervals.map(row => {
+        const early = row.from === start;
+        const headwind = revised ? !early : early;
+        return { ...row, windFromDeg: headwind ? 0 : 90,
+          gustKn: row.segmentId === "north" && headwind ? 23 : 14 };
+      }),
     },
   };
 }

@@ -1,6 +1,8 @@
 import { bearingDeg, distanceM, type Place } from "../angle.js";
 import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
 import { progress, validPolar, type Model } from "./performance.js";
+import { discover, summarize, type SearchInput } from "./search.js";
+export type { SearchInput } from "./search.js";
 
 const minute = 60_000;
 const horizon = 14 * 24 * 60;
@@ -28,11 +30,11 @@ export interface Planning {
   forecast: Field | null;
 }
 
-function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Planning) {
+function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Planning, searching = false) {
   const point = (p: Place) => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
     Math.max(Math.abs(p[0]),Math.abs(p[1])) <= 1_000_000;
   if (!clock(now) || !departures.length || departures.length > 48 || c.kind !== "fictional" ||
-      !c.paths.length || c.paths.length > 4 || !c.edges.length || c.edges.length > 48 ||
+      (!searching && (!c.paths.length || c.paths.length > 4 || !c.edges.length)) || c.edges.length > 48 ||
       !point(c.origin) || !point(c.destination) || !distanceM(c.origin,c.destination) ||
       ![c.revision,model.revision,criteria.revision].every(label) || (f && f.intervals.length > 256))
     throw RangeError("Invalid fictional comparison or size");
@@ -164,6 +166,10 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
 /** Conditional fictional samples only. No ranking or operational ETA. */
 export function comparePaths(p: Planning) {
   validate(p);
+  return compare(p);
+}
+
+function compare(p: Planning) {
   const issue = unavailable(p.forecast,p.corridor.revision,p.now);
   const model = p.model.polar && validPolar(p.model.polar) ? p.model : { ...p.model, polar: null };
   const f = p.forecast;
@@ -177,4 +183,19 @@ export function comparePaths(p: Planning) {
     unassessed: ["Real land, depth and clearance", "Manoeuvres and delays", "Comfort and motion", "Daylight and traffic"],
     samples: p.departures.flatMap(at => p.corridor.paths.map(path => evaluate({ ...p, model },path,at,issue))),
   };
+}
+
+/** Search fictional edges, then use the same timed comparison as supplied paths.
+ * Identify a choice by routeRevision, pathId and departure, independent of weather. */
+export function searchPaths(input: SearchInput, extensionBudget?: number) {
+  const corridor = { ...input.corridor, paths: [] };
+  validate({ ...input, corridor },true);
+  const search = discover(corridor,extensionBudget);
+  const result = compare({ ...input, corridor: { ...corridor, paths: search.paths } });
+  const status = search.truncated.length ? "partial" as const :
+    search.paths.length ? "connected" as const : "no-eligible-path" as const;
+  const byDeparture = input.departures.map(departure => ({
+    departure, ...summarize(result.samples.filter(s => s.departure === departure)),
+  }));
+  return { ...result, search: { ...search, status }, byDeparture };
 }
