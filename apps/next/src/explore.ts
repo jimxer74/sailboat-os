@@ -118,6 +118,15 @@ export function practiceNotes(start: number, when: (time: number) => string): st
     "Nothing here is reported, and it changes no warning, alarm or plan.",
   ];
 }
+/**
+ * No real forecast can be used yet. What was found is in server/weather and passage-weather: a saved forecast is never
+ * eligible for a route, whatever it covers. So there is nothing to read here, and nothing is asked for.
+ */
+export type Weather = "practice" | "real";
+export const REAL_WEATHER = [
+  "The saved forecasts do not say which model run they are from, and they are for single points and not for whole legs. A route worked out from them could look better than it is.",
+  "Nothing is downloaded from here, and practice weather is never shown as a real forecast.",
+];
 export const practiceUntil = (start: number): number => practiceCoverage(start).until;
 
 /** As for a study in the scenario, worked out from the draft instead. */

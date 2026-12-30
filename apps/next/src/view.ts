@@ -21,7 +21,7 @@ import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.
 import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
-import { FIELDS, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type End, type Field, type Read, type Texts } from "./explore.js";
+import { FIELDS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type End, type Field, type Read, type Texts, type Weather } from "./explore.js";
 import { area, boxOf, chartOf, geographic, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
 import { drawArea, drawChart, type AreaChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
@@ -136,6 +136,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let applied: Read["draft"] = null;
   let asked = false;
   let calculatedOnce = false;
+  let weatherKind: Weather = "practice";
   let picking: End = "start";
   /** Null until the crew moves them, so they follow the time. */
   let leaving: { from: number; until: number } | null = null;
@@ -1056,6 +1057,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     routePairs.explore = [null, null];
     leaving = null;
     calculatedOnce = false;
+    weatherKind = "practice";
     picking = "start";
   }
   function renderExplore(evidence: Evidence): void {
@@ -1074,8 +1076,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     get("explore-map").hidden = land === "asked";
     if (land === null) get("explore-map").textContent = "The coastline could not be checked, so there is no map.";
-    get("explore-weather").textContent = `Practice weather until ${when(practiceUntil(start))}`;
-    list("explore-info", "li", practiceNotes(start, when));
+    const practice = weatherKind === "practice";
+    choices("explore-mode", [{ value: "practice", label: "Practice weather" }, { value: "real", label: "Real forecast" }], weatherKind);
+    get("explore-weather").textContent = practice ? `Practice weather until ${when(practiceUntil(start))}` : "No real forecast can be used yet";
+    list("explore-info", "li", practice ? practiceNotes(start, when) : REAL_WEATHER);
+    get("explore-acts").hidden = !practice;
     const texts = exploreTexts();
     const ends = (["start", "destination"] as const).map((end) => {
       get(`explore-pick-${end}`).setAttribute("aria-pressed", String(picking === end));
@@ -1917,6 +1922,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("passage-info-toggle", "passage-info");
   opens("routes-info-toggle", "routes-info");
   onChoice("plan-kind", (value) => (planKind = value as PlanKind));
+  onChoice("explore-mode", (value) => {
+    if (value === weatherKind) return;
+    // The places, times and limits stay, and what was calculated in the other weather does not.
+    changeDraft();
+    weatherKind = value as Weather;
+  });
   opens("explore-info-toggle", "explore-info");
   for (const field of Object.keys(FIELDS) as Field[])
     exploreInput(field).addEventListener("input", () => {
@@ -1954,6 +1965,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   });
   get("explore-form").addEventListener("submit", (event) => {
     event.preventDefault();
+    // Enter in a field comes here as well.
+    if (weatherKind !== "practice") return;
     const start = practiceStart(run.scenario.start);
     leaving ??= timesFor(start, run.now);
     const { draft, problem } = readDraft(start, exploreTexts(), leaving.from, leaving.until);

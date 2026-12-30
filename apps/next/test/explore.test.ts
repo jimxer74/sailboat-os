@@ -154,6 +154,38 @@ test("land, places outside, and times beyond the weather are said, and give no f
   assert.equal(app.row("Distance")?.[0]?.match(/NM/) ?? null, null);
 });
 
+test("a time that has passed since gives no figures", async () => {
+  const app = open("settled-anchorage");
+  app.type("start", "39.23 20.03");
+  app.type("destination", "39.23 20.06");
+  await app.calculate();
+  app.choose(0, 0);
+  assert.match(app.row("Distance")![0]!, /NM/);
+  const from = timesFor(START, START).from;
+  while (app.run().now <= from) app.send({ kind: "step" });
+  await app.settle();
+  assert.match(app.text("compare-rows"), /This time has passed/);
+  assert.doesNotMatch(app.row("Distance")?.[0] ?? "", /NM/);
+});
+
+test("a real forecast is said not to be there, and the practice result is not shown for it", async () => {
+  const app = open("settled-anchorage");
+  const mode = (label: string) => { const button = [...app.get("explore-mode").children].find((each) => each.textContent === label) as HTMLElement; const event = button.ownerDocument.createEvent("Event"); event.initEvent("click", true, true); button.dispatchEvent(event); };
+  app.type("start", "39.23 20.03");
+  await app.calculate();
+  mode("Practice weather");
+  assert.equal(app.get("compare").hidden, false, "pressing the current one does nothing");
+  mode("Real forecast");
+  assert.deepEqual([app.get("compare").hidden, app.get("explore-acts").hidden, app.text("explore-weather")], [true, true, "No real forecast can be used yet"]);
+  await app.calculate();
+  assert.equal(app.get("compare").hidden, true, "Enter does not calculate either");
+  assert.doesNotMatch(app.text("explore-info"), /made up/);
+  mode("Practice weather");
+  assert.equal(app.value("start"), "39.23 20.03");
+  await app.calculate();
+  assert.equal(app.get("compare").hidden, false);
+});
+
 test("a tap on the map sets the chosen end, and one beyond the coastline does nothing", async () => {
   const app = open("settled-anchorage");
   await until(() => app.get("explore-map").querySelector("svg") !== null);

@@ -133,8 +133,9 @@
                 <label class="field"><span>Motor speed, kn</span><input type="text" id="explore-motor" inputmode="decimal" autocomplete="off" placeholder="Sail only" /></label>
               </div></details>
               <p id="explore-error" role="alert"></p>
-              <div class="acts"><button type="submit" id="explore-calculate" class="choose"></button><button type="button" id="explore-reset" class="choose">Reset</button></div>
+              <div class="acts" id="explore-acts"><button type="submit" id="explore-calculate" class="choose"></button><button type="button" id="explore-reset" class="choose">Reset</button></div>
             </form>
+            <div class="views" id="explore-mode" role="group" aria-label="Weather to calculate with"></div>
           </section>
           <section id="compare" aria-labelledby="compare-title">
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
