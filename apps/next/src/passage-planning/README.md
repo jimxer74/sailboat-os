@@ -1,5 +1,25 @@
 # PLAN-02 · Fictional path comparison
 
+## PLAN-02B · Discover alternatives
+
+From the repository root, compare two independently received forecast snapshots on the same fictional graph.
+
+```sh
+node --import tsx --input-type=module -e "import {searchExample} from './apps/next/src/passage-planning/example.ts'; import {searchPaths} from './apps/next/src/passage-planning/index.ts'; for (const revised of [false,true]) { const r=searchPaths(searchExample(revised)); console.log(r.vintage.revision,r.search); console.table(r.samples.map(s=>({path:s.pathId,departure:new Date(s.departure).toISOString(),...s.estimate,limits:s.limits.join(', '),unknown:s.unknown.join(', ')}))) }"
+```
+
+The 05:30 run puts the 06:00 direct path into a headwind with a 23 kn gust and an hour of conditional motoring. The longer path takes two hours sailing with 14 kn peak gust. The 05:50 revision moves that headwind to 09:00. The same 06:00 direct option now takes 72 minutes under sail. Neither snapshot selects a departure.
+
+- Pass `SearchInput` to `searchPaths` without authored paths. Use `search.paths` to resolve path IDs into ordered edge IDs. The key is route revision, path ID and departure. IDs encode positions in the sorted allowed edge list and survive input reordering and weather revisions. A graph change requires a new route revision.
+- The search adapts the layered frontier in v0.1 planTrip. It follows exact endpoint matches, skips repeated vertices and excludes blocked and unknown edges. Each layer uses edge ID order. It retains up to 12 complete paths and uses the same timed evaluation as comparePaths. There is no geometric distance cutoff or optimality claim. Equal metrics retain ties in discovery order.
+- `search.status` describes connectivity only. A partial result can have zero samples. Always show `search.truncated` with it. Search stops at 512 eligible extensions (optionally lower via the second argument) or a thirteenth path. Branches beyond 12 legs are cut. Earlier layers and edge ID order can exclude useful alternatives. No eligible path applies only to the supplied graph.
+- `byDeparture` identifies separate duration, motor and peak exposure tradeoffs among fully timed samples with complete assessed weather. Those samples can still have limits. Modeled sail-only or track infeasibility counts as constrained without entering the minima. Keep unassessed counts visible alongside allAssessedConstrained. Always show the corresponding `samples` limits, gaps and timed steps. The summary cannot establish safety or clearance.
+- Next integration should pass only the currently received simulation vintage, preserve revisions and surface partial results before presenting comparisons. Scenario import, reserves integration, preparation identity and Plan UI remain separate work.
+
+Windows Node 24.12.0 with tsx, warmed synchronous search excluding UI and startup. Four samples took 0.112 ms median and 0.289 ms p95 over 2,000 calls after 200 warmups. Twelve independent four-edge paths, 48 departures and 240 hourly edge intervals yielded 576 timed samples in 37.47 ms median and 47.64 ms p95 over 60 calls after 10 warmups. This larger example can exceed a display frame. Avoid recalculating it on every render. These measurements do not bound worst-case timings.
+
+## Supplied paths
+
 Run from the repository root with dependencies installed.
 
 ```sh
