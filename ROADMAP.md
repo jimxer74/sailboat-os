@@ -10,6 +10,8 @@
 
 **Map architecture research (30 December 2026):** [Assessment and proposal](docs/features/map-architecture-proposal.md) preserves the owner direction: SailboatOS visualizes geographical intelligence, not nautical charts; retain bounded SVG scenes and investigate minimal MapLibre with automatic offline coverage rather than named manual packs. [MAP-01 #121](https://github.com/jimxer74/sailboat-os/issues/121) is dispatched to Codex for independent feasibility, source permissions, storage and Pi performance analysis. Decide subsequent MAP-02–06 slices using its evidence and owner feedback; do not activate automatic acquisition, select a production provider or delay the contextual opportunity UI (#120) for this study.
 
+**Passage planning direction (owner approved, 30 December 2026):** [Next-generation Departure specification](docs/features/passage-planning-next.md) supersedes a preparation-only interpretation. Make Departure a decision-oriented planning workspace usable before a specific departure is chosen, while physically staying at anchor/marina. Compare alternatives and timing, show passage experience and resource implications, then optional preparation and explicit commitment. Reuse v0.1 weather-routing/performance/forecast-cache assets selectively; no legacy wizard or runtime integration. Prioritize PLAN-01 and PLAN-02 after #134/#135 and the owner's Stay UI refinement (#136); map coverage acquisition remains independently gated. Protect safety readiness and explicit physical-state reports.
+
 ## Current delivery sequence — 29 December 2026
 
 | Order | Next usable outcome |
