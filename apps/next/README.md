@@ -25,8 +25,9 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Buttons and icons, not dropdowns,** for choices the crew makes. The contexts are a menu fixed to the bottom of the window, always within reach.
-- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm, or tries out other choices. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
-- **A page is only a view.** Choosing a context or opening the hourly weather never hides an alert or warning, and never changes an alarm. Under way, battery and water warnings are worked out as if the yacht stays in one place, and this is said.
+- **Two places for settings.** What belongs to the whole app or cruise, and is seldom changed, is on the Settings page behind the gear in the header: the cruising goal and the header readings now. What belongs to one component or function, such as the anchor radius, is behind that component's own gear. A new setting goes to one of the two, never to both and never onto a main page. What is set there appears on a main page only when it helps with a decision. A small blue number on the header's gear counts the settings that still need the crew, such as a goal that is not set, so they are not forgotten.
+- **Two icons open everything else,** at the right of the part they belong to. Information (i) explains. Manage (gear) holds a component's own settings and controls, such as starting or pausing the anchor alarm, and tries out other choices. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
+- **A page is only a view.** Choosing a context or opening the hourly weather or the settings never hides an alert or warning, and never changes an alarm. Under way, battery and water warnings are worked out as if the yacht stays in one place, and this is said.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay out of the app.** They have a window of their own, opened by the SIM tag, which is the only trace of them in the app.
 
@@ -40,7 +41,7 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | Picture | `.component-picture` | Carries the state in its own colour, such as the ring. Numbers lie next to what they measure. Its top 44 px stay free of anything that matters. |
 | Heading | `.component-head` | Over the top left: the name, then the status. |
 | Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber, `notice` blue and `idle` grey. Missing data is never `active`. |
-| Icon | `.icon-button` | Over the top right: manage, configure or information. A second one (`.second`) sits to its left. |
+| Icon | `.icon-button` | Over the top right: manage or information. A second one (`.second`) sits to its left. |
 | Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
 Each part of the front page that can stand alone has a lasting name in `data-component`: `weather`, `anchor-alarm`, `energy`, `water` and `fuel`. It works wherever it is placed on the page.
@@ -56,7 +57,7 @@ The panels icon beside the place name starts arranging. Each part gets a strip t
 
 ### The cruising goal
 
-The line under the place is the crew's strategic goal, such as "Cruising towards the Ionian · Flexible timing". Press it to set, change, pause or archive the goal. It needs no date and leads to no route. It is separate from the plan to stay or leave, and it changes no warning, alarm or page.
+The crew's strategic goal, such as "Cruising towards the Ionian · Flexible timing", is set, changed, paused and archived on the Settings page. It takes no room on the main pages. It needs no date and leads to no route. It is separate from the plan to stay or leave, and it changes no warning, alarm or page.
 
 - **A goal belongs to one simulated scenario.** It is kept in this browser and comes back when exactly the same scenario is run again, also after a reload. Another scenario, or a changed file, has goals of its own.
 - **Only what had been reported by then is shown.** Going back in time shows the goal as it was. After a reload the run starts from the beginning, so a goal set later appears when that time is reached.

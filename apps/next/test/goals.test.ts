@@ -126,9 +126,76 @@ test("a goal stays through pages, plans and a reload, and changes none of them",
     app.send({ kind: "step" });
     assert.equal(app.text("goal-line"), "Cruising towards the Ionian · Flexible timing");
     const again = open();
-    assert.equal(again.text("goal-line"), "Set a cruising goal", "the first scenario has none");
+    assert.equal(again.text("goal-line"), "Not set", "the first scenario has none");
     again.send({ kind: "scenario", index: 1 });
     assert.equal(again.text("goal-line"), "Cruising towards the Ionian · Flexible timing");
+  });
+});
+
+test("long-term settings have their own page, which hides no warning and leads back", () => {
+  withApp((open) => {
+    const app = open();
+    const shown = () => ["front", "weather", "settings"].filter((id) => !app.get(id).hidden).join();
+    app.send({ kind: "scenario", index: 1 });
+    for (let n = 0; n < 32; n += 1) app.send({ kind: "step" });
+    assert.equal(app.get("front").querySelector("[id^=goal]"), null, "the goal takes no room on the front page");
+    app.fire("open-settings");
+    assert.deepEqual([shown(), app.get("open-settings").getAttribute("aria-expanded"), app.text("readings-chosen")], ["settings", "true", "AWS, Depth, House"]);
+    assert.deepEqual([app.get("settings-message").hidden, app.text("settings-message")], [false, `Alert: ${app.text("headline")}`]);
+    app.fire("edit-readings");
+    app.fire("choose-sog");
+    assert.match(app.text("readings-chosen"), /SOG/);
+    app.fire("close-settings");
+    assert.equal(shown(), "front");
+    (app.get("days").querySelector(".day") as HTMLElement).id = "first-day";
+    app.fire("first-day");
+    app.fire("open-settings");
+    app.fire("open-settings");
+    assert.equal(shown(), "weather", "the icon also closes it, back to where it was opened");
+    app.fire("open-settings");
+    app.fire("context-button-moored");
+    assert.deepEqual([shown(), app.get("open-settings").getAttribute("aria-expanded")], ["front", "false"]);
+  });
+});
+
+test("the gear counts what is not set yet, but not what comes later in the run", () => {
+  withApp((open, kept) => {
+    const app = open();
+    const count = () => (app.get("settings-count").hidden ? null : app.text("settings-count"));
+    assert.deepEqual([count(), app.get("open-settings").getAttribute("aria-label"), app.get("goal-toggle").dataset.unfinished], ["1", "Settings, 1 to finish", "true"]);
+    app.send({ kind: "step" });
+    app.set("Cruising towards the Ionian");
+    assert.deepEqual([count(), app.get("open-settings").getAttribute("aria-label")], [null, "Settings"]);
+    app.fire("goal-toggle");
+    app.fire("goal-pause");
+    assert.equal(count(), null, "a paused goal is a choice");
+    app.send({ kind: "reset" });
+    assert.deepEqual([app.text("goal-line"), count()], ["Not set", null]);
+    kept.set("sailboat-next-goals", "{damaged");
+    assert.equal((() => { const again = open(); return again.text("settings-count"); })(), "1");
+  });
+});
+
+test("cancel forgets what was typed, and deleting never takes more than it names", () => {
+  withApp((open, kept) => {
+    const app = open();
+    app.set("First");
+    app.fire("goal-toggle");
+    (app.get("goal-objective") as HTMLInputElement).value = "Typed only";
+    app.fire("goal-cancel");
+    assert.doesNotMatch(kept.get("sailboat-next-goals")!, /Typed/);
+    app.fire("goal-toggle");
+    assert.equal((app.get("goal-objective") as HTMLInputElement).value, "First");
+    app.fire("goal-cancel");
+    app.send({ kind: "step" });
+    app.set("Second");
+    app.send({ kind: "reset" });
+    app.fire("goal-toggle");
+    app.fire("goal-delete");
+    kept.set("sailboat-next-goals", "{damaged elsewhere");
+    app.fire("goal-delete");
+    assert.equal(kept.get("sailboat-next-goals"), "{damaged elsewhere");
+    assert.match(app.text("goal-error"), /Not deleted/);
   });
 });
 
@@ -156,7 +223,7 @@ test("a goal that cannot be kept is not shown as saved", () => {
     const app = open();
     refuse(true);
     app.set("Cruising towards the Ionian");
-    assert.deepEqual([app.text("goal-line"), app.text("goal-error"), app.get("goal-panel").hidden], ["Set a cruising goal", "Not saved. This browser would not keep it.", false]);
+    assert.deepEqual([app.text("goal-line"), app.text("goal-error"), app.get("goal-panel").hidden], ["Not set", "Not saved. This browser would not keep it.", false]);
     refuse(false);
     app.fire("goal-panel", "submit");
     assert.equal(app.text("goal-line"), "Cruising towards the Ionian · Flexible timing");

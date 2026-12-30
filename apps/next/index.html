@@ -24,8 +24,8 @@
       <symbol id="level-notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.2v.1" /></symbol>
       <symbol id="level-warning" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.7v.1" /></symbol>
       <symbol id="level-alert" viewBox="0 0 24 24"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8zM12 7v6M12 16.7v.1" /></symbol>
+      <symbol id="open-row" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></symbol>
       <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" /></symbol>
-      <symbol id="configure" viewBox="0 0 24 24"><path d="M3 7h9.2M17.8 7H21M3 17h3.2M11.8 17H21" /><circle cx="15" cy="7" r="2.8" /><circle cx="9" cy="17" r="2.8" /></symbol>
       <symbol id="arrange-icon" viewBox="0 0 24 24"><path d="M3.5 4h7v9h-7zM13.5 4h7v5h-7zM3.5 16h7v4h-7zM13.5 12h7v8h-7z" /></symbol>
       <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11.2v5.3M12 7.6v.01" /></symbol>
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
@@ -40,7 +40,6 @@
       <symbol id="start" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z" /></symbol>
       <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
       <symbol id="stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></symbol>
-      <symbol id="goal" viewBox="0 0 24 24"><path d="M6 21V4M6 4.5c4-2.5 7 2.5 12 0V13c-5 2.5-8-2.5-12 0" /></symbol>
       <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
       <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
       <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
@@ -51,12 +50,8 @@
       <div class="readings">
         <button type="button" id="open-controls" class="sim-open" aria-label="Simulation. Open its controls" title="Simulation controls"><strong class="sim-mark">SIM</strong></button>
         <dl id="readings" aria-label="Yacht readings"></dl>
-        <button type="button" id="edit-readings" class="icon-button" aria-expanded="false" aria-controls="readings-panel" aria-label="Configure readings" title="Configure"><svg aria-hidden="true"><use href="#configure" /></svg></button>
+        <button type="button" id="open-settings" class="icon-button" aria-expanded="false" aria-controls="settings" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#manage" /></svg><span id="settings-count" class="count" aria-hidden="true" hidden></span></button>
       </div>
-      <section id="readings-panel" aria-labelledby="readings-title" hidden>
-        <h2 id="readings-title">Readings always shown</h2>
-        <ul id="reading-choices"></ul>
-      </section>
     </header>
     <div class="page">
       <main id="front">
@@ -65,30 +60,12 @@
             <p class="where"><span class="place" id="place"></span> <span class="position" id="position"></span></p>
             <button type="button" id="arrange" class="icon-button" aria-pressed="false" aria-label="Arrange this page" title="Arrange"><svg aria-hidden="true"><use href="#arrange-icon" /></svg></button>
           </div>
-          <button type="button" id="goal-toggle" class="goal-line" aria-expanded="false" aria-controls="goal-panel"><svg class="action" aria-hidden="true"><use href="#goal" /></svg><span id="goal-line"></span></button>
         </section>
         <section class="outlook" id="outlook" aria-labelledby="headline">
           <p class="tone" id="tone"></p>
           <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
           <div id="details"></div>
         </section>
-        <form id="goal-panel" class="goal-form" aria-label="Cruising goal" novalidate hidden>
-          <p id="goal-state" hidden></p>
-          <div id="goal-fields">
-            <label for="goal-objective">Goal or region</label><input type="text" id="goal-objective" maxlength="200" autocomplete="off" placeholder="Cruising towards the Ionian" />
-            <label for="goal-period">Preferred period</label><input type="text" id="goal-period" maxlength="80" autocomplete="off" placeholder="Optional" />
-            <label for="goal-preferences">Preferences</label><input type="text" id="goal-preferences" maxlength="200" autocomplete="off" placeholder="Optional" />
-            <label for="goal-constraints">Constraints</label><input type="text" id="goal-constraints" maxlength="200" autocomplete="off" placeholder="Optional" />
-          </div>
-          <p id="goal-error" role="alert"></p>
-          <div class="row">
-            <button type="submit" id="goal-save">Save</button>
-            <button type="button" id="goal-cancel"></button>
-            <button type="button" id="goal-pause"></button>
-            <button type="button" id="goal-archive">Archive</button>
-            <button type="button" id="goal-delete"></button>
-          </div>
-        </form>
         <div class="columns" id="columns"><div class="column" id="column-1">
         <section data-component="weather" aria-labelledby="ahead-title">
           <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
@@ -206,6 +183,35 @@
           <button type="button" id="arrange-done">Done</button>
           <p class="hidden-text" id="arrange-said" aria-live="polite"></p>
         </div>
+      </main>
+      <main id="settings" hidden>
+        <section aria-labelledby="settings-title">
+          <p id="settings-message" class="outlook short" aria-live="polite" hidden></p>
+          <div class="pickers">
+            <button type="button" id="close-settings" class="icon-button" aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#back" /></svg></button>
+            <h1 id="settings-title" tabindex="-1">Settings</h1>
+          </div>
+          <button type="button" id="goal-toggle" class="setting" aria-expanded="false" aria-controls="goal-panel"><span class="setting-name">Cruising goal</span><span class="setting-value" id="goal-line"></span><svg class="action" aria-hidden="true"><use href="#open-row" /></svg></button>
+          <form id="goal-panel" class="setting-panel goal-form" aria-label="Cruising goal" novalidate hidden>
+            <p id="goal-state" hidden></p>
+            <div id="goal-fields">
+              <label for="goal-objective">Goal or region</label><input type="text" id="goal-objective" maxlength="200" autocomplete="off" placeholder="Cruising towards the Ionian" />
+              <label for="goal-period">Preferred period</label><input type="text" id="goal-period" maxlength="80" autocomplete="off" placeholder="Optional" />
+              <label for="goal-preferences">Preferences</label><input type="text" id="goal-preferences" maxlength="200" autocomplete="off" placeholder="Optional" />
+              <label for="goal-constraints">Constraints</label><input type="text" id="goal-constraints" maxlength="200" autocomplete="off" placeholder="Optional" />
+            </div>
+            <p id="goal-error" role="alert"></p>
+            <div class="row">
+              <button type="submit" id="goal-save">Save</button>
+              <button type="button" id="goal-cancel"></button>
+              <button type="button" id="goal-pause"></button>
+              <button type="button" id="goal-archive">Archive</button>
+              <button type="button" id="goal-delete"></button>
+            </div>
+          </form>
+          <button type="button" id="edit-readings" class="setting" aria-expanded="false" aria-controls="readings-panel"><span class="setting-name">Header readings</span><span class="setting-value" id="readings-chosen"></span><svg class="action" aria-hidden="true"><use href="#open-row" /></svg></button>
+          <div id="readings-panel" class="setting-panel" hidden><ul id="reading-choices"></ul></div>
+        </section>
       </main>
       <main id="weather" hidden>
         <section aria-labelledby="weather-title">
