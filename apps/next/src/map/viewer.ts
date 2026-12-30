@@ -1,6 +1,7 @@
 import { Map, Marker, ScaleControl, addProtocol, removeProtocol, setWorkerUrl } from "maplibre-gl";
 import worker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import { cell, extent, openIonian, withCoverage } from "./archive.js";
+import { cell, extent, withCoverage } from "./archive.js";
+import { openShared } from "./shared.js";
 
 const get = (id: string) => document.getElementById(id)!;
 const button = (id: string) => get(id) as HTMLButtonElement;
@@ -27,7 +28,8 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
   map.touchZoomRotate.disableRotation();
   map.keyboard.disableRotation();
   map.addControl(new ScaleControl({ unit: "metric", maxWidth: 100 }), "bottom-left");
-  const file = get("file") as HTMLInputElement;
+  let notice = "";
+  let generation = 0;
   const status = get("status");
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -97,9 +99,9 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
     const { lng, lat } = map.getCenter();
     const within = lng >= extent[0] && lng <= extent[2] && lat >= extent[1] && lat <= extent[3];
     button("ionian").setAttribute("aria-pressed", String(within && zoom >= 5));
-    if (!busy) status.textContent = tile || zoom < 5 ? "" : active
+    if (!busy) status.textContent = notice || (tile || zoom < 5 ? "" : active
       ? within && zoom < 9 ? "Archive extent only. Zoom in for available detail." : "No regional detail at center. Showing the coarse world outline."
-      : zoom >= 5 ? "Coarse outline only. Open the local Ionian base.pmtiles for detail." : "";
+      : "Coarse outline only. Open detail for the Ionian region.");
   }
 
   function detach() {
@@ -111,22 +113,35 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
     map.removeSource("bounds");
     removeProtocol(scheme);
     get("osm").hidden = get("fit").hidden = true;
-    button("open").textContent = "Open local detail";
+    button("open").textContent = "Open detail";
     map.setMaxZoom(6);
     fitWorld();
   }
-  async function load(selected: File) {
+  function unavailable() {
+    if (disposed) return;
+    detach();
+    status.textContent = notice = "Ionian detail unavailable. Showing the coarse world outline.";
+    button("open").textContent = "Retry detail";
+  }
+  async function load() {
+    const current = ++generation;
+    notice = "";
     busy = true;
     button("open").disabled = true;
     status.textContent = "Checking the Ionian archive…";
     try {
-      const archive = await openIonian(selected);
+      const archive = await openShared();
       if (disposed) return;
       addProtocol(scheme, async (request, controller) => {
         const xyz = cell(request.url);
         if (!xyz) return { data:new ArrayBuffer(0) };
-        const tile = await archive.getZxy(...xyz, controller.signal);
-        return { data:withCoverage(tile?.data, xyz[0]) };
+        try {
+          const tile = await archive.getZxy(...xyz, controller.signal);
+          return { data:withCoverage(tile?.data, xyz[0]) };
+        } catch {
+          if (!controller.signal.aborted && active && current === generation) unavailable();
+          return { data:new ArrayBuffer(0) };
+        }
       });
       map.addSource("detail", { type:"vector", tiles:["localmap://ionian/{z}/{x}/{y}"], bounds:extent, minzoom:8, maxzoom:14 });
       map.addLayer({ id:"coverage", type:"fill", source:"detail", "source-layer":"coverage",
@@ -145,8 +160,8 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
       button("open").textContent = "Close detail";
       status.textContent = "";
       fitIonian();
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : "Unable to read the Ionian archive.";
+    } catch {
+      unavailable();
     } finally {
       busy = false;
       button("open").disabled = disposed;
@@ -159,17 +174,13 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
     for (const id of ["open","world","ionian"]) button(id).disabled = false;
     fitWorld();
     describe();
+    void load();
   });
   map.on("idle", () => { describe(); places(); });
   map.on("moveend", describe);
   map.on("webglcontextlost", () => queueMicrotask(failed));
   map.on("error", () => { if (!disposed) queueMicrotask(failed); });
-  button("open").addEventListener("click", () => active ? detach() : file.click(), options);
-  file.addEventListener("change", () => {
-    const choice = file.files?.[0];
-    file.value = "";
-    if (choice && !busy && !active) void load(choice);
-  }, options);
+  button("open").addEventListener("click", () => active ? detach() : void load(), options);
   button("world").addEventListener("click", fitWorld, options);
   button("ionian").addEventListener("click", fitIonian, options);
   button("fit").addEventListener("click", () => map.fitBounds(extent, { duration:0, padding:48 }), options);

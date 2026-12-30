@@ -1,20 +1,17 @@
-import { FileSource, PMTiles, TileType } from "pmtiles";
+import { type PMTiles, TileType } from "pmtiles";
 
 export const extent: [number, number, number, number] = [19.4, 38, 21.3, 39.6];
 export const digest = "8e3c8c3b500fcc4c26a159f22f47657458e7509440ad6d6994882e68478f8639";
-const size = 19_923_106;
+export const size = 19_923_106;
+export const coveragePath = "/map-source/v1/coverage";
+export const bytesPath = "/map-source/v1/ionian/" + digest;
+export const etag = '"' + digest + '"';
+export const sourceDate = "2026-12-09T04:00:00Z";
+export const maxRange = 512 * 1024;
 
-export async function openIonian(file: File) {
-  if (file.size !== size) throw new Error("Choose the Ionian base.pmtiles from 10 Dec 2026.");
-  if (!globalThis.crypto?.subtle) throw new Error("File verification requires the loopback viewer.");
-  const bytes = await file.arrayBuffer();
-  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  if (Array.from(hash, b => b.toString(16).padStart(2, "0")).join("") !== digest)
-    throw new Error("File does not match the verified Ionian archive.");
-  // Read only the checked bytes, even if the original file changes on disk.
-  const archive = new PMTiles(new FileSource(new File([bytes], "ionian.pmtiles")));
+export async function checkHeader(archive: PMTiles) {
   const h = await archive.getHeader();
-  if (h.specVersion !== 3 || h.tileType !== TileType.Mvt || h.maxZoom !== 14 ||
+  if (h.specVersion !== 3 || h.tileType !== TileType.Mvt || h.minZoom !== 0 || h.maxZoom !== 14 ||
       [h.minLon, h.minLat, h.maxLon, h.maxLat].some((v,i) => v !== extent[i]))
     throw new Error("Unsupported archive extent or format.");
   return archive;
