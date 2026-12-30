@@ -75,6 +75,14 @@ export function nextLocalHour(now: number, hour: number, utcOffsetMinutes: numbe
   return today >= now ? today : today + DAY;
 }
 
+/** Whole days, rounded down so that it never promises more time than there is. */
+export function writeDays(soonest: number, latest: number): string {
+  // Rounding in the sums must not turn 3 days into 2.
+  const [from, until] = [soonest, latest].map((days) => Math.floor(days + 1e-6)) as [number, number];
+  if (until === 0) return "less than a day";
+  return from === until ? `${from} ${from === 1 ? "day" : "days"}` : `${from}–${until} days`;
+}
+
 const kWh = (wh: number) => (wh / 1000).toFixed(1);
 /** "2 to 3", or one number when both read the same. */
 const range = (low: string, high: string) => (low === high ? low : `${low}–${high}`);
@@ -169,9 +177,9 @@ function viewWater(evidence: Evidence, inputs: WaterEvidence, litresPerDay: numb
   const soonest = more?.daysToReserve ?? main.daysToReserve;
   const belowNow = main.atOrBelowReserve === true;
   const complete = main.status === "complete";
-  const days = soonest === null || main.daysToReserve === null ? null : range(soonest.toFixed(1), main.daysToReserve.toFixed(1));
-  const summary = belowNow ? "At or below reserve" : days === null ? problem(main.reasons) : `Reserve in ${days} days`;
-  const concern = belowNow ? "Water is at or below your reserve" : days !== null && soonest! * DAY <= rules.waterSoonMs ? `Water reserve reached in ${days} days` : null;
+  const days = soonest === null || main.daysToReserve === null ? null : writeDays(soonest, main.daysToReserve);
+  const summary = belowNow ? "At or below reserve" : days === null ? problem(main.reasons) : `Reserve in ${days}`;
+  const concern = belowNow ? "Water is at or below your reserve" : days !== null && soonest! * DAY <= rules.waterSoonMs ? `Water reserve reached in ${days}` : null;
   const points = (result: typeof main): Point[] => result.arrivals.map((step) => ({ hours: step.elapsedH, level: step.remainingL }));
   return { now: main.currentL, capacity: inputs.tankL, reserve: inputs.reserveL, usual: points(main), worse: more ? points(more) : [], concern, belowNow, summary, complete };
 }

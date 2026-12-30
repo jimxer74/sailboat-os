@@ -10,6 +10,12 @@ export function clock(at: number, utcOffsetMinutes: number): string {
   return `${DAYS[local.getUTCDay()]} ${local.toISOString().slice(11, 16)}`;
 }
 
+/** With the day of the month, for when the same weekday can come twice: Tue 22 06:00. */
+export function dated(at: number, utcOffsetMinutes: number): string {
+  const [day, time] = clock(at, utcOffsetMinutes).split(" ");
+  return `${day} ${new Date(at + utcOffsetMinutes * 60_000).getUTCDate()} ${time}`;
+}
+
 export function duration(ms: number): string {
   if (ms < HOUR) return `${Math.max(0, Math.round(ms / 60_000))} min`;
   return `${Math.round(ms / HOUR)} h`;

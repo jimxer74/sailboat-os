@@ -4,47 +4,46 @@
  * It reads results that are worked out elsewhere, and nothing reads it. Whether it is there, new or opened changes no
  * advice, alarm or warning.
  */
-import type { PassageRow, PassageView } from "./passage.js";
-import { writeArrival, type Arrival, type PassageReserves } from "./passage-reserves.js";
+import { span, summary, writeMotoring, type PassageHour, type PassageView } from "./passage.js";
 
 /** What each start time came to when the crew last had the suggestion open. */
 export type Seen = ReadonlyMap<number, string>;
 export type Suggestion = { text: string; mark: "New" | "Changed" | null; seen: Seen };
 
-const fits = (row: PassageRow): boolean => row.sample.status === "favorable-for-exploration";
-const stock = (arrival: Arrival): string => {
-  if (!writeArrival(arrival).concern) return arrival.usual ? "enough" : "not known";
-  return arrival.belowNow || (arrival.usual && arrival.usual.margin <= 0) ? "short" : "may be short";
-};
+/** Windows move by an hour or two with every forecast. That is no news, but this many hours in a row are. */
+const NEWS_H = 3;
+const NOTHING = "nothing";
 
-/** Days when that is enough to tell them apart: Tue, Wed. Otherwise Mon 09:00, 15:00. */
-function times(rows: readonly PassageRow[], at: (time: number) => string, among = rows): string {
-  const written = rows.map(({ departure }) => at(departure));
-  const days = written.map((time) => time.slice(0, 3));
-  if (among.length > 1 && new Set(among.map(({ departure }) => at(departure).slice(0, 3))).size === among.length) return days.join(", ");
-  return written.map((time, index) => (index > 0 && days[index] === days[index - 1] ? time.slice(4) : time)).join(", ");
-}
+/** Good weather with a tank that is not known is worth saying. Not possible and no forecast are both nothing to suggest. */
+const unsure = (hour: PassageHour): boolean => hour.level === "unknown" && hour.sample.unknown.length === 0;
+const said = (hour: PassageHour): string => (hour.level === "none" || (hour.level === "unknown" && !unsure(hour)) ? NOTHING : summary(hour));
+/** The best that a day has. */
+const best = (hours: readonly string[]): string => ["good", "catch", "unknown"].find((level) => hours.some((hour) => hour.startsWith(level))) ?? NOTHING;
 
 /**
- * Null when there is nothing to suggest. Something that does not fit is said only to a crew that had looked at it,
- * until they have seen that too. A start time that has passed is not a change.
+ * Null when there is nothing to suggest. That there is no window any more is said only to a crew that had looked at
+ * one, until they have seen that too. A start time that has passed is not a change, and nor is a new day at the end.
  */
-export function suggestPassage(view: PassageView, reserves: ReadonlyMap<PassageRow, PassageReserves | null>, at: (time: number) => string, seen: Seen | null, open: boolean): Suggestion | null {
-  const stocks = (row: PassageRow) => { const left = reserves.get(row); return left ? { water: stock(left.water), fuel: stock(left.fuel) } : null; };
-  const now = new Map(view.rows.map((row) => { const left = stocks(row); return [row.departure, fits(row) ? `fits ${left?.water} ${left?.fuel}` : "does not fit"]; }));
-  const changed = seen !== null && [...now].some(([departure, result]) => seen.get(departure) !== result);
-  if (!view.status.fits && !open && !changed) return null;
-
-  const fitting = view.rows.filter(fits);
-  const notes = (["water", "fuel"] as const).flatMap((name) => {
-    const found = fitting.map((row) => ({ row, state: stocks(row)?.[name] ?? "enough" }));
-    // The worst is said, and for which start times when it is not the same for all.
-    const worst = (["short", "may be short", "not known"] as const).find((state) => found.some((entry) => entry.state === state));
-    if (!worst) return [];
-    const rows = found.filter(({ state }) => state === worst).map(({ row }) => row);
-    return [`${name} ${worst}${rows.length === fitting.length ? "" : ` ${times(rows, at, fitting)}`}`];
+export function suggestPassage(view: PassageView, at: (time: number) => string, seen: Seen | null, open: boolean): Suggestion | null {
+  const hours = view.periods.flatMap((period) => period.hours);
+  const changed = seen !== null && view.days.slice(0, -1).some((start, day) => {
+    const both = hours.filter(({ departure }) => departure >= start && departure < view.days[day + 1]! && seen.has(departure)).map((hour) => ({ was: seen.get(hour.departure)!, is: said(hour) }));
+    let run = 0;
+    const moved = both.some(({ was, is }) => (run = was === is ? 0 : run + 1) >= NEWS_H);
+    return moved || best(both.map(({ was }) => was)) !== best(both.map(({ is }) => is));
   });
-  const fitted = seen !== null && [...seen.values()].some((result) => result !== "does not fit");
-  const status = view.status.fits ? `weather fits ${times(fitting, at)}` : view.status.text === "Weather does not fit" && fitted && changed ? "weather no longer fits" : `${view.status.text[0]!.toLowerCase()}${view.status.text.slice(1)}`;
-  return { text: [view.name, status, ...notes].join(" · "), mark: open ? null : seen === null ? "New" : changed ? "Changed" : null, seen: now };
+  const unsettled = view.periods.find((period) => unsure(period.hours[0]!));
+  if (!view.best && !unsettled && !open && !changed) return null;
+  // Every time that was possible is over a limit now. That is known, whatever is not known about other times.
+  const had = hours.filter(({ departure }) => { const was = seen?.get(departure); return was !== undefined && was !== NOTHING; });
+  const closed = had.length > 0 && had.every(({ level }) => level === "none");
+  const words = view.best
+    ? [`${view.best.best.level === "good" ? "best" : "possible"} ${span(view.best.core.from, view.best.core.until, at)}`, ...writeMotoring(view.best.best), ...view.best.best.catches.map(({ short }) => short)]
+    : unsettled ? [`weather ${unsettled.hours[0]!.catches.length ? "possible" : "fits"} ${span(unsettled.from, unsettled.until, at)}`, ...unsettled.hours[0]!.catches.map(({ short }) => short), ...unsettled.hours[0]!.missing.map((text) => text.toLowerCase())]
+    : [closed ? "no longer possible" : view.problem!.toLowerCase()];
+  return {
+    text: [view.name, ...words].join(" · "),
+    mark: open ? null : seen === null ? "New" : changed ? "Changed" : null,
+    seen: new Map(hours.map((hour) => [hour.departure, said(hour)] as const)),
+  };
 }

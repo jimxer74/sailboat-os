@@ -3,7 +3,7 @@
   "version": 1,
   "id": "passage-reserves",
   "title": "Passage idea with water and fuel",
-  "description": "Calm at anchor, with an idea for a passage east. The weather fits on Tuesday and on Wednesday, but waiting until Wednesday uses more water, and fuel is short if the engine has to run for longer.",
+  "description": "Calm at anchor, with an idea for a passage east. The weather is good on Tuesday and until midday on Wednesday, but waiting until Wednesday uses more water, and fuel is short if the engine has to run for longer.",
   "author": "SailboatOS",
   "fictional": true,
   "assumptions": [
@@ -4746,11 +4746,6 @@
           "maxWaveM": 1,
           "minPeriodS": 5
         },
-        "departures": [
-          "2027-06-14T06:00Z",
-          "2027-06-15T06:00Z",
-          "2027-06-16T06:00Z"
-        ],
         "supplies": {
           "expiresAt": "2027-06-17T21:00Z",
           "water": {

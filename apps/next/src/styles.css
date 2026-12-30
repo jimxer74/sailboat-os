@@ -274,18 +274,38 @@ ul { padding-left: 1.2rem; }
 .suggestion[aria-expanded="true"] .more { transform: rotate(180deg); }
 #passage .component { border-top: 0; }
 
-/* A passage idea: one line for each start time, on a common time scale. */
-/* The status is longer here, so the heading takes the room it needs and the name follows below it. */
+/* A passage idea: the days ahead in one line, with a block for each time when the yacht could leave. */
 #passage .component { display: flex; flex-direction: column; background: var(--sea); }
 #passage .component-head { position: static; order: -1; min-height: 44px; align-content: flex-start; padding: 0.4rem 0 0 0.6rem; }
 #passage .resource { padding-top: 0; }
-#passage-rows { list-style: none; padding: 0; margin: 0.3rem 0 0; display: grid; gap: 0.5rem; font-variant-numeric: tabular-nums; }
-#passage-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
-.legs-bar { position: relative; height: 0.8rem; margin: 0.15rem 0; background: var(--raised); border: 1px solid var(--line); }
-.legs-bar span { position: absolute; top: 0; bottom: 0; background: var(--soft); }
-.legs-bar [data-state="outside"] { background: var(--warning); }
-.legs-bar [data-state="unknown"] { background: none; border: 1.5px dashed var(--soft); }
-.legs-reason { font-size: 0.875rem; }
+.timeline { position: relative; height: 5.1rem; margin-top: 0.2rem; }
+#passage-scale { position: absolute; inset: 0 0 0.7rem; font-size: 0.8125rem; line-height: 1.2; color: var(--soft); }
+#passage-scale span { position: absolute; top: 0; bottom: 0; padding-left: 0.2rem; border-left: 1px solid var(--line); white-space: nowrap; }
+#passage-scale span:empty { top: 1.25rem; }
+#passage-periods { position: absolute; inset: 1.4rem 0 0.95rem; }
+.period { position: absolute; top: 0; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
+.period[aria-pressed="true"] { background: none; color: var(--ink); }
+/* A short block is drawn small and can still be pressed. Where two are close, what is seen comes first. */
+.period[data-kind="window"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: max(100%, 44px); transform: translateX(-50%); }
+.block { position: absolute; inset: 6px 2px; overflow: hidden; border-radius: 4px; }
+[data-kind="window"] .block { z-index: 2; min-width: 6px; background: var(--raised); box-shadow: 0 0 0 1px var(--soft); }
+[data-kind="unknown"] .block { min-width: 5px; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
+.period[aria-pressed="true"] .block { box-shadow: 0 0 0 2px var(--ink); }
+/* A line between the parts, because green and amber can be equally bright. */
+.block span { position: absolute; top: 0; bottom: 0; }
+.block span + span { border-left: 2px solid var(--raised); }
+.block [data-level="good"] { background: var(--active); }
+.block [data-level="catch"] { background: var(--warning); }
+#passage-way { position: absolute; bottom: 0.45rem; min-width: 4px; height: 2px; background: var(--ink); }
+#passage-way::after { content: ""; position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+#passage-way[data-beyond="true"]::after { display: none; }
+#passage-chosen { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; font-variant-numeric: tabular-nums; }
+#passage-chosen li { border-left: 5px solid var(--line); padding-left: 0.6rem; }
+#passage-chosen [data-level="good"] { border-color: var(--active); }
+#passage-chosen [data-level="catch"] { border-color: var(--warning); }
+.leave { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
+.aside { margin-top: 0.4rem; font-size: 0.875rem; color: var(--soft); }
+.catch { font-size: 0.875rem; }
 .stocks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; font-size: 0.875rem; }
 .stock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; }
 .stock[data-concern="true"] { background: var(--warning); color: #1c2124; padding: 0 0.35rem; }
