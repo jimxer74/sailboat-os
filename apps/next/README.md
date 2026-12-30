@@ -25,7 +25,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Buttons and icons, not menus,** for choices the crew makes.
-- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
+- **Three icons open everything else,** at the right of the part they belong to, or at the top right on a map. On a map the panel lies over its right side. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay in the Simulation controls box.** Only the SIM tag is outside it.
 

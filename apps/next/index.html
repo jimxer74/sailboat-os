@@ -78,22 +78,23 @@
         </section>
         <section id="anchor" aria-labelledby="anchor-title">
           <div class="anchor-frame" id="anchor-frame">
-            <div class="anchor-head"><h2 id="anchor-title">Anchor alarm</h2><p id="anchor-status"></p></div>
             <div id="anchor-scene"></div>
-          </div>
-          <div class="info-row"><button type="button" id="anchor-toggle" class="icon-button" aria-expanded="false" aria-controls="anchor-panel" aria-label="Manage the anchor alarm" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button></div>
-          <div id="anchor-panel" class="manage" role="group" aria-label="Anchor alarm" hidden>
-            <div class="row">
-              <button type="button" id="anchor-power"></button>
-              <button type="button" id="anchor-pause"></button>
-              <button type="button" id="anchor-here">Anchor here</button>
-            </div>
-            <div class="row" role="group" aria-label="Radius">
-              <span>Radius</span>
-              <button type="button" id="radius-less" aria-label="Smaller radius">−</button>
-              <output id="radius" aria-live="polite"></output>
-              <button type="button" id="radius-more" aria-label="Larger radius">+</button>
-              <button type="button" id="radius-auto" title="Reach of the rode at the measured depth">Auto</button>
+            <div class="anchor-head"><h2 id="anchor-title">Anchor alarm</h2><p id="anchor-status"></p></div>
+            <button type="button" id="anchor-toggle" class="icon-button" aria-expanded="false" aria-controls="anchor-panel" aria-label="Manage the anchor alarm" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+            <div id="anchor-panel" class="manage" role="group" aria-label="Anchor alarm" hidden>
+              <div class="pair">
+                <button type="button" id="anchor-power"></button>
+                <button type="button" id="anchor-pause"></button>
+              </div>
+              <div class="radius" role="group" aria-label="Radius">
+                <button type="button" id="radius-less" aria-label="Smaller radius">−</button>
+                <output id="radius" aria-live="polite"></output>
+                <button type="button" id="radius-more" aria-label="Larger radius">+</button>
+              </div>
+              <div class="pair last">
+                <button type="button" id="radius-auto" title="Radius from the rode and the measured depth">Auto</button>
+                <button type="button" id="anchor-here">Anchor here</button>
+              </div>
             </div>
           </div>
         </section>

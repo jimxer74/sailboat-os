@@ -124,11 +124,15 @@ ul { padding-left: 1.2rem; }
 .deck { stroke: var(--sea); stroke-width: 1.2; }
 .info-row { display: flex; justify-content: flex-end; }
 .days + .info-row { margin-top: -0.35rem; }
-.manage { display: grid; gap: 0.5rem; margin-top: 0.5rem; }
-.manage .row { align-items: center; }
-.manage button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 44px; }
+/* Settings lie over the right part of the map. The map moves aside, so the boat and ring stay in view. */
+.manage { --pane: min(15rem, 53%); position: absolute; inset: 0 0 0 auto; width: var(--pane); display: grid; align-content: start; gap: 4px; padding: 48px 6px 0; background: color-mix(in srgb, var(--paper) 78%, transparent); border-left: 1px solid var(--line); }
+.manage button { display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem; min-width: 44px; padding: 0.2rem; font-size: 0.875rem; }
 .manage [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-.manage output { min-width: 3.5rem; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pair.last { grid-template-columns: auto 1fr; }
+.pair.last [hidden] + button { grid-column: 1 / -1; }
+.radius { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; }
+.manage output { text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
 .action { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .level { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #remarks, #rules-panel { display: grid; gap: 0.5rem; max-width: 62ch; }
@@ -146,18 +150,22 @@ ul { padding-left: 1.2rem; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; border: 1px solid var(--soft); }
 /* The anchor circle, in the same greys as the day cards. */
 #anchor-scene .scene { aspect-ratio: 3 / 2; }
-.anchor-frame { border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
-.anchor-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.6rem; background: var(--raised); }
-#anchor-status { padding: 0.1rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
-[data-state="inside"] > .anchor-head #anchor-status { background: var(--active); color: var(--on-strong); }
-.anchor-frame[data-state="outside"] { border-color: var(--alert); }
-[data-state="outside"] > .anchor-head { background: var(--alert); color: var(--on-strong); }
-[data-state="paused"] > .anchor-head { background: var(--wash); color: var(--soft); }
-[data-state="no-position"] > .anchor-head #anchor-status { background: var(--warning); color: #1c2124; }
-[data-state="not-set"] > .anchor-head { color: var(--soft); }
+/* Sea and land run on under the heading and the gear, but boats are only drawn below them. */
+#anchor-scene { padding-top: 44px; }
+#anchor-scene .scene { overflow: visible; }
+.anchor-frame { position: relative; border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.anchor-frame:has(#anchor-panel:not([hidden])) .scene { transform: translateX(calc(min(15rem, 53%) / -2)); }
+.anchor-frame:has(#anchor-panel:not([hidden])) .anchor-head { max-width: calc(100% - min(15rem, 53%) - 0.6rem); }
+#anchor-toggle { position: absolute; top: 0; right: 0; z-index: 1; }
+.anchor-head { position: absolute; top: 0.4rem; left: 0.6rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; pointer-events: none; }
+#anchor-title { text-shadow: 0 0 3px var(--sea), 0 0 3px var(--sea); }
+#anchor-status { padding: 0 0.45rem; font-size: 0.875rem; font-weight: 600; background: var(--soft); color: var(--paper); }
+[data-state="inside"] #anchor-status { background: var(--active); color: var(--on-strong); }
+[data-state="outside"] #anchor-status { background: var(--alert); color: var(--on-strong); }
+[data-state="no-position"] #anchor-status { background: var(--warning); color: #1c2124; }
 .circle { fill: none; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
-.circle[data-state="inside"] { stroke: var(--active); stroke-width: 2; stroke-dasharray: none; }
-.circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.5; stroke-dasharray: none; }
+.circle[data-state="inside"] { stroke: var(--active); stroke-width: 1.8; }
+.circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.2; }
 .circle[data-state="paused"] { stroke: var(--soft); opacity: 0.6; }
 .rode { fill: none; stroke: var(--soft); stroke-width: 0.8; }
 .anchor { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-linecap: round; }
@@ -220,4 +228,11 @@ footer { max-width: 68rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
 @media (max-width: 30rem) {
   .day.mapped .name { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 0.35rem; }
   .day.mapped .name > span:not(.high) { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+}
+
+@media (max-width: 40rem) {
+  .manage .action { display: none; }
+}
+@media (max-width: 30rem) {
+  .anchor-frame:has(#anchor-panel:not([hidden])) .scene { transform: translateX(calc(min(15rem, 53%) / -2)) scale(0.8); }
 }

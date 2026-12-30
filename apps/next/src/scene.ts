@@ -116,7 +116,7 @@ export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | 
   };
   const drawn = ([east, north]: Place): [x: number, y: number] => [east * scale, -north * scale];
   const spot = (place: Place) => drawn(place).map((value) => value.toFixed(1)).join(" ");
-  add(svg, "rect", { class: "water", x: -150, y: -100, width: 300, height: 200 });
+  add(svg, "rect", { class: "water", x: -300, y: -200, width: 600, height: 400 });
   for (const outline of map?.land ?? []) add(svg, "path", { class: "land", d: `M${outline.map(spot).join("L")}Z` });
   const away = view.boat ? Math.hypot(...view.boat) : 0;
   // Unit vector on the map from the anchor to the yacht.
@@ -150,6 +150,6 @@ export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | 
   }
   // A lost signal must not look like an empty anchorage.
   const lost = [...(view.boat ? [] : ["GPS --"]), ...(view.neighbours.length ? [] : ["AIS --"])];
-  if (lost.length) write(svg, lost.join("  "), -142, -86, "metric lost");
+  if (lost.length) write(svg, lost.join("  "), -142, 92, "metric lost");
   return svg;
 }
