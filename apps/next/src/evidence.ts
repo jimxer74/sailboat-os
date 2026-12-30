@@ -1,4 +1,4 @@
-import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, Intention, PhysicalContext, Sector, SourceKind, WaterInputs } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, Intention, PhysicalContext, Sector, SourceKind, WaterInputs } from "./scenario.js";
 import type { ElectricalEvidence } from "./telemetry/index.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
@@ -31,6 +31,9 @@ export type SourceReading = { name: string; kind: SourceKind; measured: boolean;
 /** What was entered, and the last tank reading in litres. */
 export type WaterEvidence = WaterInputs & { level: InstrumentReading | null };
 
+/** What was entered, and the crew's last report of the usable fuel. */
+export type FuelEvidence = Omit<FuelInputs, "reports"> & { report: FuelReport | null };
+
 /**
  * Everything the yacht and crew could know at one moment, and the only input to the advice logic.
  * It carries no scenario name, no true weather and nothing that has not happened yet.
@@ -60,5 +63,5 @@ export type Evidence = {
   /** Every forecast received so far. */
   forecasts: Forecast[];
   /** Null when nothing is known about them. */
-  resources: { energy: EnergyEvidence | null; water: WaterEvidence | null };
+  resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };

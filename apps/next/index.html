@@ -31,6 +31,7 @@
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
       <symbol id="battery" viewBox="0 0 24 24"><path d="M3 8h15v9H3zM21 11v3M6.5 11v3M10 11v3" /></symbol>
       <symbol id="water" viewBox="0 0 24 24"><path d="M12 3c3.6 4.6 5.8 7.6 5.8 11a5.8 5.8 0 0 1-11.6 0C6.2 10.6 8.4 7.6 12 3z" /></symbol>
+      <symbol id="fuel-icon" viewBox="0 0 24 24"><path d="M5 21V5a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v16M3 21h13M8 7h3v4H8zM14 11h2a1.5 1.5 0 0 1 1.5 1.5V17a1.6 1.6 0 0 0 3.2 0V8.5l-3.2-3" /></symbol>
       <symbol id="source-solar" viewBox="0 0 24 24"><path d="M5 5h14l2.5 14h-19zM12 5v14M3.8 12h16.4" /></symbol>
       <symbol id="source-wind-generator" viewBox="0 0 24 24"><circle cx="12" cy="9" r="1.5" /><path d="M12 10.500V21M12 7.500V2M13.3 9.800l4.8 2.800M10.7 9.800l-4.8 2.8" /></symbol>
       <symbol id="source-engine" viewBox="0 0 24 24"><path d="M7 9h9l3 3h2v5h-2l-2 2H7l-2-2H3v-6h2zM9 9V6M13 9V6M8 6h6" /></symbol>
@@ -149,6 +150,32 @@
             </div>
           </div>
           <div id="water-info" class="note info" hidden><ul id="water-notes"></ul></div>
+        </section>
+        <section id="fuel" data-component="fuel" aria-labelledby="fuel-title">
+          <div class="component" id="fuel-frame">
+            <div class="component-picture resource">
+              <div class="lane-line">
+                <svg class="action" aria-hidden="true"><use href="#fuel-icon" /></svg>
+                <strong id="fuel-level"></strong>
+                <p id="fuel-summary" class="lane-summary"></p>
+              </div>
+              <div id="fuel-trend"></div>
+              <p id="fuel-basis" class="read-at"></p>
+            </div>
+            <div class="component-head"><h2 id="fuel-title">Fuel</h2><p id="fuel-status" class="status"></p></div>
+            <button type="button" id="fuel-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="fuel-info" aria-label="Information about fuel" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
+            <button type="button" id="fuel-toggle" class="icon-button" aria-expanded="false" aria-controls="fuel-panel" aria-label="Try running the engine" title="What if"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+            <div id="fuel-panel" class="pane" role="group" aria-label="What if" hidden>
+              <p class="pane-label">Engine hours</p>
+              <div class="radius" role="group" aria-label="Engine hours">
+                <button type="button" id="fuel-less" aria-label="Fewer engine hours">−</button>
+                <output id="fuel-hours" aria-live="polite"></output>
+                <button type="button" id="fuel-more" aria-label="More engine hours">+</button>
+              </div>
+              <div id="fuel-after"></div>
+            </div>
+          </div>
+          <div id="fuel-info" class="note info" hidden><ul id="fuel-notes"></ul></div>
         </section>
         </div><div class="column" id="column-2" hidden></div></div>
         <section class="unknowns" id="unknowns" aria-labelledby="unknowns-title">

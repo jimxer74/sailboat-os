@@ -390,10 +390,10 @@ test("energy and water stand on their own, wherever they are placed", () => {
   assert.deepEqual([app.text("energy-status"), app.text("water-status"), app.text("water-level")], ["Incomplete", "Incomplete", "--"]);
   assert.match(app.text("energy-charge"), /kWh$/, "missing water does not hide the battery");
   const names = () => [...app.get("front").querySelectorAll<HTMLElement>("[data-component]")].map((part) => part.dataset.component);
-  assert.deepEqual(names(), ["weather", "anchor-alarm", "energy", "water"]);
+  assert.deepEqual(names(), ["weather", "anchor-alarm", "energy", "water", "fuel"]);
   app.get("front").prepend(app.get("water-tank"));
   app.fire("scenario", "change", { value: "0" });
-  assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "energy"]);
+  assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "energy", "fuel"]);
   assert.deepEqual([app.text("water-level"), app.text("water-status"), app.text("energy-status")], ["360 L", "Low ahead", "Above reserve"]);
   app.fire("water-toggle", "click");
   app.fire("water-more", "click");

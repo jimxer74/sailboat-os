@@ -12,20 +12,20 @@ const text = (arrangement: Arrangement | null) => arrangement && arrangement.map
 
 test("anything saved still gives every part exactly once", () => {
   for (const saved of [null, 3, "x", {}, [], [[]], [null, null], [["gone"], ["gone"]], [[{}], 4]]) assert.equal(text(repair(saved)), text(DEFAULT), JSON.stringify(saved));
-  assert.equal(text(repair([["water", "water", "gone"], ["weather", "water", "energy", "anchor-alarm"]])), "water | weather energy anchor-alarm");
+  assert.equal(text(repair([["water", "water", "gone"], ["weather", "water", "energy", "anchor-alarm"]])), "water fuel | weather energy anchor-alarm");
   assert.equal(text(repair([[], [...COMPONENTS]])), text(DEFAULT), "one column is always the first");
 });
 
 test("a part that a saved layout does not know goes after the one it follows by default", () => {
-  assert.equal(text(repair([["energy", "weather"], ["anchor-alarm"]])), "energy water weather | anchor-alarm");
-  assert.equal(text(repair([["water"], ["energy", "anchor-alarm"]])), "weather water | energy anchor-alarm");
+  assert.equal(text(repair([["energy", "weather"], ["anchor-alarm"]])), "energy water fuel weather | anchor-alarm");
+  assert.equal(text(repair([["water"], ["energy", "anchor-alarm"]])), "weather water fuel | energy anchor-alarm");
 });
 
 test("each context has its own layout, and damaged storage gives the defaults", () => {
   for (const raw of [null, "", "{", "null", "[]", "7", '{"at-anchor":"x","elsewhere":[["water"],[]]}']) assert.deepEqual(parseLayouts(raw), {}, String(raw));
   const saved = parseLayouts('{"at-anchor":[["energy"],["water","anchor-alarm","weather"]],"moored":[["water","weather","anchor-alarm","energy"],[]]}');
-  assert.equal(text(saved["at-anchor"]!), "energy | water anchor-alarm weather");
-  assert.equal(text(saved.moored!), "water weather anchor-alarm energy | ");
+  assert.equal(text(saved["at-anchor"]!), "energy | water fuel anchor-alarm weather");
+  assert.equal(text(saved.moored!), "water fuel weather anchor-alarm energy | ");
   assert.equal(saved.underway, undefined);
 });
 
@@ -47,15 +47,15 @@ test("on a narrow screen up and down run through both columns", () => {
   assert.equal(go("anchor-alarm", "down"), "weather | anchor-alarm energy water");
   assert.equal(go("water", "down"), null);
   assert.equal(go("water", "right"), null);
-  assert.equal(go("water", "down", DEFAULT), null, "no second column is made where none is seen");
+  assert.equal(go("fuel", "down", DEFAULT), null, "no second column is made where none is seen");
 });
 
 test("parts that are not shown are stepped over and stay in the layout", () => {
   const shown = new Set<ComponentId>(["weather", "water"]);
-  assert.equal(text(move(DEFAULT, "water", "up", shown, false)), "water weather anchor-alarm energy | ");
+  assert.equal(text(move(DEFAULT, "water", "up", shown, false)), "water weather anchor-alarm energy fuel | ");
   assert.equal(move(DEFAULT, "weather", "up", shown, false), null);
   assert.equal(move(DEFAULT, "energy", "up", shown, false), null);
-  assert.equal(text(put(DEFAULT, "energy", 1, null)), "weather anchor-alarm water | energy");
+  assert.equal(text(put(DEFAULT, "energy", 1, null)), "weather anchor-alarm water fuel | energy");
   assert.equal(put(DEFAULT, "energy", 0, "energy"), DEFAULT);
 });
 
@@ -98,7 +98,7 @@ function openApp(wide: boolean) {
 test("the page starts with the recommended order and nothing to move it by", () => {
   withApp(({ open, kept }) => {
     const app = open();
-    assert.equal(app.order(), "weather anchor-alarm energy water | ");
+    assert.equal(app.order(), "weather anchor-alarm energy water fuel | ");
     assert.equal(app.get("arrange-bar").hidden, true);
     assert.ok([...app.document.querySelectorAll<HTMLElement>(".strip")].every((strip) => strip.hidden));
     assert.equal(kept.has("sailboat-next-layout"), false);
@@ -111,26 +111,26 @@ test("an arrangement is remembered for its context, and the default can be resto
     app.click("arrange");
     app.go("water", "up");
     app.go("water", "up");
-    assert.equal(app.order(), "weather water anchor-alarm energy | ");
-    assert.equal(app.get("arrange-said").textContent, "Fresh water, 2 of 4");
+    assert.equal(app.order(), "weather water anchor-alarm energy fuel | ");
+    assert.equal(app.get("arrange-said").textContent, "Fresh water, 2 of 5");
     app.click("context-button-moored");
-    assert.equal(app.order(), "weather anchor-alarm energy water | ", "moored starts with its own default");
+    assert.equal(app.order(), "weather anchor-alarm energy water fuel | ", "moored starts with its own default");
     app.go("energy", "up");
     app.go("energy", "up");
-    assert.equal(app.order(), "energy weather anchor-alarm water | ");
+    assert.equal(app.order(), "energy weather anchor-alarm water fuel | ");
     app.click("context-button-at-anchor");
-    assert.equal(app.order(), "weather water anchor-alarm energy | ");
+    assert.equal(app.order(), "weather water anchor-alarm energy fuel | ");
     app.click("anchor-power");
     app.click("context-button-departure");
     assert.deepEqual([app.get("arrange").hidden, app.get("arrange-bar").hidden], [true, true], "one part cannot be arranged");
     app.click("context-button-moored");
-    assert.equal(app.order(), "energy weather anchor-alarm water | ");
+    assert.equal(app.order(), "energy weather anchor-alarm water fuel | ");
     const again = open();
-    assert.equal(again.order(), "weather water anchor-alarm energy | ");
+    assert.equal(again.order(), "weather water anchor-alarm energy fuel | ");
     again.click("arrange");
     again.click("arrange-reset");
-    assert.equal(again.order(), "weather anchor-alarm energy water | ");
-    assert.equal(kept.get("sailboat-next-layout"), '{"moored":[["energy","weather","anchor-alarm","water"],[]]}', "only this context is restored");
+    assert.equal(again.order(), "weather anchor-alarm energy water fuel | ");
+    assert.equal(kept.get("sailboat-next-layout"), '{"moored":[["energy","weather","anchor-alarm","water","fuel"],[]]}', "only this context is restored");
   });
 });
 
@@ -153,7 +153,7 @@ test("moving a part keeps the same element, what is open in it, and every settin
     app.go("anchor-alarm", "right");
     app.go("water", "right");
     app.go("water", "up");
-    assert.equal(app.order(), "weather energy | water anchor-alarm");
+    assert.equal(app.order(), "weather energy fuel | water anchor-alarm");
     assert.equal(app.get("anchor"), anchor);
     assert.deepEqual([app.get("anchor-panel").hidden, app.get("water-panel").hidden], [false, false]);
     assert.equal(state(), before);
@@ -191,9 +191,9 @@ test("a column whose parts are all hidden takes no room", () => {
     const app = open();
     app.click("context-button-moored");
     app.click("arrange");
-    for (const id of ["weather", "energy", "water"] as const) app.go(id, "right");
+    for (const id of ["weather", "energy", "water", "fuel"] as const) app.go(id, "right");
     app.click("arrange-done");
-    assert.equal(app.order(), "anchor-alarm | water energy weather");
+    assert.equal(app.order(), "anchor-alarm | fuel water energy weather");
     assert.deepEqual([app.get("anchor").hidden, app.get("column-1").hidden, app.get("column-2").hidden, app.get("columns").dataset.split], [true, true, false, "false"]);
   }, true);
 });

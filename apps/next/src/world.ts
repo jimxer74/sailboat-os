@@ -1,5 +1,5 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
-import type { Evidence, InstrumentReading, Watch, WindReading } from "./evidence.js";
+import type { Evidence, InstrumentReading, Watch, WindReading, FuelEvidence } from "./evidence.js";
 import { chargeAt, litresAt, wattsAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 import { demoAt } from "./telemetry/demo.js";
 
@@ -164,6 +164,13 @@ function readEnergy(scenario: Scenario, now: number): Evidence["resources"]["ene
 }
 
 /** The simulated tank gauge. What is really used stays hidden, as with the wind. */
+/** Only reports already made count, so a later refill or correction is never known early. */
+function readFuel(scenario: Scenario, now: number): FuelEvidence | null {
+  if (!scenario.fuel) return null;
+  const { reports, ...entered } = scenario.fuel;
+  return { ...entered, report: reports.filter(({ at }) => at <= now).at(-1) ?? null };
+}
+
 function readWater(scenario: Scenario, now: number): Evidence["resources"]["water"] {
   if (!scenario.water) return null;
   const { truth: _, ...inputs } = scenario.water;
@@ -212,6 +219,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     resources: {
       energy,
       water: readWater(scenario, now),
+      fuel: readFuel(scenario, now),
     },
   };
 }

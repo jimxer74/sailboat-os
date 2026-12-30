@@ -87,6 +87,21 @@ export type EnergyInputs = {
   sources: ChargingSource[] | null;
 };
 export type WaterInputs = { enteredAt: number; expiresAt: number; tankL: number | null; reserveL: number | null; usualLPerDay: number | null; higherLPerDay: number | null };
+/** What the crew found in the tank, and until when they trust it. */
+export type FuelReport = { at: number; expiresAt: number; litres: number };
+/** Usable fuel only. Null means not entered, which is never the same as zero. */
+export type FuelInputs = {
+  enteredAt: number;
+  expiresAt: number;
+  capacityL: number | null;
+  reserveL: number | null;
+  /** Burn at one stated way of running the engine. */
+  engine: { operatingPoint: string; usualLPerH: number | null; higherLPerH: number | null } | null;
+  /** Other diesel use while the engine runs, such as a heater. */
+  otherLPerH: number | null;
+  /** In order of time. A refill counts from the report made after it. */
+  reports: FuelReport[];
+};
 /** What is really in the tank and really used. Only the simulated gauge reads it. */
 export type WaterTruth = { startL: number; use: { at: number; litresPerDay: number }[] };
 
@@ -139,6 +154,7 @@ export type Scenario = {
   /** Null when the file says nothing about them. They are then unknown. */
   energy: EnergyInputs | null;
   water: (WaterInputs & { truth: WaterTruth }) | null;
+  fuel: FuelInputs | null;
 };
 
 export type ParseResult = { ok: true; scenario: Scenario } | { ok: false; errors: string[] };
@@ -415,9 +431,10 @@ export function parseScenario(text: string): ParseResult {
   for (const model of models) r.ascending(forecasts.filter((forecast) => forecast.model === model).map((forecast) => forecast.issuedAt), `forecasts from ${model}, issuedAt`);
 
   // Optional, so files from before resources were added still run.
-  const resources = root.resources === undefined ? {} : r.object(root.resources, "resources", ["energy", "water"]);
+  const resources = root.resources === undefined ? {} : r.object(root.resources, "resources", ["energy", "water", "fuel"]);
   const energy = resources.energy === undefined || resources.energy === null ? null : readEnergy(r, resources.energy, start, end);
   const water = resources.water === undefined || resources.water === null ? null : readWater(r, resources.water, start);
+  const fuel = resources.fuel === undefined || resources.fuel === null ? null : readFuel(r, resources.fuel, start);
   if (water && !r.errors.length && litresAt({ start, water }, end) < 0) r.fail("resources.water.use", "would take more than the tank holds");
 
   if (energy?.sources?.every((source) => source.watts) && !r.errors.length) {
@@ -459,6 +476,7 @@ export function parseScenario(text: string): ParseResult {
     forecasts,
     energy,
     water,
+    fuel,
   };
   return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };
 }
@@ -541,6 +559,35 @@ function readEnergy(r: Reader, value: unknown, start: number, end: number): Ener
   });
   r.ascending(forecasts.map((forecast) => forecast.issuedAt), `${path}.forecasts, issuedAt`);
   return { ...readValidity(r, fields, path), ...(predictive ? { solarArray } : {}), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources: fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end) };
+}
+
+function readFuel(r: Reader, value: unknown, start: number): FuelInputs {
+  const path = "resources.fuel";
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "capacityL", "reserveL", "engine", "otherLPerH", "reports"]);
+  const validity = readValidity(r, fields, path);
+  if (validity.enteredAt > start) r.fail(`${path}.enteredAt`, "must not be after the start");
+  const capacityL = r.optionalNumber(fields.capacityL, `${path}.capacityL`, 1, MAX_LITRES);
+  const reserveL = r.optionalNumber(fields.reserveL, `${path}.reserveL`, 0, MAX_LITRES);
+  if (capacityL !== null && reserveL !== null && reserveL > capacityL) r.fail(`${path}.reserveL`, "must not be above capacityL");
+  let engine: FuelInputs["engine"] = null;
+  if (fields.engine !== null) {
+    const at = `${path}.engine`;
+    const values = r.object(fields.engine, at, ["operatingPoint", "usualLPerH", "higherLPerH"]);
+    // An engine that runs burns something, so zero is refused.
+    const usualLPerH = r.optionalNumber(values.usualLPerH, `${at}.usualLPerH`, 0.1, 500);
+    const higherLPerH = r.optionalNumber(values.higherLPerH, `${at}.higherLPerH`, 0.1, 500);
+    if (usualLPerH !== null && higherLPerH !== null && higherLPerH < usualLPerH) r.fail(`${at}.higherLPerH`, "must not be below usualLPerH");
+    engine = { operatingPoint: r.text(values.operatingPoint, `${at}.operatingPoint`, 60), usualLPerH, higherLPerH };
+  }
+  const reports = r.list(fields.reports, `${path}.reports`, 0, 50).map((entry, index): FuelReport => {
+    const at = `${path}.reports[${index}]`;
+    const values = r.object(entry, at, ["at", "expiresAt", "litres"]);
+    const report = { at: r.time(values.at, `${at}.at`), expiresAt: r.time(values.expiresAt, `${at}.expiresAt`), litres: r.number(values.litres, `${at}.litres`, 0, capacityL ?? MAX_LITRES) };
+    if (report.expiresAt <= report.at) r.fail(`${at}.expiresAt`, "must be after at");
+    return report;
+  });
+  r.ascending(reports.map(({ at }) => at), `${path}.reports`);
+  return { ...validity, capacityL, reserveL, engine, otherLPerH: r.optionalNumber(fields.otherLPerH, `${path}.otherLPerH`, 0, 100), reports };
 }
 
 function readWater(r: Reader, value: unknown, start: number): WaterInputs & { truth: WaterTruth } {

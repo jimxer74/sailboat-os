@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { parseScenario, type Scenario } from "../src/scenario.js";
 
-export const SUPPLIED = ["settled-anchorage", "changing-anchorage", "interrupted-evidence"] as const;
+export const SUPPLIED = ["settled-anchorage", "changing-anchorage", "interrupted-evidence", "fuel-autonomy"] as const;
 
 export const scenarioText = (name: string): string => readFileSync(new URL(`../scenarios/${name}.json`, import.meta.url), "utf8");
 

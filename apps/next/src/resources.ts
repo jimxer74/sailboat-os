@@ -1,11 +1,12 @@
 /**
- * How long battery and fresh water last if the yacht stays here.
+ * How long battery and fresh water last if the yacht stays here, and fuel if the engine runs.
  *
  * It only prepares evidence for the balances in resource-outlook and words their results. The outlook is a
  * planning estimate, not an alarm. A missing or old input leaves the future unknown, never fine.
  */
 import type { Evidence, EnergyEvidence, WaterEvidence } from "./evidence.js";
 import { clock } from "./format.js";
+import { viewFuel, type FuelOutlook } from "./fuel.js";
 import { predictiveTrend, type Slot } from "./energy-inputs/trend.js";
 import { energy, water, type Balance, type Bank, type Evidence as Input } from "./resource-outlook/index.js";
 
@@ -13,8 +14,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 /** Choices the skipper is only trying out. They change no reading, no report and no advice. */
-export type WhatIf = { activities: number; litresPerDay: number | null };
-export const NO_CHANGE: WhatIf = { activities: 0, litresPerDay: null };
+export type WhatIf = { activities: number; litresPerDay: number | null; engineHours: number };
+export const NO_CHANGE: WhatIf = { activities: 0, litresPerDay: null, engineHours: 0 };
 
 /** Battery levels in kWh, or as a share of the same usable capacity. Only the writing differs. */
 export type Unit = "kWh" | "%";
@@ -37,7 +38,7 @@ export type Outlook = {
   summary: string;
   complete: boolean;
 };
-export type Resources = { hours: number; energy: Outlook | null; water: Outlook | null };
+export type Resources = { hours: number; energy: Outlook | null; water: Outlook | null; fuel: FuelOutlook | null };
 
 export type ResourceRules = { endsAt: number; staleAfterMs: number; waterSoonMs: number };
 
@@ -170,11 +171,12 @@ function viewWater(evidence: Evidence, inputs: WaterEvidence, litresPerDay: numb
   return { now: main.currentL, capacity: inputs.tankL, reserve: inputs.reserveL, usual: points(main), worse: more ? points(more) : [], concern, belowNow, summary, complete };
 }
 
-export function viewResources(evidence: Evidence, rules: ResourceRules, whatIf: WhatIf = NO_CHANGE, unit: Unit = "kWh"): Resources {
+export function viewResources(evidence: Evidence, rules: ResourceRules, whatIf: Partial<WhatIf> = NO_CHANGE, unit: Unit = "kWh"): Resources {
   const inputs = evidence.resources;
   return {
     hours: (rules.endsAt - evidence.now) / HOUR,
-    energy: inputs.energy && viewEnergy(evidence, inputs.energy, whatIf.activities, rules, unit),
-    water: inputs.water && viewWater(evidence, inputs.water, whatIf.litresPerDay, rules),
+    energy: inputs.energy && viewEnergy(evidence, inputs.energy, whatIf.activities ?? 0, rules, unit),
+    water: inputs.water && viewWater(evidence, inputs.water, whatIf.litresPerDay ?? null, rules),
+    fuel: inputs.fuel ? viewFuel(inputs.fuel, evidence.now, evidence.utcOffsetMinutes, whatIf.engineHours) : null,
   };
 }

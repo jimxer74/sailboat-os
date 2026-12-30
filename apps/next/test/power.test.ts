@@ -51,6 +51,7 @@ test("what is known stays visible, and an unknown source is never given the diff
 
 test("the supplied readings always balance, and the patchy ones never pretend to", () => {
   for (const name of SUPPLIED) {
+    if (!supplied(name).energy) continue;
     for (let run = startRun(supplied(name)); ; run = step(run)) {
       const view = viewPower(evidenceOf(run), STALE)!;
       if (name === "interrupted-evidence") assert.equal(view.useW, null);

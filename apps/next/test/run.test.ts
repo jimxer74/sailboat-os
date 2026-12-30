@@ -148,8 +148,8 @@ test("the page chosen never hides or lowers a warning, at any time in any suppli
     for (let run = startRun(supplied(name)); ; run = step(run)) {
       const evidence = evidenceOf(run);
       const results = contexts.map((value) => assess({ ...evidence, physicalContext: { value, reportedAt: evidence.now } }));
-      const said = ({ headline, details }: (typeof results)[number]) => [headline, ...details].join(" ");
-      const always = said(results[0]!).match(/outside the anchor circle|(Battery|Water) [^.]*reserve[^.]*|Thunderstorms possible/g) ?? [];
+      const said = ({ headline, details }: (typeof results)[number]) => [headline, ...details].join(". ");
+      const always = said(results[0]!).match(/outside the anchor circle|(Battery|Water|Fuel) [^.]*reserve[^.]*|Thunderstorms possible/g) ?? [];
       results.forEach((result, index) => {
         assert.ok(rank[result.level] >= rank[results[0]!.level], `${name} ${contexts[index]}: ${result.level}`);
         for (const warning of always) assert.ok(said(result).includes(warning), `${name} ${contexts[index]}: ${warning}`);

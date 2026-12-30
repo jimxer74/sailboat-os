@@ -10,6 +10,7 @@ import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
 import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay } from "./preferences.js";
 import { viewPower, type PowerView } from "./power.js";
+import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -173,7 +174,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const litres = (value: number) => `${Math.round(value)} L`;
 
   /** Status, summary and picture, the same for every resource. */
-  function renderOutlook(evidence: Evidence, id: "energy" | "water", outlook: Outlook | null, hours: number, trying: boolean, write: (level: number) => string): void {
+  function renderOutlook(id: "energy" | "water" | "fuel", outlook: Outlook | null, hours: number, trying: boolean, write: (level: number) => string, marks: { hour: number; name: string }[]): void {
     const [text, status]: [string, Status] = !outlook
       ? ["Not set up", "idle"]
       : trying
@@ -189,10 +190,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get(`${id}-summary`).dataset.concern = String(!!outlook?.concern);
     get(`${id}-trend`).replaceChildren();
     if (!outlook) return;
-    const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
-    const days = dayStarts(evidence.now, evidence.utcOffsetMinutes).map((start, index) => ({ hour: Math.max(0, (start - evidence.now) / HOUR), name: index === 0 ? "Today" : at(start).split(" ")[0]! }));
     const box = make("div", "", "lane-picture");
-    box.append(drawReserve(doc, outlook, hours, days.slice(1).map(({ hour }) => hour)));
+    box.append(drawReserve(doc, outlook, hours, marks.slice(1).map(({ hour }) => hour)));
     if (outlook.reserve !== null && outlook.capacity !== null) {
       const mark = make("span", `Reserve ${write(outlook.reserve)}`, "reserve-mark");
       mark.style.setProperty("bottom", `${((outlook.reserve / outlook.capacity) * 100).toFixed(1)}%`);
@@ -200,20 +199,23 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     const axis = make("div", "", "axis");
     axis.append(
-      ...days.map(({ hour, name }, index) => {
+      ...marks.map(({ hour, name }, index) => {
         const day = make("span", name);
         day.style.setProperty("left", `${((hour / hours) * 100).toFixed(1)}%`);
         // Late in the day there is no room for today's name.
-        day.hidden = index === 0 && days[1]!.hour / hours < 0.2;
+        day.hidden = index === 0 && marks[1]!.hour / hours < 0.2;
         return day;
       }),
     );
     get(`${id}-trend`).append(box, axis);
   }
 
+  const dayMarks = (evidence: Evidence) =>
+    dayStarts(evidence.now, evidence.utcOffsetMinutes).map((start, index) => ({ hour: Math.max(0, (start - evidence.now) / HOUR), name: index === 0 ? "Today" : clock(start, evidence.utcOffsetMinutes).split(" ")[0]! }));
+
   function renderResources(evidence: Evidence): void {
     const lyingStill = isStationary(evidence.physicalContext.value);
-    get("energy").hidden = get("water-tank").hidden = !lyingStill;
+    get("energy").hidden = get("water-tank").hidden = get("fuel").hidden = !lyingStill;
     if (!lyingStill) return;
     const rules = resourceRules(evidence);
     const { mode, unit } = energyDisplay;
@@ -222,6 +224,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const view = viewResources(evidence, rules, tried, unit);
     renderEnergy(evidence, view.energy, view.hours, tried.activities > 0);
     renderWater(evidence, view.water, view.hours);
+    renderFuel(evidence, view.fuel);
   }
 
   function renderEnergy(evidence: Evidence, outlook: Outlook | null, hours: number, trying: boolean): void {
@@ -229,7 +232,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { energy } = evidence.resources;
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     const write = (wh: number) => writeEnergy(wh, energy?.usableWh ?? 1, unit);
-    renderOutlook(evidence, "energy", outlook, hours, trying, write);
+    renderOutlook("energy", outlook, hours, trying, write, dayMarks(evidence));
     // The percentage is the battery's own reading, so it does not need the capacity.
     const level = unit === "%" ? readPoint(evidence, "houseSoc", RULES.readingStaleMs) : outlook?.now == null ? null : write(outlook.now);
     get("energy-charge").textContent = level ?? "--";
@@ -309,7 +312,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   function renderWater(evidence: Evidence, outlook: Outlook | null, hours: number): void {
     const { water } = evidence.resources;
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
-    renderOutlook(evidence, "water", outlook, hours, whatIf.litresPerDay !== null, litres);
+    renderOutlook("water", outlook, hours, whatIf.litresPerDay !== null, litres, dayMarks(evidence));
     get("water-level").textContent = outlook?.now == null ? "--" : litres(outlook.now);
     const rate = whatIf.litresPerDay ?? water?.usualLPerDay ?? null;
     get("water-rate").textContent = rate === null ? "--" : litres(rate);
@@ -321,6 +324,41 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           `Water is raised when the reserve may be reached within ${RULES.waterSoonMs / (7 * DAY)} weeks.`,
         ]
       : ["Tank, reserve and water use have not been given."]);
+  }
+
+  function renderFuel(evidence: Evidence, outlook: FuelOutlook | null): void {
+    const fuel = evidence.resources.fuel ?? null;
+    const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    const tried = outlook?.tried ?? null;
+    // Without a tank size the picture is as high as what is left.
+    const drawn = outlook && { ...outlook, capacity: outlook.capacity ?? (outlook.now === null ? null : Math.max(outlook.now, outlook.reserve ?? 0) * 1.1 || null) };
+    renderOutlook("fuel", drawn, outlook?.span ?? 1, tried !== null, litres, outlook ? [0, 1, 2, 3].map((part) => ({ hour: (part * outlook.span) / 4, name: part === 0 ? "0 h" : `${(part * outlook.span) / 4} h` })) : []);
+    get("fuel-trend").hidden = !outlook?.hours;
+    get("fuel-level").textContent = outlook?.now == null ? "--" : litres(outlook.now);
+    get("fuel-basis").textContent = outlook?.hours && fuel?.engine ? `Engine hours, ${fuel.engine.operatingPoint}` : "";
+    if (tried) {
+      const line = make("span", "", "tried-hours");
+      line.style.setProperty("left", `${((tried.hours / outlook!.span) * 100).toFixed(1)}%`);
+      get("fuel-trend").querySelector(".lane-picture")!.append(line);
+      get("fuel-summary").textContent = `After ${tried.hours} engine hours`;
+      get("fuel-summary").dataset.concern = "false";
+    }
+    get("fuel-hours").textContent = outlook?.hours ? `${whatIf.engineHours} h` : "--";
+    get<HTMLButtonElement>("fuel-less").disabled = !outlook?.hours || whatIf.engineHours === 0;
+    get<HTMLButtonElement>("fuel-more").disabled = !outlook?.hours || whatIf.engineHours === MAX_ENGINE_HOURS;
+    const result = (name: string, { left, margin }: Remaining) => `${name}: ${litres(left)}, ${Math.round(Math.abs(margin)) === 0 ? "at reserve" : `${litres(Math.abs(margin))} ${margin < 0 ? "below" : "above"} reserve`}`;
+    list("fuel-after", "p", tried ? [result("Usual burn", tried.usual), tried.higher ? result("Higher burn", tried.higher) : "Higher burn: not known"] : []);
+
+    const lasting = (from: number, to: number) => (to - from >= 2 * DAY ? `${Math.floor((to - from) / DAY)} days` : `${Math.floor((to - from) / HOUR)} h`);
+    const burn = (value: number | null | undefined) => (value == null ? "not entered" : `${value} L an hour`);
+    list("fuel-notes", "li", fuel
+      ? [
+          "The line is the fuel left as the engine runs. Lying here with the engine off uses none of it. Shading is higher burn. Amber is below your reserve.",
+          fuel.report ? `${litres(fuel.report.litres)} usable${fuel.capacityL === null ? "" : ` of ${litres(fuel.capacityL)} (${Math.round((fuel.report.litres / fuel.capacityL) * 100)}%)`}, reported by the crew at ${at(fuel.report.at)}, valid for ${lasting(fuel.report.at, fuel.report.expiresAt)}.` : "Nobody has reported how much fuel is left.",
+          `Engine${fuel.engine ? `, ${fuel.engine.operatingPoint}` : ""}: ${burn(fuel.engine?.usualLPerH)}, higher ${burn(fuel.engine?.higherLPerH)}. Other diesel use while it runs: ${fuel.otherLPerH === 0 ? "none" : burn(fuel.otherLPerH)}. Entered ${at(fuel.enteredAt)}, valid for ${lasting(fuel.enteredAt, fuel.expiresAt)}.`,
+          "A refill counts only once it is reported. Distance and arrival are not worked out.",
+        ]
+      : ["Fuel left, reserve and engine burn have not been given."]);
   }
 
   /** The land stays where it is when the skipper moves the anchor's place. */
@@ -713,6 +751,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   // Every what-if starts from what is expected, and closing its pane ends it, so the page always shows what is expected.
   opens("energy-toggle", "energy-panel");
   opens("water-toggle", "water-panel");
+  opens("fuel-info-toggle", "fuel-info");
+  opens("fuel-toggle", "fuel-panel");
+  get("fuel-toggle").addEventListener("click", () => {
+    whatIf = { ...whatIf, engineHours: 0 };
+    render();
+  });
+  for (const [id, by] of [["fuel-less", -1], ["fuel-more", 1]] as const) {
+    get(id).addEventListener("click", () => {
+      whatIf = { ...whatIf, engineHours: Math.min(MAX_ENGINE_HOURS, Math.max(0, whatIf.engineHours + by)) };
+      render();
+    });
+  }
   get("energy-toggle").addEventListener("click", () => {
     whatIf = { ...whatIf, activities: 0 };
     render();
