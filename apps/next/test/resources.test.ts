@@ -103,10 +103,11 @@ test("a gap in the less-sun forecast alone is never called above reserve", () =>
   assert.match(early.concern!, /if there is less sun$/, "a shortfall before the gap is still raised");
 });
 
-test("the supplied runs are quiet, low ahead, and unknown", () => {
+test("the supplied runs are steady, low ahead, and unknown", () => {
   for (let run = after("settled-anchorage", 0); ; run = step(run)) {
     const { energy, water } = view(evidenceOf(run));
-    assert.deepEqual([energy!.concern, water!.concern, energy!.complete, water!.complete], [null, null, true, true]);
+    assert.deepEqual([energy!.concern, energy!.complete, water!.complete], [null, true, true]);
+    assert.match(water!.concern!, /^Water reserve reached in/, "even a full tank lasts less than three weeks");
     if (atEnd(run)) break;
   }
   const sunny = view(evidenceOf(after("changing-anchorage", 4))).energy!;
@@ -126,7 +127,13 @@ test("a reserve concern leads only when the weather and the anchor are quiet", (
   assert.deepEqual([quiet.level, quiet.tone], ["warning", "review"]);
   assert.match(quiet.headline, /^Water reserve reached in/);
   assert.match(quiet.details.join(" "), /No wind change to review/);
-  assert.doesNotMatch(assess({ ...low, physicalContext: { value: "moored", reportedAt: low.now } }).details.join(" "), /reserve/);
+  const underway = assess({ ...low, physicalContext: { value: "underway", reportedAt: low.now } });
+  assert.equal(underway.level, "warning");
+  assert.match([underway.headline, ...underway.details].join(" "), /Water reserve reached in/, "the page chosen does not silence it");
+  assert.match(underway.limits.join(" "), /as if the yacht stays in one place/);
+
+  const lasting = (days: number) => assess({ ...settled, resources: { ...settled.resources, water: { ...settled.resources.water!, tankL: 9000, reserveL: 0, usualLPerDay: 10, higherLPerDay: 10, level: { value: days * 10, observedAt: settled.now } } } }).level;
+  assert.deepEqual([lasting(20), lasting(22)], ["warning", "notice"], "raised within three weeks");
 
   const dragging = assess(evidenceOf(after("changing-anchorage", 32)));
   assert.equal(dragging.headline, "The yacht is outside the anchor circle");

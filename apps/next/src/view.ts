@@ -1,4 +1,4 @@
-import { assess, resourceRules, RULES, type Assessment } from "./assess.js";
+import { assess, isStationary, resourceRules, shoreUnknown, RULES, type Assessment } from "./assess.js";
 import { mountArrange } from "./arrange.js";
 import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
@@ -35,7 +35,7 @@ const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
 /** What is not covered yet in each context. */
 const NOTES: Record<PhysicalContext, string> = {
   "at-anchor": "",
-  moored: "The berth, lines and fenders are not covered yet.",
+  moored: "",
   departure: "Preparations and the passage are not covered yet.",
   underway: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
   approach: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
@@ -114,6 +114,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("tone").replaceChildren(picture(`level-${result.level}`, "level"), make("span", LEVELS[result.level]));
     // Only touch the live region when it changes, so a screen reader is not told the same thing again.
     if (get("headline").textContent !== result.headline) get("headline").textContent = result.headline;
+    // The hourly page has the same message in short, so no page is without it.
+    get("weather-message").dataset.level = result.level;
+    get("weather-message").hidden = result.level === "notice";
+    const short = `${LEVELS[result.level]}: ${result.headline}`;
+    if (get("weather-message").textContent !== short) get("weather-message").textContent = short;
     list("details", "p", result.details);
     list("limits", "li", result.limits);
     get("unknowns").hidden = result.limits.length === 0;
@@ -137,7 +142,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    get("anchor").hidden = evidence.physicalContext.value !== "at-anchor";
+    // At a marina there is no anchor to watch, so the panel is left out. Its alert still shows, as in every context.
+    const context = evidence.physicalContext.value;
+    get("anchor").hidden = context === "moored" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.
@@ -205,9 +212,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderResources(evidence: Evidence): void {
-    const atAnchor = evidence.physicalContext.value === "at-anchor";
-    get("energy").hidden = get("water-tank").hidden = !atAnchor;
-    if (!atAnchor) return;
+    const lyingStill = isStationary(evidence.physicalContext.value);
+    get("energy").hidden = get("water-tank").hidden = !lyingStill;
+    if (!lyingStill) return;
     const rules = resourceRules(evidence);
     const { mode, unit } = energyDisplay;
     // A choice being tried belongs to the trend. The other view shows what is expected.
@@ -232,7 +239,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("energy-now").hidden = mode !== "now";
     get("energy-toggle").hidden = mode === "now";
     get("energy-panel").hidden = mode === "now" || get("energy-toggle").getAttribute("aria-expanded") !== "true";
-    const power = viewPower(evidence, RULES.readingStaleMs);
+    const power = viewPower(withShore(evidence), RULES.readingStaleMs);
     if (mode === "now") get("energy-now").replaceChildren(...flowPicture(power, at));
 
     const activity = energy?.activity ?? null;
@@ -253,12 +260,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
             "Whether the sources charge as well as they should is not assessed. That needs sunlight, battery and charger data.",
           ]
         : [
-            "The line is the expected level if you stay here. Shading is less sun. Amber is below your reserve.",
+            `The line is the expected level if you stay here${evidence.physicalContext.value === "moored" ? " without shore power" : ""}. Shading is less sun. Amber is below your reserve.`,
             `Battery: ${charge ? `simulated reading at ${at(charge.observedAt)}` : "no reading"}, as a share of ${energy.usableWh === null ? "an unknown capacity" : `${(energy.usableWh / 1000).toFixed(1)} kWh usable`}.`,
             solar ? `Solar forecast: received ${at(solar.receivedAt)}, valid until ${at(solar.expiresAt)}, reaches ${at(last!)}. ${solar.lowGenerationWh ? "Less sun is the scenario's lower estimate, not a worst case." : "No estimate for less sun."}` : "Solar forecast: none received.",
             `Everyday use: ${energy.essentialW === null ? "not entered" : `${energy.essentialW} W all the time, entered ${at(energy.enteredAt)}`}.${activity ? ` ${activity.name} is not included. It is tried at ${String(activity.localHour).padStart(2, "0")}:00.` : ""}`,
           ];
     list("energy-notes", "li", notes);
+  }
+
+  /** At a berth, shore power that nothing measures is shown as unknown, and then so is what is used. */
+  function withShore(evidence: Evidence): Evidence {
+    const { energy } = evidence.resources;
+    if (!energy?.sources || !shoreUnknown(evidence)) return evidence;
+    return { ...evidence, resources: { ...evidence.resources, energy: { ...energy, sources: [...energy.sources, { name: "Shore power", kind: "shore", measured: false, reading: null }] } } };
   }
 
   /** Sources feed a common line, and use and the battery hang on its other side. Each arrow points the way the power goes. */
@@ -304,7 +318,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ? [
           "The line is the expected level if you stay here. Shading is higher use. Amber is below your reserve.",
           `${water.level ? `Simulated gauge at ${at(water.level.observedAt)}` : "No reading"}${water.tankL === null ? "" : `, tank ${litres(water.tankL)}`}. Use: ${water.usualLPerDay === null ? "not entered" : `${litres(water.usualLPerDay)} a day`}${water.higherLPerDay === null ? "" : `, higher ${litres(water.higherLPerDay)}`}. No refill is assumed.`,
-          `Water is raised when the reserve may be reached within ${duration(RULES.waterSoonMs)}.`,
+          `Water is raised when the reserve may be reached within ${RULES.waterSoonMs / (7 * DAY)} weeks.`,
         ]
       : ["Tank, reserve and water use have not been given."]);
   }
@@ -676,8 +690,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
-      // Pressing the chosen one again takes the report back.
-      run = report(run, { kind: "physical-context", value: evidenceOf(run).physicalContext.value === context ? "unknown" : context });
+      // The menu is also there on the hourly page, where it leads back to the front page.
+      if (!get("weather").hidden) closeWeather();
+      if (evidenceOf(run).physicalContext.value === context) return;
+      run = report(run, { kind: "physical-context", value: context });
       render();
     });
   }
@@ -725,9 +741,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       render();
     });
   }
-  get("anchor-power").addEventListener("click", () =>
-    setWatch((evidence) => (evidence.anchor && evidence.anchor.state !== "off" ? { ...evidence.anchor, state: "off" } : startWatch(evidence.anchor, currentPosition(evidence, RULES.readingStaleMs)))),
-  );
+  get("anchor-power").addEventListener("click", () => {
+    setWatch((evidence) => (evidence.anchor && evidence.anchor.state !== "off" ? { ...evidence.anchor, state: "off" } : startWatch(evidence.anchor, currentPosition(evidence, RULES.readingStaleMs))));
+    // Away from the anchorage the panel goes with the alarm, and the focus must not be lost with it.
+    if (get("anchor").hidden) get("headline").focus({ preventScroll: true });
+  });
   get("anchor-pause").addEventListener("click", () => setWatch(({ anchor }) => anchor && { ...anchor, state: anchor.state === "paused" ? "on" : "paused" }));
   get("anchor-here").addEventListener("click", () =>
     setWatch((evidence) => {

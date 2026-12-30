@@ -114,15 +114,23 @@ test("an arrangement is remembered for its context, and the default can be resto
     assert.equal(app.order(), "weather water anchor-alarm energy | ");
     assert.equal(app.get("arrange-said").textContent, "Fresh water, 2 of 4");
     app.click("context-button-moored");
-    assert.deepEqual([app.order(), app.get("arrange").hidden, app.get("arrange-bar").hidden], ["weather anchor-alarm energy water | ", true, true]);
+    assert.equal(app.order(), "weather anchor-alarm energy water | ", "moored starts with its own default");
+    app.go("energy", "up");
+    app.go("energy", "up");
+    assert.equal(app.order(), "energy weather anchor-alarm water | ");
     app.click("context-button-at-anchor");
     assert.equal(app.order(), "weather water anchor-alarm energy | ");
+    app.click("anchor-power");
+    app.click("context-button-departure");
+    assert.deepEqual([app.get("arrange").hidden, app.get("arrange-bar").hidden], [true, true], "one part cannot be arranged");
+    app.click("context-button-moored");
+    assert.equal(app.order(), "energy weather anchor-alarm water | ");
     const again = open();
     assert.equal(again.order(), "weather water anchor-alarm energy | ");
     again.click("arrange");
     again.click("arrange-reset");
     assert.equal(again.order(), "weather anchor-alarm energy water | ");
-    assert.equal(kept.get("sailboat-next-layout"), "{}");
+    assert.equal(kept.get("sailboat-next-layout"), '{"moored":[["energy","weather","anchor-alarm","water"],[]]}', "only this context is restored");
   });
 });
 
@@ -171,9 +179,21 @@ test("time, warnings and alerts never move anything, and the message stays above
       levels.add(app.get("outlook").dataset.level!);
       assert.equal(app.order(), order);
     }
-    assert.deepEqual([...levels].sort(), ["alert", "notice", "warning"]);
+    assert.deepEqual([...levels].sort(), ["alert", "warning"]);
     const parts = [...app.get("front").children].map((part) => part.id || part.className);
     assert.deepEqual(parts, ["situation", "outlook", "columns", "unknowns", "arrange-bar"]);
     assert.equal(app.document.querySelector("#columns #outlook, #columns #unknowns"), null);
   });
+});
+
+test("a column whose parts are all hidden takes no room", () => {
+  withApp(({ open }) => {
+    const app = open();
+    app.click("context-button-moored");
+    app.click("arrange");
+    for (const id of ["weather", "energy", "water"] as const) app.go(id, "right");
+    app.click("arrange-done");
+    assert.equal(app.order(), "anchor-alarm | water energy weather");
+    assert.deepEqual([app.get("anchor").hidden, app.get("column-1").hidden, app.get("column-2").hidden, app.get("columns").dataset.split], [true, true, false, "false"]);
+  }, true);
 });

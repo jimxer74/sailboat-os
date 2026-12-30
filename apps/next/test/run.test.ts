@@ -27,14 +27,14 @@ test("the same scenario gives exactly the same run", () => {
 });
 
 test("the settled run never raises a review and the changing run raises one and then clears it", () => {
-  assert.deepEqual(new Set(history(startRun(supplied("settled-anchorage"))).tones), new Set(["quiet"]));
+  assert.deepEqual(new Set(history(startRun({ ...supplied("settled-anchorage"), water: null })).tones), new Set(["quiet"]));
   // The weather alone: in this run the yacht also drags, and battery and water run low.
   const { tones } = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null, energy: null, water: null }));
   const phases = tones.filter((tone, index) => tone !== tones[index - 1]);
   assert.deepEqual(phases, ["quiet", "review", "quiet"]);
   // With them, the calmer weather at the end does not make the outlook quiet.
   const whole = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null })).tones;
-  assert.deepEqual(whole.filter((tone, index) => tone !== whole[index - 1]), ["quiet", "review"]);
+  assert.deepEqual(whole.filter((tone, index) => tone !== whole[index - 1]), ["review"]);
 });
 
 test("the yacht stays inside her circle in the settled run and drags out of it in the changing run", () => {
@@ -139,4 +139,22 @@ test("the track grows with each reading, leaves out a silent sensor, and starts 
 test("time stops at the end of the scenario", () => {
   const { run } = history(startRun(supplied("settled-anchorage")));
   assert.equal(step(run).now, run.scenario.end);
+});
+
+test("the page chosen never hides or lowers a warning, at any time in any supplied run", () => {
+  const rank = { notice: 0, warning: 1, alert: 2 };
+  const contexts = ["at-anchor", "moored", "departure", "underway", "approach", "unknown"] as const;
+  for (const name of SUPPLIED) {
+    for (let run = startRun(supplied(name)); ; run = step(run)) {
+      const evidence = evidenceOf(run);
+      const results = contexts.map((value) => assess({ ...evidence, physicalContext: { value, reportedAt: evidence.now } }));
+      const said = ({ headline, details }: (typeof results)[number]) => [headline, ...details].join(" ");
+      const always = said(results[0]!).match(/outside the anchor circle|(Battery|Water) [^.]*reserve[^.]*|Thunderstorms possible/g) ?? [];
+      results.forEach((result, index) => {
+        assert.ok(rank[result.level] >= rank[results[0]!.level], `${name} ${contexts[index]}: ${result.level}`);
+        for (const warning of always) assert.ok(said(result).includes(warning), `${name} ${contexts[index]}: ${warning}`);
+      });
+      if (atEnd(run)) break;
+    }
+  }
 });

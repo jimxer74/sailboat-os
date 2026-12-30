@@ -54,7 +54,7 @@ test("the controls follow the app, and are off when it closes", () => {
   assert.deepEqual([off(), app.get("no-app").hidden], [true, false]);
   app.fire("context-button-moored", "click");
   assert.equal(off(), false, "any change in the app brings them back");
-  assert.match(app.text("events"), /You reported the yacht: moored/);
+  assert.match(app.text("events"), /You reported the yacht: at marina/);
 });
 
 test("play runs until it is paused", () => {
@@ -123,7 +123,7 @@ test("the position follows the place name, and the context is chosen with five b
   assert.match(app.text("place"), /^Petra Bay/);
   assert.match(app.text("position"), /^38°\d\d\.\d{3}′N 020°\d\d\.\d{3}′E$/);
   const pressed = () => [...app.get("contexts").querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent!.trim());
-  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "Moored", "Departure", "Underway", "Approach"]);
+  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "At marina", "Departure", "Underway", "Approach"]);
   assert.deepEqual(pressed(), ["At anchor"]);
   app.fire("context-button-underway", "click");
   assert.deepEqual(pressed(), ["Underway"]);
@@ -131,7 +131,8 @@ test("the position follows the place name, and the context is chosen with five b
   assert.equal(app.get("plan").hidden, true);
   assert.equal(app.get("days").querySelectorAll(".land").length, 0, "the bay is not drawn once she has left");
   app.fire("context-button-underway", "click");
-  assert.deepEqual(pressed(), [], "pressing it again clears the report");
+  assert.deepEqual(pressed(), ["Underway"], "pressing it again does nothing");
+  assert.equal(app.text("events").match(/underway/g)!.length, 1);
 });
 
 test("only at anchor is the boat drawn bow to the wind", () => {
@@ -184,7 +185,8 @@ test("the anchor alarm is managed behind the gear", () => {
   assert.equal(circle(), "outside", "a radius smaller than the distance raises the alert");
   assert.equal(app.text("tone"), "Alert");
   app.fire("anchor-pause", "click");
-  assert.deepEqual([circle(), app.text("anchor-pause"), app.text("tone")], ["paused", "Resume", "Notification"]);
+  assert.deepEqual([circle(), app.text("anchor-pause"), app.text("tone")], ["paused", "Resume", "Warning"]);
+  assert.match(app.text("headline"), /^Water reserve/, "no longer the anchor");
   assert.equal(app.text("anchor-status"), "Paused");
   app.fire("anchor-pause", "click");
   app.fire("radius-auto", "click");
@@ -392,7 +394,7 @@ test("energy and water stand on their own, wherever they are placed", () => {
   app.get("front").prepend(app.get("water-tank"));
   app.fire("scenario", "change", { value: "0" });
   assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "energy"]);
-  assert.deepEqual([app.text("water-level"), app.text("water-status"), app.text("energy-status")], ["360 L", "Above reserve", "Above reserve"]);
+  assert.deepEqual([app.text("water-level"), app.text("water-status"), app.text("energy-status")], ["360 L", "Low ahead", "Above reserve"]);
   app.fire("water-toggle", "click");
   app.fire("water-more", "click");
   assert.deepEqual([app.text("water-status"), app.text("energy-status")], ["What if", "Above reserve"]);
@@ -414,4 +416,93 @@ test("the energy view and unit are remembered", () => {
     if (before) Object.defineProperty(globalThis, "localStorage", before);
     else delete (globalThis as { localStorage?: unknown }).localStorage;
   }
+});
+
+test("the context menu is on every page, and leads back from the hourly page without changing what was reported", () => {
+  const app = open();
+  assert.equal(app.document.querySelector("main .contexts"), null);
+  const openDay = () => app.get("days").querySelector<HTMLElement>(".day")!.click();
+  openDay();
+  assert.equal(app.get("front").hidden, true);
+  app.fire("context-button-at-anchor", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("weather").hidden, app.get("context-button-at-anchor").getAttribute("aria-pressed")], [false, true, "true"]);
+  openDay();
+  app.fire("context-button-moored", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("context-button-moored").getAttribute("aria-pressed")], [false, "true"]);
+});
+
+test("at marina shows weather, energy and water, and counts shore power as unknown", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 6);
+  const atAnchor = app.text("energy-summary");
+  app.fire("context-button-moored", "click");
+  assert.deepEqual([app.get("energy").hidden, app.get("water-tank").hidden], [false, false]);
+  assert.deepEqual([app.text("energy-status"), app.text("energy-summary")], ["Low ahead", atAnchor]);
+  assert.match(app.text("details"), /Battery below reserve by .* if there is less sun/);
+  assert.match(app.text("limits"), /Whether shore power is connected is not known\. The battery outlook assumes it is not/);
+  assert.match(app.text("energy-notes"), /without shore power/);
+  pressed(app, "energy-mode", "now");
+  const row = [...app.get("energy-now").querySelectorAll<HTMLElement>(".branch")].map((part) => `${part.querySelector(".branch-label span")!.textContent} ${part.querySelector("strong")!.textContent}`);
+  assert.deepEqual([row[2], row[3]], ["Shore power --", "Use --"]);
+  assert.match(row[0]!, /^Solar \d+ W$/);
+  assert.match(row[4]!, /^Battery charging \+\d+ W$/, "what is measured stays");
+  app.fire("context-button-at-anchor", "click");
+  assert.doesNotMatch(app.text("energy-now"), /Shore power/);
+  assert.match(app.text("energy-now"), /Use\d+ W/);
+  assert.doesNotMatch(app.text("limits"), /shore power/);
+});
+
+test("the anchor alarm stays as the crew left it through every context, and in sight except in a marina", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 32);
+  assert.equal(app.text("headline"), "The yacht is outside the anchor circle");
+  app.fire("anchor-toggle", "click");
+  app.fire("radius-less", "click");
+  const state = () => [app.text("headline"), app.get("outlook").dataset.level, app.text("anchor-status"), app.text("radius"), app.get("anchor").hidden, app.get("anchor-panel").hidden];
+  const before = state();
+  assert.deepEqual(before.slice(1, 3), ["alert", "Alarm"]);
+  for (const context of ["departure", "underway", "approach", "at-anchor"]) {
+    app.fire(`context-button-${context}`, "click");
+    assert.deepEqual(state(), before, context);
+  }
+  app.fire("context-button-moored", "click");
+  assert.equal(app.get("anchor").hidden, true, "no anchor is down in a marina");
+  assert.deepEqual(state().slice(0, 2), before.slice(0, 2), "but the alert is as active as anywhere");
+  assert.match(app.text("details"), /Its controls are under At anchor/);
+  app.fire("context-button-at-anchor", "click");
+  assert.deepEqual(state(), before, "as it was left");
+  app.fire("context-button-departure", "click");
+  app.fire("anchor-pause", "click");
+  assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Paused", false], "paused is still in sight");
+  app.fire("anchor-power", "click");
+  assert.equal(app.get("anchor").hidden, true, "stopped by the crew");
+  app.fire("context-button-at-anchor", "click");
+  assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Off", false]);
+  app.fire("anchor-power", "click");
+  assert.deepEqual([app.text("anchor-status"), app.text("radius")], ["Alarm", before[3]], "and it starts again as it was");
+});
+
+test("a choice being tried survives going to the berth and back", () => {
+  const app = open();
+  app.fire("water-toggle", "click");
+  app.fire("water-more", "click");
+  const tried = [app.text("water-status"), app.text("water-rate"), app.text("water-summary")];
+  assert.equal(tried[0], "What if");
+  for (const context of ["moored", "at-anchor"]) {
+    app.fire(`context-button-${context}`, "click");
+    assert.deepEqual([app.text("water-status"), app.text("water-rate"), app.text("water-summary")], tried);
+  }
+});
+
+test("the hourly page carries the same alert or warning", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 6);
+  app.get("days").querySelector<HTMLElement>(".day")!.click();
+  assert.equal(app.get("front").hidden, true);
+  assert.deepEqual([app.get("weather-message").hidden, app.get("weather-message").dataset.level], [false, "warning"]);
+  steps(app, 26);
+  assert.equal(app.text("weather-message"), "Alert: The yacht is outside the anchor circle");
 });

@@ -52,9 +52,9 @@ export function mountArrange(doc: Document): (context: PhysicalContext) => void 
     get("arrange").hidden = visible.size < 2;
     get("arrange").setAttribute("aria-pressed", String(arranging));
     get("arrange-bar").hidden = !arranging;
-    const second = current[1].some((id) => visible.has(id));
-    columns[1].hidden = !second && !(arranging && wide());
-    get("columns").dataset.split = String(!columns[1].hidden);
+    // A column whose parts are all hidden here takes no room, except as a place to drop one.
+    columns.forEach((column, side) => (column.hidden = !current[side]!.some((id) => visible.has(id)) && !(arranging && wide())));
+    get("columns").dataset.split = String(columns.every((column) => !column.hidden));
     get("arrange-reset").setAttribute("aria-disabled", String(isDefault(current)));
     for (const id of COMPONENTS) {
       strips[id].hidden = !arranging;
@@ -119,9 +119,9 @@ export function mountArrange(doc: Document): (context: PhysicalContext) => void 
 
   function follow(): void {
     if (!drag?.moving) return;
-    const height = view!.innerHeight;
-    // The header covers the top, so the edge is measured below it.
-    const above = doc.querySelector(".top")!.getBoundingClientRect().bottom + EDGE_PX - drag.y;
+    // The menu covers the bottom, and the header the top.
+    const height = doc.querySelector(".menu")?.getBoundingClientRect().top ?? view!.innerHeight;
+    const above = (doc.querySelector(".top")?.getBoundingClientRect().bottom ?? 0) + EDGE_PX - drag.y;
     const under = drag.y - (height - EDGE_PX);
     if (above > 0 || under > 0) view!.scrollBy(0, above > 0 ? -Math.min(14, above / 5) : Math.min(14, under / 5));
     drag.drop = aim(drag);
