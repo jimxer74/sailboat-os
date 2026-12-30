@@ -4,6 +4,7 @@
  * The battery sensor gives only the net flow. Use is worked out as charging less net flow, and only when every
  * fitted source and the battery were read at the same moment. Nothing unmeasured is guessed from the difference.
  */
+import { assessSolar, type Performance } from "./energy-inputs/charging-performance.js";
 import type { Evidence, InstrumentReading } from "./evidence.js";
 import { readPoint } from "./header.js";
 import type { SourceKind } from "./scenario.js";
@@ -67,6 +68,61 @@ export function viewPower(evidence: Evidence, staleAfterMs: number): PowerView |
   else if (Math.max(...times) - Math.min(...times) > SAME_MOMENT_MS) useProblem = "Readings differ in time";
   else if (difference! < -TOLERANCE_W) useProblem = "Readings do not add up";
   return { sources, battery, chargingW, allSources, useW: useProblem === null ? Math.max(0, difference!) : null, useProblem, readAt: times.length ? Math.min(...times) : null };
+}
+
+/** The meters are read directly. How old a reading may be is decided by the assessment, which is stricter. */
+const METER_VALID_MS = 60_000;
+
+/**
+ * Whether the solar output is what this sunlight should give. `assessSolar` decides. This only hands it the readings
+ * that the picture shows, and leaves out what has no measurement. Null when the scenario gives nothing to judge by.
+ */
+export function viewSolar(evidence: Evidence, staleAfterMs: number): Performance | null {
+  const energy = evidence.resources.energy;
+  const check = energy?.solarCheck;
+  // The replay is a stream of its own. Readings from elsewhere must not fill its gaps.
+  if (!check || evidence.electricalReplay) return null;
+  const { array, sun, harvest } = check;
+  const shown = viewPower(evidence, staleAfterMs)?.sources ?? [];
+  const outputs = (energy.sources ?? []).flatMap(({ name, kind, reading }, index) => {
+    if (kind !== "solar") return [];
+    const problem = shown[index]?.problem ?? null;
+    const observedAt = reading?.observedAt ?? evidence.now;
+    return [{
+      source: name, controller: name, arrayId: array?.id ?? "unknown", observedAt, receivedAt: observedAt, expiresAt: observedAt + METER_VALID_MS,
+      quality: problem === null ? "valid" as const : problem === "Old reading" ? "stale" as const : problem === "Not usable" ? "invalid" as const : "missing" as const,
+      reference: "solar-to-house-dc" as const, unit: "W" as const, value: problem === null ? reading!.value : null,
+    }];
+  });
+  return assessSolar({
+    mode: "simulation",
+    now: evidence.now,
+    config: array && { source: array.source, arrayId: array.id, quality: "valid", observedAt: array.enteredAt, receivedAt: array.enteredAt, expiresAt: array.expiresAt, controllers: array.controllers, boundary: array.boundary, ratedWp: array.ratedWp, retainedLow: array.retainedLow, retainedHigh: array.retainedHigh, capW: array.capW, toleranceW: array.toleranceW, minimumSignalW: array.minimumSignalW },
+    irradiance: sun && { source: sun.source, arrayId: sun.arrayId, quality: sun.poaWm2 === null ? "missing" : "valid", observedAt: sun.observedAt, receivedAt: sun.receivedAt, expiresAt: sun.expiresAt, kind: "measurement", unit: "POA W/m2", value: sun.poaWm2, representative: sun.representative },
+    outputs,
+    harvest: harvest && { ...harvest, quality: "valid" },
+  });
+}
+
+/** Why there is no judgement, in plain words. */
+export function solarProblem({ reason, basis }: Performance): string {
+  const stage = basis.harvest?.stage;
+  if (/^Charge stage/.test(reason)) return stage === "full" ? "Battery full" : stage === "unknown" ? "Charging stage not known" : "Battery nearly full";
+  for (const [pattern, words] of [
+    [/^Output: expired/, "Solar reading too old to judge"],
+    [/^Output: |solar DC measurement|output coverage|unknown controller/, "No current solar reading"],
+    [/^(Irradiance: expired|Measured irradiance)/, "No current sunlight reading"],
+    [/^Irradiance: |unrepresentative/, "Sunlight reading not usable"],
+    [/not aligned/, "Readings differ in time"],
+    [/^Insufficient solar/, "Too little sun"],
+    [/^BMS/, basis.harvest?.bms === "limited" ? "Battery is limiting the charge" : "Battery limit not known"],
+    [/^Controller curtailed/, basis.harvest?.controller === "curtailed" ? "Charger is holding back" : "Charger state not known"],
+    [/^Controller limit/, "Charger readings do not agree"],
+    [/^Insufficient or unknown load/, "Not enough use for all the sun, or not known"],
+    [/acceptance|Acceptance|load boundary/, "No current battery and use reading"],
+    [/onfiguration|array parameters|DC boundary|controller coverage/, "Panel details not usable"],
+  ] as const) if (pattern.test(reason)) return words;
+  return "Not known";
 }
 
 /** Preserve replay qualification. Only the partial subtotal is computed here. */

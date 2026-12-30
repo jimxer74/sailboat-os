@@ -9,7 +9,8 @@ import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
 import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay } from "./preferences.js";
-import { viewPower, type PowerView } from "./power.js";
+import type { Performance } from "./energy-inputs/charging-performance.js";
+import { viewPower, type PowerView, solarProblem, viewSolar } from "./power.js";
 import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
@@ -24,7 +25,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const PLAY_EVERY_MS = 900;
 const LEVELS: Record<Assessment["level"], string> = { notice: "Notification", warning: "Warning", alert: "Alert" };
 /** The status colours every component shares: green, red, amber and grey. */
-type Status = "active" | "alarm" | "warning" | "idle";
+type Status = "active" | "alarm" | "warning" | "notice" | "idle";
 /** Active only with a current position inside the circle, so green never stands for something unknown. */
 const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
   inside: { text: "Active", status: "active" },
@@ -243,7 +244,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("energy-toggle").hidden = mode === "now";
     get("energy-panel").hidden = mode === "now" || get("energy-toggle").getAttribute("aria-expanded") !== "true";
     const power = viewPower(withShore(evidence), RULES.readingStaleMs);
-    if (mode === "now") get("energy-now").replaceChildren(...flowPicture(power, at));
+    const performance = viewSolar(evidence, RULES.readingStaleMs);
+    if (mode === "now") get("energy-now").replaceChildren(...(performance ? [solarPicture(performance)] : []), ...flowPicture(power, at, !!performance && !!power?.sources.every(({ kind }) => kind === "solar")));
 
     const activity = energy?.activity ?? null;
     get("activity-label").textContent = activity ? `${activity.name}, ${(activity.wh / 1000).toFixed(1)} kWh` : "Nothing to try";
@@ -260,12 +262,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
             "Simulated readings, in watts into or out of the house system.",
             "Use is not measured. It is worked out as charging less what the battery takes, and includes losses.",
             ...(power ? [] : ["Nobody has said which charging sources are fitted."]),
-            "Whether the sources charge as well as they should is not assessed. That needs sunlight, battery and charger data.",
+            ...(performance ? solarNotes(performance, at) : ["Whether the sources charge as well as they should is not assessed. That needs sunlight, battery and charger data."]),
           ]
         : [
             `The line is the expected level if you stay here${evidence.physicalContext.value === "moored" ? " without shore power" : ""}. Shading is less sun. Amber is below your reserve.`,
             `Battery: ${charge ? `simulated reading at ${at(charge.observedAt)}` : "no reading"}, as a share of ${energy.usableWh === null ? "an unknown capacity" : `${(energy.usableWh / 1000).toFixed(1)} kWh usable`}.`,
-            solar ? `Solar forecast: received ${at(solar.receivedAt)}, valid until ${at(solar.expiresAt)}, reaches ${at(last!)}. ${solar.lowGenerationWh ? "Less sun is the scenario's lower estimate, not a worst case." : "No estimate for less sun."}` : "Solar forecast: none received.",
+            ...(outlook?.model ? modelNotes(outlook, evidence) : [solar ? `Solar forecast: received ${at(solar.receivedAt)}, valid until ${at(solar.expiresAt)}, reaches ${at(last!)}. ${solar.lowGenerationWh ? "Less sun is the scenario's lower estimate, not a worst case." : "No estimate for less sun."}` : "Solar forecast: none received."]),
             `Everyday use: ${energy.essentialW === null ? "not entered" : `${energy.essentialW} W all the time, entered ${at(energy.enteredAt)}`}.${activity ? ` ${activity.name} is not included. It is tried at ${String(activity.localHour).padStart(2, "0")}:00.` : ""}`,
           ];
     list("energy-notes", "li", notes);
@@ -279,7 +281,72 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** Sources feed a common line, and use and the battery hang on its other side. Each arrow points the way the power goes. */
-  function flowPicture(power: PowerView | null, at: (time: number) => string): HTMLElement[] {
+  const wattRange = ({ lowW, highW }: { lowW: number; highW: number }) => (Math.round(lowW) === Math.round(highW) ? `${Math.round(lowW)} W` : `${Math.round(lowW)}–${Math.round(highW)} W`);
+
+  /** The solar output against what this sunlight should give. A dashed band is what the sun could give, not judged. */
+  function solarPicture(performance: Performance): HTMLElement {
+    const { status, actualW, expected, potential, basis } = performance;
+    const [words, look]: [string, Status] = status === "within-expected" ? ["As expected", "active"] : status === "below-expected" ? ["Below expected", "notice"] : status === "above-expected" ? ["Above expected", "notice"] : ["Not assessed", "idle"];
+    const box = make("div", "", "solar-check");
+    const line = make("div", "", "solar-line");
+    const chip = make("span", words, "status");
+    chip.dataset.status = look;
+    const detail = expected ? `Expected ${wattRange(expected)}` : `${solarProblem(performance)}${potential ? `. The sun could give ${wattRange(potential)}` : ""}`;
+    line.append(make("strong", `Solar ${actualW === null ? "--" : `${Math.round(actualW)} W`}`), chip, make("span", detail, "branch-note"));
+    box.append(line);
+    const band = expected ?? potential;
+    if (band) {
+      const full = Math.max(basis.config!.capW, band.highW, actualW ?? 0);
+      const share = (watts: number) => `${((watts / full) * 100).toFixed(1)}%`;
+      const bar = make("div", "", "solar-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const range = make("span", "", "solar-band");
+      range.dataset.judged = String(expected !== null);
+      range.style.setProperty("left", share(band.lowW));
+      range.style.setProperty("width", share(band.highW - band.lowW));
+      bar.append(range);
+      if (actualW !== null) {
+        const mark = make("span", "", "solar-mark");
+        mark.style.setProperty("left", share(actualW));
+        bar.append(mark);
+      }
+      box.append(bar);
+    }
+    return box;
+  }
+
+  function solarNotes({ basis }: Performance, at: (time: number) => string): string[] {
+    const { config, irradiance, harvest } = basis;
+    const watts = (value: number | null) => (value === null ? "not known" : `${Math.round(value)} W`);
+    return [
+      config ? `Expected solar is ${Math.round(config.retainedLow * 100)}–${Math.round(config.retainedHigh * 100)}% of the panels' ${config.ratedWp} Wp at the measured sunlight, at most ${config.capW} W. The meters may be ${config.toleranceW} W off.` : "The panels have not been described.",
+      irradiance ? `Sunlight on the panels: ${irradiance.value === null ? "no value" : `${Math.round(irradiance.value)} W/m²`} from ${irradiance.source}, measured ${at(irradiance.observedAt)}.` : "Sunlight on the panels: not measured.",
+      harvest ? `Battery and use, measured ${at(harvest.observedAt)}: charging stage ${harvest.stage === "unknown" ? "not known" : harvest.stage}. The battery could take ${watts(harvest.availableChargeW)} and other use ${watts(harvest.remainingLoadW)}.` : "What the battery and other use could take: not measured.",
+      "One reading outside the range is worth a look. It does not show a fault.",
+    ];
+  }
+
+  /** What the calculated solar forecast rests on, and what stops it. */
+  function modelNotes(outlook: Outlook, evidence: Evidence): string[] {
+    const model = outlook.model!;
+    const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    const NAMES: Record<string, string> = { array: "panel details", rated: "panel size", retained: "panel losses", limit: "charge limit", irradiance: "sunlight forecast", base: "everyday use" };
+    const plain = (reason: string): string => {
+      const [, name = "", why = ""] = /^\d+: (\w+): (.+)$/.exec(reason) ?? [];
+      if (!NAMES[name]) return reason === "incomplete schedule" ? "the sunlight forecast ends there" : "an input is not usable";
+      return why === "missing" ? `no ${NAMES[name]}` : /expired|stale/.test(why) ? `${NAMES[name]} expired` : `${NAMES[name]} not usable`;
+    };
+    const stop = (name: string, points: { hours: number }[], reasons: readonly string[]): string[] =>
+      reasons.length ? [`${name} ${points.length ? `is worked out until ${at(evidence.now + points.at(-1)!.hours * HOUR)}` : "is not worked out"}: ${plain(reasons[0]!)}.`] : [];
+    return [
+      `Solar is worked out from a forecast of average sunlight on the panels, issued ${at(model.issuedAt)}, received ${at(model.receivedAt)}. ${model.expiresAt <= evidence.now ? "Expired" : "Usable until"} ${at(model.expiresAt)}. Less sun is its lower estimate, not a worst case.`,
+      "It is held to the charge limit. What the battery accepts, temperature and extra shade are not included.",
+      ...stop("The outlook", outlook.usual, model.reasons),
+      ...(model.lowerSunReasons.join() === model.reasons.join() ? [] : stop("Less sun", outlook.worse, model.lowerSunReasons)),
+    ];
+  }
+
+  function flowPicture(power: PowerView | null, at: (time: number) => string, totalShown: boolean): HTMLElement[] {
     if (!power) return [make("p", "No source readings", "note")];
     const watts = (value: number) => (Math.abs(value) >= 1000 ? `${(value / 1000).toFixed(1)} kW` : `${value} W`);
     const branch = (symbol: string, name: string, value: string | null, note: string, flow: "in" | "out" | "none" | "unknown", size: number): HTMLElement => {
@@ -306,7 +373,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const flow = make("div", "", "flow");
     flow.append(sources, make("div", "", "bus"), loads);
     const total = power.chargingW === null ? "No source readings" : `${power.allSources ? "Sources" : "Known sources"} ${watts(power.chargingW)}`;
-    return [flow, make("p", `${total}${power.readAt === null ? "" : `, read ${at(power.readAt)}`}`, "read-at")];
+    const read = power.readAt === null ? "" : `read ${at(power.readAt)}`;
+    return [flow, make("p", totalShown ? read.replace("read", "Read") : [total, read].filter(Boolean).join(", "), "read-at")];
   }
 
   function renderWater(evidence: Evidence, outlook: Outlook | null, hours: number): void {

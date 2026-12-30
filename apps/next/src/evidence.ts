@@ -1,4 +1,4 @@
-import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, Intention, PhysicalContext, Sector, SourceKind, WaterInputs } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, HarvestReading, Intention, PhysicalContext, Sector, SolarCheck, SourceKind, SunReading, WaterInputs } from "./scenario.js";
 import type { ElectricalEvidence } from "./telemetry/index.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
@@ -25,7 +25,9 @@ export type InstrumentId = (typeof INSTRUMENTS)[number];
 export type InstrumentReading = { value: number; observedAt: number };
 
 /** What was entered, with only the solar forecasts received so far. The stock is the battery reading. */
-export type EnergyEvidence = Omit<EnergyInputs, "sources"> & { sources: SourceReading[] | null };
+export type EnergyEvidence = Omit<EnergyInputs, "sources" | "solarCheck"> & { sources: SourceReading[] | null; solarCheck?: SolarCheckEvidence };
+/** The array as entered, and the last readings received for judging its output. */
+export type SolarCheckEvidence = { array: SolarCheck["array"]; sun: SunReading | null; harvest: HarvestReading | null };
 /** Power from one fitted charging source into the house system, in watts. */
 export type SourceReading = { name: string; kind: SourceKind; measured: boolean; reading: InstrumentReading | null };
 /** What was entered, and the last tank reading in litres. */
