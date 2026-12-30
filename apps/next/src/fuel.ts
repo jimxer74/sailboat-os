@@ -7,7 +7,7 @@
 import type { FuelEvidence } from "./evidence.js";
 import { clock } from "./format.js";
 import type { Outlook, Point } from "./resources.js";
-import { water as tankBalance, type Evidence as Input } from "./resource-outlook/index.js";
+import { water as tankBalance, type Evidence as Input, type Tank } from "./resource-outlook/index.js";
 
 const HOURS_A_DAY = 24;
 /** Lengths of the picture, in engine hours. */
@@ -40,17 +40,23 @@ function problem(reasons: readonly string[]): string {
 export const writeHours = (hours: number): string => String(Math.round(hours * 10) / 10);
 const range = (low: string, high: string) => (low === high ? low : `${low}–${high}`);
 
+const byCrew = (value: number | null, inputs: FuelEvidence): Input | null => (value === null ? null : { value, atMs: inputs.enteredAt, expiresMs: inputs.expiresAt, quality: "entered" });
+/** More than the tank holds is a mistake, not a full tank. */
+const isPossible = ({ report, capacityL }: FuelEvidence): boolean => report !== null && (capacityL === null || report.litres <= capacityL);
+
+/** The crew's last report and reserve, as the tank calculation takes them. */
+export function fuelTank(inputs: FuelEvidence, now: number): Tank {
+  const { report } = inputs;
+  return { nowMs: now, usableL: report && { value: isPossible(inputs) ? report.litres : NaN, atMs: report.at, expiresMs: report.expiresAt, quality: "entered" }, reserveL: byCrew(inputs.reserveL, inputs) };
+}
+
 export function viewFuel(inputs: FuelEvidence, now: number, utcOffsetMinutes: number, engineHours = 0): FuelOutlook {
   const { report, engine, otherLPerH, capacityL } = inputs;
-  const entered = (value: number | null): Input | null => (value === null ? null : { value, atMs: inputs.enteredAt, expiresMs: inputs.expiresAt, quality: "entered" });
-  // More than the tank holds is a mistake, not a full tank.
-  const possible = report !== null && (capacityL === null || report.litres <= capacityL);
-  const usableL: Input | null = report && { value: possible ? report.litres : NaN, atMs: report.at, expiresMs: report.expiresAt, quality: "entered" };
-  const tank = { nowMs: now, usableL, reserveL: entered(inputs.reserveL) };
+  const tank = fuelTank(inputs, now);
   // Everything that burns diesel while the engine runs. Unknown other use leaves the total unknown.
   const burn = (engineLPerH: number | null | undefined) => (engineLPerH == null || otherLPerH === null ? null : engineLPerH + otherLPerH);
   const [usualBurn, higherBurn] = [burn(engine?.usualLPerH), burn(engine?.higherLPerH)];
-  const balance = (litresPerHour: number | null, hours: readonly number[]) => tankBalance(tank, entered(litresPerHour === null ? null : litresPerHour * HOURS_A_DAY), hours);
+  const balance = (litresPerHour: number | null, hours: readonly number[]) => tankBalance(tank, byCrew(litresPerHour === null ? null : litresPerHour * HOURS_A_DAY, inputs), hours);
   const toReserve = (days: number | null) => (days === null ? null : days * HOURS_A_DAY);
 
   const main = balance(usualBurn, []);
@@ -79,7 +85,7 @@ export function viewFuel(inputs: FuelEvidence, now: number, utcOffsetMinutes: nu
   let unknown: string | null = null;
   if (main.currentL === null) {
     unknown = "How much fuel is left is not known.";
-    if (possible && report.at <= now) {
+    if (report && isPossible(inputs) && report.at <= now) {
       unknown = `The last fuel report, ${Math.round(report.litres)} L at ${clock(report.at, utcOffsetMinutes)}, is too old to use.`;
       if (inputs.reserveL !== null && report.litres <= inputs.reserveL) unknown += " It was at or below your reserve, and that has not been ruled out.";
     }

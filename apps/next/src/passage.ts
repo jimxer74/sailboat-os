@@ -70,9 +70,9 @@ export function viewPassage({ passage, now, physicalContext, utcOffsetMinutes }:
         departure: sample.departure,
         arrival: sample.arrival,
         result:
-          sample.status === "favorable-for-exploration" ? (match?.change === "gained" ? "Now fits" : "Fits")
-          : sample.status === "review" ? (match?.change === "lost" ? "No longer fits" : "Does not fit")
-          : lostCover ? "No longer known" : "Not known",
+          sample.status === "favorable-for-exploration" ? (match?.change === "gained" ? "Weather now fits" : "Weather fits")
+          : sample.status === "review" ? (match?.change === "lost" ? "Weather no longer fits" : "Weather does not fit")
+          : lostCover ? "Weather no longer known" : "Weather not known",
         reasons: assessed.reason ? [] : [...sample.limits.map((limit) => writeLimit(limit, sample, plan.criteria)), ...writeUnknown(sample, at)],
         parts: sample.encounters.map(({ from, until, limits, unknown }) => ({ from, until, state: unknown.length ? "unknown" : limits.length ? "outside" : "fits" })),
         sample,
@@ -82,10 +82,10 @@ export function viewPassage({ passage, now, physicalContext, utcOffsetMinutes }:
   const text =
     assessed.reason === "Forecast expired" ? "Forecast expired"
     : assessed.reason ? "No forecast"
-    : fitting.length === 1 ? `${at(fitting[0]!.departure)} fits`
-    : fitting.length ? `${fitting.length} of ${rows.length} times fit`
-    : rows.some(({ sample }) => sample.status === "unknown") ? "Not known"
-    : "None fit";
+    : fitting.length === 1 ? `Weather fits ${at(fitting[0]!.departure)}`
+    : fitting.length ? `Weather fits ${fitting.length} of ${rows.length} times`
+    : rows.some(({ sample }) => sample.status === "unknown") ? "Weather not known"
+    : "Weather does not fit";
   return {
     ...base,
     status: { text, fits: fitting.length > 0 },

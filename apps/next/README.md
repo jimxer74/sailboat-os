@@ -71,10 +71,11 @@ The crew's strategic goal, such as "Cruising towards the Ionian · Flexible timi
 
 At anchor and at a marina, a scenario may carry an idea for a passage: legs, the crew's criteria, a few start times and the forecasts for those legs. The component shows how each start time compares, and what the latest forecast changed. Without an idea, or once every start time has passed, it is not there.
 
-- **It is an idea, not a plan.** The `weather-window` engine compares the forecast with the crew's criteria on each leg at the time the yacht would be there. Route, depth, hazards, traffic, arrival and reserves are not checked. Fitting is blue, never green, and gives no advice to go.
+- **It is an idea, not a plan.** The `weather-window` engine compares the forecast with the crew's criteria on each leg at the time the yacht would be there. Route, depth, hazards, traffic, the place of arrival and battery use are not checked. Fitting is blue, never green, and gives no advice to go.
 - **Only the listed start times are checked,** and nothing is said about the times between them.
 - **Only the latest received forecast counts.** When it expires nothing fits, and an older one never takes its place. A change is shown only against the forecast before it, with the same route, legs, criteria and model. Otherwise the information says why they were not compared.
 - **A known restriction stays visible** when something else is missing.
+- **Water and fuel on arrival stand beside the weather and never change it.** Each start time shows what would be left after the wait and the passage, at usual and higher use, and says when that is below the crew's reserve. Use at anchor is never taken for use on passage, and sailing legs say nothing about engine hours, so both have to be given. Every assumption has to hold until arrival. What is missing is said and gives no figure, but a tank already below its reserve is still said. No refill is counted.
 - **The cruising goal is named only when the crew links it** behind the component's gear, and only while that goal is active. Its words are never interpreted. The link is part of the run, so a reload starts without it.
 
 ## How it works
@@ -87,6 +88,7 @@ At anchor and at a marina, a scenario may carry an idea for a passage: legs, the
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
+| `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |
 | `src/passage.ts` | What the passage idea shows: each start time, what changed since the forecast before, and why. The judging is done in `src/weather-window/`. |
 | `src/fuel.ts` | How many engine hours the reported fuel lasts before the reserve, at usual and higher burn, and what is left after a tried number of hours. |
 | `src/power.ts` | What charges the batteries and what is used right now. Use is worked out only when every source and the battery were read at the same moment. It also hands the solar readings to `src/energy-inputs/charging-performance.ts`, which decides whether they are what the sunlight should give. |
@@ -117,7 +119,7 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - `place.position` is where the anchor lies, in decimal degrees. The yacht lies `fromAnchorM` metres from it, with her bow towards it. The app sees her position only while the `navigation` sensor sends it.
 - `anchorWatch` is the rode and tolerance the skipper has set, or `null`.
 - `traffic` lists other boats, in metres east and north of the anchor. Each is heard on AIS between its first and last point.
-- `passage` is optional. It has an `id`, a `name`, `plans` and `forecasts`. A plan holds from its `enteredAt` until the next one, so a scenario can change the route or the criteria. Headings and wind and wave directions are degrees true, and the directions are where they come from. A forecast belongs to one `routeRevision`, and each of its `intervals` to one leg. `null` means not given.
+- `passage` is optional. It has an `id`, a `name`, `plans` and `forecasts`. A plan holds from its `enteredAt` until the next one, so a scenario can change the route or the criteria. Headings and wind and wave directions are degrees true, and the directions are where they come from. A forecast belongs to one `routeRevision`, and each of its `intervals` to one leg. A plan may have `supplies`, which hold until `expiresAt`: `water` with the use a day on passage, and `fuel` with the engine hours for the whole passage and the diesel used a day while the engine is off. Engine hours cannot be fewer than the motoring legs or longer than the passage. Give 0 when there are none. `null` means not given.
 - `resources` is optional, and so are `energy`, `water` and `fuel` in it. What is left out is shown as not known.
   - `energy` holds what the skipper entered: `usableWh`, `reserveWh`, everyday use in `essentialW`, and an optional `activity`. The battery level is the `battery` charge as a share of `usableWh`, so keep the two sizes alike.
   - `energy.forecasts` are solar energy at the battery in Wh for each interval of 1 to 3 hours. `lowGenerationWh` is the same with less sun. Daily totals are refused, because they say nothing about the hours. A forecast is not used after `expiresAt`.
