@@ -48,5 +48,5 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });

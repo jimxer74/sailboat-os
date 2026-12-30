@@ -96,6 +96,11 @@ Plan is for exploring the next passage. It opens from the menu or from the line 
   - Wind is the true wind, and gusts are apart from it. Close, beam and downwind are the angle of the true wind to the heading of the leg, and wave directions are where the waves come from against the same heading.
   - Motor, planned is a leg under engine. Motor, estimated is the rough estimate described above. When the wind that decides it is missing, the hours are not known.
   - Not worked out: apparent wind, currents, tacks and gybes, comfort, and wave steepness. Which rows are open is not kept after a reload.
+- **Inspect shows one of the two along its time** (`src/inspect.ts`), in place of the comparison until the crew goes back: sail or motor, wind and gusts, waves, where they come from and their period, and where a limit is broken. Drag or tap to move the line, use the arrow keys, or ‹ and › for the change before and after. Each lane says its value at the line.
+  - It is the same stretches, names and colours as the rows of the comparison. A stretch has one value for all of its time, and a boundary belongs to the stretch it starts. Nothing is worked out in between.
+  - A bar is as high as the value and a dashed line is the crew's limit. What is not known is striped, and a limit known to be broken shows all the same.
+  - A new forecast changes the lanes and never the start time. An expired one leaves none.
+  - It is not a map and not where the yacht will be. The figures are for the planned legs and times.
 - **Comparing chooses nothing** and is not reported. The times stay when the forecast changes, and only their figures do. A replay, another scenario or a reload starts again.
 - **Every figure comes from the passage idea.** Nothing is worked out again, and what is not known is --. A limit known to be broken is said even when part of the forecast is missing.
 - **Without an idea** Plan says so, and why. It is worked out only while the yacht is reported at anchor or at a marina.
@@ -121,6 +126,7 @@ Choose under a compared time says that the crew prepares for it. Preparation the
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
 | `src/comparison.ts` | The two start times beside each other on Plan: which to begin with, how to move them, and what each comes to now. |
 | `src/distribution.ts` | How the hours of a compared passage are spread over points of sail, wind and waves. |
+| `src/inspect.ts` | One compared passage along its time: the stretches, the one at a moment, and the marks of the time line. |
 | `src/departure.ts` | The start time the crew chose to prepare for: what it was chosen on, whether it needs a review and why, and what is left to settle. |
 | `src/suggestion.ts` | The line for the passage idea: what it says, when it is there, and whether it is new or changed. A day that gets better or worse, or three hours in a row that change, are news. |
 | `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |

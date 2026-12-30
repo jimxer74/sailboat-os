@@ -329,6 +329,39 @@ ul { padding-left: 1.2rem; }
 .track [data-kind="magnitude"] { border: 1px solid var(--soft); }
 .track [data-kind="motor"] { background: var(--ink); }
 .track [data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--soft) 0 2px, transparent 2px 5px); }
+.acts { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0 0; }
+/* One passage along its time. The lanes share one line, which is moved by hand. */
+#planning > #inspect { margin-top: 0; padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
+.inspect-head { display: flex; flex-wrap: wrap; align-items: center; min-height: 44px; }
+.inspect-head .icon-button { margin-left: -0.6rem; }
+.inspect-head h2 { flex: 1 1 8rem; margin: 0; }
+.inspect-head h2:focus { outline: none; }
+.inspect-head .views { margin: 0 -0.6rem; }
+.inspect-time { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
+.inspect-time p { margin: 0; }
+.inspect-time .nudge { margin: 0; }
+.inspect-time button { font-size: 1.5rem; line-height: 1; }
+#inspect-lanes ~ .note { margin: 0.5rem 0 0; }
+#inspect-lanes { margin-top: 0.4rem; cursor: ew-resize; touch-action: pan-y; user-select: none; }
+.along { padding-bottom: 0.6rem; }
+.along-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; color: var(--soft); }
+.along-head .value { font-weight: 600; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
+.ribbon { position: relative; height: 1.5rem; overflow: hidden; background: var(--raised); }
+.ribbon.tall { height: 3.5rem; }
+.stretch { position: absolute; bottom: 0; height: 100%; box-sizing: border-box; overflow: hidden; container-type: inline-size; border-left: 1px solid var(--raised); }
+.stretch b { display: none; padding-left: 0.3rem; font-size: 0.8125rem; font-weight: 400; line-height: 1.5rem; white-space: nowrap; }
+@container (min-width: 4.4rem) { .stretch b { display: block; } }
+.stretch[data-kind="close"] { background: color-mix(in srgb, var(--soft) 55%, var(--raised)); }
+.stretch[data-kind="beam"] { background: color-mix(in srgb, var(--soft) 38%, var(--raised)); }
+.stretch:is([data-kind="downwind"], [data-kind="direction"]) { background: color-mix(in srgb, var(--soft) 22%, var(--raised)); }
+.stretch:is([data-kind="motor"], [data-kind="over"]) { background: var(--ink); color: var(--paper); }
+.stretch[data-kind="magnitude"] { border: 0; }
+.stretch[data-kind="peak"] { height: 4px; border: 0; }
+.stretch[data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
+.ribbon .limit { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ink); }
+.ribbon .cursor { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); outline: 1px solid var(--raised); }
+.scale { position: relative; height: 1.3rem; font-size: 0.8125rem; color: var(--soft); }
+.scale span { position: absolute; top: 0; height: 100%; padding-left: 0.25rem; border-left: 1px solid var(--soft); white-space: nowrap; }
 .nudge { display: flex; gap: 4px; margin-top: 0.2rem; }
 .nudge button { min-width: 44px; padding: 0; }
 .choose { min-height: 44px; padding: 0 0.7rem; font-size: 0.875rem; }

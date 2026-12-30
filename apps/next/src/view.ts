@@ -19,6 +19,7 @@ import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type Pas
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Option, type Pair } from "./comparison.js";
+import { boundaryFrom, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { distribute, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -105,6 +106,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** The rows of the comparison that are open, and how their hours are written. Only what is shown, never what is known. */
   const openRows = new Set<string>();
   let spreadUnit: Unit = "hours";
+  /** The compared start time that is looked along, and how far along it. Only what is looked at, like the comparison. */
+  let inspected: number | null = null;
+  let inspectedMs = 0;
+  let moveInspection: (time: number) => void = () => {};
+  let inspectedFrom = 0;
   /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
@@ -725,12 +731,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const time = option ? when(option.departure) : "";
       get(`compare-when-${side}`).textContent = time;
       const other = pair![1 - side as 0 | 1];
-      earlier.hidden = later.hidden = button.hidden = !option;
+      earlier.hidden = later.hidden = button.hidden = get(`compare-inspect-${side}`).hidden = !option;
       if (!option) return;
       earlier.disabled = stepFrom(view, option.departure, -1, other) === null;
       later.disabled = stepFrom(view, option.departure, 1, other) === null;
       earlier.setAttribute("aria-label", `Earlier than ${time}`);
       later.setAttribute("aria-label", `Later than ${time}`);
+      get<HTMLButtonElement>(`compare-inspect-${side}`).disabled = !option.hour;
+      get(`compare-inspect-${side}`).setAttribute("aria-label", `Inspect leaving ${time}`);
       const picked = choice?.departure === option.departure;
       const possible = option.hour?.level === "good" || option.hour?.level === "catch";
       button.disabled = !picked && !possible;
@@ -738,6 +746,102 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       button.setAttribute("aria-pressed", String(picked));
       button.setAttribute("aria-label", picked ? `Chosen, leaving ${time}. Press to clear` : `Choose to prepare for leaving ${time}`);
     });
+  }
+
+  /** One of the compared passages along its time. Each lane says what it comes to at the line. */
+  function renderInspection(evidence: Evidence, view: PassageView, departure: number, when: (time: number) => string): void {
+    const { hour, problem } = lookAt(view, departure, evidence.now);
+    get("inspect-title").textContent = view.name;
+    choices("inspect-which", pair!.flatMap((time) => (time === null ? [] : [{ value: String(time), label: when(time) }])), String(departure));
+    get("inspect-problem").textContent = problem ?? "";
+    get("inspect-problem").hidden = !problem;
+    get("inspect-body").hidden = !hour;
+    moveInspection = () => {};
+    if (!hour) return;
+    const { arrival } = hour;
+    const { criteria, routeRevision, assumptionsRevision } = view.plan;
+    const moments = lookAlong(hour, view.plan);
+    const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
+    const block = (from: number, until: number, kind: string, text = "") => {
+      const element = make("span", "", "stretch");
+      element.dataset.kind = kind;
+      element.style.setProperty("left", part(from));
+      element.style.setProperty("width", `${(((until - from) / (arrival - departure)) * 100).toFixed(3)}%`);
+      if (text) element.append(make("b", text));
+      return element;
+    };
+    const short = (name: string) => (name.startsWith("Motor") ? "Motor" : name.split(",")[0]!);
+    const named = (nameOf: (moment: Moment) => string | null, kindOf: (name: string) => string) => runs(moments, nameOf).map(({ from, until, name }) => block(from, until, name === null ? "unknown" : kindOf(name), name === null ? "" : short(name)));
+    /** As high as the value, on one scale for the whole passage, with a dashed line at the crew's limit. */
+    const levels = (valueOf: (moment: Moment) => number | null, peakOf: (moment: Moment) => number | null, limit: number, colour: (value: number) => string) => {
+      const top = Math.max(limit, ...moments.flatMap((moment) => [valueOf(moment) ?? 0, peakOf(moment) ?? 0])) * 1.08 || 1;
+      const height = (value: number) => `${((value / top) * 100).toFixed(2)}%`;
+      const line = make("span", "", "limit");
+      line.style.setProperty("bottom", height(limit));
+      return [...moments.flatMap((moment) => {
+        const [value, peak] = [valueOf(moment), peakOf(moment)];
+        const bar = block(moment.from, moment.until, value === null ? "unknown" : "magnitude");
+        if (value !== null) {
+          bar.style.setProperty("height", height(value));
+          bar.style.setProperty("background-color", colour(value));
+        }
+        if (peak === null) return [bar];
+        const cap = block(moment.from, moment.until, "peak");
+        cap.style.setProperty("bottom", height(peak));
+        cap.style.setProperty("background-color", colour(peak));
+        return [bar, cap];
+      }), line];
+    };
+    const angle = (name: string | null, deg: number | null) => (name === null ? "--" : name.startsWith("Motor") || deg === null ? name : `${short(name)}, ${Math.round(deg)}°`);
+    const some = (value: number | null, unit: string) => (value === null ? "--" : `${value} ${unit}`);
+    const lanes: { name: string; tall?: boolean; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
+      { name: "Sail / Motor", blocks: named(({ sail }) => sail, (name) => short(name).toLowerCase()), at: ({ sail, windAngleDeg }) => angle(sail, windAngleDeg) },
+      { name: `Wind (gusts), limit ${criteria.maxGustKn}`, tall: true, blocks: levels(({ windKn }) => windKn, ({ gustKn }) => gustKn, criteria.maxGustKn, windColour), at: ({ windKn, gustKn }) => (windKn === null && gustKn === null ? "--" : `${strength({ speedKn: windKn, gustKn })} kn`) },
+      { name: `Waves, limit ${criteria.maxWaveM}`, tall: true, blocks: levels(({ waveM }) => waveM, () => null, criteria.maxWaveM, waveColour), at: ({ waveM }) => some(waveM, "m") },
+      { name: "Waves from", blocks: named(({ waveSide }) => waveSide, () => "direction"), at: ({ waveSide, waveAngleDeg }) => angle(waveSide, waveAngleDeg) },
+      { name: "Wave period", blocks: named(({ periodS }) => (periodS === null ? null : `${periodS} s`), () => "direction"), at: ({ periodS }) => some(periodS, "s") },
+      ...(moments.some(({ over }) => over.length) ? [{ name: "Over your limits", blocks: moments.filter((moment) => writeOverAt(moment) !== "No").map((moment) => block(moment.from, moment.until, moment.over.length ? "over" : "unknown")), at: (moment: Moment) => writeOverAt(moment) ?? "--" }] : []),
+    ];
+    const scale = make("div", "", "scale");
+    scale.append(...ticks(departure, arrival, evidence.utcOffsetMinutes).map(({ at, day }) => {
+      const mark = make("span", (at - departure) / (arrival - departure) > 0.86 ? "" : day ? when(at).slice(0, -6) : when(at).slice(-5));
+      mark.style.setProperty("left", part(at));
+      return mark;
+    }));
+    const drawn = lanes.map(({ name, tall, blocks }) => {
+      const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", tall ? "ribbon tall" : "ribbon"), make("span", "", "cursor")];
+      strip.append(...blocks, cursor);
+      const head = make("div", "", "along-head");
+      head.append(make("span", name), value);
+      lane.append(head, strip);
+      return { lane, value, cursor };
+    });
+    get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
+    get("inspect-lanes").setAttribute("aria-valuemax", String((arrival - departure) / 60_000));
+    get("inspect-basis").textContent = `${view.vintage!.model}, issued ${when(view.vintage!.issuedAt)}, used until ${when(view.vintage!.expiresAt)}. Route ${routeRevision}, assumptions ${assumptionsRevision}. Estimated for leaving ${when(departure)} and keeping to the planned times.`;
+    moveInspection = (time) => {
+      const now = Math.min(arrival, Math.max(departure, time));
+      inspectedMs = now - departure;
+      const moment = momentAt(moments, now);
+      const minutes = Math.round(inspectedMs / 60_000);
+      const passed = minutes % 60 === 0 ? `${minutes / 60} h` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+      const said = now === departure ? "leave" : now === arrival ? `arrive after ${passed}` : `after ${passed}`;
+      get("inspect-at").replaceChildren(make("strong", when(now)), ` ${said}`);
+      drawn.forEach(({ value, cursor }, index) => {
+        value.textContent = lanes[index]!.at(moment);
+        cursor.style.setProperty("left", part(now));
+      });
+      get("inspect-gaps").textContent = moment.gaps.join(". ");
+      get("inspect-gaps").hidden = !moment.gaps.length;
+      get("inspect-lanes").setAttribute("aria-valuenow", String(minutes));
+      get("inspect-lanes").setAttribute("aria-valuetext", [`${when(now)}, ${said}`, ...lanes.map(({ name, at }) => `${name}: ${at(moment).replace("--", "not known")}`), ...moment.gaps].join(". "));
+      for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
+        const next = boundaryFrom(moments, now, by);
+        get<HTMLButtonElement>(`inspect-${name}`).disabled = next === null;
+        get(`inspect-${name}`).onclick = () => next !== null && moveInspection(next);
+      }
+    };
+    moveInspection(departure + inspectedMs);
   }
 
   function renderPassage(evidence: Evidence): void {
@@ -750,7 +854,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("passage").hidden = !view;
     if (!view) {
       const context = evidence.physicalContext.value;
-      get("suggestion").hidden = get("compare").hidden = get("departure").hidden = true;
+      get("suggestion").hidden = get("compare").hidden = get("departure").hidden = get("inspect").hidden = true;
       get("no-passage").textContent = !evidence.passage?.plans.length ? "There is no passage idea yet. Some of the simulated scenarios have one." : context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to work out the passage idea." : "The yacht is reported under way. A passage idea is worked out only from where she lies.";
     }
     // The only thing to manage is the link to an active goal.
@@ -765,6 +869,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!view) return;
     renderDeparture(departure, when);
     if (planning) renderComparison(evidence, view, departure.choice, when);
+    get("inspect").hidden = inspected === null;
+    if (inspected !== null) {
+      get("passage").hidden = get("compare").hidden = get("departure").hidden = true;
+      if (planning) renderInspection(evidence, view, inspected, when);
+    }
     get("passage-title").textContent = view.name;
     get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
     get("passage-link").setAttribute("aria-pressed", String(view.goal !== null));
@@ -1305,7 +1414,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("goal-toggle").setAttribute("aria-expanded", "false");
     notice = null;
     whatIf = NO_CHANGE;
-    pair = pairLatest = null;
+    pair = pairLatest = inspected = null;
     suggestionSeen = null;
     passageAt = null;
   };
@@ -1343,7 +1452,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     else if (command.kind === "replay") {
       const stopAt = run.furthest;
       // What was looked at later is not known yet at the start.
-      suggestionSeen = passageAt = pair = pairLatest = null;
+      suggestionSeen = passageAt = pair = pairLatest = inspected = null;
       run = rewind(run);
       play(() => run.now >= stopAt);
     } else if (command.kind === "scenario") load(command.index);
@@ -1452,6 +1561,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         pairLatest = next;
         render();
       });
+    get(`compare-inspect-${side}`).addEventListener("click", () => {
+      inspected = pair?.[side] ?? null;
+      inspectedMs = 0;
+      inspectedFrom = doc.defaultView?.scrollY ?? 0;
+      render();
+      get("inspect-title").focus();
+      doc.defaultView?.scrollTo?.(0, 0);
+    });
     get(`compare-choose-${side}`).addEventListener("click", () => {
       const { evidence, view } = viewNow();
       const time = pair?.[side] ?? null;
@@ -1499,6 +1616,41 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     energyDisplay = { ...energyDisplay, ...change };
     saveEnergy(energyDisplay);
   };
+  onChoice("inspect-which", (value) => {
+    // As far along the other one, so that the same part of both can be looked at.
+    inspected = Number(value);
+    render();
+  });
+  get("inspect-close").addEventListener("click", () => {
+    const side = pair && inspected === pair[1] ? 1 : 0;
+    inspected = null;
+    render();
+    get(`compare-inspect-${side}`).focus();
+    doc.defaultView?.scrollTo?.(0, inspectedFrom);
+  });
+  {
+    const lanes = get("inspect-lanes");
+    const point = (event: PointerEvent) => {
+      const { left, width } = lanes.getBoundingClientRect();
+      const total = Number(lanes.getAttribute("aria-valuemax")) * 60_000;
+      if (inspected === null || !width) return;
+      // To five minutes. The buttons go to the exact changes.
+      moveInspection(inspected + Math.round(((event.clientX - left) / width) * total / 300_000) * 300_000);
+    };
+    lanes.addEventListener("pointerdown", (event) => {
+      lanes.setPointerCapture(event.pointerId);
+      point(event);
+    });
+    lanes.addEventListener("pointermove", (event) => {
+      if (lanes.hasPointerCapture(event.pointerId)) point(event);
+    });
+    lanes.addEventListener("keydown", (event) => {
+      const by = ({ ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -6, PageUp: 6, Home: -Infinity, End: Infinity } as Record<string, number>)[event.key];
+      if (by === undefined || inspected === null) return;
+      event.preventDefault();
+      moveInspection(inspected + inspectedMs + by * 3_600_000);
+    });
+  }
   onChoice("compare-unit", (value) => {
     spreadUnit = value === "percent" ? "percent" : "hours";
     render();
