@@ -1,4 +1,4 @@
-import { assess, RULES, type Assessment } from "./assess.js";
+import { assess, resourceRules, RULES, type Assessment } from "./assess.js";
 import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
@@ -10,6 +10,8 @@ import { drawAnchor, drawScene } from "./scene.js";
 import { loadHeader, saveHeader } from "./preferences.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
+import { drawReserve } from "./reserve-picture.js";
+import { NO_CHANGE, solarForecast, viewResources, type Outlook, type WhatIf } from "./resources.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
 
@@ -76,6 +78,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let points = parsePoints(loadHeader());
   let cardStyle: CardStyle = "map";
   let notice: State["notice"] = null;
+  /** Tried out in the open pane only. It is never reported, so the run and the advice do not know it. */
+  let whatIf: WhatIf = NO_CHANGE;
   let dayShown = 0;
   let modelShown: string | null = null;
   let openedFrom: number | null = null;
@@ -112,6 +116,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     list("standing", "li", note ? [...result.remarks, note] : result.remarks);
     renderAhead(evidence, result);
     renderAnchor(evidence);
+    renderReserves(evidence);
     renderWeather(evidence, result);
     publish();
   }
@@ -150,6 +155,91 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("radius").textContent = view.radiusM === null ? "--" : `${Math.round(view.radiusM)} m`;
     get("radius-auto").hidden = !anchor?.rode;
     get("radius-auto").setAttribute("aria-pressed", String(anchor?.radiusM === null));
+  }
+
+  function renderReserves(evidence: Evidence): void {
+    get("reserves").hidden = evidence.physicalContext.value !== "at-anchor";
+    if (get("reserves").hidden) return;
+    const { energy, water } = evidence.resources;
+    const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    const rules = resourceRules(evidence);
+    const view = viewResources(evidence, rules, whatIf);
+    const lanes = [view.energy, view.water];
+    const trying = whatIf.activities > 0 || whatIf.litresPerDay !== null;
+    const [text, status]: [string, Status] = trying
+      ? ["What if", "idle"]
+      : lanes.every((lane) => lane === null)
+        ? ["Not set up", "idle"]
+        : lanes.some((lane) => lane?.concern)
+          ? [lanes.some((lane) => lane?.belowNow) ? "Below reserve" : "Low ahead", "warning"]
+          : lanes.some((lane) => !lane?.complete)
+            ? ["Incomplete", "warning"]
+            : ["Above reserve", "active"];
+    get("reserves-status").textContent = text;
+    get("reserves-status").dataset.status = status;
+
+    const days = dayStarts(evidence.now, evidence.utcOffsetMinutes).map((start, index) => ({ hour: Math.max(0, (start - evidence.now) / HOUR), name: index === 0 ? "Today" : at(start).split(" ")[0]! }));
+    const lane = (name: string, symbol: string, outlook: Outlook | null, write: (level: number) => string) => {
+      const row = make("div", "", "lane");
+      const line = make("p", "", "lane-line");
+      line.append(picture(symbol, "action"), make("span", name, "hidden-text"), make("strong", outlook?.now == null ? "--" : write(outlook.now)));
+      const summary = make("span", outlook ? outlook.summary : "Not known", "lane-summary");
+      summary.dataset.concern = String(!!outlook?.concern);
+      line.append(summary);
+      row.append(line);
+      if (outlook) {
+        const box = make("div", "", "lane-picture");
+        box.append(drawReserve(doc, outlook, view.hours, days.slice(1).map(({ hour }) => hour)));
+        if (outlook.reserve !== null && outlook.capacity !== null) {
+          const mark = make("span", `Reserve ${write(outlook.reserve)}`, "reserve-mark");
+          mark.style.setProperty("bottom", `${((outlook.reserve / outlook.capacity) * 100).toFixed(1)}%`);
+          box.append(mark);
+        }
+        row.append(box);
+      }
+      return row;
+    };
+    const axis = make("div", "", "axis");
+    axis.append(
+      ...days.map(({ hour, name }, index) => {
+        const day = make("span", name);
+        day.style.setProperty("left", `${((hour / view.hours) * 100).toFixed(1)}%`);
+        // Late in the day there is no room for today's name.
+        day.hidden = index === 0 && days[1]!.hour / view.hours < 0.2;
+        return day;
+      }),
+    );
+    const kWh = (wh: number) => `${(wh / 1000).toFixed(1)} kWh`;
+    const litres = (value: number) => `${Math.round(value)} L`;
+    get("lanes").replaceChildren(lane("Battery", "battery", view.energy, kWh), lane("Fresh water", "water", view.water, litres), ...(view.energy || view.water ? [axis] : []));
+
+    const activity = energy?.activity ?? null;
+    get("activity-label").textContent = activity ? `${activity.name}, ${kWh(activity.wh)}` : "";
+    get("activity").hidden = get("activity-label").hidden = activity === null;
+    choices("activity", [0, 1, 2].map((count) => ({ value: String(count), label: String(count) })), String(whatIf.activities));
+    const rate = whatIf.litresPerDay ?? water?.usualLPerDay ?? null;
+    get("water-rate").textContent = rate === null ? "--" : litres(rate);
+    for (const id of ["water-less", "water-more"]) get<HTMLButtonElement>(id).disabled = rate === null;
+
+    const solar = energy && solarForecast(energy);
+    const charge = evidence.instruments.houseSoc;
+    const last = solar && solar.startsAt + solar.generationWh.length * solar.stepHours * HOUR;
+    list("reserves-notes", "li", [
+      "The line is the expected level if you stay here. Shading is less sun or higher water use. Amber is below your reserve.",
+      ...(energy
+        ? [
+            `Battery: ${charge ? `simulated reading at ${at(charge.observedAt)}` : "no reading"}, as a share of ${energy.usableWh === null ? "an unknown capacity" : `${kWh(energy.usableWh)} usable`}.`,
+            solar ? `Solar forecast: received ${at(solar.receivedAt)}, valid until ${at(solar.expiresAt)}, reaches ${at(last!)}. ${solar.lowGenerationWh ? "Less sun is the scenario's lower estimate, not a worst case." : "No estimate for less sun."}` : "Solar forecast: none received.",
+            `Everyday use: ${energy.essentialW === null ? "not entered" : `${energy.essentialW} W all the time, entered ${at(energy.enteredAt)}`}.${activity ? ` ${activity.name} is not included. It is tried at ${String(activity.localHour).padStart(2, "0")}:00.` : ""}`,
+          ]
+        : ["Battery capacity, reserve, use and solar forecast have not been given."]),
+      ...(water
+        ? [
+            `Water: ${water.level ? `simulated gauge at ${at(water.level.observedAt)}` : "no reading"}${water.tankL === null ? "" : `, tank ${litres(water.tankL)}`}. Use: ${water.usualLPerDay === null ? "not entered" : `${litres(water.usualLPerDay)} a day`}${water.higherLPerDay === null ? "" : `, higher ${litres(water.higherLPerDay)}`}. No refill is assumed.`,
+            `Water is raised when the reserve may be reached within ${duration(RULES.waterSoonMs)}.`,
+          ]
+        : ["Tank, reserve and water use have not been given."]),
+    ]);
   }
 
   /** The land stays where it is when the skipper moves the anchor's place. */
@@ -478,6 +568,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     modelShown = null;
     run = startRun(scenarios[index]!.scenario);
     notice = null;
+    whatIf = NO_CHANGE;
   };
   function importScenario(text: string): void {
     const result = parseScenario(text);
@@ -534,6 +625,24 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("remarks-toggle", "remarks");
   opens("rules-toggle", "rules-panel");
   opens("anchor-toggle", "anchor-panel");
+  opens("reserves-info-toggle", "reserves-info");
+  opens("reserves-toggle", "reserves-panel");
+  // Every what-if starts from what is expected, and closing the pane ends it, so the front page always shows what is expected.
+  get("reserves-toggle").addEventListener("click", () => {
+    whatIf = NO_CHANGE;
+    render();
+  });
+  onChoice("activity", (value) => (whatIf = { ...whatIf, activities: Number(value) }));
+  for (const [id, by] of [["water-less", -5], ["water-more", 5]] as const) {
+    get(id).addEventListener("click", () => {
+      const usual = evidenceOf(run).resources.water?.usualLPerDay ?? null;
+      const rate = whatIf.litresPerDay ?? usual;
+      if (rate === null) return;
+      const next = Math.min(500, Math.max(5, rate + by));
+      whatIf = { ...whatIf, litresPerDay: next === usual ? null : next };
+      render();
+    });
+  }
   get("anchor-power").addEventListener("click", () =>
     setWatch((evidence) => (evidence.anchor && evidence.anchor.state !== "off" ? { ...evidence.anchor, state: "off" } : startWatch(evidence.anchor, currentPosition(evidence, RULES.readingStaleMs)))),
   );

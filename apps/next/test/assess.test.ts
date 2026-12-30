@@ -35,6 +35,7 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   instruments: Object.fromEntries(INSTRUMENTS.map((id) => [id, null])) as Evidence["instruments"],
   models: ["Model A", "Model B"],
   forecasts: [forecast(-3)],
+  resources: { energy: null, water: null },
   ...change,
 });
 const all = (value: Evidence) => {

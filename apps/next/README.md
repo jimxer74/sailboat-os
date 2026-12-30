@@ -25,7 +25,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Buttons and icons, not menus,** for choices the crew makes.
-- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
+- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm, or tries out other choices. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay out of the app.** They have a window of their own, opened by the SIM tag, which is the only trace of them in the app.
 
@@ -39,7 +39,7 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | Picture | `.component-picture` | Carries the state in its own colour, such as the ring. Numbers lie next to what they measure. Its top 44 px stay free of anything that matters. |
 | Heading | `.component-head` | Over the top left: the name, then the status. |
 | Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber and `idle` grey. Missing data is never `active`. |
-| Icon | `.icon-button` | Over the top right: manage, configure or information. |
+| Icon | `.icon-button` | Over the top right: manage, configure or information. A second one (`.second`) sits to its left. |
 | Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
 ## How it works
@@ -51,6 +51,8 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | `src/evidence.ts` | What the yacht and crew could know at that time. The only input to the advice. |
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
+| `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
+| `src/reserve-picture.ts` | Draws the expected level, the shaded worse case and the reserve. |
 | `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. Otherwise only notifications, warnings and alerts have colour. |
 | `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
 | `src/scene.ts` | Draws the anchorage from above: land, waves outside the bay, wind with gusts, and the boat. An experiment. |
@@ -74,19 +76,26 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - `place.position` is where the anchor lies, in decimal degrees. The yacht lies `fromAnchorM` metres from it, with her bow towards it. The app sees her position only while the `navigation` sensor sends it.
 - `anchorWatch` is the rode and tolerance the skipper has set, or `null`.
 - `traffic` lists other boats, in metres east and north of the anchor. Each is heard on AIS between its first and last point.
+- `resources` is optional, and so are `energy` and `water` in it. What is left out is shown as not known.
+  - `energy` holds what the skipper entered: `usableWh`, `reserveWh`, everyday use in `essentialW`, and an optional `activity`. The battery level is the `battery` charge as a share of `usableWh`, so keep the two sizes alike.
+  - `energy.forecasts` are solar energy at the battery in Wh for each interval of 1 to 3 hours. `lowGenerationWh` is the same with less sun. Daily totals are refused, because they say nothing about the hours. A forecast is not used after `expiresAt`.
+  - `water` holds the entered tank size, reserve and use a day. `startL` and `use` are what is really in the tank and really used. The app sees only the simulated gauge (`water` sensor).
 - `initial.physicalContext` is `at-anchor`, `moored`, `departure`, `underway`, `approach` or `unknown`.
 - `waveM` and `waveFromDeg` are the wave height and direction in open water outside the anchorage. Waves inside it are not known.
 - `place.map` is a simple picture of the coast, or `null`. `land` holds outlines in metres east and north of the anchor, and `widthM` is the width shown. A file that puts the anchor on land is rejected.
 - `instruments` are the true values behind the header readings. `battery` gives the size and starting charge. The charge then follows from the current, and a file that would go below 0% or above 100% is rejected.
 - Use `null` for a forecast value that is not given. It is shown as unknown, never as zero.
 - `shelteredFrom` lists sectors clockwise, or is `null` when nobody has described the shelter.
-- `sensor.faults` name a sensor (`wind`, `depth`, `battery`, `navigation` or `ais`) and are `silent` or `implausible`.
+- `sensor.faults` name a sensor (`wind`, `depth`, `battery`, `navigation`, `ais` or `water`) and are `silent` or `implausible`.
 
 ## Limits of this slice
 
 - The grey area on the anchor map is the outline around every measured position since the start or the last reset. It can include spots the boat only passed around, and it is not kept when the page is reloaded.
 - The simulated boat swings up to 18° to each side and up to 5 m closer to the anchor. The swing is random but the same in every replay.
-- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. There is no water data. AIS boats are drawn, but closest approach is not worked out. The anchor watch comes from the scenario and cannot be set in the app yet. Only the at-anchor situation is worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
+- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. AIS boats are drawn, but closest approach is not worked out. Only the at-anchor situation is worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
+- Energy and water are planning estimates for staying at anchor, not alarms. Everyday use is one steady figure, and water use is the same every hour. Within an hour the level is not known. Shading is the scenario's lower estimate of sun and higher water use, not a worst case.
+- A choice tried behind the gear is forgotten when the pane closes. It never changes the readings, the advice or the run. Refilling and other ways of charging are not covered.
+- The app raises water when the reserve may be reached within 48 hours. That limit is provisional.
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
 - Waves are shown but not judged, and shelter from waves is not worked out.

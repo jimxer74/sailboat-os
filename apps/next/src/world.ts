@@ -1,6 +1,6 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
 import type { Evidence, InstrumentReading, Watch, WindReading } from "./evidence.js";
-import { chargeAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
+import { chargeAt, litresAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
@@ -146,6 +146,14 @@ function readInstruments(scenario: Scenario, now: number, windReading: WindReadi
   };
 }
 
+/** The simulated tank gauge. What is really used stays hidden, as with the wind. */
+function readWater(scenario: Scenario, now: number): Evidence["resources"]["water"] {
+  if (!scenario.water) return null;
+  const { truth: _, ...inputs } = scenario.water;
+  const sample = lastSample(scenario, "water", now);
+  return { ...inputs, level: sample && { observedAt: sample.observedAt, value: sample.implausible ? 99_999 : litresAt({ start: scenario.start, water: scenario.water }, sample.observedAt) } };
+}
+
 function lastReport<K extends Report["kind"]>(reports: Report[], kind: K, now: number): Extract<Report, { kind: K }> | undefined {
   return reports.filter((report): report is Extract<Report, { kind: K }> => report.kind === kind && report.at <= now).at(-1);
 }
@@ -176,5 +184,9 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     instruments: readInstruments(scenario, now, latestWind),
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
+    resources: {
+      energy: scenario.energy && { ...scenario.energy, forecasts: scenario.energy.forecasts.filter((forecast) => forecast.receivedAt <= now) },
+      water: readWater(scenario, now),
+    },
   };
 }

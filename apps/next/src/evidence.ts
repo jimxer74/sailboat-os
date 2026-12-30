@@ -1,4 +1,4 @@
-import type { AnchorageMap, AnchorWatch, Forecast, Intention, PhysicalContext, Sector } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, Intention, PhysicalContext, Sector, WaterInputs } from "./scenario.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
 export type WindReading = { observedAt: number; directionDeg: number; speedKn: number; gustKn: number };
@@ -22,6 +22,11 @@ export type AisReport = PositionReading & { name: string; headingDeg: number };
 export const INSTRUMENTS = ["aws", "awa", "depth", "houseSoc", "houseCurrent", "houseVoltage", "starterVoltage", "sog", "heading"] as const;
 export type InstrumentId = (typeof INSTRUMENTS)[number];
 export type InstrumentReading = { value: number; observedAt: number };
+
+/** What was entered, with only the solar forecasts received so far. The stock is the battery reading. */
+export type EnergyEvidence = EnergyInputs;
+/** What was entered, and the last tank reading in litres. */
+export type WaterEvidence = WaterInputs & { level: InstrumentReading | null };
 
 /**
  * Everything the yacht and crew could know at one moment, and the only input to the advice logic.
@@ -49,4 +54,6 @@ export type Evidence = {
   models: string[];
   /** Every forecast received so far. */
   forecasts: Forecast[];
+  /** Null when nothing is known about them. */
+  resources: { energy: EnergyEvidence | null; water: WaterEvidence | null };
 };

@@ -180,6 +180,30 @@ ul { padding-left: 1.2rem; }
 .metric.lost { text-anchor: start; }
 .other[data-old="true"] { opacity: 0.5; }
 
+/* Energy and water: two levels over the days ahead, one under the other. */
+.lanes { display: grid; gap: 0.75rem; padding: 48px 0.6rem 0.3rem; background: var(--sea); }
+.component:has(> .pane:not([hidden])) .lanes { padding-right: calc(var(--pane) + 0.6rem); }
+.lane-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; font-variant-numeric: tabular-nums; }
+.lane-line .action { display: block; flex: none; }
+.lane-summary { margin-left: auto; font-size: 0.875rem; padding: 0 0.35rem; }
+.lane-summary[data-concern="true"] { background: var(--warning); color: #1c2124; font-weight: 600; }
+.lane-picture { position: relative; height: 4.5rem; margin-top: 0.2rem; background: var(--raised); border: 1px solid var(--line); }
+.levels { position: absolute; inset: 0; width: 100%; height: 100%; }
+.levels path { vector-effect: non-scaling-stroke; fill: none; }
+.levels .midnight { stroke: var(--line); stroke-width: 1; }
+.levels .worse { fill: var(--soft); fill-opacity: 0.25; }
+.levels .short { fill: var(--warning); }
+.levels .reserve { stroke: var(--soft); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.levels .usual { stroke: var(--ink); stroke-width: 2.2; stroke-linejoin: round; }
+.reserve-mark { position: absolute; left: 0.25rem; font-size: 0.75rem; line-height: 1.25; color: var(--soft); }
+.axis { position: relative; height: 1.25rem; margin-top: -0.6rem; font-size: 0.8rem; color: var(--soft); }
+.axis span { position: absolute; padding-left: 0.2rem; }
+.component > .icon-button.second { right: 44px; }
+.component:has(> .icon-button.second):not(:has(> .pane:not([hidden]))) .component-head { max-width: calc(100% - 100px); }
+.pane-label { font-size: 0.8rem; line-height: 1.25; }
+.pane .switch button { flex: 1; }
+#reserves-info { margin-top: 0.5rem; max-width: 62ch; }
+
 :is(#weather h1, #headline):focus { outline: none; }
 .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
 .pickers .icon-button { margin-left: -0.6rem; }
@@ -232,6 +256,14 @@ footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
 @media (max-width: 30rem) {
   .day.mapped .name { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 0 0.35rem; }
   .day.mapped .name > span:not(.high) { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+}
+
+/* The heading and status take more lines here. */
+@media (max-width: 24rem) {
+  .lanes { padding-top: 64px; }
+}
+@media (max-width: 30rem) {
+  .component:has(> .pane:not([hidden])) .lanes { padding-top: 88px; }
 }
 
 @media (max-width: 40rem) {
