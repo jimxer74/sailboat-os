@@ -30,6 +30,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "world.ts" && source === "./telemetry/demo.js") continue;
       if (name === "evidence.ts" && source === "./telemetry/index.js") continue;
       if (name === "telemetry/index.ts" && source === "../evidence.js") continue;
+      if (["power.ts", "view.ts"].includes(name) && source === "./energy-inputs/charging-performance.js") continue;
       if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
       if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
       if (name === "energy-inputs/index.ts" && source === "../resource-outlook/index.js") continue;

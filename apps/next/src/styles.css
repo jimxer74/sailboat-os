@@ -170,6 +170,7 @@ ul { padding-left: 1.2rem; }
 .status { padding: 0 0.45rem; font-size: 0.875rem; font-weight: 600; background: var(--soft); color: var(--paper); }
 .status[data-status="active"] { background: var(--active); color: var(--on-strong); }
 .status[data-status="alarm"] { background: var(--alert); color: var(--on-strong); }
+.status[data-status="notice"] { background: var(--notice); color: var(--on-strong); }
 .status[data-status="warning"] { background: var(--warning); color: #1c2124; }
 .component > .icon-button { position: absolute; top: 0; right: 0; z-index: 1; }
 .pane { position: absolute; inset: 0 0 0 auto; width: var(--pane); display: grid; align-content: start; gap: 4px; padding: 45px 6px 0; background: color-mix(in srgb, var(--paper) 78%, transparent); border-left: 1px solid var(--line); }
@@ -250,6 +251,14 @@ ul { padding-left: 1.2rem; }
 
 /* The energy balance right now. Power runs along the wires to and from a common line. */
 .flow { display: grid; grid-template-columns: minmax(0, 1fr) 6px minmax(0, 1fr); margin-top: 0.5rem; background: var(--raised); border: 1px solid var(--line); padding: 0.4rem; }
+/* The solar output against the range this sunlight should give. */
+.solar-check { display: grid; gap: 0.4rem; margin-top: 0.5rem; }
+.solar-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; font-size: 0.875rem; }
+.solar-line strong { font-variant-numeric: tabular-nums; }
+.solar-bar { position: relative; height: 0.9rem; background: var(--raised); border: 1px solid var(--line); }
+.solar-band { position: absolute; top: 0; bottom: 0; min-width: 2px; background: var(--soft); opacity: 0.55; }
+.solar-band[data-judged="false"] { background: none; border: 1px dashed var(--soft); opacity: 1; }
+.solar-mark { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1.5px; background: var(--ink); }
 .bus { background: var(--ink); border-radius: 3px; }
 .sources, .loads { display: grid; align-content: space-around; gap: 0.5rem; }
 .branch { display: grid; grid-template-columns: auto auto minmax(1.5rem, 1fr); align-items: center; gap: 0.35rem; min-height: 3.6rem; }

@@ -70,6 +70,34 @@ export type SolarArray = {
 };
 /** A fitted source and its true power into the house system. Null means that nothing measures it. */
 export type ChargingSource = { name: string; kind: SourceKind; watts: { at: number; watts: number }[] | null };
+/** When something was measured, when it reached the yacht's system and until when it counts. */
+type Measured = { source: string; arrayId: string; observedAt: number; receivedAt: number; expiresAt: number };
+/** Sunlight on the plane of the panels. `representative` says that it stands for the whole array. */
+export type SunReading = Measured & { poaWm2: number | null; representative: boolean };
+/** What the battery and the other use could take, measured apart from the solar output. */
+export type HarvestReading = Measured & {
+  boundary: (typeof BOUNDARIES)[number];
+  stage: (typeof STAGES)[number];
+  bms: (typeof BMS_STATES)[number];
+  controller: (typeof CONTROLLER_STATES)[number];
+  availableChargeW: number | null;
+  remainingLoadW: number | null;
+};
+export const BOUNDARIES = ["house-dc", "unverified"] as const;
+export const STAGES = ["bulk", "absorption", "float", "full", "unknown"] as const;
+export const BMS_STATES = ["accepting", "limited", "unknown"] as const;
+export const CONTROLLER_STATES = ["tracking", "configured-cap", "curtailed", "unknown"] as const;
+/** What is needed to judge the solar output. The output itself is the `solar` entries in `sources`. */
+export type SolarCheck = {
+  array: {
+    id: string; source: string; enteredAt: number; expiresAt: number; boundary: (typeof BOUNDARIES)[number];
+    /** Names of the solar sources, one for each charge controller. */
+    controllers: string[];
+    ratedWp: number; retainedLow: number; retainedHigh: number; capW: number; toleranceW: number; minimumSignalW: number;
+  } | null;
+  sun: SunReading[];
+  harvest: HarvestReading[];
+};
 /** What the skipper entered about the battery, and the solar forecasts. Null means not entered. */
 export type EnergyInputs = {
   /** Presence selects the POA model. Null means its configuration is unavailable. */
@@ -85,6 +113,7 @@ export type EnergyInputs = {
   forecasts: SolarForecast[];
   /** Every source that is fitted. Null when nobody has said. */
   sources: ChargingSource[] | null;
+  solarCheck?: SolarCheck;
 };
 export type WaterInputs = { enteredAt: number; expiresAt: number; tankL: number | null; reserveL: number | null; usualLPerDay: number | null; higherLPerDay: number | null };
 /** What the crew found in the tank, and until when they trust it. */
@@ -491,6 +520,55 @@ function readValidity(r: Reader, fields: Fields, path: string): { enteredAt: num
   return { enteredAt, expiresAt };
 }
 
+function readSolarCheck(r: Reader, value: unknown, path: string, sources: ChargingSource[] | null): SolarCheck {
+  const fields = r.object(value, path, ["array", "sun", "harvest"]);
+  const solar = (sources ?? []).filter(({ kind }) => kind === "solar").map(({ name }) => name);
+  if (!solar.length) r.fail(path, "needs a solar entry in sources");
+  if (new Set(solar).size !== solar.length) r.fail(path, "needs a different name for each solar source");
+  let array: SolarCheck["array"] = null;
+  if (fields.array !== null) {
+    const at = `${path}.array`;
+    const entry = r.object(fields.array, at, ["id", "source", "enteredAt", "expiresAt", "boundary", "controllers", "ratedWp", "retainedLow", "retainedHigh", "capW", "toleranceW", "minimumSignalW"]);
+    const controllers = r.list(entry.controllers, `${at}.controllers`, 1, 8).map((name, index) => r.text(name, `${at}.controllers[${index}]`, 30));
+    if ([...controllers].sort().join("\n") !== [...solar].sort().join("\n")) r.fail(`${at}.controllers`, "must name every solar source once");
+    const capW = r.number(entry.capW, `${at}.capW`, 1, 50_000);
+    const minimumSignalW = r.number(entry.minimumSignalW, `${at}.minimumSignalW`, 1, 50_000);
+    array = {
+      id: r.text(entry.id, `${at}.id`, 60), source: r.text(entry.source, `${at}.source`, 60), ...readValidity(r, entry, at), boundary: r.choice(entry.boundary, `${at}.boundary`, BOUNDARIES), controllers,
+      ratedWp: r.number(entry.ratedWp, `${at}.ratedWp`, 1, 100_000), retainedLow: r.number(entry.retainedLow, `${at}.retainedLow`, 0, 1), retainedHigh: r.number(entry.retainedHigh, `${at}.retainedHigh`, 0, 1),
+      capW, toleranceW: r.number(entry.toleranceW, `${at}.toleranceW`, 0, 50_000), minimumSignalW,
+    };
+    if (array.retainedLow > array.retainedHigh) r.fail(`${at}.retainedLow`, "must not be above retainedHigh");
+    if (minimumSignalW > capW) r.fail(`${at}.minimumSignalW`, "must not be above capW");
+    if (array.toleranceW >= minimumSignalW) r.fail(`${at}.toleranceW`, "must be below minimumSignalW");
+  }
+  const measured = (entry: Fields, at: string): Measured => {
+    const result = { source: r.text(entry.source, `${at}.source`, 60), arrayId: r.text(entry.arrayId, `${at}.arrayId`, 60), observedAt: r.time(entry.observedAt, `${at}.observedAt`), receivedAt: r.time(entry.receivedAt, `${at}.receivedAt`), expiresAt: r.time(entry.expiresAt, `${at}.expiresAt`) };
+    if (result.receivedAt < result.observedAt) r.fail(`${at}.receivedAt`, "must not be before observedAt");
+    if (result.expiresAt <= result.observedAt) r.fail(`${at}.expiresAt`, "must be after observedAt");
+    return result;
+  };
+  const MEASURED = ["source", "arrayId", "observedAt", "receivedAt", "expiresAt"];
+  const sun = r.list(fields.sun, `${path}.sun`, 0, 400).map((value, index): SunReading => {
+    const at = `${path}.sun[${index}]`;
+    const entry = r.object(value, at, [...MEASURED, "poaWm2", "representative"]);
+    if (typeof entry.representative !== "boolean") r.fail(`${at}.representative`, "must be true or false");
+    return { ...measured(entry, at), poaWm2: r.optionalNumber(entry.poaWm2, `${at}.poaWm2`, 0, 2500), representative: entry.representative === true };
+  });
+  const harvest = r.list(fields.harvest, `${path}.harvest`, 0, 400).map((value, index): HarvestReading => {
+    const at = `${path}.harvest[${index}]`;
+    const entry = r.object(value, at, [...MEASURED, "boundary", "stage", "bms", "controller", "availableChargeW", "remainingLoadW"]);
+    return {
+      ...measured(entry, at), boundary: r.choice(entry.boundary, `${at}.boundary`, BOUNDARIES), stage: r.choice(entry.stage, `${at}.stage`, STAGES),
+      bms: r.choice(entry.bms, `${at}.bms`, BMS_STATES), controller: r.choice(entry.controller, `${at}.controller`, CONTROLLER_STATES),
+      availableChargeW: r.optionalNumber(entry.availableChargeW, `${at}.availableChargeW`, 0, 100_000), remainingLoadW: r.optionalNumber(entry.remainingLoadW, `${at}.remainingLoadW`, 0, 100_000),
+    };
+  });
+  r.ascending(sun.map(({ observedAt }) => observedAt), `${path}.sun`);
+  r.ascending(harvest.map(({ observedAt }) => observedAt), `${path}.harvest`);
+  return { array, sun, harvest };
+}
+
 function readSources(r: Reader, value: unknown, path: string, start: number, end: number): ChargingSource[] {
   return r.list(value, path, 1, 8).map((entry, index): ChargingSource => {
     const at = `${path}[${index}]`;
@@ -510,7 +588,7 @@ function readSources(r: Reader, value: unknown, path: string, start: number, end
 
 function readEnergy(r: Reader, value: unknown, start: number, end: number): EnergyInputs {
   const path = "resources.energy";
-  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts", "sources", "solarArray"]);
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts", "sources", "solarArray", "solarCheck"]);
   const predictive = fields.solarArray !== undefined;
   let solarArray: SolarArray | null = null;
   if (predictive && fields.solarArray !== null) {
@@ -558,7 +636,9 @@ function readEnergy(r: Reader, value: unknown, start: number, end: number): Ener
     return { ...timing, generationWh, lowGenerationWh };
   });
   r.ascending(forecasts.map((forecast) => forecast.issuedAt), `${path}.forecasts, issuedAt`);
-  return { ...readValidity(r, fields, path), ...(predictive ? { solarArray } : {}), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources: fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end) };
+  const sources = fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end);
+  const solarCheck = fields.solarCheck === undefined ? undefined : readSolarCheck(r, fields.solarCheck, `${path}.solarCheck`, sources);
+  return { ...readValidity(r, fields, path), ...(predictive ? { solarArray } : {}), ...(solarCheck ? { solarCheck } : {}), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources };
 }
 
 function readFuel(r: Reader, value: unknown, start: number): FuelInputs {

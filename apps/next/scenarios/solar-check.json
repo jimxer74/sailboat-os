@@ -1,0 +1,297 @@
+{
+  "format": "sailboatos-scenario",
+  "version": 1,
+  "id": "solar-check",
+  "title": "Solar output check",
+  "description": "Sunny at anchor, one case each half hour from 10:00: as expected twice, below expected, a late sunlight reading, battery full, and no reading from the solar meters.",
+  "author": "SailboatOS",
+  "fictional": true,
+  "assumptions": [
+    "The panels, meters and limits are invented and belong to no real yacht.",
+    "Sunlight is measured on the plane of the panels and stands for all of them.",
+    "What the battery and other use could take is measured on its own, not worked out from the solar output."
+  ],
+  "seed": 112,
+  "start": "2027-06-14T07:00Z",
+  "durationHours": 3,
+  "stepMinutes": 30,
+  "utcOffsetMinutes": 180,
+  "place": {
+    "name": "Lygia Bay (fictional)",
+    "position": {
+      "latDeg": 38.31,
+      "lonDeg": 20.71
+    },
+    "shelteredFrom": [
+      {
+        "fromDeg": 260,
+        "toDeg": 40
+      }
+    ],
+    "map": {
+      "widthM": 460,
+      "land": [
+        [
+          [-900, -160],
+          [-210, -120],
+          [-150, -40],
+          [-170, 40],
+          [-90, 130],
+          [20, 150],
+          [130, 190],
+          [260, 210],
+          [900, 260],
+          [900, 900],
+          [-900, 900]
+        ]
+      ]
+    }
+  },
+  "initial": {
+    "physicalContext": "at-anchor",
+    "intention": {
+      "kind": "stay"
+    }
+  },
+  "truth": {
+    "wind": [
+      { "at": "2027-06-14T06:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9 },
+      { "at": "2027-06-14T08:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13 },
+      { "at": "2027-06-14T10:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13 },
+      { "at": "2027-06-14T12:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13 }
+    ]
+  },
+  "battery": {
+    "capacityAh": 400,
+    "startSocPct": 92
+  },
+  "instruments": [
+    { "at": "2027-06-14T07:00Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 17.91, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T07:30Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 17.91, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T08:00Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 8.21, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T08:30Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 20.15, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T09:00Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 0, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T09:30Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 0, "houseVoltageV": 13.4, "starterVoltageV": 12.7 },
+    { "at": "2027-06-14T10:00Z", "depthM": 6, "headingDeg": 300, "sogKn": 0, "fromAnchorM": 24, "houseCurrentA": 0, "houseVoltageV": 13.4, "starterVoltageV": 12.7 }
+  ],
+  "anchorWatch": {
+    "rodeM": 35,
+    "toleranceM": 10
+  },
+  "traffic": [],
+  "sensor": {
+    "everyMinutes": 10,
+    "speedNoiseKn": 0.5,
+    "directionNoiseDeg": 4,
+    "faults": [
+      {
+        "sensor": "solar",
+        "from": "2027-06-14T09:01Z",
+        "to": "2027-06-14T09:55Z",
+        "kind": "silent"
+      }
+    ]
+  },
+  "models": [
+    "Model A"
+  ],
+  "forecasts": [
+    {
+      "model": "Model A",
+      "issuedAt": "2027-06-14T04:00Z",
+      "receivedAt": "2027-06-14T05:00Z",
+      "points": [
+        { "at": "2027-06-14T04:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T05:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T06:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T07:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T08:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T09:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T10:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T11:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T12:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T13:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T14:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T15:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T16:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-14T17:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T18:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T19:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T20:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T21:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T22:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-14T23:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T00:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T01:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T02:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T03:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T04:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T05:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T06:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T07:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T08:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T09:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T10:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T11:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T12:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T13:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T14:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T15:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T16:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-15T17:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T18:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T19:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T20:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T21:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T22:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-15T23:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T00:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T01:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T02:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T03:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T04:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T05:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T06:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T07:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T08:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T09:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T10:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T11:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T12:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T13:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T14:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T15:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T16:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-16T17:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T18:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T19:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T20:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T21:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T22:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-16T23:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T00:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T01:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T02:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T03:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T04:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T05:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T06:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T07:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T08:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T09:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T10:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T11:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T12:00Z", "directionDeg": 312, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T13:00Z", "directionDeg": 316, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T14:00Z", "directionDeg": 300, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T15:00Z", "directionDeg": 304, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T16:00Z", "directionDeg": 308, "speedKn": 9, "gustKn": 13, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 27 },
+        { "at": "2027-06-17T17:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T18:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T19:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T20:00Z", "directionDeg": 304, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T21:00Z", "directionDeg": 308, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T22:00Z", "directionDeg": 312, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-17T23:00Z", "directionDeg": 316, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 },
+        { "at": "2027-06-18T00:00Z", "directionDeg": 300, "speedKn": 6, "gustKn": 9, "cloudPct": 10, "rainMm": 0, "thunderPct": 0, "waveM": 0.3, "waveFromDeg": 200, "tempC": 21 }
+      ]
+    }
+  ],
+  "resources": {
+    "energy": {
+      "enteredAt": "2027-06-14T06:00Z",
+      "expiresAt": "2027-06-28T07:00Z",
+      "usableWh": 5000,
+      "reserveWh": 1500,
+      "essentialW": 90,
+      "activity": {
+        "name": "Cooking",
+        "wh": 600,
+        "localHour": 18
+      },
+      "solarArray": {
+        "enteredAt": "2027-06-14T06:00Z",
+        "expiresAt": "2027-06-28T07:00Z",
+        "ratedWp": 700,
+        "retainedFraction": 0.8,
+        "chargeLimitW": 500
+      },
+      "forecasts": [
+        {
+          "issuedAt": "2027-06-14T05:30Z",
+          "receivedAt": "2027-06-14T06:00Z",
+          "expiresAt": "2027-06-14T10:00Z",
+          "startsAt": "2027-06-14T06:00Z",
+          "stepHours": 3,
+          "poaWm2": [ 650, 700, 350, 50, 0, 0, 0, 250, 650, 700, 350, 50, 0, 0, 0, 250, 650, 700, 350, 50, 0 ],
+          "lowPoaWm2": [ 400, 400, 200, 20, 0, 0, 0, 120, 400, 400, 200, 20, 0, 0, 0, 120, 400, 400, 200, 20, 0 ]
+        }
+      ],
+      "sources": [
+        {
+          "name": "Port solar",
+          "kind": "solar",
+          "watts": [
+            { "at": "2027-06-14T07:00Z", "watts": 165 },
+            { "at": "2027-06-14T07:30Z", "watts": 165 },
+            { "at": "2027-06-14T08:00Z", "watts": 100 },
+            { "at": "2027-06-14T08:30Z", "watts": 180 },
+            { "at": "2027-06-14T09:00Z", "watts": 45 },
+            { "at": "2027-06-14T09:30Z", "watts": 45 },
+            { "at": "2027-06-14T10:00Z", "watts": 45 }
+          ]
+        },
+        {
+          "name": "Starboard solar",
+          "kind": "solar",
+          "watts": [
+            { "at": "2027-06-14T07:00Z", "watts": 165 },
+            { "at": "2027-06-14T07:30Z", "watts": 165 },
+            { "at": "2027-06-14T08:00Z", "watts": 100 },
+            { "at": "2027-06-14T08:30Z", "watts": 180 },
+            { "at": "2027-06-14T09:00Z", "watts": 45 },
+            { "at": "2027-06-14T09:30Z", "watts": 45 },
+            { "at": "2027-06-14T10:00Z", "watts": 45 }
+          ]
+        }
+      ],
+      "solarCheck": {
+        "array": {
+          "id": "deck-panels",
+          "source": "Panel list",
+          "enteredAt": "2027-06-14T06:00Z",
+          "expiresAt": "2027-06-28T07:00Z",
+          "boundary": "house-dc",
+          "controllers": [
+            "Port solar",
+            "Starboard solar"
+          ],
+          "ratedWp": 700,
+          "retainedLow": 0.75,
+          "retainedHigh": 0.85,
+          "capW": 500,
+          "toleranceW": 5,
+          "minimumSignalW": 30
+        },
+        "sun": [
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T07:00Z", "receivedAt": "2027-06-14T07:00Z", "expiresAt": "2027-06-14T07:01Z", "poaWm2": 600, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T07:30Z", "receivedAt": "2027-06-14T07:30Z", "expiresAt": "2027-06-14T07:31Z", "poaWm2": 600, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T08:00Z", "receivedAt": "2027-06-14T08:00Z", "expiresAt": "2027-06-14T08:01Z", "poaWm2": 700, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T08:30Z", "receivedAt": "2027-06-14T08:40Z", "expiresAt": "2027-06-14T08:45Z", "poaWm2": 700, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T09:00Z", "receivedAt": "2027-06-14T09:00Z", "expiresAt": "2027-06-14T09:01Z", "poaWm2": 720, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T09:30Z", "receivedAt": "2027-06-14T09:30Z", "expiresAt": "2027-06-14T09:31Z", "poaWm2": 720, "representative": true },
+          { "source": "the deck sensor", "arrayId": "deck-panels", "observedAt": "2027-06-14T10:00Z", "receivedAt": "2027-06-14T10:00Z", "expiresAt": "2027-06-14T10:01Z", "poaWm2": 700, "representative": true }
+        ],
+        "harvest": [
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T07:00Z", "receivedAt": "2027-06-14T07:00Z", "expiresAt": "2027-06-14T07:01Z", "boundary": "house-dc", "stage": "bulk", "bms": "accepting", "controller": "tracking", "availableChargeW": 400, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T07:30Z", "receivedAt": "2027-06-14T07:30Z", "expiresAt": "2027-06-14T07:31Z", "boundary": "house-dc", "stage": "bulk", "bms": "accepting", "controller": "tracking", "availableChargeW": 400, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T08:00Z", "receivedAt": "2027-06-14T08:00Z", "expiresAt": "2027-06-14T08:01Z", "boundary": "house-dc", "stage": "bulk", "bms": "accepting", "controller": "tracking", "availableChargeW": 400, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T08:30Z", "receivedAt": "2027-06-14T08:30Z", "expiresAt": "2027-06-14T08:31Z", "boundary": "house-dc", "stage": "bulk", "bms": "accepting", "controller": "tracking", "availableChargeW": 400, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T09:00Z", "receivedAt": "2027-06-14T09:00Z", "expiresAt": "2027-06-14T09:01Z", "boundary": "house-dc", "stage": "full", "bms": "accepting", "controller": "curtailed", "availableChargeW": 0, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T09:30Z", "receivedAt": "2027-06-14T09:30Z", "expiresAt": "2027-06-14T09:31Z", "boundary": "house-dc", "stage": "full", "bms": "accepting", "controller": "curtailed", "availableChargeW": 0, "remainingLoadW": 90 },
+          { "source": "Battery monitor", "arrayId": "deck-panels", "observedAt": "2027-06-14T10:00Z", "receivedAt": "2027-06-14T10:00Z", "expiresAt": "2027-06-14T10:01Z", "boundary": "house-dc", "stage": "full", "bms": "accepting", "controller": "curtailed", "availableChargeW": 0, "remainingLoadW": 90 }
+        ]
+      }
+    }
+  }
+}

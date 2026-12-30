@@ -54,7 +54,7 @@ test("the supplied readings always balance, and the patchy ones never pretend to
     if (!supplied(name).energy) continue;
     for (let run = startRun(supplied(name)); ; run = step(run)) {
       const view = viewPower(evidenceOf(run), STALE)!;
-      if (name === "interrupted-evidence") assert.equal(view.useW, null);
+      if (name === "interrupted-evidence" || view.sources.some(({ watts }) => watts === null)) assert.equal(view.useW, null);
       else {
         assert.equal(view.useProblem, null);
         assert.ok(view.useW! > 60 && view.useW! < 300, `${name}: ${view.useW} W`);

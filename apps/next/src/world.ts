@@ -150,10 +150,13 @@ function readInstruments(scenario: Scenario, now: number, windReading: WindReadi
 /** Each charging source has its own meter. One without a meter is listed, and nothing more is known of it. */
 function readEnergy(scenario: Scenario, now: number): Evidence["resources"]["energy"] {
   if (!scenario.energy) return null;
-  const { sources, forecasts, ...entered } = scenario.energy;
+  const { sources, forecasts, solarCheck, ...entered } = scenario.energy;
+  // A reading counts from the moment it is received, not from when it was taken.
+  const last = <T extends { receivedAt: number }>(readings: T[]): T | null => readings.filter(({ receivedAt }) => receivedAt <= now).at(-1) ?? null;
   return {
     ...entered,
     ...(entered.solarArray && entered.solarArray.enteredAt > now ? { solarArray: null } : {}),
+    ...(solarCheck ? { solarCheck: { array: solarCheck.array && solarCheck.array.enteredAt <= now ? solarCheck.array : null, sun: last(solarCheck.sun), harvest: last(solarCheck.harvest) } } : {}),
     forecasts: forecasts.filter((forecast) => forecast.issuedAt <= now && forecast.receivedAt <= now),
     sources:
       sources?.map(({ name, kind, watts }) => {
@@ -163,7 +166,6 @@ function readEnergy(scenario: Scenario, now: number): Evidence["resources"]["ene
   };
 }
 
-/** The simulated tank gauge. What is really used stays hidden, as with the wind. */
 /** Only reports already made count, so a later refill or correction is never known early. */
 function readFuel(scenario: Scenario, now: number): FuelEvidence | null {
   if (!scenario.fuel) return null;
@@ -171,6 +173,7 @@ function readFuel(scenario: Scenario, now: number): FuelEvidence | null {
   return { ...entered, report: reports.filter(({ at }) => at <= now).at(-1) ?? null };
 }
 
+/** The simulated tank gauge. What is really used stays hidden, as with the wind. */
 function readWater(scenario: Scenario, now: number): Evidence["resources"]["water"] {
   if (!scenario.water) return null;
   const { truth: _, ...inputs } = scenario.water;

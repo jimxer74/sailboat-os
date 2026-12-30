@@ -39,7 +39,7 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | Frame | `.component` | One picture at full width. No header bar, and no text beside or below it. |
 | Picture | `.component-picture` | Carries the state in its own colour, such as the ring. Numbers lie next to what they measure. Its top 44 px stay free of anything that matters. |
 | Heading | `.component-head` | Over the top left: the name, then the status. |
-| Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber and `idle` grey. Missing data is never `active`. |
+| Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber, `notice` blue and `idle` grey. Missing data is never `active`. |
 | Icon | `.icon-button` | Over the top right: manage, configure or information. A second one (`.second`) sits to its left. |
 | Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
@@ -65,7 +65,7 @@ The panels icon beside the place name starts arranging. Each part gets a strip t
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
 | `src/fuel.ts` | How many engine hours the reported fuel lasts before the reserve, at usual and higher burn, and what is left after a tried number of hours. |
-| `src/power.ts` | What charges the batteries and what is used right now. Use is worked out only when every source and the battery were read at the same moment. |
+| `src/power.ts` | What charges the batteries and what is used right now. Use is worked out only when every source and the battery were read at the same moment. It also hands the solar readings to `src/energy-inputs/charging-performance.ts`, which decides whether they are what the sunlight should give. |
 | `src/reserve-picture.ts` | Draws the expected level, the shaded worse case and the reserve. |
 | `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. Otherwise only notifications, warnings and alerts have colour. |
 | `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
@@ -96,6 +96,7 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
   - `energy` holds what the skipper entered: `usableWh`, `reserveWh`, everyday use in `essentialW`, and an optional `activity`. The battery level is the `battery` charge as a share of `usableWh`, so keep the two sizes alike.
   - `energy.forecasts` are solar energy at the battery in Wh for each interval of 1 to 3 hours. `lowGenerationWh` is the same with less sun. Daily totals are refused, because they say nothing about the hours. A forecast is not used after `expiresAt`.
   - `energy.sources` lists every fitted charging source: `name`, `kind` (`solar`, `wind-generator`, `engine` or `shore`) and its true power in `watts` over the run. Use 0 when it is off and `null` for `watts` when nothing measures it. What is used follows from the sources and the battery current. A file in which it would be negative is rejected.
+  - `energy.solarCheck` is optional and needs a `solar` entry in `sources`. `array` describes the panels: `controllers` names every solar source, and `retainedLow` and `retainedHigh` are the share of `ratedWp` that is left after losses. `sun` holds readings on the plane of the panels in `poaWm2`, and `harvest` what the battery and other use could take. Each has `source`, `arrayId`, `observedAt`, `receivedAt` and `expiresAt`, and is known only once received. The output judged is the simulated reading of the `solar` sources.
   - `water` holds the entered tank size, reserve and use a day. `startL` and `use` are what is really in the tank and really used. The app sees only the simulated gauge (`water` sensor).
   - `fuel` holds usable fuel only: `capacityL`, `reserveL`, `engine` with an `operatingPoint` and its `usualLPerH` and `higherLPerH`, and `otherLPerH`, the other diesel use while the engine runs. Give 0 when there is none. `null` means not known, and then no engine hours are worked out. `reports` are what the crew found, each with `at`, `expiresAt` and `litres`. The stock changes only with a report, so a refill needs a new one.
 - `initial.physicalContext` is `at-anchor`, `moored` (shown as At marina), `departure`, `underway`, `approach` or `unknown`.
@@ -113,7 +114,8 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. AIS boats are drawn, but closest approach is not worked out. Only At anchor and At marina are worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
 - Energy and water are planning estimates for staying in one place, not alarms. Everyday use is one steady figure, and water use is the same every hour. Within an hour the level is not known. Shading is the scenario's lower estimate of sun and higher water use, not a worst case.
 - Fuel is counted in engine hours at one stated way of running the engine. Lying still uses none. Distance, arrival, heating at anchor and where to refuel are not covered. Fuel is raised only at or below the reserve, never for a choice being tried. When the last report is too old, or the reserve is not usable, that is said under Not known on every page.
-- In the Now view, use includes losses. Whether a source charges as well as it should is not assessed, and energy so far today is not counted.
+- In the Now view, use includes losses. Energy so far today is not counted.
+- Solar output is judged only when the scenario has a `solarCheck` and its sunlight, output, battery and use readings are fresh and from the same moment. Otherwise it is shown as not assessed, with the reason. A result outside the range is one reading to look at: it raises no warning and names no fault. Other sources are not judged.
 - A choice tried behind the gear is forgotten when the pane closes. It never changes the readings, the advice or the run. Refilling and other ways of charging are not covered.
 - The app raises water when the reserve may be reached within three weeks. That limit is provisional. A tank that lasts less than that when full, as in the supplied scenarios, is always raised.
 - At marina shows the weather, energy and water. The berth, lines, fenders and shelter there are not assessed, and the shelter reported for the anchorage is not used. Shore power counts as unknown unless a `shore` source is listed: the outlook leaves it out, and what is used now is then not worked out. A listed one shows in Now but is not in the outlook. The simulated yacht still swings to her anchor.
