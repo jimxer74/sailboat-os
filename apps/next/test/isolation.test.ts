@@ -22,6 +22,10 @@ test("the two pages talk only through one channel inside the browser", () => {
   assert.deepEqual(files.filter((name) => /window\.open|opener/.test(read(name))), ["main.ts"]);
 });
 
+test("the app starts on a phone, where browsers refuse some functions over plain Wi-Fi", () => {
+  for (const name of files) assert.doesNotMatch(read(name), /crypto\.(randomUUID|subtle)\(|navigator\.(clipboard|geolocation|wakeLock)/, name);
+});
+
 test("it imports only its own files and the shared data-quality rules", () => {
   assert.ok(importsOf("view.ts").length > 3, "imports are found");
   for (const name of files) {
