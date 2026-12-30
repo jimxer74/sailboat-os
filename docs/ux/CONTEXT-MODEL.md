@@ -45,6 +45,10 @@ Fuel and freshwater are finite resources that can change the relevance of destin
 ## Crew activity and lifestyle opportunities (UX-02.4)
 Tentative crew activities and shore intentions coexist with physical state, cruising intent and passage lifecycle. Correlate weather/shelter, practical shore access, destination knowledge, user preferences and resource impact; do not infer consent or optimize away enjoyment. See [crew intentions and shore opportunities](scenarios/crew-shore-opportunities.md).
 
+## Planning as a viewpoint, not a physical state (owner direction, 30 December 2026)
+
+[Departure / passage planning](../features/passage-planning-next.md) is a workspace for exploring where, when and how to sail, including waiting, before any commitment. It may be used while physically staying at anchor or at a marina. Keep the chosen page distinct from reported physical context, strategic goal, tactical intention, tentative candidate, preparation selection, committed passage and actual passage lifecycle. A page change must not change actual yacht state, alarms or warning relevance. Preserve explicit reports and historical choice through forecast revisions. Reuse existing windows, reserve assessment and v0.1 routing tools selectively. The consolidated Stay page is a view of stationary situations, not permission to assume a physical state when unknown.
+
 ## Shared relationships and flexible synthesis (UX-02.5)
 This context model is a conceptual knowledge landscape, not a mandated schema or algorithm. Explore cross-domain dependencies and consequences, and whether AI-assisted synthesis can surface meaningful combinations beyond authored examples. Trustworthy evidence, qualified calculations and constraints remain authoritative; flexible proposal generation cannot invent facts, suppress material concerns or alter confirmed intentions. No technical architecture decision is implied. See [integrated anchor exploration](scenarios/anchor-synthesis.md).
 
