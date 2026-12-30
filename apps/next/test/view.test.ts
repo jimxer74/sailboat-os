@@ -357,6 +357,7 @@ test("Now shows where power comes from and goes, and keeps the warning", () => {
   steps(app, 6);
   const warning = [app.text("energy-status"), app.text("energy-summary"), app.text("headline")];
   assert.equal(warning[0], "Low ahead");
+  assert.equal(app.get("energy-mode").parentElement!.lastElementChild!.id, "energy-mode", "the views come after what they show");
   pressed(app, "energy-mode", "now");
   assert.deepEqual([app.get("energy-trend").hidden, app.get("energy-now").hidden], [true, false]);
   assert.deepEqual([app.text("energy-status"), app.text("energy-summary"), app.text("headline")], warning);
