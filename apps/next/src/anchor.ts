@@ -3,7 +3,7 @@
  *
  * It is a picture, not an alarm. A missing position is never "inside", and no AIS is never "no boats".
  */
-import { bearingDeg, distanceM, placeOf, type Place } from "./angle.js";
+import { bearingDeg, distanceM, outlineOf, placeOf, type Place } from "./angle.js";
 import type { Evidence, PositionReading, Watch } from "./evidence.js";
 
 /** v0.1 shows an AIS report as old after 3 minutes and drops it after 10. */
@@ -19,6 +19,8 @@ export type AnchorView = {
   radiusM: number | null;
   /** False when the depth is not known, and the circle is then drawn at its widest. */
   depthKnown: boolean;
+  /** Outline of the area the yacht has covered, from measured positions only. */
+  covered: Place[];
   /** Nearest first. Distances are from the yacht, or from the anchor when she has no position. */
   neighbours: Neighbour[];
 };
@@ -61,6 +63,7 @@ export function viewAnchor(evidence: Evidence, staleAfterMs: number): AnchorView
   const depthM = depth && depth.observedAt <= now && now - depth.observedAt <= staleAfterMs && depth.value >= 0 && depth.value < 1000 ? depth.value : null;
   const radiusM = watch && (watch.radiusM ?? (watch.rode ? circleRadiusM(watch.rode.rodeM, depthM, watch.rode.toleranceM) : RADIUS.startM));
   const away = watch && boat ? distanceM([0, 0], boat) : null;
+  const covered = origin ? outlineOf(evidence.track.filter(isPossible).map((fix) => placeOf(origin, fix))) : [];
   const from: Place = boat ?? [0, 0];
   const neighbours = !origin
     ? []
@@ -71,5 +74,5 @@ export function viewAnchor(evidence: Evidence, staleAfterMs: number): AnchorView
           return { name: report.name, place, headingDeg: report.headingDeg, old: now - report.observedAt >= AIS.oldMs, distanceM: distanceM(from, place), bearingDeg: bearingDeg(from, place) };
         })
         .sort((a, b) => a.distanceM - b.distanceM);
-  return { state: !watch ? "not-set" : watch.state === "paused" ? "paused" : away === null ? "no-position" : away > radiusM! ? "outside" : "inside", boat, distanceM: away, radiusM, depthKnown: depthM !== null, neighbours };
+  return { state: !watch ? "not-set" : watch.state === "paused" ? "paused" : away === null ? "no-position" : away > radiusM! ? "outside" : "inside", boat, distanceM: away, radiusM, depthKnown: depthM !== null, covered, neighbours };
 }

@@ -6,7 +6,9 @@ import { chargeAt, type InstrumentState, type Intention, type PhysicalContext, t
 export type Report =
   | { at: number; kind: "physical-context"; value: PhysicalContext }
   | { at: number; kind: "intention"; value: Intention }
-  | { at: number; kind: "anchor-watch"; value: Watch };
+  | { at: number; kind: "anchor-watch"; value: Watch }
+  /** Start the area covered again from here. */
+  | { at: number; kind: "area-reset" };
 
 const wrapDeg = (value: number) => ((value % 360) + 360) % 360;
 
@@ -87,11 +89,27 @@ const lyingAt = (headingDeg: number, metres: number): Place => {
   return [Math.sin(away) * metres, Math.cos(away) * metres];
 };
 
+/** How far a yacht at anchor sheers to each side, and how much she rides up when the rode slackens. */
+const SWING = { sideDeg: 18, slackM: 5 } as const;
+
 function readPosition(scenario: Scenario, now: number): Evidence["position"] {
   const sample = lastSample(scenario, "navigation", now);
   if (!sample) return null;
   const { headingDeg, fromAnchorM } = instrumentsAt(scenario, sample.observedAt);
-  return { observedAt: sample.observedAt, ...(sample.implausible ? NONSENSE : positionAt(scenario.position, lyingAt(headingDeg, fromAnchorM))) };
+  const side = noise(scenario.seed, sample.n, 3) * SWING.sideDeg;
+  const slack = Math.min(fromAnchorM, ((1 + noise(scenario.seed, sample.n, 4)) / 2) * SWING.slackM);
+  return { observedAt: sample.observedAt, ...(sample.implausible ? NONSENSE : positionAt(scenario.position, lyingAt(headingDeg + side, fromAnchorM - slack))) };
+}
+
+/** Every position sent from `from` on, beginning with the one that was current then. Nothing is filled in while the sensor is silent. */
+function readTrack(scenario: Scenario, from: number, now: number): Evidence["track"] {
+  const track: Evidence["track"] = [];
+  const { everyMs } = scenario.sensor;
+  for (let at = scenario.start + Math.floor((from - scenario.start) / everyMs) * everyMs; at <= now; at += everyMs) {
+    const fix = readPosition(scenario, at);
+    if (fix && fix.observedAt === at) track.push(fix);
+  }
+  return track;
 }
 
 /** The last report from each boat, up to the moment it stopped sending or the receiver failed. */
@@ -151,6 +169,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     map: scenario.map,
     mapAt: scenario.position,
     position: readPosition(scenario, now),
+    track: readTrack(scenario, lastReport(reports, "area-reset", now)?.at ?? scenario.start, now),
     anchor: lastReport(reports, "anchor-watch", now)?.value ?? (scenario.anchorWatch && { ...scenario.position, state: "on", rode: scenario.anchorWatch, radiusM: null }),
     ais: hearAis(scenario, now),
     latestWind,

@@ -82,6 +82,8 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 
 ## Limits of this slice
 
+- The grey area on the anchor map is the outline around every measured position since the start or the last reset. It can include spots the boat only passed around, and it is not kept when the page is reloaded.
+- The simulated boat swings up to 18° to each side and up to 5 m closer to the anchor. The swing is random but the same in every replay.
 - The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. There is no water data. AIS boats are drawn, but closest approach is not worked out. The anchor watch comes from the scenario and cannot be set in the app yet. Only the at-anchor situation is worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.

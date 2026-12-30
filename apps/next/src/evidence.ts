@@ -38,6 +38,8 @@ export type Evidence = {
   /** The point the map is measured from. */
   mapAt: { latDeg: number; lonDeg: number };
   position: PositionReading | null;
+  /** Every position measured since the start, or since the skipper reset the area covered. */
+  track: PositionReading[];
   anchor: Watch | null;
   /** The last report heard from each other boat. */
   ais: AisReport[];

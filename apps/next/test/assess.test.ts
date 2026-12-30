@@ -28,6 +28,7 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   map: null,
   mapAt: { latDeg: 38, lonDeg: 20 },
   position: null,
+  track: [],
   anchor: null,
   ais: [],
   latestWind: { observedAt: NOW, ...LIGHT },

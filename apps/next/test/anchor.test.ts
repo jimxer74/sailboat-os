@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { haversineM, watchRadiusM } from "../../../services/alarm-engine/src/geo.js";
 import { changeRadius, circleRadiusM, currentPosition, startWatch, viewAnchor } from "../src/anchor.js";
-import { bearingDeg, distanceM, placeOf, positionAt, type Place } from "../src/angle.js";
+import { bearingDeg, distanceM, isInside, outlineOf, placeOf, positionAt, type Place } from "../src/angle.js";
 import type { Evidence } from "../src/evidence.js";
 import { anchorReachM } from "../src/scene.js";
 
@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const DROP = { latDeg: 38.4, lonDeg: 20.6 };
 const fix = (place: Place, ageMs = 0) => ({ observedAt: NOW - ageMs, ...positionAt(DROP, place) });
 const view = (changes: Partial<Evidence>) =>
-  viewAnchor({ now: NOW, position: null, anchor: { ...DROP, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null }, ais: [], instruments: { depth: { value: 5, observedAt: NOW } }, ...changes } as unknown as Evidence, 20 * MINUTE);
+  viewAnchor({ now: NOW, position: null, track: [], anchor: { ...DROP, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null }, ais: [], instruments: { depth: { value: 5, observedAt: NOW } }, ...changes } as unknown as Evidence, 20 * MINUTE);
 
 test("the circle and distances agree with v0.1's anchor alarm", () => {
   for (const rode of [0, 5, 35, 80]) for (const depth of [null, 0, 4.8, 5, 40]) assert.ok(Math.abs(circleRadiusM(rode, depth, 10) - watchRadiusM(rode, depth, 10)) < 1e-9);
@@ -44,6 +44,18 @@ test("the alarm can be paused, turned off, resized and started again", () => {
   const fresh = startWatch(null, position)!;
   assert.deepEqual([fresh.latDeg, fresh.state], [position.latDeg, "on"]);
   assert.equal(startWatch(null, null), null, "not without a position");
+});
+
+test("the area covered is the outline of measured positions, and holds all of them", () => {
+  const square: Place[] = [[0, 0], [10, 0], [10, 10], [0, 10]];
+  assert.deepEqual(new Set(outlineOf([...square, [5, 5], [5, 0], [2, 7]]).map(String)), new Set(square.map(String)));
+  assert.deepEqual([outlineOf([]), outlineOf([[1, 2]])], [[], [[1, 2]]]);
+  const been: Place[] = Array.from({ length: 60 }, (_, n) => [Math.sin(n * 7) * 30, Math.cos(n * 5) * 40]);
+  const { covered } = view({ track: been.map((place) => fix(place)) });
+  const grown = covered.map(([east, north]): Place => [east * 1.001, north * 1.001]);
+  for (const place of been) assert.ok(isInside(place, grown));
+  assert.equal(view({ track: [fix([5, 5]), { observedAt: NOW, latDeg: 99_999, lonDeg: 0 }] }).covered.length, 1, "nonsense is left out");
+  assert.ok(anchorReachM(view({ track: [fix([0, 0]), fix([0, 300])] })) > 300, "the whole area is in view");
 });
 
 test("an unknown depth gives the widest circle and is said", () => {

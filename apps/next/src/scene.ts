@@ -89,10 +89,10 @@ export function drawScene(doc: Document, { map, wind, waves, headingDeg }: Scene
 }
 
 /** Half the height of the anchor map in metres: the circle, the yacht, and boats that are close. */
-export function anchorReachM({ radiusM, boat, neighbours }: AnchorView): number {
+export function anchorReachM({ radiusM, boat, covered, neighbours }: AnchorView): number {
   // The map is half as wide again as it is high.
   const needs = ([east, north]: Place) => Math.max(Math.abs(north), Math.abs(east) / 1.5) * 1.35;
-  const wanted = Math.max(50, (radiusM ?? 0) * 1.3, boat ? needs(boat) : 0, ...neighbours.filter((other) => other.distanceM <= AIS.nearbyM).map((other) => needs(other.place)));
+  const wanted = Math.max(50, (radiusM ?? 0) * 1.3, boat ? needs(boat) : 0, ...covered.map(needs), ...neighbours.filter((other) => other.distanceM <= AIS.nearbyM).map((other) => needs(other.place)));
   // In steps, so the scale does not creep as the boats swing.
   return Math.ceil(wanted / 25) * 25;
 }
@@ -118,6 +118,7 @@ export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | 
   const spot = (place: Place) => drawn(place).map((value) => value.toFixed(1)).join(" ");
   add(svg, "rect", { class: "water", x: -300, y: -200, width: 600, height: 400 });
   for (const outline of map?.land ?? []) add(svg, "path", { class: "land", d: `M${outline.map(spot).join("L")}Z` });
+  if (view.covered.length > 1) add(svg, "path", { class: "covered", d: `M${view.covered.map(spot).join("L")}Z` });
   const away = view.boat ? Math.hypot(...view.boat) : 0;
   // Unit vector on the map from the anchor to the yacht.
   const [ux, uy] = view.boat && away > 0 ? [view.boat[0] / away, -view.boat[1] / away] : [0, 1];

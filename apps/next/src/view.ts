@@ -1,5 +1,5 @@
 import { assess, hasLeft, RULES, type Assessment } from "./assess.js";
-import { placeOf, type Place } from "./angle.js";
+import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
 import { INSTRUMENTS, type Evidence, type InstrumentId, type Watch } from "./evidence.js";
@@ -146,7 +146,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       ...scenario.forecasts.filter((forecast) => forecast.receivedAt <= run.now).map((forecast) => ({ at: forecast.receivedAt, text: `${forecast.model} forecast received, issued ${at(forecast.issuedAt)}` })),
       ...run.reports
         .filter((entry) => entry.at <= run.now)
-        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : entry.kind === "anchor-watch" ? `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
+        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : entry.kind === "area-reset" ? "You reset the area covered" : entry.kind === "anchor-watch" ? `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
       ...(atEnd(run) ? [{ at: run.now, text: "End of the scenario" }] : []),
     ];
     list("events", "li", events.sort((a, b) => b.at - a.at).map((event) => `${at(event.at)} ${event.text}`));
@@ -178,6 +178,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     // The picture speaks for itself. This is the same for those who cannot see it.
     const spoken = [
       view.state === "not-set" ? "Anchor alarm off" : view.state === "paused" ? "Anchor alarm paused" : view.state === "no-position" ? "Position not known" : `${Math.round(view.distanceM!)} m from the anchor, ${view.state} the circle of ${Math.round(view.radiusM!)} m`,
+      ...(view.covered.length > 1 ? [`The boat has covered an area ${Math.round(Math.max(...view.covered.flatMap((a) => view.covered.map((b) => distanceM(a, b)))))} m across`] : []),
       ...view.neighbours.map((other) => `${other.name}, ${Math.round(other.distanceM)} m ${compass(other.bearingDeg)}${other.old ? ", old signal" : ""}`),
       ...(view.neighbours.length ? [] : ["No AIS signals"]),
     ];
@@ -589,6 +590,10 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       }),
     );
   }
+  get("area-reset").addEventListener("click", () => {
+    run = report(run, { kind: "area-reset" });
+    render();
+  });
   get("radius-auto").addEventListener("click", () => setWatch(({ anchor }) => anchor && { ...anchor, radiusM: null }));
   for (const style of ["map", "simple"] as const) {
     get(`style-${style}`).addEventListener("click", () => {

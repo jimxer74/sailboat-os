@@ -110,8 +110,8 @@ test("only at anchor is the boat drawn bow to the wind", () => {
 
 test("the anchor map shows the yacht in her circle and boats heard on AIS", () => {
   const app = open();
-  assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^30 m from the anchor, inside the circle of 44 m\. Thalia, 93 m SE$/);
-  assert.deepEqual([...app.get("anchor-scene").querySelectorAll("text")].map((label) => label.textContent), ["44 m", "93 m", "30 m"]);
+  assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^26 m from the anchor, inside the circle of 44 m\. Thalia, 97 m SE$/);
+  assert.deepEqual([...app.get("anchor-scene").querySelectorAll("text")].map((label) => label.textContent), ["44 m", "97 m", "26 m"]);
   assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
   app.fire("context-button-moored", "click");
   assert.equal(app.get("anchor").hidden, true);
@@ -172,6 +172,20 @@ test("the anchor alarm is never shown as active without a current position", asy
   assert.doesNotMatch(app.text("import-result"), /Not imported/);
   assert.equal(app.text("anchor-status"), "No position");
   assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "no-position");
+});
+
+test("the area the boat has covered is drawn, and can be reset", () => {
+  const app = open();
+  const area = () => app.get("anchor-scene").querySelector(".covered")?.getAttribute("d");
+  assert.equal(area(), undefined, "she has not moved yet");
+  for (let n = 0; n < 12; n += 1) app.fire("step", "click");
+  assert.match(area()!, /^M.*L.*Z$/);
+  assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /covered an area \d+ m across/);
+  app.fire("area-reset", "click");
+  assert.equal(area(), undefined);
+  assert.match(app.text("events"), /You reset the area covered/);
+  app.fire("step", "click");
+  assert.ok(area());
 });
 
 test("an alarm can be started where none was set", () => {

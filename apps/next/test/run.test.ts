@@ -121,6 +121,18 @@ test("a different report during a replay replaces the later ones", () => {
   assert.equal(run.furthest, run.scenario.start);
 });
 
+test("the track grows with each reading, leaves out a silent sensor, and starts again after a reset", () => {
+  const scenario = supplied("changing-anchorage");
+  const later = scenario.start + 6 * HOUR;
+  const full = evidenceAt(scenario, [], later).track;
+  assert.equal(full.length, (6 * HOUR) / scenario.sensor.everyMs + 1);
+  const silent = { ...scenario, sensor: { ...scenario.sensor, faults: [{ sensor: "navigation" as const, kind: "silent" as const, from: scenario.start + HOUR, to: scenario.start + 5 * HOUR }] } };
+  assert.ok(evidenceAt(silent, [], later).track.every((fix) => fix.observedAt < scenario.start + HOUR || fix.observedAt >= scenario.start + 5 * HOUR));
+  const reset = [{ kind: "area-reset" as const, at: scenario.start + 5 * HOUR }];
+  assert.equal(evidenceAt(scenario, reset, later).track.length, HOUR / scenario.sensor.everyMs + 1);
+  assert.equal(evidenceAt(scenario, reset, scenario.start + 4 * HOUR).track.length, (4 * HOUR) / scenario.sensor.everyMs + 1, "the reset has not happened yet");
+});
+
 test("time stops at the end of the scenario", () => {
   const { run } = history(startRun(supplied("settled-anchorage")));
   assert.equal(step(run).now, run.scenario.end);
