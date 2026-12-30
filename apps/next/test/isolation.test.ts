@@ -6,6 +6,7 @@ const directory = new URL("../src/", import.meta.url);
 const files = [
   ...readdirSync(directory).filter((name) => name.endsWith(".ts")),
   ...readdirSync(new URL("telemetry/", directory)).filter(name => name.endsWith(".ts")).map(name => "telemetry/" + name),
+  ...readdirSync(new URL("energy-inputs/", directory)).filter(name => name.endsWith(".ts")).map(name => "energy-inputs/" + name),
 ];
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^"]+)";/gm)].map((match) => match[1]!);
@@ -29,6 +30,9 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "world.ts" && source === "./telemetry/demo.js") continue;
       if (name === "evidence.ts" && source === "./telemetry/index.js") continue;
       if (name === "telemetry/index.ts" && source === "../evidence.js") continue;
+      if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
+      if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
+      if (name === "energy-inputs/index.ts" && source === "../resource-outlook/index.js") continue;
       assert.match(source, /^(\.\/(resource-outlook\/)?[a-z-]+\.(js|css)|\.\.\/scenarios\/[a-z-]+\.json\?raw|@sailboat\/data-quality)$/, `${name} imports ${source}`);
     }
   }

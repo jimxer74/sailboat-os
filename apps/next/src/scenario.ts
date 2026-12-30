@@ -59,11 +59,21 @@ export type Vessel = { name: string; track: { at: number; place: Place; headingD
  * Solar energy at the battery, in Wh for each interval from `startsAt`. Null means not given.
  * `lowGenerationWh` is the same with less sun. It is not a statistical limit.
  */
-export type SolarForecast = { issuedAt: number; receivedAt: number; expiresAt: number; startsAt: number; stepHours: number; generationWh: (number | null)[]; lowGenerationWh: (number | null)[] | null };
+export type SolarForecast = {
+  issuedAt: number; receivedAt: number; expiresAt: number; startsAt: number; stepHours: number;
+  generationWh: (number | null)[]; lowGenerationWh: (number | null)[] | null;
+  irradiance?: { poaWm2: (number | null)[]; lowPoaWm2: (number | null)[] };
+};
+export type SolarArray = {
+  enteredAt: number; expiresAt: number;
+  ratedWp: number | null; retainedFraction: number | null; chargeLimitW: number | null;
+};
 /** A fitted source and its true power into the house system. Null means that nothing measures it. */
 export type ChargingSource = { name: string; kind: SourceKind; watts: { at: number; watts: number }[] | null };
 /** What the skipper entered about the battery, and the solar forecasts. Null means not entered. */
 export type EnergyInputs = {
+  /** Presence selects the POA model. Null means its configuration is unavailable. */
+  solarArray?: SolarArray | null;
   enteredAt: number;
   expiresAt: number;
   usableWh: number | null;
@@ -482,7 +492,19 @@ function readSources(r: Reader, value: unknown, path: string, start: number, end
 
 function readEnergy(r: Reader, value: unknown, start: number, end: number): EnergyInputs {
   const path = "resources.energy";
-  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts", "sources"]);
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts", "sources", "solarArray"]);
+  const predictive = fields.solarArray !== undefined;
+  let solarArray: SolarArray | null = null;
+  if (predictive && fields.solarArray !== null) {
+    const key = path + ".solarArray";
+    const array = r.object(fields.solarArray, key, ["enteredAt", "expiresAt", "ratedWp", "retainedFraction", "chargeLimitW"]);
+    solarArray = {
+      ...readValidity(r, array, key),
+      ratedWp: r.optionalNumber(array.ratedWp, key + ".ratedWp", 1, 100000),
+      retainedFraction: r.optionalNumber(array.retainedFraction, key + ".retainedFraction", 0, 1),
+      chargeLimitW: r.optionalNumber(array.chargeLimitW, key + ".chargeLimitW", 0, 100000),
+    };
+  }
   const usableWh = r.optionalNumber(fields.usableWh, `${path}.usableWh`, 1, MAX_WH);
   const reserveWh = r.optionalNumber(fields.reserveWh, `${path}.reserveWh`, 0, MAX_WH);
   if (usableWh !== null && reserveWh !== null && reserveWh > usableWh) r.fail(`${path}.reserveWh`, "must not be above usableWh");
@@ -493,22 +515,32 @@ function readEnergy(r: Reader, value: unknown, start: number, end: number): Ener
   }
   const forecasts = r.list(fields.forecasts, `${path}.forecasts`, 0, 60).map((entry, index): SolarForecast => {
     const at = `${path}.forecasts[${index}]`;
-    const forecast = r.object(entry, at, ["issuedAt", "receivedAt", "expiresAt", "startsAt", "stepHours", "generationWh", "lowGenerationWh"]);
+    const quantities = predictive ? ["poaWm2", "lowPoaWm2"] : ["generationWh", "lowGenerationWh"];
+    const forecast = r.object(entry, at, ["issuedAt", "receivedAt", "expiresAt", "startsAt", "stepHours", ...quantities]);
     const issuedAt = r.time(forecast.issuedAt, `${at}.issuedAt`);
     const receivedAt = r.time(forecast.receivedAt, `${at}.receivedAt`);
     const expiresAt = r.time(forecast.expiresAt, `${at}.expiresAt`);
     if (receivedAt < issuedAt) r.fail(`${at}.receivedAt`, "must not be before issuedAt");
     if (expiresAt <= receivedAt) r.fail(`${at}.expiresAt`, "must be after receivedAt");
-    const values = (list: unknown, name: string) => r.list(list, `${at}.${name}`, 1, 200).map((wh, slot) => r.optionalNumber(wh, `${at}.${name}[${slot}]`, 0, MAX_WH));
+    const values = (list: unknown, name: string) => r.list(list, `${at}.${name}`, 1, 200).map((v, slot) => r.optionalNumber(v, `${at}.${name}[${slot}]`, 0, predictive ? 2500 : MAX_WH));
+    const timing = { issuedAt, receivedAt, expiresAt, startsAt: r.time(forecast.startsAt, at + ".startsAt"), stepHours: r.number(forecast.stepHours, at + ".stepHours", 1, 3, true) };
+    if (predictive) {
+      const poaWm2 = values(forecast.poaWm2, "poaWm2");
+      const lowPoaWm2 = values(forecast.lowPoaWm2, "lowPoaWm2");
+      if (poaWm2.length !== lowPoaWm2.length || lowPoaWm2.some((v,i) => v !== null && (poaWm2[i] == null || v > poaWm2[i]!)))
+        r.fail(at + ".lowPoaWm2", "must match the baseline intervals and never exceed their irradiance");
+      // Keep slot counts for the existing forecast notes. No precomputed Wh are available.
+      return { ...timing, irradiance: { poaWm2, lowPoaWm2 }, generationWh: poaWm2.map(() => null), lowGenerationWh: lowPoaWm2.map(() => null) };
+    }
     const generationWh = values(forecast.generationWh, "generationWh");
     const lowGenerationWh = forecast.lowGenerationWh === null ? null : values(forecast.lowGenerationWh, "lowGenerationWh");
     if (lowGenerationWh && lowGenerationWh.length !== generationWh.length) r.fail(`${at}.lowGenerationWh`, "must have as many entries as generationWh");
     if (lowGenerationWh?.some((wh, slot) => wh !== null && generationWh[slot] != null && wh > generationWh[slot]!)) r.fail(`${at}.lowGenerationWh`, "must not be above generationWh");
     // A daily total says nothing about the hours, so long intervals are refused instead of being spread out.
-    return { issuedAt, receivedAt, expiresAt, startsAt: r.time(forecast.startsAt, `${at}.startsAt`), stepHours: r.number(forecast.stepHours, `${at}.stepHours`, 1, 3, true), generationWh, lowGenerationWh };
+    return { ...timing, generationWh, lowGenerationWh };
   });
   r.ascending(forecasts.map((forecast) => forecast.issuedAt), `${path}.forecasts, issuedAt`);
-  return { ...readValidity(r, fields, path), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources: fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end) };
+  return { ...readValidity(r, fields, path), ...(predictive ? { solarArray } : {}), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources: fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end) };
 }
 
 function readWater(r: Reader, value: unknown, start: number): WaterInputs & { truth: WaterTruth } {

@@ -6,6 +6,7 @@
  */
 import type { Evidence, EnergyEvidence, WaterEvidence } from "./evidence.js";
 import { clock } from "./format.js";
+import { predictiveTrend, type Slot } from "./energy-inputs/trend.js";
 import { energy, water, type Balance, type Bank, type Evidence as Input } from "./resource-outlook/index.js";
 
 const HOUR = 3_600_000;
@@ -21,6 +22,7 @@ export const writeEnergy = (wh: number, capacityWh: number, unit: Unit): string 
 
 export type Point = { hours: number; level: number };
 export type Outlook = {
+  model?: ReturnType<typeof predictiveTrend>["diagnostics"];
   /** Measured now. Null when there is no usable reading. */
   now: number | null;
   capacity: number | null;
@@ -90,22 +92,31 @@ function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: numb
   const intervals: Bank["intervals"][number][] = [];
   const usual: Balance[] = [];
   const worse: Balance[] = [];
-  forecast?.generationWh.forEach((generated, index) => {
+  const slots: Slot[] = [];
+  const predictive = inputs.solarArray !== undefined;
+  const values = predictive ? forecast?.irradiance?.poaWm2 : forecast?.generationWh;
+  if (forecast) values?.forEach((generated, index) => {
     const slot = forecast.startsAt + index * forecast.stepHours * HOUR;
     const slotEnd = slot + forecast.stepHours * HOUR;
     const [from, to] = [Math.max(slot, now), Math.min(slotEnd, rules.endsAt)];
     if (to <= from) return;
+    const extraWh = activityAt !== null && activityAt >= from && activityAt < to ? activities * inputs.activity!.wh : 0;
+    if (predictive) {
+      slots.push({ index, from, to, extraWh });
+      return;
+    }
     // Part of an interval counts for its share of the time.
     const share = (to - from) / (slotEnd - slot);
     const sun = (wh: number | null): Input | null => (wh === null ? null : { value: wh * share, atMs: forecast.receivedAt, expiresMs: forecast.expiresAt, quality: "forecast" });
-    const extra: Input = { value: activityAt !== null && activityAt >= from && activityAt < to ? activities * inputs.activity!.wh : 0, atMs: now, expiresMs: now + 1, quality: "estimated" };
+    const extra: Input = { value: extraWh, atMs: now, expiresMs: now + 1, quality: "estimated" };
     intervals.push({ startH: (from - now) / HOUR, endH: (to - now) / HOUR, essentialWh: entered(inputs.essentialW === null ? null : (inputs.essentialW * (to - from)) / HOUR, inputs) });
     usual.push({ generationWh: sun(generated), discretionaryWh: extra });
     worse.push({ generationWh: sun(forecast.lowGenerationWh?.[index] ?? null), discretionaryWh: extra });
   });
-  const bank: Bank = { nowMs: now, initialWh, capacityWh: entered(inputs.usableWh, inputs), reserveWh: entered(inputs.reserveWh, inputs), horizonH: (rules.endsAt - now) / HOUR, intervals };
-  const main = energy(bank, usual);
-  const low = forecast?.lowGenerationWh ? energy(bank, worse) : null;
+  const model = predictive && forecast ? predictiveTrend(inputs, forecast, slots, now, rules.endsAt) : null;
+  const bank: Bank = { nowMs: now, initialWh, capacityWh: entered(inputs.usableWh, inputs), reserveWh: entered(inputs.reserveWh, inputs), horizonH: (rules.endsAt - now) / HOUR, intervals: model?.intervals ?? intervals };
+  const main = energy(bank, model?.usual ?? usual);
+  const low = model || forecast?.lowGenerationWh ? energy(bank, model?.worse ?? worse) : null;
 
   const breach = main.firstKnownBreachH;
   const lowBreach = low?.firstKnownBreachH ?? null;
@@ -124,12 +135,16 @@ function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: numb
   if (concern) {
     summary = concern.replace(/^Battery (is )?b/, "B");
     if (breach && lowBreach && lowBreach < breach) summary += `, ${at(lowBreach)} with less sun`;
+  } else if (model && main.currentWh !== null && main.coveredH === 0 && forecast && forecast.expiresAt <= now) {
+    summary = "Solar forecast expired";
+  } else if (model && main.currentWh !== null && main.coveredH === 0 && model.diagnostics.reasons.some(reason => /^0: (array|retained|limit):/.test(reason))) {
+    summary = "Solar configuration unavailable";
   } else if (main.coveredH === 0 || spare === null) summary = !forecast && main.currentWh !== null ? "No solar forecast" : problem(main.reasons);
   else if (main.status !== "complete") summary = `Known only until ${at(main.coveredH)}`;
   else summary = `Lowest ${unit === "%" ? `${range(percent(worstSpare), percent(spare))}%` : `${range(kWh(worstSpare), kWh(spare))} kWh`} above reserve`;
   if (lowEnds !== null) summary += lowEnds === 0 ? ". Less sun not known" : `. Less sun known only until ${at(lowEnds)}`;
   const points = (result: typeof main): Point[] => (result.coveredH > 0 ? result.trajectory.map((step) => ({ hours: step.elapsedH, level: step.energyWh })) : []);
-  return { now: main.currentWh, capacity: inputs.usableWh, reserve: inputs.reserveWh, usual: points(main), worse: low ? points(low) : [], concern, belowNow, summary, complete };
+  return { ...(model && { model: model.diagnostics }), now: main.currentWh, capacity: inputs.usableWh, reserve: inputs.reserveWh, usual: points(main), worse: low ? points(low) : [], concern, belowNow, summary, complete };
 }
 
 function viewWater(evidence: Evidence, inputs: WaterEvidence, litresPerDay: number | null, rules: ResourceRules): Outlook {
