@@ -1,5 +1,30 @@
 # PLAN-02 · Fictional path comparison
 
+## PLAN-03B · Simulated route evidence
+
+Import [route-search.json](../../scenarios/route-search.json) through the scenario reader. Run `node --import tsx --test apps/next/test/route-evidence.test.ts` from the repository root to exercise the actual run clock and projection. The current Plan screen still uses fixed-duration passage ideas. This data adapter adds no screen, preparation report, automatic choice or physical transition.
+
+| Simulation time UTC | Expected projection for the 06:00 departure |
+|---|---|
+| 05:00 | No route entry |
+| 05:15 | Two paths discovered, no received forecast |
+| 05:30 | Direct arrival 07:00, one motor hour, gust limit exceeded, usual fuel 27.5 L. Via the bend arrival 08:00, two sailing hours, usual fuel 30 L |
+| 05:45 | Revised direct arrival 07:12 under sail, peak gust 14 kn, usual fuel 30 L |
+| 06:00 | Revision expired. No arrival or reserve projection despite the older run remaining valid |
+
+Use the same Evidence snapshot and ResourceRules as the rest of the view. Compute once per evidence change. The two IDs come from explicit choices in `samples`.
+
+```ts
+import { projectRoutes, routePair } from "./passage-planning/projection.js";
+
+const routes = projectRoutes(evidence, rules);
+const pair = routes && routePair(routes, leftId, rightId);
+```
+
+- `Evidence.routePlanning` contains one entered fictional corridor and versioned assumptions, explicit UTC departures and only forecasts received by the simulation clock. The highest issued received revision controls both alternatives. `receivedRevision` identifies that run even when `vintage` is null. Surface `forecastIssue`, `search.status`, exclusions, truncation and unresolved sample fields. Incomplete steps cannot provide a full distribution.
+- Use `method` to distinguish route search from fixed durations. Sample IDs combine route, model and criteria revisions, path ID and departure. Keep IDs within the current scenario. A weather revision updates the same choice. A missing ID returns null. A future route-specific preparation report must also bind the scenario, chosen forecast and resource assumptions and prompt for review on change. Do not reuse the existing fixed-duration departure choice.
+- Supplies apply to this graph and model entry. The only supported fuel assumption is explicitly modeled motoring hours with no extra engine operation. Both burn cases use that time with the existing engine rates. Missing estimates never produce reserves. Keep `currentTanks` visible even when the route has no estimate. Geometric coordinates are fictional local metres. No land, clearance, operational ETA or actual vessel performance is established.
+
 ## PLAN-02B · Discover alternatives
 
 From the repository root, compare two independently received forecast snapshots on the same fictional graph.
@@ -14,7 +39,7 @@ The 05:30 run puts the 06:00 direct path into a headwind with a 23 kn gust and a
 - The search adapts the layered frontier in v0.1 planTrip. It follows exact endpoint matches, skips repeated vertices and excludes blocked and unknown edges. Each layer uses edge ID order. It retains up to 12 complete paths and uses the same timed evaluation as comparePaths. There is no geometric distance cutoff or optimality claim. Equal metrics retain ties in discovery order.
 - `search.status` describes connectivity only. A partial result can have zero samples. Always show `search.truncated` with it. Search stops at 512 eligible extensions (optionally lower via the second argument) or a thirteenth path. Branches beyond 12 legs are cut. Earlier layers and edge ID order can exclude useful alternatives. No eligible path applies only to the supplied graph.
 - `byDeparture` identifies separate duration, motor and peak exposure tradeoffs among fully timed samples with complete assessed weather. Those samples can still have limits. Modeled sail-only or track infeasibility counts as constrained without entering the minima. Keep unassessed counts visible alongside allAssessedConstrained. Always show the corresponding `samples` limits, gaps and timed steps. The summary cannot establish safety or clearance.
-- Next integration should pass only the currently received simulation vintage, preserve revisions and surface partial results before presenting comparisons. Scenario import, reserves integration, preparation identity and Plan UI remain separate work.
+- The PLAN-03B adapter above supplies the current simulation vintage and reserve projections. Preparation identity and Plan UI remain separate work.
 
 Windows Node 24.12.0 with tsx, warmed synchronous search excluding UI and startup. Four samples took 0.112 ms median and 0.289 ms p95 over 2,000 calls after 200 warmups. Twelve independent four-edge paths, 48 departures and 240 hourly edge intervals yielded 576 timed samples in 37.47 ms median and 47.64 ms p95 over 60 calls after 10 warmups. This larger example can exceed a display frame. Avoid recalculating it on every render. These measurements do not bound worst-case timings.
 

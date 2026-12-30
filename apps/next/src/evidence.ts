@@ -1,3 +1,4 @@
+import type { Scenario } from "./scenario.js";
 import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, HarvestReading, Intention, PassageIdea, PhysicalContext, Sector, SolarCheck, SourceKind, SunReading, WaterInputs } from "./scenario.js";
 import type { ElectricalEvidence } from "./telemetry/index.js";
 
@@ -69,6 +70,7 @@ export type Evidence = {
   forecasts: Forecast[];
   /** An idea for a passage, with only what had been entered and received by now, the goal the crew linked it to and the start time they chose. */
   passage?: (PassageIdea & { goalId: string | null; chosen: DepartureChoice | null }) | null;
+  routePlanning?: Scenario["routePlanning"];
   /** Null when nothing is known about them. */
   resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };
