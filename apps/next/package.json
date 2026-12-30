@@ -12,7 +12,9 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@sailboat/data-quality": "*"
+    "@sailboat/data-quality": "*",
+    "maplibre-gl": "6.21.0",
+    "pmtiles": "4.5.0"
   },
   "devDependencies": {
     "vite": "^6.3.5"

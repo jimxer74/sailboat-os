@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Offline map · SailboatOS</title>
+  <script type="module" src="/src/map/main.ts"></script>
+</head>
+<body>
+  <header>
+    <h1><svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><path d="M15 2 3 22h12zm3 6v14h11zM2 25h28l-5 5H7z"/></svg>Offline map</h1>
+    <span class="warning">Not for navigation</span>
+    <nav aria-label="Fit map extent">
+      <button id="world" disabled>World</button><button id="ionian" disabled>Ionian</button>
+    </nav>
+    <button id="open" title="Choose the Ionian base.pmtiles file" disabled>Open local detail</button>
+    <input type="file" id="file" accept=".pmtiles" hidden>
+  </header>
+  <main>
+    <div id="map" aria-label="Geographic overview"></div>
+    <div id="tools" hidden>
+      <svg viewBox="0 0 40 56" width="40" height="56" aria-label="North up" role="img"><text x="20" y="13" text-anchor="middle">N</text><path d="M20 17 6 50l14-8z"/><path fill="#fff" stroke="currentColor" d="M20 17v25l14 8z"/></svg>
+      <button id="plus" aria-label="Zoom in">+</button>
+      <button id="minus" aria-label="Zoom out">−</button>
+      <button id="fit" title="Fit Ionian archive extent" aria-label="Fit Ionian archive extent" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M7 8h10v8H7z"/></svg></button>
+    </div>
+    <div id="status" role="status">Preparing world overview…</div>
+    <div id="credits">Natural Earth<span id="osm" hidden> · Protomaps · © OpenStreetMap contributors · ODbL<br>9 Dec 2026 · openstreetmap.org/copyright</span></div>
+  </main>
+  <footer>
+    <div><strong id="resolution">World overview</strong><span id="zoom"></span></div>
+    <span id="info">Generalized coastlines can omit islands. Blank areas do not establish open water.</span>
+  </footer>
+</body>
+</html>
