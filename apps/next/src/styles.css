@@ -357,6 +357,34 @@ ul { padding-left: 1.2rem; }
 .route-end { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .route-end[data-end="arrive"] { fill: var(--ink); }
 .beyond { fill: var(--line); }
+/* Places, times and limits to try out. The map is as wide as it can be without filling the screen. */
+#planning > #explore { padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
+#explore-title + .note { margin: 0; }
+#planning #explore-info-toggle { margin-right: -0.6rem; }
+#explore-info { margin-top: 0; }
+#explore-map { max-width: 30rem; margin: 0 auto 0.6rem; cursor: crosshair; touch-action: manipulation; }
+#explore-map .scene { display: block; width: 100%; }
+.end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
+.end-mark[data-chosen="true"] circle { fill: var(--ink); }
+.end-mark .metric[data-side="start"] { text-anchor: start; }
+.end-mark .metric[data-side="end"] { text-anchor: end; }
+#explore-form { display: grid; gap: 0.4rem; max-width: 30rem; margin: 0 auto; }
+.try-place { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.4rem; }
+.try-place button { padding: 0 0.4rem; font-size: 0.875rem; }
+.try-place button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.try-time { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: center; }
+.try-time > span:first-child { font-size: 0.875rem; color: var(--soft); }
+.try-time output { font-weight: 600; font-variant-numeric: tabular-nums; }
+.try-time .nudge { margin: 0; }
+@media (max-width: 359px) { .try-place { grid-template-columns: minmax(0, 1fr); } .try-time { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } }
+#explore-title { flex: none; }
+#explore-weather { flex: 1; padding: 0 0.6rem; text-align: right; }
+#explore-summary { font-size: 0.875rem; font-weight: 400; }
+.explore-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem; align-items: end; }
+.explore-grid .field { font-size: 0.875rem; color: var(--soft); }
+#explore-form input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
+#explore-error:empty { display: none; }
+#explore-error { margin: 0; font-weight: 600; }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .metric.credit { fill: var(--soft); font-size: 7.5px; font-weight: 400; text-anchor: end; }
 .wave-arrow[data-known="false"] { visibility: hidden; }

@@ -121,7 +121,7 @@ function open(change?: (file: Raw) => void) {
 
 test("the app shows what each moment of the scenario allows, and keeps both choices through it", () => {
   const app = open();
-  assert.match(app.get("no-passage").textContent!, /no passage idea yet/);
+  assert.equal(app.get("explore").hidden, false);
   assert.equal(app.get("compare").hidden, true, "nothing is entered yet");
   app.steps(1);
   assert.deepEqual([app.get("compare").hidden, app.get("routes-state").textContent, app.entries(0)], [false, "No forecast received yet", [["Mon 06:00", "north", "out → back"], ["Mon 09:00", "north", "out → back"]]]);

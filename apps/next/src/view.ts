@@ -21,8 +21,9 @@ import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.
 import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
-import { chartOf, rememberStudy, type ChartRoute, type StudyRoutes } from "./study.js";
-import { drawChart } from "./chart.js";
+import { FIELDS, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type End, type Field, type Read, type Texts } from "./explore.js";
+import { area, boxOf, chartOf, geographic, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
+import { drawArea, drawChart, type AreaChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { distribute, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
@@ -48,6 +49,8 @@ const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
 };
 /** What the crew looks at. It says nothing about the yacht: only a report does. */
 type Page = "stay" | "plan" | "sail";
+type PlanKind = "idea" | "routes" | "explore";
+type RoutePair = [RouteChoice | null, RouteChoice | null];
 /** The names the layouts have been saved under. */
 const LAYOUT_OF: Record<Page, PhysicalContext> = { stay: "at-anchor", plan: "departure", sail: "underway" };
 const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The simulated yacht does not move, so the weather is for this position only.";
@@ -111,17 +114,37 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const openRows = new Set<string>();
   let spreadUnit: Unit = "hours";
   /** The calculated routes beside each other. Each stays until the crew chooses another, also when it is not there any more. */
-  let routePair: [RouteChoice | null, RouteChoice | null] = [null, null];
+  const noRoutes = (): { routes: RoutePair; explore: RoutePair } => ({ routes: [null, null], explore: [null, null] });
+  let routePairs = noRoutes();
+  let routePair = routePairs.routes;
   const routesOf = rememberRoutes();
   /** The routes on the page now, or null when it shows the passage idea. */
   let routes: Routes | null = null;
   /** Routes on a real coastline take a moment, and the page is drawn again when they come. */
   const study = rememberStudy(() => render());
-  let planKind: "idea" | "routes" = "idea";
+  let planKind: PlanKind = "idea";
+  /** What is tried out on Plan. It is only on this page: never reported, and gone with the scenario. */
+  const explored = rememberDraft(() => {
+    // A choice belongs to the places and limits it was calculated for.
+    const found = applied && explored.read(evidenceOf(run), resourceRules(evidenceOf(run)), applied)?.routes;
+    if (found) routePairs.explore.forEach((choice, side) => { if (choice && !found.samples.some(({ id }) => id === choice.id)) routePairs.explore[side] = null; });
+    render();
+    if (asked && get("explore").hidden === false) get("compare").scrollIntoView?.({ block: "start" });
+    asked = false;
+  });
+  /** The draft that is calculated. Null as soon as anything in it is changed. */
+  let applied: Read["draft"] = null;
+  let asked = false;
+  let calculatedOnce = false;
+  let picking: End = "start";
+  /** Null until the crew moves them, so they follow the time. */
+  let leaving: { from: number; until: number } | null = null;
+  let land: Land | null | "asked" | "not asked" = "not asked";
+  let areaChart: AreaChart | null = null;
   /** Which of the two is looked along, from when, and how far along it. Only what is looked at, like the comparison. */
   let inspected: 0 | 1 | null = null;
   let inspectedStart = 0;
-  let inspectedKind: "idea" | "routes" | "none" = "none";
+  let inspectedKind: PlanKind | "none" = "none";
   let inspectedMs = 0;
   let moveInspection: (time: number) => void = () => {};
   let inspectedFrom = 0;
@@ -932,7 +955,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // The earlier figures are not for this time, so only the names stay until the new ones come.
       return option && working ? { ...option, hour: null, problem: "Working it out", over: [], distanceNm: null, trace: null } : option;
     });
-    const basis = working ? "" : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
+    const basis = working ? "" : found.practice ? (vintage ? `Practice weather until ${when(vintage.expiresAt)}` : "") : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
     get("compare").hidden = inspected !== null;
     get("inspect").hidden = inspected === null;
     get("compare-title").textContent = "Compare routes";
@@ -940,12 +963,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const state = working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
     get("routes-state").hidden = !state.length;
-    get("routes-basis").textContent = basis;
-    get("routes-basis").hidden = !basis;
+    // Explore says it above.
+    get("routes-basis").textContent = found.practice ? "" : basis;
+    get("routes-basis").hidden = !!found.practice || !basis;
     get("compare-table").hidden = !samples.length && options.every((option) => !option);
     list("routes-info", "li", [
       ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
-      `Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`,
+      ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
       "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
       ...(search.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
@@ -1012,8 +1036,62 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       title: option.route, labels: options.map((each) => each && `${each.route} ${when(each.departure)}`), side: inspected, departure: option.departure, problem: option.problem, criteria,
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
       chart: "study" in found ? chartOf(found as StudyRoutes, option.id, routePair[1 - inspected]?.id ?? null) : null,
-      basis: `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
+      basis: found.practice ? basis : `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
     }, when);
+  }
+
+  const exploreInput = (field: Field) => get<HTMLInputElement>(`explore-${field}`);
+  const exploreTexts = () => Object.fromEntries((Object.keys(FIELDS) as Field[]).map((field) => [field, exploreInput(field).value])) as Texts;
+  /** What was calculated is no longer about what is written, so it goes at once. */
+  function changeDraft(): void {
+    applied = null;
+    asked = false;
+    explored.forget();
+    get("explore-error").textContent = "";
+    for (const field of Object.keys(FIELDS) as Field[]) exploreInput(field).removeAttribute("aria-invalid");
+  }
+  function resetDraft(): void {
+    changeDraft();
+    for (const [field, text] of Object.entries(textsOf(practiceStart(run.scenario.start)))) exploreInput(field as Field).value = text;
+    routePairs.explore = [null, null];
+    leaving = null;
+    calculatedOnce = false;
+    picking = "start";
+  }
+  function renderExplore(evidence: Evidence): void {
+    const start = practiceStart(run.scenario.start);
+    const when = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    if (land === "not asked") {
+      land = "asked";
+      void readLand().then((found) => {
+        land = found;
+        if (found) {
+          areaChart = drawArea(doc, found, boxOf(area), "The known coastline, north up");
+          get("explore-map").replaceChildren(areaChart.element);
+        }
+        render();
+      });
+    }
+    get("explore-map").hidden = land === "asked";
+    if (land === null) get("explore-map").textContent = "The coastline could not be checked, so there is no map.";
+    get("explore-weather").textContent = `Practice weather until ${when(practiceUntil(start))}`;
+    list("explore-info", "li", practiceNotes(start, when));
+    const texts = exploreTexts();
+    const ends = (["start", "destination"] as const).map((end) => {
+      get(`explore-pick-${end}`).setAttribute("aria-pressed", String(picking === end));
+      const place = readPlace(texts[end]);
+      return { name: FIELDS[end], place: place && isCovered(place) ? project(place) : null, chosen: picking === end };
+    });
+    areaChart?.set(ends);
+    const { from, until } = leaving ?? timesFor(start, evidence.now);
+    get("explore-from").textContent = when(from);
+    get("explore-until").textContent = when(until);
+    get<HTMLButtonElement>("explore-from-less").disabled = from - HOUR < evidence.now;
+    get<HTMLButtonElement>("explore-from-more").disabled = get<HTMLButtonElement>("explore-until-less").disabled = until - from <= HOUR;
+    get<HTMLButtonElement>("explore-until-more").disabled = until - from >= 48 * HOUR;
+    const figure = (field: Field, unit: string) => `${texts[field].trim() || "--"} ${unit}`;
+    get("explore-summary").textContent = `Gusts ${figure("gust", "kn")}, waves ${figure("wave", "m")}, ${texts.motor.trim() ? `motor ${figure("motor", "kn")}` : "sail only"}`;
+    get("explore-calculate").textContent = calculatedOnce ? "Update" : "Calculate";
   }
 
   function renderPassage(evidence: Evidence): void {
@@ -1027,8 +1105,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("passage").hidden = !view;
     if (!view) {
       const context = evidence.physicalContext.value;
+      get("explore").hidden = true;
       get("suggestion").hidden = get("compare").hidden = get("departure").hidden = get("inspect").hidden = true;
-      get("no-passage").textContent = !evidence.passage?.plans.length && !evidence.routePlanning && !evidence.geographicStudy ? "There is no passage idea yet. Some of the simulated scenarios have one." : context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to work out the passage idea." : "The yacht is reported under way. A passage idea is worked out only from where she lies.";
+      get("no-passage").textContent = context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to plan a passage." : "The yacht is reported under way. A passage is planned only from where she lies.";
     }
     // The only thing to manage is the link to an active goal.
     get("passage-toggle").hidden = goal?.revision.status !== "active";
@@ -1043,10 +1122,21 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const studied = looking ? study.read(evidence, resourceRules(evidence)) : null;
     if (!studied) study.pause();
     const calculated = studied ? studied.routes : looking ? routesOf(evidence, resourceRules(evidence)) : null;
-    get("plan-kind").hidden = !view || !calculated || inspected !== null;
-    choices("plan-kind", [{ value: "idea", label: "Passage idea" }, { value: "routes", label: "Routes" }], planKind);
-    routes = calculated && (!view || planKind === "routes") ? calculated : null;
-    const kind = routes || studied ? "routes" : view ? "idea" : "none";
+    const kinds: { value: PlanKind; label: string }[] = [
+      ...(view ? [{ value: "idea" as const, label: "Passage idea" }] : []),
+      ...(calculated || studied ? [{ value: "routes" as const, label: "Routes" }] : []),
+      ...(looking ? [{ value: "explore" as const, label: "Explore" }] : []),
+    ];
+    const kind = (kinds.find(({ value }) => value === planKind) ?? kinds[0])?.value ?? "none";
+    get("plan-kind").hidden = kinds.length < 2 || inspected !== null;
+    choices("plan-kind", kinds, kind);
+    get("explore").hidden = kind !== "explore" || inspected !== null;
+    if (kind === "explore") renderExplore(evidence);
+    const tried = kind === "explore" && applied ? explored.read(evidence, resourceRules(evidence), applied) : null;
+    if (!tried) explored.pause();
+    const worked = kind === "explore" ? tried : kind === "routes" ? studied : null;
+    routes = kind === "routes" ? calculated : tried?.routes ? { ...tried.routes, practice: true } : null;
+    routePair = kind === "explore" ? routePairs.explore : routePairs.routes;
     if (planning && kind !== inspectedKind) {
       // What was looked along is of the other kind, or not there any more.
       if (inspected !== null) stopSailing();
@@ -1054,13 +1144,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       inspectedKind = kind;
     }
     for (const id of ["compare-route-0", "compare-route-1", "routes-info-toggle", "routes-basis", "routes-state"]) get(id).hidden = !routes;
-    if (!routes && studied) {
+    if (kind === "explore" && !applied) {
+      get("compare").hidden = get("inspect").hidden = get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
+      return;
+    }
+    if (!routes && worked) {
       // Nothing to choose from yet.
       if (inspected !== null) stopSailing();
       inspected = null;
       get("compare").hidden = get("routes-state").hidden = false;
       get("compare-title").textContent = "Compare routes";
-      get("routes-state").textContent = studied.state === "failed" ? "The routes could not be worked out" : "Working out the routes";
+      get("routes-state").textContent = worked.state === "failed" ? "The routes could not be worked out" : "Working out the routes";
       get("compare-table").hidden = get("inspect").hidden = get("compare-unit").hidden = true;
       get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
       return;
@@ -1073,7 +1167,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     if (routes) {
       get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
-      return renderRoutes(evidence, routes, studied?.state === "working");
+      return renderRoutes(evidence, routes, worked?.state === "working");
     }
     if (!view) return;
     renderDeparture(departure, when);
@@ -1633,8 +1727,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     notice = null;
     whatIf = NO_CHANGE;
     pair = pairLatest = inspected = null;
-    routePair = [null, null];
+    routePairs = noRoutes();
     study.forget();
+    resetDraft();
     planKind = "idea";
     suggestionSeen = null;
     passageAt = null;
@@ -1674,9 +1769,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const stopAt = run.furthest;
       // What was looked at later is not known yet at the start.
       suggestionSeen = passageAt = pair = pairLatest = inspected = null;
-      routePair = [null, null];
+      routePairs = noRoutes();
       study.forget();
       run = rewind(run);
+      resetDraft();
       play(() => run.now >= stopAt);
     } else if (command.kind === "scenario") load(command.index);
     else if (command.kind === "intention") {
@@ -1820,7 +1916,59 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("departure-clear").addEventListener("click", decide(() => null));
   opens("passage-info-toggle", "passage-info");
   opens("routes-info-toggle", "routes-info");
-  onChoice("plan-kind", (value) => (planKind = value === "routes" ? "routes" : "idea"));
+  onChoice("plan-kind", (value) => (planKind = value as PlanKind));
+  opens("explore-info-toggle", "explore-info");
+  for (const field of Object.keys(FIELDS) as Field[])
+    exploreInput(field).addEventListener("input", () => {
+      changeDraft();
+      render();
+    });
+  for (const end of ["start", "destination"] as const) {
+    const pick = () => {
+      picking = end;
+      render();
+    };
+    get(`explore-pick-${end}`).addEventListener("click", pick);
+    exploreInput(end).addEventListener("focus", pick);
+  }
+  get("explore-map").addEventListener("click", (event) => {
+    const { left, top, width, height } = get("explore-map").getBoundingClientRect();
+    if (!areaChart || !width || !height) return;
+    const place = geographic(areaChart.placeOf((event.clientX - left) / width, (event.clientY - top) / height));
+    // Beyond the known coastline there is nothing to choose.
+    if (!isCovered(place)) return;
+    changeDraft();
+    exploreInput(picking).value = writePlace(place);
+    render();
+  });
+  for (const [id, key, by] of [["from-less", "from", -1], ["from-more", "from", 1], ["until-less", "until", -1], ["until-more", "until", 1]] as const)
+    get(`explore-${id}`).addEventListener("click", () => {
+      const now = leaving ?? timesFor(practiceStart(run.scenario.start), run.now);
+      changeDraft();
+      leaving = { ...now, [key]: now[key] + by * HOUR };
+      render();
+    });
+  get("explore-reset").addEventListener("click", () => {
+    resetDraft();
+    render();
+  });
+  get("explore-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const start = practiceStart(run.scenario.start);
+    leaving ??= timesFor(start, run.now);
+    const { draft, problem } = readDraft(start, exploreTexts(), leaving.from, leaving.until);
+    changeDraft();
+    if (problem) {
+      get("explore-error").textContent = problem.text;
+      if (exploreInput(problem.field).closest("details")) get("explore-more").setAttribute("open", "");
+      exploreInput(problem.field).setAttribute("aria-invalid", "true");
+      render();
+      return exploreInput(problem.field).focus();
+    }
+    applied = draft;
+    asked = calculatedOnce = true;
+    render();
+  });
   opens("passage-toggle", "passage-panel");
   get("passage-link").addEventListener("click", () => {
     const goal = goalAt(goals.list, run.now);
@@ -1941,6 +2089,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   onChoice("day", (value) => (dayShown = Number(value)));
   onChoice("model", (value) => (modelShown = value));
   renderKey();
+  resetDraft();
   render();
 }
 
