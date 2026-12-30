@@ -313,6 +313,10 @@ ul { padding-left: 1.2rem; }
 .compare .within { border-left: 5px solid var(--line); padding-left: 0.4rem; display: block; }
 .compare .within[data-level="good"] { border-color: var(--active); }
 .compare .within[data-level="catch"] { border-color: var(--warning); }
+.compare select { display: block; width: 100%; margin-top: 0.2rem; padding: 0 0.15rem; font-size: 0.875rem; text-overflow: ellipsis; }
+#routes-basis, #routes-state { margin: 0.4rem 0 0; }
+#planning .icon-button#routes-info-toggle { margin-right: -0.6rem; }
+.compare-head h2 { flex: 1; }
 .compare-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
 .compare-head .views { margin: 0 -0.6rem 0 0; }
 .unfold { display: flex; align-items: center; justify-content: space-between; gap: 0.2rem; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 0.875rem; line-height: 1.2; color: var(--ink); }

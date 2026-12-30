@@ -21,6 +21,12 @@ export function duration(ms: number): string {
   return `${Math.round(ms / HOUR)} h`;
 }
 
+/** To the minute, for a time that was calculated: 1 h 12 min. */
+export function exactly(ms: number): string {
+  const minutes = Math.round(ms / 60_000);
+  return minutes % 60 === 0 ? `${minutes / 60} h` : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+}
+
 type Wind = { directionDeg: number | null; speedKn: number | null; gustKn: number | null };
 
 /** Sustained wind with gusts in brackets, such as 14 (21). A question mark means not given. */

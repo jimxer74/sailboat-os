@@ -4,7 +4,7 @@
  * It only lays out the stretches the passage idea has already met. A stretch has one value for all of its time, nothing
  * is worked out between two of them, and what is not known stays null. It needs no route or map, only stretches.
  */
-import { sailName, waveSideName } from "./distribution.js";
+import { sailName, waveSideName, type Trace } from "./distribution.js";
 import type { PassageHour } from "./passage.js";
 import type { PassagePlan, Scenario } from "./scenario.js";
 import { turnDeg } from "./angle.js";
@@ -47,12 +47,16 @@ export function lookAlong({ sample: { encounters } }: PassageHour, { segments, c
     const deg = turnDeg(heading, wind);
     return Math.abs(Math.abs(deg) - windAngleDeg) < 0.01 ? deg : null;
   };
+  return follow({ encounters, sailOf: (met) => sailName(met, segments, criteria), windFromBowOf: sideOf }, criteria);
+}
+
+export function follow({ encounters, sailOf, windFromBowOf }: Pick<Trace, "encounters" | "sailOf" | "windFromBowOf">, criteria: PassagePlan["criteria"]): Moment[] {
   return encounters.map((met) => {
     const { from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS, limits, unknown } = met;
     return {
       from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS,
-      windFromBowDeg: sideOf(met),
-      sail: sailName(met, segments, criteria),
+      windFromBowDeg: windFromBowOf(met),
+      sail: sailOf(met),
       windKn: unknown.includes("Inconsistent gust") ? null : met.windKn,
       waveSide: waveSideName(met),
       over: [

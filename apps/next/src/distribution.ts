@@ -15,24 +15,41 @@ export type Spread = { title: string | null; shares: Share[] };
 export type Extreme = { value: number | null; pastMs: number; partly: boolean };
 export type Distribution = { totalMs: number; sail: Spread; wind: Spread; gust: Extreme; height: Spread; direction: Spread; period: Extreme };
 
-type Encounter = PassageHour["sample"]["encounters"][number];
+export type Encounter = PassageHour["sample"]["encounters"][number];
+/** One passage as stretches that follow each other, whether its legs were given or its route was calculated. */
+export type Trace = {
+  departure: number;
+  /** The end of the last stretch. */
+  arrival: number;
+  encounters: readonly Encounter[];
+  /** The point of sail or the engine for one stretch. Null when it is not known. */
+  sailOf: (met: Encounter) => string | null;
+  /** Where the wind comes from against the bow, positive to starboard. Null when the side is not known. */
+  windFromBowOf: (met: Encounter) => number | null;
+};
 
 /** Lower ends belong to a category and upper ends do not, except that the last one takes 180°. */
 const POINTS_OF_SAIL = [{ name: "Close, under 60°", below: 60 }, { name: "Beam, 60–120°", below: 120 }, { name: "Downwind, 120–180°", below: Infinity }] as const;
 const WAVE_SIDES = [{ name: "Ahead, under 45°", below: 45 }, { name: "Beam, 45–90°", below: 90 }, { name: "Quarter, 90–135°", below: 135 }, { name: "Astern, 135–180°", below: Infinity }] as const;
 const PLANNED = "Motor, planned";
 const ESTIMATED = "Motor, estimated";
+/** From the yacht's own speeds on a calculated route. */
+export const MODELLED = "Motor, calculated";
 const UNKNOWN = "Not known";
 
 const sideOf = (sides: readonly { name: string; below: number }[], angle: number): string => sides.find(({ below }) => angle < below)!.name;
 
-/** The point of sail or the engine for one stretch. Null when it is not known. */
+export const pointOfSail = (windAngleDeg: number | null): string | null => (windAngleDeg === null ? null : sideOf(POINTS_OF_SAIL, windAngleDeg));
+/** The point of sail or the engine for one stretch of a passage idea. */
 export const sailName = (met: Encounter, segments: PassagePlan["segments"], criteria: PassagePlan["criteria"]): string | null =>
-  ({ planned: PLANNED, estimated: ESTIMATED, sail: met.windAngleDeg === null ? null : sideOf(POINTS_OF_SAIL, met.windAngleDeg), unknown: null })[propulsionOf(met, segments, criteria)];
+  ({ planned: PLANNED, estimated: ESTIMATED, sail: pointOfSail(met.windAngleDeg), unknown: null })[propulsionOf(met, segments, criteria)];
 /** Where the waves come from against the heading. Null when it is not known. */
 export const waveSideName = ({ waveAngleDeg }: Pick<Encounter, "waveAngleDeg">): string | null => (waveAngleDeg === null ? null : sideOf(WAVE_SIDES, waveAngleDeg));
 
-export function distribute({ departure, arrival, sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan): Distribution {
+export const distribute = ({ departure, arrival, sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan): Distribution =>
+  spreadOf({ departure, arrival, encounters, sailOf: (met) => sailName(met, segments, criteria) });
+
+export function spreadOf({ departure, arrival, encounters, sailOf }: Omit<Trace, "windFromBowOf">): Distribution {
   const time = (has: (met: Encounter) => boolean) => encounters.filter(has).reduce((sum, { from, until }) => sum + until - from, 0);
   const spread = (title: string | null, categories: Omit<Share, "ms">[], nameOf: (met: Encounter) => string | null): Spread => ({
     title,
@@ -47,8 +64,8 @@ export function distribute({ departure, arrival, sample: { encounters } }: Passa
     totalMs: arrival - departure,
     sail: spread(
       null,
-      [...POINTS_OF_SAIL.map(({ name }) => ({ name, kind: "sail" as const, colour: null })), ...[PLANNED, ESTIMATED].map((name) => ({ name, kind: "motor" as const, colour: null }))],
-      (met) => sailName(met, segments, criteria),
+      [...POINTS_OF_SAIL.map(({ name }) => ({ name, kind: "sail" as const, colour: null })), ...[PLANNED, ESTIMATED, MODELLED].map((name) => ({ name, kind: "motor" as const, colour: null }))],
+      sailOf,
     ),
     // With gusts below the wind one of the two is wrong, and nobody knows which.
     wind: spread(null, magnitudes(WIND_BANDS), ({ windKn, unknown }) => (windKn === null || unknown.includes("Inconsistent gust") ? null : bandOf(WIND_BANDS, windKn).name)),

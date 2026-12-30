@@ -160,8 +160,12 @@ export function propulsionOf({ segmentId, windKn, windAngleDeg }: Sample["encoun
 }
 export const mostlyMotoring = ({ departure, arrival, motoringMs }: PassageHour): boolean => motoringMs * 2 >= arrival - departure;
 
+/** What a passage comes to, however its time was worked out. */
+export type Judged = Omit<PassageHour, "sample"> & { sample: Pick<Sample, "encounters" | "limits" | "unknown" | "knownMax"> };
+export const judgeWeather = (sample: Judged["sample"], criteria: Criteria) => judge(sample, criteria);
+export const judgeTanks = (reserves: PassageReserves | null) => tanks(reserves);
 /** Limits end an opportunity, and coming close to one is a catch. The wind the crew prefers is no limit. */
-function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Criteria): Pick<PassageHour, "level" | "catches" | "missing" | "over" | "room"> {
+function judge({ encounters, limits, unknown, knownMax }: Judged["sample"], criteria: Criteria): Pick<PassageHour, "level" | "catches" | "missing" | "over" | "room"> {
   const { gustKn, waveM } = knownMax;
   const periods = encounters.flatMap(({ periodS }) => (periodS === null ? [] : [periodS]));
   const periodS = periods.length ? Math.min(...periods) : null;

@@ -38,6 +38,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "goals.ts" && source === "./cruising-intent/index.js") continue;
       if (["passage.ts", "scenario.ts"].includes(name) && source === "./weather-window/index.js") continue;
       if (name === "passage.ts" && source === "./weather-window/compare.js") continue;
+      if (name === "routes.ts" && source === "./passage-planning/projection.js") continue;
       if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
       if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
       if (name === "energy-inputs/index.ts" && source === "../resource-outlook/index.js") continue;
@@ -48,5 +49,5 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });
