@@ -189,7 +189,7 @@ export type Scenario = {
 };
 
 /** What the crew had in mind from `enteredAt` on: the legs, what they would like, and the start times to check. */
-export type PassagePlan = { enteredAt: number; routeRevision: string; assumptionsRevision: string; segments: Segment[]; criteria: Criteria; departures: number[]; supplies?: PassageSupplies };
+export type PassagePlan = { enteredAt: number; routeRevision: string; assumptionsRevision: string; segments: Segment[]; criteria: Criteria; supplies?: PassageSupplies };
 /** What the crew expects to use. Null means not given, which is never the same as zero. */
 export type PassageSupplies = {
   expiresAt: number;
@@ -693,13 +693,13 @@ function readPassage(r: Reader, value: unknown, start: number): PassageIdea {
     };
     if (criteria.preferredWindMinKn > criteria.preferredWindMaxKn) r.fail(`${at}.preferredWindMinKn`, "must not be above preferredWindMaxKn");
     if (criteria.preferredAngleMinDeg > criteria.preferredAngleMaxDeg) r.fail(`${at}.preferredAngleMinDeg`, "must not be above preferredAngleMaxDeg");
-    const departures = r.list(plan.departures, `${path}.departures`, 1, 12).map((time, timeIndex) => r.time(time, `${path}.departures[${timeIndex}]`));
-    r.ascending(departures, `${path}.departures`);
+    // Older files list a few start times. They still have to be right, but every full hour is looked at instead.
+    if (plan.departures !== undefined) r.ascending(r.list(plan.departures, `${path}.departures`, 1, 12).map((time, timeIndex) => r.time(time, `${path}.departures[${timeIndex}]`)), `${path}.departures`);
     return {
       enteredAt: r.time(plan.enteredAt, `${path}.enteredAt`),
       routeRevision: r.text(plan.routeRevision, `${path}.routeRevision`, 40),
       assumptionsRevision: r.text(plan.assumptionsRevision, `${path}.assumptionsRevision`, 40),
-      segments, criteria, departures,
+      segments, criteria,
       ...(plan.supplies === undefined ? {} : { supplies: readSupplies(r, plan.supplies, `${path}.supplies`, segments) }),
     };
   });

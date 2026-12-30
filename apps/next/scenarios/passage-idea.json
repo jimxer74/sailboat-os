@@ -3,7 +3,7 @@
   "version": 1,
   "id": "passage-idea",
   "title": "Passage idea",
-  "description": "Calm at anchor, with an idea for a short passage east. A new forecast at 07:30 makes 09:00 windy on the way, makes 12:00 possible, and no longer covers all of 15:00.",
+  "description": "Calm at anchor, with an idea for a short passage east. Today is too windy on the way. Tomorrow is best from 06:00 to 13:00, until a new forecast at 07:30 moves that to 12:00 to 17:00 and closes Wednesday.",
   "author": "SailboatOS",
   "fictional": true,
   "assumptions": [
@@ -4745,12 +4745,7 @@
           "maxGustKn": 22,
           "maxWaveM": 1,
           "minPeriodS": 5
-        },
-        "departures": [
-          "2027-06-14T06:00Z",
-          "2027-06-14T09:00Z",
-          "2027-06-14T12:00Z"
-        ]
+        }
       }
     ],
     "forecasts": [
@@ -4764,8 +4759,63 @@
         "intervals": [
           {
             "segmentId": "Bay",
-            "from": "2027-06-14T06:00Z",
-            "until": "2027-06-14T15:00Z",
+            "from": "2027-06-14T02:00Z",
+            "until": "2027-06-14T21:00Z",
+            "windKn": 19,
+            "windFromDeg": 350,
+            "gustKn": 28,
+            "waveM": 1.2,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-14T21:00Z",
+            "until": "2027-06-15T03:00Z",
+            "windKn": 5,
+            "windFromDeg": 350,
+            "gustKn": 7,
+            "waveM": 0.3,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T03:00Z",
+            "until": "2027-06-15T13:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
+            "waveM": 0.6,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T13:00Z",
+            "until": "2027-06-15T18:00Z",
+            "windKn": 17,
+            "windFromDeg": 350,
+            "gustKn": 21,
+            "waveM": 0.8,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T18:00Z",
+            "until": "2027-06-16T06:00Z",
+            "windKn": 22,
+            "windFromDeg": 350,
+            "gustKn": 30,
+            "waveM": 1.4,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-16T06:00Z",
+            "until": "2027-06-16T15:00Z",
             "windKn": 14,
             "windFromDeg": 350,
             "gustKn": 18,
@@ -4775,8 +4825,30 @@
           },
           {
             "segmentId": "Coast",
-            "from": "2027-06-14T07:00Z",
-            "until": "2027-06-14T10:00Z",
+            "from": "2027-06-14T02:00Z",
+            "until": "2027-06-14T21:00Z",
+            "windKn": 19,
+            "windFromDeg": 350,
+            "gustKn": 28,
+            "waveM": 1.2,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-14T21:00Z",
+            "until": "2027-06-15T03:00Z",
+            "windKn": 5,
+            "windFromDeg": 350,
+            "gustKn": 7,
+            "waveM": 0.3,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-15T03:00Z",
+            "until": "2027-06-15T13:00Z",
             "windKn": 14,
             "windFromDeg": 350,
             "gustKn": 18,
@@ -4786,19 +4858,30 @@
           },
           {
             "segmentId": "Coast",
-            "from": "2027-06-14T10:00Z",
-            "until": "2027-06-14T12:00Z",
-            "windKn": 14,
+            "from": "2027-06-15T13:00Z",
+            "until": "2027-06-15T18:00Z",
+            "windKn": 17,
             "windFromDeg": 350,
-            "gustKn": 18,
-            "waveM": 1.5,
+            "gustKn": 21,
+            "waveM": 0.8,
             "waveFromDeg": 40,
             "periodS": 7
           },
           {
             "segmentId": "Coast",
-            "from": "2027-06-14T12:00Z",
-            "until": "2027-06-14T15:00Z",
+            "from": "2027-06-15T18:00Z",
+            "until": "2027-06-16T06:00Z",
+            "windKn": 22,
+            "windFromDeg": 350,
+            "gustKn": 30,
+            "waveM": 1.4,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-16T06:00Z",
+            "until": "2027-06-16T15:00Z",
             "windKn": 14,
             "windFromDeg": 350,
             "gustKn": 18,
@@ -4818,45 +4901,133 @@
         "intervals": [
           {
             "segmentId": "Bay",
-            "from": "2027-06-14T06:00Z",
-            "until": "2027-06-14T15:00Z",
-            "windKn": 14,
-            "windFromDeg": 350,
-            "gustKn": 18,
-            "waveM": 0.6,
-            "waveFromDeg": 40,
-            "periodS": 7
-          },
-          {
-            "segmentId": "Coast",
-            "from": "2027-06-14T07:00Z",
-            "until": "2027-06-14T07:30Z",
-            "windKn": 14,
-            "windFromDeg": 350,
-            "gustKn": 18,
-            "waveM": 0.6,
-            "waveFromDeg": 40,
-            "periodS": 7
-          },
-          {
-            "segmentId": "Coast",
-            "from": "2027-06-14T07:30Z",
-            "until": "2027-06-14T08:15Z",
-            "windKn": 14,
+            "from": "2027-06-14T02:00Z",
+            "until": "2027-06-14T21:00Z",
+            "windKn": 19,
             "windFromDeg": 350,
             "gustKn": 28,
+            "waveM": 1.2,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-14T21:00Z",
+            "until": "2027-06-15T03:00Z",
+            "windKn": 5,
+            "windFromDeg": 350,
+            "gustKn": 7,
+            "waveM": 0.3,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T03:00Z",
+            "until": "2027-06-15T09:00Z",
+            "windKn": 20,
+            "windFromDeg": 350,
+            "gustKn": 27,
+            "waveM": 1.1,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T09:00Z",
+            "until": "2027-06-15T17:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
+            "waveM": 0.6,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T17:00Z",
+            "until": "2027-06-15T20:00Z",
+            "windKn": 17,
+            "windFromDeg": 350,
+            "gustKn": 21,
+            "waveM": 0.8,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Bay",
+            "from": "2027-06-15T20:00Z",
+            "until": "2027-06-16T17:00Z",
+            "windKn": 22,
+            "windFromDeg": 350,
+            "gustKn": 30,
+            "waveM": 1.4,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-14T02:00Z",
+            "until": "2027-06-14T21:00Z",
+            "windKn": 19,
+            "windFromDeg": 350,
+            "gustKn": 28,
+            "waveM": 1.2,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-14T21:00Z",
+            "until": "2027-06-15T03:00Z",
+            "windKn": 5,
+            "windFromDeg": 350,
+            "gustKn": 7,
+            "waveM": 0.3,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-15T03:00Z",
+            "until": "2027-06-15T09:00Z",
+            "windKn": 20,
+            "windFromDeg": 350,
+            "gustKn": 27,
+            "waveM": 1.1,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-15T09:00Z",
+            "until": "2027-06-15T17:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
             "waveM": 0.6,
             "waveFromDeg": 40,
             "periodS": 7
           },
           {
             "segmentId": "Coast",
-            "from": "2027-06-14T08:15Z",
-            "until": "2027-06-14T14:00Z",
-            "windKn": 14,
+            "from": "2027-06-15T17:00Z",
+            "until": "2027-06-15T20:00Z",
+            "windKn": 17,
             "windFromDeg": 350,
-            "gustKn": 18,
-            "waveM": 0.6,
+            "gustKn": 21,
+            "waveM": 0.8,
+            "waveFromDeg": 40,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Coast",
+            "from": "2027-06-15T20:00Z",
+            "until": "2027-06-16T17:00Z",
+            "windKn": 22,
+            "windFromDeg": 350,
+            "gustKn": 30,
+            "waveM": 1.4,
             "waveFromDeg": 40,
             "periodS": 7
           }

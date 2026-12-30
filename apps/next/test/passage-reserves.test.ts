@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assess, resourceRules } from "../src/assess.js";
 import type { Evidence } from "../src/evidence.js";
-import { viewPassage } from "../src/passage.js";
+import { viewPassage as judge } from "../src/passage.js";
 import { viewReserves, writeArrival, type Arrival } from "../src/passage-reserves.js";
 import { evidenceOf, rewind, startRun, step, type Run } from "../src/run.js";
 import { parseScenario } from "../src/scenario.js";
@@ -21,10 +21,12 @@ const evidence = (change: (evidence: Evidence) => void = () => {}, hours = 0): E
   change(copy);
   return copy;
 };
+const viewPassage = (from: Evidence, goal: null) => judge(from, goal, resourceRules(from).staleAfterMs)!;
 const DAYS = { mon: 0, tue: 1, wed: 2 } as const;
 const see = (from: Evidence, day: keyof typeof DAYS = "wed") => {
   const plan = from.passage!.plans.at(-1)!;
-  const departure = plan.departures[DAYS[day]]!;
+  // Leaving at 09:00.
+  const departure = scenario.start + (4 + 24 * DAYS[day]) * HOUR;
   return viewReserves(from, plan, departure, departure + 5 * HOUR, resourceRules(from).staleAfterMs)!;
 };
 const near = (actual: number | undefined, expected: number, what = "") => assert.ok(actual !== undefined && Math.abs(actual - expected) < 1e-6, `${what} ${actual} is not ${expected}`);
@@ -107,15 +109,16 @@ test("a tank already below its reserve is said, also when the arrival is unknown
   assert.equal(say({ ...exact, higher: exact.usual }), "15 L at reserve");
 });
 
-test("the weather and the tanks are judged apart, and neither changes the advice", () => {
+test("the tanks change what is said about a start time but not the weather, and neither changes the advice", () => {
   const plain = evidence();
   const dry = evidence((e) => { e.resources.water!.level!.value = 31; });
-  assert.deepEqual(viewPassage(dry, null), viewPassage(plain, null));
+  const weather = (from: Evidence) => viewPassage(from, null).days.flatMap(({ hours }) => hours.map(({ level, sample, over, room }) => ({ possible: level === "good" || level === "catch", sample, over, room })));
+  assert.deepEqual(weather(dry), weather(plain));
   const old = evidence(undefined, 15);
-  assert.deepEqual(viewPassage(old, null)!.status, { text: "Forecast expired", fits: false });
+  assert.deepEqual([viewPassage(old, null).problem, viewPassage(old, null).windows], ["Forecast expired", []]);
   assert.equal(say(see(old, "tue").water), "55–63 L", "worked out, but no reason to go");
   const newer = evidence((e) => { e.passage!.forecasts.push({ ...structuredClone(e.passage!.forecasts[0]!), issuedAt: e.now, receivedAt: e.now, expiresAt: e.now + HOUR, intervals: [] }); });
-  assert.equal(viewPassage(newer, null)!.status.text, "Weather not known");
+  assert.equal(viewPassage(newer, null).problem, "Not known");
   assert.deepEqual(see(newer), see(plain));
   assert.deepEqual(assess(plain), assess(evidence((e) => { e.passage = null; })));
 });

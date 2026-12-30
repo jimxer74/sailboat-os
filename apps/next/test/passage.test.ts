@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { assess } from "../src/assess.js";
+import { assess, resourceRules } from "../src/assess.js";
 import type { Current } from "../src/goals.js";
 import type { Command, Report } from "../src/link.js";
-import { viewPassage } from "../src/passage.js";
+import { clock } from "../src/format.js";
+import { span, viewPassage as judge, writeOver, type PassageHour } from "../src/passage.js";
+import type { Evidence } from "../src/evidence.js";
 import { evidenceOf, report, rewind, startRun, step, type Run } from "../src/run.js";
 import { parseScenario, type PassagePlan, type Scenario } from "../src/scenario.js";
 import { mount } from "../src/view.js";
@@ -20,8 +22,11 @@ const runTo = (hour: number, from: Scenario = scenario): Run => {
   while (run.now < at(hour)) run = step(run);
   return run;
 };
-const see = (hour: number, from?: Scenario, goal: Current | null = null) => viewPassage(evidenceOf(runTo(hour, from)), goal);
-const results = (hour: number, from?: Scenario) => see(hour, from)!.rows.map(({ result, reasons }) => [result, ...reasons].join(": "));
+const viewPassage = (evidence: Evidence, goal: Current | null) => judge(evidence, goal, resourceRules(evidence).staleAfterMs);
+const see = (hour: number, from?: Scenario, goal: Current | null = null) => viewPassage(evidenceOf(runTo(hour, from)), goal)!;
+const windows = (view: ReturnType<typeof see>) => view.windows.map(({ from, until, level, catches }) => [`${level} ${span(from, until, (time) => clock(time, 180))}`, ...catches.map(({ short }) => short)].join(": "));
+/** One letter for each hour of a day: good, catch, none or unknown. */
+const day = (view: ReturnType<typeof see>, index: number, write = (hour: PassageHour) => hour.level[0]!) => view.days[index]!.hours.map(write).join("");
 const changed = (change: (idea: NonNullable<Scenario["passage"]>) => void): Scenario => {
   const copy = structuredClone(scenario);
   change(copy.passage!);
@@ -29,46 +34,88 @@ const changed = (change: (idea: NonNullable<Scenario["passage"]>) => void): Scen
 };
 const later = (idea: NonNullable<Scenario["passage"]>, hour: number, plan: Partial<PassagePlan>) => idea.plans.push({ ...structuredClone(idea.plans[0]!), enteredAt: at(hour), ...plan });
 const goal = (status: "active" | "paused", id = "goal-1") => ({ id, revision: { status, goal: { objective: "Towards the Ionian" } } }) as unknown as Current;
+/** The same weather all the time, on both legs. */
+const steady = (weather: Partial<NonNullable<Scenario["passage"]>["forecasts"][number]["intervals"][number]>, first = weather) => see(6, changed((idea) => {
+  const [forecast] = idea.forecasts;
+  forecast!.intervals = ["Bay", "Coast"].map((segmentId) => ({ ...forecast!.intervals[0]!, segmentId, from: at(0), until: at(96), windKn: 14, gustKn: 18, waveM: 0.6, periodS: 7, ...(segmentId === "Bay" ? first : weather) }));
+}));
+const first = (view: ReturnType<typeof see>) => { const { level, catches, over } = view.days[0]!.hours[0]!; return [level, ...catches.map(({ short, detail }) => `${short}: ${detail}`), ...over.map(({ text }) => text)]; };
 
-test("a new forecast changes which start times fit, only once it is received", () => {
-  assert.deepEqual(results(7), ["Weather fits", "Weather does not fit: Waves 1.5 m, limit 1", "Weather fits"]);
-  assert.equal(see(7)!.status.text, "Weather fits 2 of 3 times");
-  assert.equal(see(7)!.compared, null, "there was no forecast before");
-  assert.deepEqual(results(7.5), ["Weather no longer fits: Gusts 28 kn, limit 22", "Weather now fits", "Weather no longer known: No forecast Mon 17:00–18:00"]);
-  assert.deepEqual(see(7.5)!.status, { text: "Weather fits Mon 12:00", fits: true });
-  assert.deepEqual(see(7.5)!.compared, { issuedAt: at(4) });
-  assert.deepEqual(see(7.5)!.rows[0]!.parts.map(({ state }) => state), ["fits", "fits", "outside", "fits"]);
+test("every full hour of three days is judged, for the whole passage of three hours", () => {
+  const view = see(5);
+  // Tuesday: light until 06:00, good until 16:00, gusts of 21 until 21:00, then too much until 09:00 on Wednesday. Known until 18:00.
+  assert.equal(day(view, 0), "n".repeat(19));
+  assert.equal(day(view, 1), "c".repeat(6) + "g".repeat(8) + "c".repeat(5) + "n".repeat(5));
+  assert.equal(day(view, 2), "n".repeat(9) + "g".repeat(7) + "u".repeat(8));
+  assert.deepEqual(windows(view), ["catch Tue 00:00–05:00: light wind", "good Tue 06:00–13:00", "catch Tue 14:00–18:00: gusts close to your limit", "good Wed 09:00–15:00"]);
+  assert.deepEqual([view.best, view.problem, view.compared], [view.windows[1], null, null]);
+  assert.deepEqual([view.best!.best.departure, view.best!.best.arrival], [at(30), at(33)], "the earliest when all are as good");
+  assert.deepEqual(writeOver(view.days[0]!.hours), ["Gusts 28 kn, limit 22", "Waves 1.2 m, limit 1"]);
+  assert.deepEqual(see(6.5).days[0]!.hours[0]!.departure, at(7), "hours that have passed are left out");
 });
 
-test("start times that have passed are dropped, and with none left there is nothing to show", () => {
-  assert.equal(see(9)!.rows.length, 3);
-  assert.deepEqual(see(9.5)!.rows.map(({ departure }) => departure), [at(12), at(15)]);
-  assert.equal(see(15)!.rows.length, 1);
-  assert.equal(see(15.5), null);
+test("a new forecast moves the window, only once it is received", () => {
+  assert.deepEqual(windows(see(7)), windows(see(5)));
+  const view = see(7.5);
+  assert.deepEqual(windows(view), ["catch Tue 00:00–03:00: light wind", "good Tue 12:00–17:00", "catch Tue 18:00–20:00: gusts close to your limit"]);
+  assert.equal(day(view, 2), "n".repeat(20) + "u".repeat(4));
+  assert.deepEqual(view.compared, { issuedAt: at(4) });
+  const change = (hour: PassageHour) => hour.change?.[0] ?? ".";
+  assert.equal(day(view, 1, change), "....cccccccc.......oo...");
+  assert.equal(day(view, 2, change), ".........ccccccc........", "what was not known then is no change");
+});
+
+test("limits end a window, preferences and coming close are a catch", () => {
+  assert.deepEqual(first(steady({})), ["good"]);
+  assert.deepEqual(first(steady({ gustKn: 22.1 })), ["none", "Gusts 22.1 kn, limit 22"]);
+  assert.deepEqual(first(steady({ gustKn: 22 })), ["catch", "gusts close to your limit: Gusts 22 kn, limit 22"]);
+  assert.deepEqual(first(steady({ waveM: 0.9 })), ["catch", "waves close to your limit: Waves 0.9 m, limit 1"], "exactly a tenth is close");
+  assert.deepEqual(first(steady({ waveM: 0.89 })), ["good"]);
+  assert.deepEqual(first(steady({ periodS: 5.5 })), ["catch", "wave spacing close to your limit: Waves 5.5 s apart, limit 5"]);
+  assert.deepEqual(first(steady({ periodS: 4 })), ["none", "Waves 4 s apart, limit 5"]);
+  assert.deepEqual(first(steady({ windKn: 19, gustKn: 19 })), ["catch", "more wind than preferred: Wind 14–19 kn, preferred 9–18"].map((text) => text.replace("14–", "")));
+  assert.deepEqual(first(steady({ windKn: 5, gustKn: 7 }, {})), ["catch", "light wind: Wind 5–14 kn, preferred 9–18"], "one leg is enough");
+  assert.deepEqual(first(steady({ windFromDeg: 90 })), ["catch", "wind from another angle than preferred: Wind not 80–140° off the bow"]);
+});
+
+test("what is missing is never possible, and a limit known to be broken still counts", () => {
+  assert.deepEqual(first(steady({ waveM: null })), ["unknown"]);
+  assert.deepEqual(first(steady({ waveM: null, gustKn: 28 })), ["none", "Gusts 28 kn, limit 22"]);
+  assert.deepEqual(first(steady({ waveM: null, windKn: 5, gustKn: 7 })), ["unknown"], "missing a preference settles nothing");
+  assert.equal(steady({ gustKn: null }).problem, "Not known");
+  assert.equal(steady({ gustKn: 30 }).problem, "Not possible");
 });
 
 test("an expired forecast offers nothing, and an older one never takes its place", () => {
-  assert.equal(see(10)!.status.fits, true);
-  const old = see(10.5)!;
-  assert.deepEqual([old.status, old.vintage, old.compared], [{ text: "Forecast expired", fits: false }, null, null]);
-  assert.ok(old.rows.every(({ result, parts }) => result === "Weather not known" && parts.every(({ state }) => state === "unknown")));
-  const longer = changed((idea) => (idea.forecasts[0]!.expiresAt = at(20)));
-  assert.equal(see(10.5, longer)!.status.text, "Forecast expired");
-  assert.equal(see(6, changed((idea) => (idea.forecasts = [])))!.status.text, "No forecast");
-});
-
-test("a known restriction stays visible when something else is missing", () => {
-  const partly = changed((idea) => idea.forecasts[1]!.intervals.forEach((row) => { if (row.gustKn === 28) row.waveM = null; }));
-  assert.equal(results(7.5, partly)[0], "Weather no longer known: Gusts 28 kn, limit 22. Not usable: wave height".replace(". ", ": "));
+  assert.equal(see(10).problem, null);
+  const old = see(10.5);
+  assert.deepEqual([old.problem, old.best, old.windows, old.vintage, old.compared], ["Forecast expired", null, [], null, null]);
+  assert.ok(old.days.every(({ hours }) => hours.every(({ level }) => level === "unknown")));
+  assert.equal(see(10.5, changed((idea) => (idea.forecasts[0]!.expiresAt = at(20)))).problem, "Forecast expired");
+  const none = see(6, changed((idea) => (idea.forecasts = [])));
+  assert.deepEqual([none.problem, none.windows, none.days.length], ["No forecast", [], 3]);
 });
 
 test("a changed route or changed criteria is never reported as a change in the weather", () => {
   const stricter = changed((idea) => later(idea, 8, { criteria: { ...idea.plans[0]!.criteria, revision: "p2", maxGustKn: 15 } }));
-  assert.deepEqual(see(7.5, stricter)!.compared, { issuedAt: at(4) });
-  assert.deepEqual(see(8, stricter)!.compared, { problem: "Criteria changed" });
-  assert.deepEqual(results(8, stricter), ["Weather does not fit: Gusts 28 kn, limit 15", "Weather does not fit: Gusts 18 kn, limit 15", "Weather not known: Gusts 18 kn, limit 15: No forecast Mon 17:00–18:00"]);
-  const moved = changed((idea) => later(idea, 8, { routeRevision: "r2" }));
-  assert.deepEqual([see(8, moved)!.status, see(8, moved)!.vintage, see(8, moved)!.mismatch], [{ text: "No forecast", fits: false }, null, true]);
+  assert.deepEqual(see(7.5, stricter).compared, { issuedAt: at(4) });
+  assert.deepEqual(see(8, stricter).compared, { problem: "Criteria changed" });
+  assert.deepEqual(windows(see(8, stricter)), ["catch Tue 00:00–03:00: light wind"]);
+  assert.ok(see(8, stricter).days.every(({ hours }) => hours.every(({ change }) => change === null)));
+  const moved = see(8, changed((idea) => later(idea, 8, { routeRevision: "r2" })));
+  assert.deepEqual([moved.problem, moved.vintage, moved.mismatch], ["No forecast", null, true]);
+});
+
+test("a window that may leave a tank short is a catch, and is told apart from one that does not", () => {
+  const view = viewPassage(evidenceOf(startRun(supplied("passage-reserves"))), null)!;
+  // At higher use 105 L lasts 75 L at 40 a day, less 10 L on the way: 39 h of waiting, until Tuesday 20:00.
+  assert.deepEqual(windows(view), ["catch Mon 23:00–Tue 19:00: fuel may be short", "catch Tue 20:00–Wed 11:00: water may be short: fuel may be short"]);
+  assert.deepEqual(view.days.map((found) => found.windows.length), [1, 2, 1], "a window over midnight belongs to both days");
+  const evidence = structuredClone(evidenceOf(startRun(supplied("passage-reserves"))));
+  evidence.resources.fuel!.report!.litres = 100;
+  assert.equal(viewPassage(evidence, null)!.best!.level, "good");
+  evidence.resources.fuel!.report = null;
+  assert.deepEqual(viewPassage(evidence, null)!.best!.catches.map(({ short }) => short), ["fuel not known"]);
 });
 
 test("it is shown only while lying still, and only when there is an idea", () => {
@@ -86,13 +133,13 @@ test("a goal is named only when it is active and the crew linked it", () => {
   assert.equal(named(linked, goal("active")), "Towards the Ionian");
   assert.deepEqual([named(linked, goal("paused")), named(linked, null), named(linked, goal("active", "goal-2"))], [null, null, null]);
   assert.equal(named(rewind(linked), goal("active")), null, "not before it was linked");
-  assert.deepEqual(viewPassage(evidenceOf(linked), goal("active"))!.rows, viewPassage(evidenceOf(run), null)!.rows);
+  assert.deepEqual(viewPassage(evidenceOf(linked), goal("active"))!.windows, viewPassage(evidenceOf(run), null)!.windows);
 });
 
 test("a replay gives the same, and the idea changes no advice", () => {
   const run = runTo(8);
   let again = rewind(run);
-  assert.equal(viewPassage(evidenceOf(again), null)!.status.text, "Weather fits 2 of 3 times");
+  assert.deepEqual(windows(viewPassage(evidenceOf(again), null)!), windows(see(5)));
   while (again.now < run.now) again = step(again);
   assert.deepEqual(viewPassage(evidenceOf(again), null), viewPassage(evidenceOf(run), null));
   assert.deepEqual(assess(evidenceOf(run)), assess(evidenceOf(runTo(8, { ...scenario, passage: null }))));
@@ -106,9 +153,10 @@ test("a scenario with a wrong passage is refused, and older ones still run", () 
     return result.ok ? "" : result.errors.join("\n");
   };
   assert.equal(errors(() => {}), "");
+  assert.equal(errors((p) => (p.plans[0].departures = ["2027-06-14T06:00Z", "2027-06-14T09:00Z"])), "", "older files list start times");
   for (const [change, expected] of [
     [(p: any) => (p.route = []), /passage\.route: is not a known field/],
-    [(p: any) => (p.plans[0].departures[1] = p.plans[0].departures[0]), /departures: times must increase/],
+    [(p: any) => (p.plans[0].departures = ["2027-06-14T06:00Z", "2027-06-14T06:00Z"]), /departures: times must increase/],
     [(p: any) => (p.plans[0].criteria.preferredWindMinKn = 30), /preferredWindMinKn: must not be above/],
     [(p: any) => (p.plans[0].segments[1].id = "Bay"), /segments: must have different ids/],
     [(p: any) => (p.plans[0].segments[0].headingDeg = 360), /must be below 360/],
@@ -130,18 +178,28 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   const press = (id: string) => { const event = document.createEvent("Event"); event.initEvent("click", true, true); get(id).dispatchEvent(event); };
   const line = () => (get("suggestion").hidden ? null : [text("suggestion-text"), text("suggestion-mark"), get("suggestion-toggle").getAttribute("aria-expanded")]);
   const name = "East to Vathy Cove (fictional)";
-  assert.deepEqual(line(), [`${name} · weather fits Mon 09:00, 15:00`, "New", "false"]);
+  const steps = (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); };
+  const rows = () => [...get("passage-days").children] as HTMLElement[];
+  const choose = (index: number) => { const event = document.createEvent("Event"); event.initEvent("click", true, true); rows()[index]!.dispatchEvent(event); };
+  assert.deepEqual(line(), [`${name} · best Tue 06:00–13:00`, "New", "false"]);
   assert.equal(get("passage").hidden, true, "closed until it is opened");
   press("suggestion-toggle");
   assert.deepEqual([line()![1], get("passage").hidden], ["", false]);
+  assert.deepEqual(rows().map((row) => [row.textContent, row.getAttribute("aria-pressed")]), [["TodayNot possible", "false"], ["TuePossible 00:00–18:00", "true"], ["WedPossible 09:00–15:00", "false"]]);
+  assert.equal(text("passage-windows"), "Leave 00:00–05:00Best 00:00, arrive 03:00Wind 5 kn, preferred 9–18Up to5 (7) knWaves 0.3 mLeave 06:00–13:00Best 06:00, arrive 09:00Up to14 (18) knWaves 0.6 mLeave 14:00–18:00Best 14:00, arrive 17:00Gusts 21 kn, limit 22Up to17 (21) knWaves 0.8 m");
+  choose(0);
+  assert.deepEqual([rows()[0]!.getAttribute("aria-pressed"), text("passage-windows"), text("passage-rest")], ["true", "", "Not possible: Gusts 28 kn, limit 22. Waves 1.2 m, limit 1"]);
+  choose(2);
+  assert.match(text("passage-rest"), /^Other times: Gusts 30 kn, limit 22\. Waves 1\.4 m, limit 1Not known: 16:00–23:00$/);
   press("suggestion-toggle");
-  for (let n = 0; n < 5; n += 1) send({ kind: "step" });
-  assert.deepEqual(line(), [`${name} · weather fits Mon 12:00`, "Changed", "false"]);
+  steps(5);
+  assert.deepEqual(line(), [`${name} · best Tue 12:00–17:00`, "Changed", "false"]);
   press("suggestion-toggle");
-  assert.deepEqual(line(), [`${name} · weather fits Mon 12:00`, "", "true"]);
-  assert.match(text("passage-rows"), /Mon 09:00–12:00Weather no longer fitsGusts 28 kn, limit 22Mon 12:00–15:00Weather now fitsMon 15:00–18:00Weather no longer knownNo forecast Mon 17:00–18:00/);
-  assert.match(text("passage-notes"), /not a plan to go.*not the times between them.*gusts up to 22 kn.*Bay 60 min sailing on 90° at 6 kn.*issued Mon 07:00, received Mon 07:30, valid until Mon 10:30.*since the forecast issued Mon 04:00/);
-  assert.equal(get("passage-legs").children.length, 4 + 2 + 3);
+  assert.equal(rows()[2]!.getAttribute("aria-pressed"), "true", "the chosen day stays");
+  assert.match(text("passage-rest"), /No longer possible 09:00–15:00$/);
+  choose(1);
+  assert.match(text("passage-rest"), /No longer possible 04:00–11:00\. Now possible 19:00–20:00$/);
+  assert.match(text("passage-notes"), /not a plan to go.*daylight are not checked, so green does not mean safe.*every full hour.*gusts up to 22 kn.*Bay 60 min sailing on 90° at 6 kn.*issued Mon 07:00, received Mon 07:30, valid until Mon 10:30.*since the forecast issued Mon 04:00/);
   assert.equal(get("passage-toggle").hidden, true, "without a goal there is nothing to manage");
 
   const message = () => ["headline", "details", "limits", "anchor-status"].map(text).join("|");
@@ -170,17 +228,18 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   assert.equal(get("suggestion").hidden, true);
   press("context-button-moored");
   assert.deepEqual([get("suggestion").hidden, get("passage").hidden], [false, false], "still open");
-  for (let n = 0; n < 6; n += 1) send({ kind: "step" });
-  assert.deepEqual([text("suggestion-text"), get("passage-conditions").hidden, text("passage-rows")], [`${name} · forecast expired`, true, "Mon 12:00–15:00Mon 15:00–18:00"]);
-  assert.deepEqual([get("passage-supplies").hidden, document.querySelectorAll(".stock").length], [true, 0], "nothing about tanks without given use");
+  steps(6);
+  assert.deepEqual([text("suggestion-text"), get("passage-conditions").hidden, text("passage-windows"), text("passage-rest"), rows()[1]!.textContent], [`${name} · forecast expired`, true, "", "Forecast expired", "TueNot known"]);
   press("suggestion-toggle");
   assert.equal(line(), null, "gone once it has been seen");
   send({ kind: "scenario", index: 2 });
-  assert.deepEqual(line(), [`${name} · weather fits Tue, Wed · water may be short Wed · fuel may be short`, "New", "false"]);
-  assert.match(text("passage-rows"), /Wed 09:00–14:00Weather fitsArrive withWater 8–33 Lbelow reserve at higher useFuel 13–23 Lbelow reserve at higher use$/);
-  assert.deepEqual([...document.querySelectorAll<HTMLElement>(".stock")].map(({ dataset }) => dataset.concern), ["false", "true", "false", "true", "true", "true"]);
-  assert.match(text("passage-stocks"), /Wed 09:0033 L \(\+3\)8 L \(−22\)23 L \(\+8\)13 L \(−2\)$/);
-  assert.match(text("passage-notes"), /battery use are not checked.*105 L now, reserve 30 L\. Use at anchor 30 L a day, higher 40 L a day\. On passage 36 L a day.*Engine on passage 3 h, higher 5 h.*No refill is counted\. Where you could refill has to be looked into/);
+  assert.deepEqual(line(), [`${name} · possible Mon 23:00–Tue 19:00 · fuel may be short`, "New", "false"]);
+  press("suggestion-toggle");
+  choose(2);
+  // 05:00 on Monday to 20:00 on Tuesday is 39 h: 105 − 48.75 − 7.5 and 105 − 65 − 10 litres.
+  assert.match(text("passage-windows"), /^Leave Tue 20:00–Wed 11:00Best Tue 20:00, arrive Wed 01:00Up to14 \(18\) knWaves 0\.6 mWater 30–49 Lat reserve at higher useFuel 13–23 Lbelow reserve at higher use$/);
+  assert.match(text("passage-stocks"), /Tue 20:0049 L \(\+19\)30 L \(0\)23 L \(\+8\)13 L \(−2\)$/);
+  assert.match(text("passage-notes"), /battery use and daylight are not checked.*105 L now, reserve 30 L\. Use at anchor 30 L a day, higher 40 L a day\. On passage 36 L a day.*Engine on passage 3 h, higher 5 h.*No refill is counted\. Where you could refill has to be looked into/);
   send({ kind: "scenario", index: 1 });
   assert.equal(get("suggestion").hidden, true);
   assert.ok(state);

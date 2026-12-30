@@ -72,7 +72,10 @@
             <div class="component">
               <div class="component-picture resource">
                 <p id="passage-name"></p>
-                <ol id="passage-rows"></ol>
+                <div class="day-scale" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span></div>
+                <div id="passage-days" role="group" aria-label="When you could leave"></div>
+                <ul id="passage-windows"></ul>
+                <div id="passage-rest"></div>
                 <p id="passage-basis" class="read-at"></p>
               </div>
               <div class="component-head"><h2 id="passage-title">Passage idea</h2></div>
@@ -86,7 +89,7 @@
             <div id="passage-info" class="note info" hidden>
               <ul id="passage-notes"></ul>
               <div class="table-wrap" id="passage-supplies"><table class="legs">
-                <caption>Left on arrival, and compared with the reserve</caption>
+                <caption>Left on arrival for the best start of each window, and compared with the reserve</caption>
                 <thead><tr><th scope="col">Start</th><th scope="col">Water</th><th scope="col">Higher use</th><th scope="col">Fuel</th><th scope="col">Higher use</th></tr></thead>
                 <tbody id="passage-stocks"></tbody>
               </table></div>
