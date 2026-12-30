@@ -1,6 +1,7 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
 import type { Evidence, InstrumentReading, Watch, WindReading } from "./evidence.js";
 import { chargeAt, litresAt, wattsAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
+import { demoAt } from "./telemetry/demo.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
@@ -179,7 +180,15 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
   const intention = lastReport(reports, "intention", now);
   const { initial } = scenario;
   const latestWind = latestReading(scenario, now);
+  const replay = scenario.electricalReplay && demoAt(scenario.start, now);
+  const instruments = readInstruments(scenario, now, latestWind);
+  const energy = readEnergy(scenario, now);
+  if (replay) {
+    Object.assign(instruments, replay.instruments, { starterVoltage: null });
+    if (energy) energy.sources = replay.sources;
+  }
   return {
+    ...(replay && { electricalReplay: replay }),
     now,
     utcOffsetMinutes: scenario.utcOffsetMinutes,
     physicalContext: context
@@ -196,11 +205,11 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     anchor: lastReport(reports, "anchor-watch", now)?.value ?? (scenario.anchorWatch && { ...scenario.position, state: "on", rode: scenario.anchorWatch, radiusM: null }),
     ais: hearAis(scenario, now),
     latestWind,
-    instruments: readInstruments(scenario, now, latestWind),
+    instruments,
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
     resources: {
-      energy: readEnergy(scenario, now),
+      energy,
       water: readWater(scenario, now),
     },
   };

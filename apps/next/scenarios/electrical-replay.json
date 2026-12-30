@@ -1,0 +1,40 @@
+{
+  "format": "sailboatos-scenario",
+  "version": 1,
+  "id": "electrical-replay",
+  "title": "Simulated charging meters",
+  "description": "Open Energy Now. Step through a wind meter outage, conflicting publishers and a reconnect with the bank discharging.",
+  "author": "Codex",
+  "fictional": true,
+  "assumptions": [
+    "Five simulated meters cover every input to the fictional house bus. No installed hardware is implied.",
+    "The replay replaces the ordinary instrument battery fields. The starter and charging performance are unassessed.",
+    "Wind and position are invented. No forecasts supplied."
+  ],
+  "electricalReplay": "five-meter-demo",
+  "seed": 100,
+  "start": "2027-06-14T11:00Z",
+  "durationHours": 1,
+  "stepMinutes": 15,
+  "utcOffsetMinutes": 0,
+  "place": { "name": "Fictional inlet", "position": { "latDeg": 38.2, "lonDeg": 20.5 }, "shelteredFrom": null, "map": null },
+  "initial": { "physicalContext": "at-anchor", "intention": { "kind": "stay" } },
+  "truth": { "wind": [
+    { "at": "2027-06-14T11:00Z", "directionDeg": 290, "speedKn": 10, "gustKn": 14 },
+    { "at": "2027-06-14T12:00Z", "directionDeg": 290, "speedKn": 10, "gustKn": 14 }
+  ] },
+  "battery": { "capacityAh": 400, "startSocPct": 70 },
+  "instruments": [
+    { "at": "2027-06-14T11:00Z", "depthM": 9, "headingDeg": 290, "sogKn": 0, "fromAnchorM": 25, "houseCurrentA": 5, "houseVoltageV": 12, "starterVoltageV": 12 },
+    { "at": "2027-06-14T12:00Z", "depthM": 9, "headingDeg": 290, "sogKn": 0, "fromAnchorM": 25, "houseCurrentA": 5, "houseVoltageV": 12, "starterVoltageV": 12 }
+  ],
+  "anchorWatch": null,
+  "traffic": [],
+  "sensor": { "everyMinutes": 5, "speedNoiseKn": 0, "directionNoiseDeg": 0, "faults": [] },
+  "models": ["Fictional"],
+  "forecasts": [],
+  "resources": { "energy": {
+    "enteredAt": "2027-06-14T10:00Z", "expiresAt": "2027-06-15T10:00Z",
+    "usableWh": 4800, "reserveWh": 1200, "essentialW": 140, "activity": null, "forecasts": []
+  } }
+}

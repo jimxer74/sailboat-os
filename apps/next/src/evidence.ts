@@ -1,4 +1,5 @@
 import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, Intention, PhysicalContext, Sector, SourceKind, WaterInputs } from "./scenario.js";
+import type { ElectricalEvidence } from "./telemetry/index.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
 export type WindReading = { observedAt: number; directionDeg: number; speedKn: number; gustKn: number };
@@ -35,6 +36,8 @@ export type WaterEvidence = WaterInputs & { level: InstrumentReading | null };
  * It carries no scenario name, no true weather and nothing that has not happened yet.
  */
 export type Evidence = {
+  /** Full simulated provenance and quality for the selected electrical stream. */
+  electricalReplay?: ElectricalEvidence;
   now: number;
   utcOffsetMinutes: number;
   physicalContext: { value: PhysicalContext; reportedAt: number | null };
