@@ -88,6 +88,7 @@ At anchor and at a marina, a scenario may carry an idea for a passage: legs, the
 
 Each part of a passage window has a button to choose its best start time. Departure then shows that time with the arrival, the weather, the sailing and motoring hours, what is left in the tanks, and what is still to settle (`src/departure.ts`).
 
+- **Departure shows only the passage.** The weather cards for this place and the anchor alarm panel are left out. Their warnings and alerts still show at the top.
 - **It is a time to prepare for, not a departure.** It starts no passage, stops no alarm and changes no advice or warning. Only the crew chooses, changes or clears it.
 - **It is never moved.** When the forecast, the route, the assumptions or the crew's limits have changed, the forecast has expired or the time has passed, it says that it needs a review and why. If the time is still possible the crew can keep it.
 - **It is a report in the run,** with the route, assumptions, limits and forecast it was chosen on. A replay shows it from the moment it was made. A reload starts without it.
@@ -164,7 +165,7 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - A choice tried behind the gear is forgotten when the pane closes. It never changes the readings, the advice or the run. Refilling and other ways of charging are not covered.
 - The app raises water when the reserve may be reached within three weeks. That limit is provisional. A tank that lasts less than that when full, as in the supplied scenarios, is always raised.
 - At marina shows the weather, energy and water. The berth, lines, fenders and shelter there are not assessed, and the shelter reported for the anchorage is not used. Shore power counts as unknown unless a `shore` source is listed: the outlook leaves it out, and what is used now is then not worked out. A listed one shows in Now but is not in the outlook. The simulated yacht still swings to her anchor.
-- The anchor alarm belongs to the yacht, not to a page. No anchor is down in a marina, so its panel is left out there. A mooring ball counts as at anchor. In every other context the panel stays while the alarm is on or paused. Choosing a context never changes it, so back at anchor it is as the crew left it. It is only the prototype's picture of an alarm, and stops when the page is closed.
+- The anchor alarm belongs to the yacht, not to a page. No anchor is down in a marina, so its panel is left out there. Departure leaves it out too, because it is only about the passage. The alarm goes on in both, and its alert shows at the top. A mooring ball counts as at anchor. In every other context the panel stays while the alarm is on or paused. Choosing a context never changes it, so back at anchor it is as the crew left it. It is only the prototype's picture of an alarm, and stops when the page is closed.
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
 - Waves are shown but not judged, and shelter from waves is not worked out.

@@ -237,9 +237,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    // At a marina there is no anchor to watch, so the panel is left out. Its alert still shows, as in every context.
+    // Departure is about the passage, so the weather for this place is left out. Its warnings still show at the top.
+    doc.querySelector<HTMLElement>('[data-component="weather"]')!.hidden = evidence.physicalContext.value === "departure";
+    // At a marina there is no anchor to watch, and Departure is only about the passage, so the panel is left out there.
+    // The alarm goes on, and its alert still shows, as in every context.
     const context = evidence.physicalContext.value;
-    get("anchor").hidden = context === "moored" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
+    get("anchor").hidden = context === "moored" || context === "departure" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.

@@ -345,7 +345,7 @@ export function assess(evidence: Evidence): Assessment {
     const anchor = viewAnchor(evidence, RULES.readingStaleMs);
     if (anchor.state === "outside") {
       // Nothing about the weather matters more than this, but it stays readable below.
-      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, ...(atAnchor ? [] : [`The anchor alarm is still on.${moored ? " Its controls are under At anchor." : ""}`]), `${headline}.`);
+      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, ...(atAnchor ? [] : [`The anchor alarm is still on.${moored || context === "departure" ? " Its controls are under At anchor." : ""}`]), `${headline}.`);
       headline = "The yacht is outside the anchor circle";
       tone = "review";
       level = "alert";

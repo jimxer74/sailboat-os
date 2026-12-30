@@ -112,7 +112,10 @@ test("on the page: choose, prepare, review, change and clear", () => {
   press("context-button-departure");
   assert.deepEqual([get("departure").hidden, text("departure-status"), text("departure-time"), get("departure-toggle").hidden, get("departure-open").hidden], [false, "None chosen", "Choose a time in the passage idea.", true, true]);
   assert.doesNotMatch(text("standing"), /not covered/);
+  const hidden = () => ["weather", "anchor-alarm"].map((id) => (document.querySelector(`[data-component="${id}"]`) as HTMLElement).hidden);
+  assert.deepEqual([hidden(), get("arrange").hidden], [[true, true], true], "only the passage is shown");
   press("context-button-at-anchor");
+  assert.deepEqual(hidden(), [false, false]);
   press("suggestion-toggle");
   const before = advice();
   assert.deepEqual(buttons().map((button) => button.textContent), ["Choose 04:00", "Choose 06:00", "Choose 14:00"]);
@@ -124,7 +127,7 @@ test("on the page: choose, prepare, review, change and clear", () => {
   assert.deepEqual([text("departure-status"), text("departure-time")], ["Tentative", "Leave Tue 06:00arrive Tue 09:00Up to14 (18) knWaves 0.6 mSail3 h"]);
   assert.deepEqual(items("departure-items"), ["Water and fuel for the passage", "Daylight on arrival Tue 09:00", "Route, land and depth", "Traffic", "Crew and equipment", "Battery use on the passage"]);
   assert.match(text("departure-notes"), /not a decision to go.*never moved to another time.*full hours.*does not mean safe/s);
-  assert.equal(text("anchor-status"), "Active", "the anchor alarm goes on");
+  assert.equal(state!.run.reports.some(({ kind }) => kind === "anchor-watch"), false, "the anchor alarm goes on");
   press("departure-toggle");
   press("departure-later");
   assert.equal(text("departure-chosen"), "Tue 07:00");
@@ -141,6 +144,7 @@ test("on the page: choose, prepare, review, change and clear", () => {
   press("departure-clear");
   assert.deepEqual([text("departure-status"), get("departure-panel").hidden, get("departure-toggle").hidden], ["None chosen", true, true]);
   assert.deepEqual(state!.run.reports.filter(({ kind }) => kind === "departure-choice").map((entry) => entry.kind === "departure-choice" && entry.value && write(entry.value.departure)), ["Tue 06:00", null], "one report for each moment");
+  press("context-button-at-anchor");
   assert.equal(text("anchor-status"), "Active");
   send({ kind: "scenario", index: 1 });
   press("context-button-departure");
