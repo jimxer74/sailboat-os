@@ -15,6 +15,7 @@ import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
 import { changeGoals, goalAt, GoalError, goalLine, isLocked, lastChange, readGoals, sessionOf, withoutGoals, writeGoals, type Change, type Current } from "./goals.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
+import { span, viewPassage } from "./passage.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
@@ -138,6 +139,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     list("standing", "li", note ? [...result.remarks, note] : result.remarks);
     renderAhead(evidence, result);
     renderAnchor(evidence);
+    renderPassage(evidence);
     renderResources(evidence);
     renderWeather(evidence, result);
     showArrangement(evidence.physicalContext.value);
@@ -477,6 +479,76 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : ["Tank, reserve and water use have not been given."]);
   }
 
+  function renderPassage(evidence: Evidence): void {
+    const goal = goalAt(goals.list, evidence.now);
+    const view = viewPassage(evidence, goal);
+    get("passage").hidden = !view;
+    // The only thing to manage is the link to an active goal.
+    get("passage-toggle").hidden = goal?.revision.status !== "active";
+    if (!view || get("passage-toggle").hidden) {
+      get("passage-panel").hidden = true;
+      get("passage-toggle").setAttribute("aria-expanded", "false");
+    }
+    if (!view) return;
+    const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
+    get("passage-link").setAttribute("aria-pressed", String(view.goal !== null));
+    get("passage-name").textContent = [view.name, view.goal].filter(Boolean).join(" · ");
+    get("passage-status").textContent = view.status.text;
+    get("passage-status").dataset.status = view.status.fits ? "notice" : "idle";
+    get("passage-basis").textContent = view.vintage ? `${view.vintage.model}, issued ${at(view.vintage.issuedAt)}` : view.mismatch ? "The last forecast is for another route" : "";
+    const first = view.rows[0]?.departure ?? 0;
+    const whole = Math.max(...view.rows.map(({ arrival }) => arrival)) - first;
+    get("passage-rows").replaceChildren(
+      ...view.rows.map((row) => {
+        const item = make("li");
+        const bar = make("div", "", "legs-bar");
+        bar.setAttribute("aria-hidden", "true");
+        for (const part of row.parts) {
+          const piece = make("span");
+          piece.dataset.state = part.state;
+          piece.style.setProperty("left", `${(((part.from - first) / whole) * 100).toFixed(2)}%`);
+          piece.style.setProperty("width", `${(((part.until - part.from) / whole) * 100).toFixed(2)}%`);
+          bar.append(piece);
+        }
+        const line = make("p");
+        line.append(make("strong", span(row.departure, row.arrival, at)));
+        // With no usable forecast the status says why, once.
+        if (view.vintage) line.append(make("span", row.result, "legs-result"));
+        item.append(line, bar);
+        if (row.reasons.length) item.append(make("p", row.reasons.join(". "), "legs-reason"));
+        return item;
+      }),
+    );
+
+    const { criteria, segments, routeRevision, assumptionsRevision } = view.plan;
+    list("passage-notes", "li", [
+      "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, arrival and reserves are not checked, so fitting does not mean safe.",
+      "Only these start times were checked, not the times between them. Grey fits, amber does not and dashed is not known.",
+      `Your criteria (${criteria.revision}): wind ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn} kn, ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow, gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
+      `Assumed (route ${routeRevision}, ${assumptionsRevision}): ${segments.map((leg) => `${leg.id} ${leg.durationMinutes} min ${leg.propulsion === "sail" ? "sailing" : "motoring"} ${leg.headingDeg === null ? "on an unknown heading" : `on ${leg.headingDeg}°`} at ${leg.assumedSpeedKn ?? "unknown"} kn`).join(", ")}.`,
+      view.vintage
+        ? `Forecast: ${view.vintage.model}, ${view.vintage.source}, issued ${at(view.vintage.issuedAt)}, received ${at(view.vintage.receivedAt)}, valid until ${at(view.vintage.expiresAt)}.`
+        : "There is no forecast that can be used now, so nothing is shown as fitting.",
+      ...(view.compared === null ? [] : ["problem" in view.compared ? `Not compared with the forecast before. ${view.compared.problem}.` : `Changes are since the forecast issued ${at(view.compared.issuedAt)}.`]),
+    ]);
+    get("passage-conditions").hidden = !view.vintage;
+    get("passage-legs").replaceChildren(
+      ...(view.vintage ? view.rows : []).flatMap((row) =>
+        row.sample.encounters.map((met, index) => {
+          const line = make("tr");
+          line.dataset.first = String(index === 0);
+          const angle = (deg: number | null) => (deg === null ? "?" : `${Math.round(deg)}°`);
+          const wind = make("td", `${strength({ speedKn: met.windKn, gustKn: met.gustKn })} at ${angle(met.windAngleDeg)}`);
+          wind.dataset.outside = String(met.limits.some((limit) => /^(Wind|Gust)/.test(limit)));
+          const waves = make("td", `${met.waveM ?? "?"} m, ${met.periodS ?? "?"} s at ${angle(met.waveAngleDeg)}`);
+          waves.dataset.outside = String(met.limits.some((limit) => /wave/i.test(limit)));
+          line.append(make("td", span(met.from, met.until, at)), make("td", met.segmentId), wind, waves);
+          return line;
+        }),
+      ),
+    );
+  }
   function renderFuel(evidence: Evidence, outlook: FuelOutlook | null): void {
     const fuel = evidence.resources.fuel ?? null;
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
@@ -959,6 +1031,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   // Every what-if starts from what is expected, and closing its pane ends it, so the page always shows what is expected.
   opens("energy-toggle", "energy-panel");
   opens("water-toggle", "water-panel");
+  opens("passage-info-toggle", "passage-info");
+  opens("passage-toggle", "passage-panel");
+  get("passage-link").addEventListener("click", () => {
+    const goal = goalAt(goals.list, run.now);
+    if (goal?.revision.status !== "active") return;
+    run = report(run, { kind: "passage-goal", value: evidenceOf(run).passage?.goalId === goal.id ? null : goal.id });
+    render();
+  });
   opens("fuel-info-toggle", "fuel-info");
   opens("fuel-toggle", "fuel-panel");
   get("fuel-toggle").addEventListener("click", () => {

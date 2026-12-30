@@ -65,6 +65,7 @@ export function mountControls(doc: Document, link: Link<Command, Report>): void 
     const reported = (entry: State["run"]["reports"][number]): string => {
       if (entry.kind === "intention") return `You reported the plan: ${intentionText(entry.value, at)}`;
       if (entry.kind === "area-reset") return "You reset the area covered";
+      if (entry.kind === "passage-goal") return entry.value ? "You linked the passage idea to your cruising goal" : "You unlinked the passage idea from your cruising goal";
       if (entry.kind === "anchor-watch") return `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}`;
       return `You reported the yacht: ${CONTEXTS[entry.value]}`;
     };
