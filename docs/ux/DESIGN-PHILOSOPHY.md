@@ -17,6 +17,14 @@ Given the present situation of this yacht and its crew, what is the most useful 
 7. One coherent experience. Voyage, First Mate, Watchkeeper, Engineer and Cruising Companion are collaborating capabilities, not necessarily separate home screens. Preserve direct access to familiar instruments, alarms and specialist views. Independent alarms always remain independent.
 8. Calm, stable, accessible. Keep navigation predictable; avoid reordering under a finger, unexpected focus loss, flashing, dense cards, automatic scroll or animation that hides data. Provide day/night, phone, touch and keyboard considerations.
 
+## Configurable contextual layouts (owner direction, 30 December 2026)
+
+Context determines the recommended information and available capabilities; the skipper determines how the individual components are arranged. A fixed default cannot establish in advance which combinations work best in actual sailing. Preserve the useful v0.1 layout customization capability in the clean-slate UI, enabling iterative real-world evaluation without repeated code changes. Use stable component identity and separate presentation preferences from evidence, decisions, monitoring and function state. Avoid tightly coupling components to fixed positions. Explicit layout editing must not cause unexpected rearrangement during normal use.
+
+First deliver movable/reorderable components, persistent preferences by context, responsive reflow and a restore-default action in the actual at-anchor page. Preserve existing settings and state while moving components. Inspect the [v0.1 layout package](../../packages/layout) and editing experience for selective reuse; no legacy migration or required parity. Sizing, optional component selection and device-specific profiles can follow as useful. Critical alerts, critical unknowns and monitoring status must remain visible and necessary controls accessible independently of arrangement; layout changes must never affect alarm execution or acknowledgement. Preserve simulation isolation. Keep the existing visual/component language and prefer a simple editor over a general dashboard builder.
+
+**Priority:** high; [UI-LAYOUT-01 (#94)](https://github.com/jimxer74/sailboat-os/issues/94) is the next preferred UI slice after the current resource UI (#91) is integrated, before broad expansion of contextual pages. This records the owner-approved feature and priority, not an instruction to interrupt active work or dispatch automatically.
+
 ## Anti-patterns and acceptance
 | Avoid | Instead |
 | --- | --- |
