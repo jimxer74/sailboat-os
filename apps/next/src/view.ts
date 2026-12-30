@@ -8,10 +8,11 @@ import { clock, compass, duration, position, strength } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
-import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay } from "./preferences.js";
+import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay, loadGoals, saveGoals } from "./preferences.js";
 import type { Performance } from "./energy-inputs/charging-performance.js";
 import { viewPower, type PowerView, solarProblem, viewSolar } from "./power.js";
 import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
+import { changeGoals, goalAt, GoalError, goalLine, isLocked, lastChange, readGoals, sessionOf, withoutGoals, writeGoals, type Change, type Current } from "./goals.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -81,6 +82,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   let run: Run = startRun(scenarios[0]!.scenario);
+  let session = sessionOf(run.scenario);
+  let goals = readGoals(loadGoals(), session);
+  /** The goal the open editor was filled with, and what that was. */
+  let editing: { seen: Current | null; key: string } | null = null;
+  let deleteAsked = false;
   let points = parsePoints(loadHeader());
   let energyDisplay = parseEnergy(loadEnergy());
   let cardStyle: CardStyle = "map";
@@ -90,6 +96,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let dayShown = 0;
   let modelShown: string | null = null;
   let openedFrom: number | null = null;
+  let settingsFrom: "front" | "weather" = "front";
   let timer: ReturnType<typeof setInterval> | null = null;
 
   const publish = () => link.send({ state: { labels: scenarios.map(({ label }) => label), current, run, playing: timer !== null, cardStyle, notice } });
@@ -111,16 +118,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const result = assess(evidence);
     renderReadings(evidence);
     renderReports(evidence);
+    renderGoal();
     get("outlook").dataset.tone = result.tone;
     get("outlook").dataset.level = result.level;
     get("tone").replaceChildren(picture(`level-${result.level}`, "level"), make("span", LEVELS[result.level]));
     // Only touch the live region when it changes, so a screen reader is not told the same thing again.
     if (get("headline").textContent !== result.headline) get("headline").textContent = result.headline;
-    // The hourly page has the same message in short, so no page is without it.
-    get("weather-message").dataset.level = result.level;
-    get("weather-message").hidden = result.level === "notice";
+    // The hourly page and the settings have the same message in short, so no page is without it.
     const short = `${LEVELS[result.level]}: ${result.headline}`;
-    if (get("weather-message").textContent !== short) get("weather-message").textContent = short;
+    for (const id of ["weather-message", "settings-message"]) {
+      get(id).dataset.level = result.level;
+      get(id).hidden = result.level === "notice";
+      if (get(id).textContent !== short) get(id).textContent = short;
+    }
     list("details", "p", result.details);
     list("limits", "li", result.limits);
     get("unknowns").hidden = result.limits.length === 0;
@@ -141,6 +151,79 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
     for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.context === context));
+  }
+
+  /** Settings that still need the skipper are counted on the gear in the header, and marked in their own row. */
+  function markUnfinished(row: string, unfinished: boolean): void {
+    get(row).dataset.unfinished = String(unfinished);
+    const count = get("settings").querySelectorAll('[data-unfinished="true"]').length;
+    get("settings-count").hidden = count === 0;
+    get("settings-count").textContent = String(count);
+    get("open-settings").setAttribute("aria-label", count === 0 ? "Settings" : `Settings, ${count} to finish`);
+  }
+
+  const goalInput = (name: string) => get<HTMLInputElement>(`goal-${name}`);
+  /** The strategic goal. It knows only the time, so no page, plan or warning can change it, and it changes none of them. */
+  function renderGoal(): void {
+    const line = goalLine(goals.list, run.now);
+    get("goal-line").textContent = line ?? "Not set";
+    // A goal set later in the run is not missing, only not known yet.
+    markUnfinished("goal-toggle", goals.problem !== null || (line === null && !isLocked(goals.list, run.now)));
+    if (!editing) return;
+    const seen = goalAt(goals.list, run.now);
+    const locked = goals.problem !== null || isLocked(goals.list, run.now);
+    const key = JSON.stringify([seen, locked]);
+    // Filled again only when the goal itself is another one, so typing is never lost to a step in time.
+    if (key !== editing.key) {
+      editing = { seen, key };
+      const goal = seen?.revision.goal;
+      for (const [name, value] of [["objective", goal?.objective], ["period", goal?.preferredPeriod], ["preferences", goal?.preferences], ["constraints", goal?.constraints]] as const) {
+        goalInput(name).value = value ?? "";
+        goalInput(name).disabled = locked;
+      }
+      get("goal-error").textContent = "";
+      deleteAsked = false;
+    }
+    get("goal-state").hidden = !locked;
+    get("goal-state").textContent = !locked
+      ? ""
+      : goals.problem
+        ? `${goals.problem === "all" ? "The saved goals" : "This scenario's saved goals"} cannot be read, so none are shown. Delete them to set a new one.`
+        : `Changed later in this run, last at ${clock(lastChange(goals.list)!, run.scenario.utcOffsetMinutes)}. Step there to edit.`;
+    get("goal-fields").hidden = locked && !seen;
+    get("goal-save").hidden = locked;
+    get("goal-cancel").textContent = locked ? "Close" : "Cancel";
+    get("goal-pause").hidden = get("goal-archive").hidden = locked || !seen;
+    get("goal-pause").textContent = seen?.revision.status === "paused" ? "Resume" : "Pause";
+    get("goal-delete").hidden = !locked;
+    get("goal-delete").textContent = `${deleteAsked ? "Press again to delete" : "Delete"} ${goals.problem === "all" ? "all saved goals" : "all of this scenario's goals"}`;
+  }
+  function openGoal(open: boolean): void {
+    // Another tab may have changed them.
+    goals = readGoals(loadGoals(), session);
+    editing = open ? { seen: null, key: "" } : null;
+    get("goal-panel").hidden = !open;
+    get("goal-toggle").setAttribute("aria-expanded", String(open));
+    render();
+    if (!open) get("goal-toggle").focus();
+    else if (!goalInput("objective").disabled) goalInput("objective").focus();
+    else get("goal-cancel").focus();
+  }
+  /** Nothing changes on the page unless the browser has kept it. */
+  function changeGoal(change: Change): boolean {
+    try {
+      const raw = loadGoals();
+      const kept = readGoals(raw, session);
+      if (kept.problem || JSON.stringify(kept.list) !== JSON.stringify(goals.list)) throw new GoalError("The goal was changed in another tab. Close this and open it again.");
+      const list = changeGoals(goals.list, editing?.seen ?? null, change, run.now);
+      if (!saveGoals(writeGoals(raw, session, list))) throw new GoalError("This browser would not keep it.");
+      goals = { list, problem: null };
+      return true;
+    } catch (error) {
+      if (!(error instanceof GoalError)) throw error;
+      get("goal-error").textContent = `Not saved. ${error.message}`;
+      return false;
+    }
   }
 
   function renderAnchor(evidence: Evidence): void {
@@ -474,6 +557,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   };
 
   function renderReadings(evidence: Evidence): void {
+    get("readings-chosen").textContent = points.map((id) => POINTS[id].label).join(", ") || "None";
     get("readings").replaceChildren(
       ...points.map((id) => {
         const value = readPoint(evidence, id, RULES.readingStaleMs);
@@ -741,6 +825,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("weather-title").focus();
     get("weather-title").scrollIntoView?.({ block: "center" });
   }
+  /** General settings are a page of their own. It goes back to where it was opened. */
+  function showSettings(open: boolean): void {
+    if (open) settingsFrom = get("weather").hidden ? "front" : "weather";
+    get(settingsFrom).hidden = open;
+    get("settings").hidden = !open;
+    get("open-settings").setAttribute("aria-expanded", String(open));
+    get(open ? "settings-title" : "open-settings").focus();
+    if (open) get("settings-title").scrollIntoView?.({ block: "center" });
+  }
   function closeWeather(): void {
     get("weather").hidden = true;
     get("front").hidden = false;
@@ -754,6 +847,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     dayShown = 0;
     modelShown = null;
     run = startRun(scenarios[index]!.scenario);
+    session = sessionOf(run.scenario);
+    goals = readGoals(loadGoals(), session);
+    editing = null;
+    get("goal-panel").hidden = true;
+    get("goal-toggle").setAttribute("aria-expanded", "false");
     notice = null;
     whatIf = NO_CHANGE;
   };
@@ -796,14 +894,56 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
-      // The menu is also there on the hourly page, where it leads back to the front page.
+      // The menu is also there on the hourly page and in the settings, where it leads back to the front page.
+      if (!get("settings").hidden) {
+        showSettings(false);
+        button.focus();
+      }
       if (!get("weather").hidden) closeWeather();
       if (evidenceOf(run).physicalContext.value === context) return;
       run = report(run, { kind: "physical-context", value: context });
       render();
     });
   }
-  // Configure, information and manage: an icon that opens and closes its panel.
+  get("open-settings").addEventListener("click", () => showSettings(get("settings").hidden));
+  get("close-settings").addEventListener("click", () => showSettings(false));
+  get("goal-toggle").addEventListener("click", () => openGoal(!editing));
+  get("goal-cancel").addEventListener("click", () => openGoal(false));
+  get("goal-panel").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const optional = (name: string) => goalInput(name).value.trim() || null;
+    if (changeGoal({ kind: "save", goal: { objective: goalInput("objective").value, preferredPeriod: optional("period"), preferences: optional("preferences"), constraints: optional("constraints") } })) openGoal(false);
+  });
+  get("goal-pause").addEventListener("click", () => {
+    if (!changeGoal({ kind: editing?.seen?.revision.status === "paused" ? "resume" : "pause" })) return;
+    // Text that is not saved yet stays in the fields.
+    const seen = goalAt(goals.list, run.now);
+    editing = { seen, key: JSON.stringify([seen, false]) };
+    get("goal-error").textContent = "";
+    render();
+  });
+  get("goal-archive").addEventListener("click", () => {
+    if (changeGoal({ kind: "archive" })) openGoal(false);
+  });
+  get("goal-delete").addEventListener("click", () => {
+    if (!deleteAsked) {
+      deleteAsked = true;
+      render();
+      return;
+    }
+    // Only what the button named is deleted, even when another tab has changed or damaged it since.
+    const kept = readGoals(loadGoals(), session);
+    if (kept.problem !== goals.problem || JSON.stringify(kept.list) !== JSON.stringify(goals.list)) {
+      get("goal-error").textContent = "Not deleted. The goals were changed in another tab. Close this and open it again.";
+      return;
+    }
+    if (!saveGoals(goals.problem === "all" ? null : withoutGoals(loadGoals(), session))) {
+      get("goal-error").textContent = "Not deleted. This browser would not allow it.";
+      return;
+    }
+    openGoal(true);
+  });
+  // Information and manage: an icon that opens and closes its panel.
   const opens = (toggle: string, panel: string, prepare = () => {}) =>
     get(toggle).addEventListener("click", () => {
       get(panel).hidden = !get(panel).hidden;

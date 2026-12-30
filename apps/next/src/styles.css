@@ -54,8 +54,7 @@ button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 .icon-button { display: grid; place-items: center; width: 44px; border: 0; background: none; padding: 0; }
 .icon-button svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .icon-button[aria-expanded="true"] { background: var(--ink); color: var(--paper); }
-#readings-panel { padding: 0.5rem 1rem 1rem; max-height: 60vh; overflow-y: auto; border-top: 1px solid var(--line); }
-#reading-choices { list-style: none; padding: 0; margin-top: 0.5rem; display: grid; gap: 0.35rem; max-width: 26rem; }
+#reading-choices { list-style: none; padding: 0; display: grid; gap: 0.35rem; max-width: 26rem; }
 #reading-choices li { display: flex; gap: 0.35rem; }
 #reading-choices .choice { flex: 1; text-align: left; }
 #reading-choices [aria-pressed="true"] { border-color: var(--ink); font-weight: 650; }
@@ -90,6 +89,28 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
 .place { font-weight: 650; }
 .position { color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* A row in the settings: its name and what it is set to now. It opens below itself. */
+.setting { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 0.75rem; width: 100%; min-height: 3.5rem; margin-top: 0.5rem; padding: 0.4rem 1rem; text-align: left; line-height: 1.35; }
+.setting-name { font-weight: 650; }
+.setting[data-unfinished="true"] .setting-value { color: var(--notice); font-weight: 650; }
+/* How many settings still need the skipper. Blue, because it is never urgent. */
+#open-settings { position: relative; }
+.count { position: absolute; top: 3px; right: 2px; min-width: 1.1rem; padding: 0 0.25rem; border-radius: 1rem; background: var(--notice); color: var(--on-strong); font-size: 0.75rem; line-height: 1.1rem; font-weight: 650; text-align: center; }
+.setting-value { grid-row: 2; color: var(--soft); font-size: 0.9375rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.setting .action { grid-area: 1 / 2 / 3; }
+.setting[aria-expanded="true"] .action { transform: rotate(180deg); }
+.setting-panel { padding: 0.75rem 1rem; background: var(--raised); border: 1px solid var(--line); border-top: 0; }
+#settings h1 { margin: 0; }
+.goal-form { display: grid; gap: 0.6rem; }
+#goal-fields { display: grid; gap: 0.2rem; }
+#goal-fields label { font-size: 0.875rem; color: var(--soft); }
+#goal-fields label:not(:first-child) { margin-top: 0.4rem; }
+input[type="text"] { width: 100%; min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft); border-radius: 2px; }
+input[type="text"]:disabled { border-style: dashed; opacity: 0.8; }
+#goal-error:empty { display: none; }
+#goal-error { font-weight: 600; }
+#goal-save { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+
 /* The context menu stays at the bottom of the window, within reach of a thumb. */
 .menu { --safe: env(safe-area-inset-bottom, 0px); position: fixed; inset: auto 0 0; z-index: 2; padding-bottom: var(--safe); background: var(--raised); border-top: 1px solid var(--line); }
 .contexts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); max-width: 46rem; margin: 0 auto; }
@@ -282,7 +303,7 @@ ul { padding-left: 1.2rem; }
 :is([data-flow="none"], [data-flow="unknown"]) .wire i { display: none; }
 .read-at { font-size: 0.8rem; color: var(--soft); min-height: 1.25rem; }
 
-:is(#weather h1, #headline):focus { outline: none; }
+:is(#weather h1, #settings h1, #headline):focus { outline: none; }
 .pickers { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
 .pickers .icon-button { margin-left: -0.6rem; }
 .what { display: flex; align-items: center; gap: 0.3rem; white-space: nowrap; }
