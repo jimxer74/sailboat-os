@@ -123,9 +123,9 @@ test("without an idea, or without knowing how the yacht lies, Plan says so and o
   app.press("page-plan");
   const empty = () => [app.get("no-passage").hidden, app.get("passage").hidden, app.get("compare").hidden, app.get("departure").hidden];
   app.pick(NONE);
-  assert.deepEqual([empty(), app.text("no-passage")], [[false, true, true, true], "There is no passage idea yet. Some of the simulated scenarios have one."]);
+  assert.deepEqual([empty(), app.get("explore").hidden], [[true, true, true, true], false], "there is one to try out instead");
   app.pick(UNKNOWN);
-  assert.deepEqual(empty(), [false, true, true, true]);
+  assert.deepEqual([empty(), app.get("explore").hidden], [[false, true, true, true], true]);
   app.pick(IDEA);
   assert.deepEqual(empty(), [true, false, false, true]);
   app.send({ kind: "context", value: "underway" });

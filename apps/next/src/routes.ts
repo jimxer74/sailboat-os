@@ -17,6 +17,8 @@ export type Routes = Omit<RouteProjection, "method" | "coordinates"> & {
   names?: Record<string, string>;
   /** Why there is no route, when more is known than that none is open. */
   trouble?: string | null;
+  /** In weather that was made up on this page, which has no version to tell. */
+  practice?: boolean;
   /** About these routes, for the information. */
   notes?: string[];
 };

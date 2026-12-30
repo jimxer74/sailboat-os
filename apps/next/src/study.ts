@@ -8,11 +8,12 @@ import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
 import { compass } from "./format.js";
 import { loadCoast, project, type Bounds } from "./passage-geography/coast.js";
+export { area, geographic, project } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
 import type { ResourceRules } from "./resources.js";
 import type { Routes } from "./routes.js";
 
-type Land = readonly (readonly Place[])[];
+export type Land = readonly (readonly Place[])[];
 /** Everything the chart draws. Places are metres east and north, as the routes were worked out. */
 export type ChartRoute = {
   land: Land;
@@ -28,6 +29,10 @@ export type StudyRoutes = Routes & { study: StudyProjection; land: Land | null }
 const NM = 1852;
 type Path = StudyProjection["samples"][number]["path"];
 const placesOf = (path: Path): Place[] => [project(path[0]!.from), ...path.map(({ to }) => project(to))];
+
+/** The coastline by itself, to choose places on. Null when it cannot be checked. */
+export const readLand = (): Promise<Land | null> => loadCoast().catch(() => null);
+export const boxOf = ([west, south, east, north]: Bounds): Place[] => ([[west, south], [west, north], [east, north], [east, south]] as const).map(project);
 
 /** By where it passes from the straight line, because the stretches have no names of their own. */
 export function nameOf(path: Path): string {
@@ -63,18 +68,18 @@ function notesOf({ edges, geography, coverage }: StudyProjection): string[] {
 type Entry = { key: string; state: "working" | "ready" | "failed"; routes: StudyRoutes | null; request: AbortController };
 
 /** `done` is called when a result that is still wanted has come. */
-export function rememberStudy(done: () => void, work: typeof projectStudy = projectStudy) {
+export function rememberStudy(done: () => void, work: (...given: [...Parameters<typeof projectStudy>, unknown]) => ReturnType<typeof projectStudy> = projectStudy) {
   let last: Entry | null = null;
   return {
     /** Null when there is no study. While it is worked out, `routes` are the earlier ones, for their names only. */
-    read(evidence: Evidence, rules: ResourceRules): Pick<Entry, "state" | "routes"> | null {
-      if (!evidence.geographicStudy) return null;
-      const key = JSON.stringify([evidence.now, evidence.geographicStudy, evidence.resources.water, evidence.resources.fuel, rules]);
+    read(evidence: Evidence, rules: ResourceRules, input: unknown = evidence.geographicStudy): Pick<Entry, "state" | "routes"> | null {
+      if (!input) return null;
+      const key = JSON.stringify([evidence.now, input, evidence.resources.water, evidence.resources.fuel, rules]);
       if (last?.key === key) return last;
       last?.request.abort();
       const entry: Entry = { key, state: "working", routes: last?.routes ?? null, request: new AbortController() };
       last = entry;
-      Promise.all([work(evidence, rules, { signal: entry.request.signal }), loadCoast()]).then(
+      Promise.all([work(evidence, rules, { signal: entry.request.signal }, input), loadCoast()]).then(
         ([study, land]) => {
           if (last !== entry) return;
           entry.state = study ? "ready" : "failed";
@@ -107,11 +112,10 @@ export function rememberStudy(done: () => void, work: typeof projectStudy = proj
 export function chartOf({ study, land }: StudyRoutes, id: string, otherId: string | null): ChartRoute | null {
   const overlay = studyOverlay(study, id);
   if (!overlay || !land) return null;
-  const [west, south, east, north]: Bounds = overlay.coverage.area;
   const other = study.samples.find((sample) => sample.id === otherId && sample.path !== overlay.edges);
   return {
     land,
-    known: ([[west, south], [west, north], [east, north], [east, south]] as const).map(project),
+    known: boxOf(overlay.coverage.area),
     route: placesOf(overlay.edges),
     other: other ? placesOf(other.path) : null,
     steps: overlay.steps.map(({ from, until, startWgs84, endWgs84, headingDeg, windFromDeg, waveM, waveFromDeg }) => ({ from, until, start: project(startWgs84), end: project(endWgs84), headingDeg, windFromDeg, waveM, waveFromDeg })),

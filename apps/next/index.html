@@ -110,9 +110,35 @@
               </table></div>
             </div>
           </section>
+          <section id="explore" aria-labelledby="explore-title" hidden>
+            <div class="compare-head"><h2 id="explore-title">Explore</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about exploring" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+            <ul id="explore-info" class="note" hidden></ul>
+            <div id="explore-map"></div>
+            <form id="explore-form" novalidate>
+              <div class="try-place"><button type="button" id="explore-pick-start" aria-pressed="true">Start</button><input type="text" id="explore-start" aria-label="Start, latitude and longitude" autocomplete="off" /></div>
+              <div class="try-place"><button type="button" id="explore-pick-destination" aria-pressed="false">Destination</button><input type="text" id="explore-destination" aria-label="Destination, latitude and longitude" autocomplete="off" /></div>
+              <div class="try-time"><span>Leave from</span><output id="explore-from"></output><span class="nudge"><button type="button" id="explore-from-less" aria-label="Leave from an hour earlier">−</button><button type="button" id="explore-from-more" aria-label="Leave from an hour later">+</button></span></div>
+              <div class="try-time"><span>until</span><output id="explore-until"></output><span class="nudge"><button type="button" id="explore-until-less" aria-label="Leave until an hour earlier">−</button><button type="button" id="explore-until-more" aria-label="Leave until an hour later">+</button></span></div>
+              <details id="explore-more"><summary id="explore-summary"></summary><div class="explore-grid">
+                <label class="field"><span>Gusts at most, kn</span><input type="text" id="explore-gust" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Waves at most, m</span><input type="text" id="explore-wave" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Waves apart at least, s</span><input type="text" id="explore-period" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Distance from land, m</span><input type="text" id="explore-margin" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Wind liked from, kn</span><input type="text" id="explore-wind-min" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Wind liked to, kn</span><input type="text" id="explore-wind-max" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Wind angle liked from, °</span><input type="text" id="explore-angle-min" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Wind angle liked to, °</span><input type="text" id="explore-angle-max" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Current, kn</span><input type="text" id="explore-current" inputmode="decimal" autocomplete="off" placeholder="Not known" /></label>
+                <label class="field"><span>Current towards, °</span><input type="text" id="explore-toward" inputmode="decimal" autocomplete="off" /></label>
+                <label class="field"><span>Motor speed, kn</span><input type="text" id="explore-motor" inputmode="decimal" autocomplete="off" placeholder="Sail only" /></label>
+              </div></details>
+              <p id="explore-error" role="alert"></p>
+              <div class="acts"><button type="submit" id="explore-calculate" class="choose"></button><button type="button" id="explore-reset" class="choose">Reset</button></div>
+            </form>
+          </section>
           <section id="compare" aria-labelledby="compare-title">
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
-            <p id="routes-state" class="note" hidden></p>
+            <p id="routes-state" class="note" role="status" hidden></p>
             <table class="compare" id="compare-table">
               <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><select id="compare-route-0" aria-label="First route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><select id="compare-route-1" aria-label="Second route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
               <tbody id="compare-rows"></tbody>
