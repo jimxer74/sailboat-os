@@ -42,6 +42,7 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | Heading | `.component-head` | Over the top left: the name, then the status. |
 | Status | `.status` with `data-status` | One or two words. `active` is green, `alarm` red, `warning` amber, `notice` blue and `idle` grey. Missing data is never `active`. |
 | Icon | `.icon-button` | Over the top right: manage or information. A second one (`.second`) sits to its left. |
+| Views | `.views` | Only when there is more than one view of the same thing, such as Trend and Now. Quiet words along the bottom edge, the current one darker and underlined. They change what is shown, never a setting, and the last choice is remembered. |
 | Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
 Each part of the front page that can stand alone has a lasting name in `data-component`: `weather`, `anchor-alarm`, `passage`, `energy`, `water` and `fuel`. It works wherever it is placed on the page.
