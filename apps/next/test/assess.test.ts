@@ -128,7 +128,7 @@ test("only a yacht at anchor uses the reported shelter", () => {
   for (const value of ["moored", "departure", "underway", "approach"] as const) {
     const result = all(evidence({ ...strong, physicalContext: { value, reportedAt: NOW } }));
     assert.equal(result.tone, "review");
-    assert.match(result.remarks.join(), /Shelter is not considered/);
+    assert.match([...result.remarks, ...result.limits].join(), value === "moored" ? /shelter here are not assessed/ : /Shelter is not considered/);
   }
 });
 
@@ -159,7 +159,14 @@ test("lying outside the anchor circle comes before the weather, and an unknown p
   assert.match(outside.text, /50 m from the anchor, circle 45 m\. \| No wind change to review/);
   assert.equal(all(evidence({ anchor, position: at(40) })).tone, "quiet");
   assert.match(all(evidence({ anchor })).text, /inside the anchor circle is not known/);
-  assert.equal(all(evidence({ anchor, position: at(50), physicalContext: { value: "underway", reportedAt: NOW } })).headline, "The weather along the way is not assessed");
+  // Choosing another context must not silence it. Only the crew stops it.
+  for (const value of ["moored", "departure", "underway", "approach", "unknown"] as const) {
+    const elsewhere = all(evidence({ anchor, position: at(50), physicalContext: { value, reportedAt: NOW } }));
+    assert.deepEqual([elsewhere.headline, elsewhere.level], ["The yacht is outside the anchor circle", "alert"], value);
+    assert.match(elsewhere.text, /The anchor alarm is still on/);
+    assert.match(all(evidence({ anchor, physicalContext: { value, reportedAt: NOW } })).text, /inside the anchor circle is not known/);
+    for (const state of ["off", "paused"] as const) assert.notEqual(all(evidence({ anchor: { ...anchor, state }, position: at(50), physicalContext: { value, reportedAt: NOW } })).level, "alert");
+  }
 });
 
 test("a second model takes over when the preferred one is old, and this is stated", () => {
@@ -251,4 +258,19 @@ test("a paused anchor alarm raises nothing", () => {
   assert.equal(all(evidence({ anchor, position })).level, "alert");
   const paused = all(evidence({ anchor: { ...anchor, state: "paused" }, position }));
   assert.notEqual(paused.level, "alert");
+});
+
+test("a berth is never called safe or sheltered, and what is not known there is always said", () => {
+  const moored = { value: "moored", reportedAt: NOW } as const;
+  const shelter = [{ fromDeg: 90, toDeg: 270 }];
+  const fresh = { forecasts: [forecast(-3, { 12: { directionDeg: 180, speedKn: 14, gustKn: 19 } })], shelter };
+  assert.equal(all(evidence(fresh)).tone, "quiet", "sheltered in the anchorage");
+  const berth = all(evidence({ ...fresh, physicalContext: moored }));
+  assert.equal(berth.tone, "review", "the anchorage's shelter says nothing about a berth");
+  assert.match(berth.details.join(), /The shelter from that side is not known/);
+  for (const change of [fresh, {}, { forecasts: [] }]) {
+    const result = all(evidence({ ...change, physicalContext: moored }));
+    assert.match(result.limits.join(), /The berth, lines, fenders and shelter here are not assessed/);
+    assert.doesNotMatch(result.text, /\bsafe\b|holding/i);
+  }
 });

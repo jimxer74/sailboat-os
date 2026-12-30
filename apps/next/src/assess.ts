@@ -187,10 +187,18 @@ const SHELTER_TEXT: Record<Exposure, string> = {
 
 export const hasLeft = (context: PhysicalContext): boolean => context === "underway" || context === "approach";
 
+/** Lying still, so battery and water can be looked at ahead. */
+export const isStationary = (context: PhysicalContext): boolean => context === "at-anchor" || context === "moored";
+
+/** Charging from shore may be happening without anything here to show it. */
+export const shoreUnknown = ({ physicalContext, resources }: Evidence): boolean => physicalContext.value === "moored" && resources.energy !== null && !resources.energy.sources?.some(({ kind }) => kind === "shore");
+
 export function assess(evidence: Evidence): Assessment {
   const { now, intention } = evidence;
   const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
-  const atAnchor = evidence.physicalContext.value === "at-anchor";
+  const context = evidence.physicalContext.value;
+  const atAnchor = context === "at-anchor";
+  const moored = context === "moored";
   // Shelter describes the anchorage, so it means nothing unless the yacht is reported to be there.
   const shelter = atAnchor ? evidence.shelter : null;
 
@@ -323,24 +331,28 @@ export function assess(evidence: Evidence): Assessment {
     const last = observed.observedAt === null ? "" : ` Last one: ${at(observed.observedAt)}.`;
     limits.push(`No usable wind reading from the yacht: ${observed.problem}.${last}`);
   }
-  const remarks = ["Not assessed: waves in the bay, holding, whether the depth is enough, the risk of touching other boats, and storms that no forecast shows."];
-  if (!atAnchor) remarks.push("Shelter is not considered until the yacht is reported at anchor.");
+  const remarks = [`Not assessed: ${moored ? "waves at the berth" : "waves in the bay, holding"}, whether the depth is enough, the risk of touching other boats, and storms that no forecast shows.`];
+  if (moored) {
+    limits.push("The berth, lines, fenders and shelter here are not assessed.");
+    if (shoreUnknown(evidence)) limits.push("Whether shore power is connected is not known. The battery outlook assumes it is not.");
+  } else if (!atAnchor) remarks.push("Shelter is not considered until the yacht is reported at anchor.");
   else if (!evidence.shelter) limits.push("Nobody has described the shelter here, so any fresh wind is raised for review.");
 
   const strongNow = observed.wind !== null && (observed.wind.speedKn >= RULES.strongSpeedKn || observed.wind.gustKn >= RULES.strongGustKn);
   let level: Assessment["level"] = strongNow ? "alert" : tone === "review" || !fresh ? "warning" : "notice";
-  if (atAnchor && evidence.anchor) {
+  // The alarm runs until the crew stops it, whatever context is chosen.
+  if (evidence.anchor) {
     const anchor = viewAnchor(evidence, RULES.readingStaleMs);
     if (anchor.state === "outside") {
       // Nothing about the weather matters more than this, but it stays readable below.
-      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, `${headline}.`);
+      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, ...(atAnchor ? [] : ["The anchor alarm is still on."]), `${headline}.`);
       headline = "The yacht is outside the anchor circle";
       tone = "review";
       level = "alert";
     } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
   }
 
-  if (atAnchor) {
+  if (isStationary(context)) {
     const reserves = viewResources(evidence, resourceRules(evidence));
     const concerns = [reserves.energy?.concern, reserves.water?.concern].filter((concern): concern is string => !!concern);
     // Something to plan for. It leads only when nothing about safety or weather does.

@@ -107,14 +107,16 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 
 - The grey area on the anchor map is the outline around every measured position since the start or the last reset. It can include spots the boat only passed around, and it is not kept when the page is reloaded.
 - The simulated boat swings up to 18° to each side and up to 5 m closer to the anchor. The swing is random but the same in every replay.
-- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. AIS boats are drawn, but closest approach is not worked out. Only the at-anchor situation is worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
-- Energy and water are planning estimates for staying at anchor, not alarms. Everyday use is one steady figure, and water use is the same every hour. Within an hour the level is not known. Shading is the scenario's lower estimate of sun and higher water use, not a worst case.
+- The advice covers wind and possible thunderstorms. Sky, rain and the header readings are shown but not judged. AIS boats are drawn, but closest approach is not worked out. Only at anchor and moored are worked out. The other contexts can be chosen, and say what they do not cover yet. The simulated yacht never moves.
+- Energy and water are planning estimates for staying in one place, not alarms. Everyday use is one steady figure, and water use is the same every hour. Within an hour the level is not known. Shading is the scenario's lower estimate of sun and higher water use, not a worst case.
 - In the Now view, use includes losses. Whether a source charges as well as it should is not assessed, and energy so far today is not counted.
 - A choice tried behind the gear is forgotten when the pane closes. It never changes the readings, the advice or the run. Refilling and other ways of charging are not covered.
 - The app raises water when the reserve may be reached within 48 hours. That limit is provisional.
+- Moored shows the weather, energy and water. The berth, lines, fenders and shelter there are not assessed, and the shelter reported for the anchorage is not used. Shore power counts as unknown unless a `shore` source is listed: the outlook leaves it out, and what is used now is then not worked out. A listed one shows in Now but is not in the outlook. The simulated yacht still swings to her anchor.
+- The anchor alarm belongs to the yacht, not to a page. While it is on or paused its panel and alert show in every context, and choosing a context never changes it. It is only the prototype's picture of an alarm, and stops when the page is closed.
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
 - Waves are shown but not judged, and shelter from waves is not worked out.
-- Parts cannot be resized or hidden yet. Only the at-anchor page has more than one part, so only that one can be arranged.
+- Parts cannot be resized or hidden yet. A page can be arranged when it shows more than one part.
 - A run is not saved. Reloading the page starts again.
 - Near a review limit, the message can change between steps, because each step is judged on its own.

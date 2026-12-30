@@ -52,9 +52,9 @@ export function mountArrange(doc: Document): (context: PhysicalContext) => void 
     get("arrange").hidden = visible.size < 2;
     get("arrange").setAttribute("aria-pressed", String(arranging));
     get("arrange-bar").hidden = !arranging;
-    const second = current[1].some((id) => visible.has(id));
-    columns[1].hidden = !second && !(arranging && wide());
-    get("columns").dataset.split = String(!columns[1].hidden);
+    // A column whose parts are all hidden here takes no room, except as a place to drop one.
+    columns.forEach((column, side) => (column.hidden = !current[side]!.some((id) => visible.has(id)) && !(arranging && wide())));
+    get("columns").dataset.split = String(columns.every((column) => !column.hidden));
     get("arrange-reset").setAttribute("aria-disabled", String(isDefault(current)));
     for (const id of COMPONENTS) {
       strips[id].hidden = !arranging;

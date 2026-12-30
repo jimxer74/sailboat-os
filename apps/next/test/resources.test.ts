@@ -126,7 +126,7 @@ test("a reserve concern leads only when the weather and the anchor are quiet", (
   assert.deepEqual([quiet.level, quiet.tone], ["warning", "review"]);
   assert.match(quiet.headline, /^Water reserve reached in/);
   assert.match(quiet.details.join(" "), /No wind change to review/);
-  assert.doesNotMatch(assess({ ...low, physicalContext: { value: "moored", reportedAt: low.now } }).details.join(" "), /reserve/);
+  assert.doesNotMatch(assess({ ...low, physicalContext: { value: "underway", reportedAt: low.now } }).details.join(" "), /reserve/);
 
   const dragging = assess(evidenceOf(after("changing-anchorage", 32)));
   assert.equal(dragging.headline, "The yacht is outside the anchor circle");
