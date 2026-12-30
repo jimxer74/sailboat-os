@@ -27,6 +27,8 @@ Use the single current [roadmap sequence](../ROADMAP.md#current-delivery-sequenc
 | E11/E12 | Incremental contract reuse, optional grounded reasoning/discovery and voice later; no general intelligence platform or control authorization. |
 | T2/SIM | New-version contextual UI and reusable scenario playback per [integration](ux/INTEGRATION-PLAN.md) and [simulation](features/simulation-and-validation.md) specs. Leave v0.1 and fixed regression as-is; develop the new working UI and reusable scenarios together, without legacy integration. |
 
+**High-priority addition (30 December 2026):** [UI-LAYOUT-01 / #94](https://github.com/jimxer74/sailboat-os/issues/94) — configurable contextual component placement, persistent per-context arrangements, responsive reflow and default reset. Follow the [current roadmap priority](../ROADMAP.md#high-priority-ui-follow-up--30-december-2026) after #91, before broad contextual-page expansion. Selectively reuse v0.1 layout code; keep safety attention and function state independent. Queued, not dispatched.
+
 ## Current execution priorities — 28 December 2026
 
 Historical ordering only; use the 29 Dec roadmap. No current agent assignment. The original dated WC and AV queue is preserved at the immutable link above.
