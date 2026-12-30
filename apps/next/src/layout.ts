@@ -1,7 +1,7 @@
 import type { PhysicalContext } from "./scenario.js";
 
 /** The parts of the front page that the crew may move, in the recommended order. A new one is added here. */
-export const COMPONENTS = ["weather", "anchor-alarm", "passage", "energy", "water", "fuel"] as const;
+export const COMPONENTS = ["weather", "anchor-alarm", "energy", "water", "fuel"] as const;
 export type ComponentId = (typeof COMPONENTS)[number];
 /** Two columns, read top to bottom. A narrow screen shows the second under the first. */
 export type Arrangement = readonly [readonly ComponentId[], readonly ComponentId[]];

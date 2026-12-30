@@ -26,6 +26,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is. Green on a function means it is running on current data and has nothing to raise.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
+- **Suggestions stay quiet.** What the crew could do, as opposed to what they have to know, is one closed line under the main message (`src/suggestion.ts`). It gives the point and the catch, never just that something exists. It is grey, never in a message colour, and changes no message. "New" stays until it is opened and "Changed" comes back only when something important changed. With nothing to suggest there is no line. A later kind of suggestion shares this line and does not add another.
 - **Buttons and icons, not dropdowns,** for choices the crew makes. The contexts are a menu fixed to the bottom of the window, always within reach.
 - **Two places for settings.** What belongs to the whole app or cruise, and is seldom changed, is on the Settings page behind the gear in the header: the cruising goal and the header readings now. What belongs to one component or function, such as the anchor radius, is behind that component's own gear. A new setting goes to one of the two, never to both and never onto a main page. What is set there appears on a main page only when it helps with a decision. A small blue number on the header's gear counts the settings that still need the crew, such as a goal that is not set, so they are not forgotten.
 - **Two icons open everything else,** at the right of the part they belong to. Information (i) explains. Manage (gear) holds a component's own settings and controls, such as starting or pausing the anchor alarm, and tries out other choices. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
@@ -47,7 +48,7 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | Views | `.views` | Only when there is more than one view of the same thing, such as Trend and Now. Quiet words along the bottom edge, the current one darker and underlined. They change what is shown, never a setting, and the last choice is remembered. |
 | Controls | `.pane` | Opens over the right side, half see-through. The picture moves aside, so the effect of a change is seen at once. |
 
-Each part of the front page that can stand alone has a lasting name in `data-component`: `weather`, `anchor-alarm`, `passage`, `energy`, `water` and `fuel`. It works wherever it is placed on the page.
+Each part of the front page that can stand alone has a lasting name in `data-component`: `weather`, `anchor-alarm`, `energy`, `water` and `fuel`. It works wherever it is placed on the page.
 
 ### Arranging the page
 
@@ -69,7 +70,7 @@ The crew's strategic goal, such as "Cruising towards the Ionian · Flexible timi
 
 ### A passage idea
 
-At anchor and at a marina, a scenario may carry an idea for a passage: legs, the crew's criteria, a few start times and the forecasts for those legs. The component shows how each start time compares, and what the latest forecast changed. Without an idea, or once every start time has passed, it is not there.
+At anchor and at a marina, a scenario may carry an idea for a passage: legs, the crew's criteria, a few start times and the forecasts for those legs. It is suggested in one line under the main message, which opens to show how each start time compares and what the latest forecast changed. Without an idea, or once every start time has passed, it is not there. When nothing fits it is not suggested, but a crew that had opened it is told once.
 
 - **It is an idea, not a plan.** The `weather-window` engine compares the forecast with the crew's criteria on each leg at the time the yacht would be there. Route, depth, hazards, traffic, the place of arrival and battery use are not checked. Fitting is blue, never green, and gives no advice to go.
 - **Only the listed start times are checked,** and nothing is said about the times between them.
@@ -88,6 +89,7 @@ At anchor and at a marina, a scenario may carry an idea for a passage: legs, the
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
+| `src/suggestion.ts` | The line for the passage idea: what it says, when it is there, and whether it is new or changed. |
 | `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |
 | `src/passage.ts` | What the passage idea shows: each start time, what changed since the forecast before, and why. The judging is done in `src/weather-window/`. |
 | `src/fuel.ts` | How many engine hours the reported fuel lasts before the reserve, at usual and higher burn, and what is left after a tried number of hours. |

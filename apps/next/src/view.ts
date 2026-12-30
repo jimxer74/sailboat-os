@@ -17,6 +17,7 @@ import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { span, viewPassage } from "./passage.js";
 import { viewReserves, writeArrival, type Arrival } from "./passage-reserves.js";
+import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
@@ -97,6 +98,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let whatIf: WhatIf = NO_CHANGE;
   let dayShown = 0;
   let modelShown: string | null = null;
+  /** The suggestion is closed until the crew opens it, and remembers what they last saw in it. */
+  let suggestionOpen = false;
+  let suggestionSeen: Seen | null = null;
   let openedFrom: number | null = null;
   let settingsFrom: "front" | "weather" = "front";
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -483,7 +487,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   function renderPassage(evidence: Evidence): void {
     const goal = goalAt(goals.list, evidence.now);
     const view = viewPassage(evidence, goal);
-    get("passage").hidden = !view;
+    if (!view) get("suggestion").hidden = true;
     // The only thing to manage is the link to an active goal.
     get("passage-toggle").hidden = goal?.revision.status !== "active";
     if (!view || get("passage-toggle").hidden) {
@@ -494,13 +498,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
     get("passage-link").setAttribute("aria-pressed", String(view.goal !== null));
-    get("passage-name").textContent = [view.name, view.goal].filter(Boolean).join(" · ");
-    get("passage-status").textContent = view.status.text;
-    get("passage-status").dataset.status = view.status.fits ? "notice" : "idle";
+    get("passage-name").textContent = view.goal ?? "";
+    get("passage-name").hidden = view.goal === null;
     get("passage-basis").textContent = view.vintage ? `${view.vintage.model}, issued ${at(view.vintage.issuedAt)}` : view.mismatch ? "The last forecast is for another route" : "";
     const first = view.rows[0]?.departure ?? 0;
     const whole = Math.max(...view.rows.map(({ arrival }) => arrival)) - first;
     const reserves = new Map(view.rows.map((row) => [row, viewReserves(evidence, view.plan, row.departure, row.arrival, resourceRules(evidence).staleAfterMs)]));
+    const suggestion = suggestPassage(view, reserves, at, suggestionSeen, suggestionOpen);
+    if (suggestionOpen && suggestion) suggestionSeen = suggestion.seen;
+    get("suggestion").hidden = !suggestion;
+    get("passage").hidden = !suggestionOpen;
+    get("suggestion-toggle").setAttribute("aria-expanded", String(suggestionOpen));
+    get("suggestion-text").textContent = suggestion?.text ?? "";
+    get("suggestion-mark").textContent = suggestion?.mark ?? "";
+    get("suggestion-mark").hidden = !suggestion?.mark;
     const stock = (symbol: string, name: string, arrival: Arrival) => {
       const { amount, note, concern } = writeArrival(arrival);
       const part = make("span", "", "stock");
@@ -968,6 +979,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("goal-toggle").setAttribute("aria-expanded", "false");
     notice = null;
     whatIf = NO_CHANGE;
+    suggestionOpen = false;
+    suggestionSeen = null;
   };
   function importScenario(text: string): void {
     const result = parseScenario(text);
@@ -1073,6 +1086,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   // Every what-if starts from what is expected, and closing its pane ends it, so the page always shows what is expected.
   opens("energy-toggle", "energy-panel");
   opens("water-toggle", "water-panel");
+  get("suggestion-toggle").addEventListener("click", () => {
+    suggestionOpen = !suggestionOpen;
+    render();
+    // Something that no longer fits goes away once it has been seen.
+    if (get("suggestion").hidden) get("headline").focus();
+  });
   opens("passage-info-toggle", "passage-info");
   opens("passage-toggle", "passage-panel");
   get("passage-link").addEventListener("click", () => {
