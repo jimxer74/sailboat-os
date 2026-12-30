@@ -66,6 +66,37 @@
           <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
           <div id="details"></div>
         </section>
+        <div id="suggestion" hidden>
+          <button type="button" id="suggestion-toggle" class="suggestion" aria-expanded="false" aria-controls="passage"><svg class="action" aria-hidden="true"><use href="#context-underway" /></svg><span id="suggestion-text"></span><span id="suggestion-mark" class="status" data-status="idle"></span><svg class="action more" aria-hidden="true"><use href="#open-row" /></svg></button>
+          <section id="passage" aria-labelledby="passage-title" hidden>
+            <div class="component">
+              <div class="component-picture resource">
+                <p id="passage-name"></p>
+                <ol id="passage-rows"></ol>
+                <p id="passage-basis" class="read-at"></p>
+              </div>
+              <div class="component-head"><h2 id="passage-title">Passage idea</h2></div>
+              <button type="button" id="passage-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="passage-info" aria-label="Information about the passage idea" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
+              <button type="button" id="passage-toggle" class="icon-button" aria-expanded="false" aria-controls="passage-panel" aria-label="Manage the passage idea" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+              <div id="passage-panel" class="pane" role="group" aria-label="Manage the passage idea" hidden>
+                <p class="pane-label" id="passage-goal"></p>
+                <button type="button" id="passage-link" aria-describedby="passage-goal">Part of this goal</button>
+              </div>
+            </div>
+            <div id="passage-info" class="note info" hidden>
+              <ul id="passage-notes"></ul>
+              <div class="table-wrap" id="passage-supplies"><table class="legs">
+                <caption>Left on arrival, and compared with the reserve</caption>
+                <thead><tr><th scope="col">Start</th><th scope="col">Water</th><th scope="col">Higher use</th><th scope="col">Fuel</th><th scope="col">Higher use</th></tr></thead>
+                <tbody id="passage-stocks"></tbody>
+              </table></div>
+              <div class="table-wrap" id="passage-conditions"><table class="legs">
+                <thead><tr><th scope="col">Time</th><th scope="col">Leg</th><th scope="col">Wind</th><th scope="col">Waves</th></tr></thead>
+                <tbody id="passage-legs"></tbody>
+              </table></div>
+            </div>
+          </section>
+        </div>
         <div class="columns" id="columns"><div class="column" id="column-1">
         <section data-component="weather" aria-labelledby="ahead-title">
           <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
@@ -99,34 +130,6 @@
               </div>
               <button type="button" id="area-reset" title="Start the grey area the boat has covered again from here">Reset area</button>
             </div>
-          </div>
-        </section>
-        <section id="passage" data-component="passage" aria-labelledby="passage-title" hidden>
-          <div class="component">
-            <div class="component-picture resource">
-              <p id="passage-name"></p>
-              <ol id="passage-rows"></ol>
-              <p id="passage-basis" class="read-at"></p>
-            </div>
-            <div class="component-head"><h2 id="passage-title">Passage idea</h2><p id="passage-status" class="status"></p></div>
-            <button type="button" id="passage-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="passage-info" aria-label="Information about the passage idea" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
-            <button type="button" id="passage-toggle" class="icon-button" aria-expanded="false" aria-controls="passage-panel" aria-label="Manage the passage idea" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
-            <div id="passage-panel" class="pane" role="group" aria-label="Manage the passage idea" hidden>
-              <p class="pane-label" id="passage-goal"></p>
-              <button type="button" id="passage-link" aria-describedby="passage-goal">Part of this goal</button>
-            </div>
-          </div>
-          <div id="passage-info" class="note info" hidden>
-            <ul id="passage-notes"></ul>
-            <div class="table-wrap" id="passage-supplies"><table class="legs">
-              <caption>Left on arrival, and compared with the reserve</caption>
-              <thead><tr><th scope="col">Start</th><th scope="col">Water</th><th scope="col">Higher use</th><th scope="col">Fuel</th><th scope="col">Higher use</th></tr></thead>
-              <tbody id="passage-stocks"></tbody>
-            </table></div>
-            <div class="table-wrap" id="passage-conditions"><table class="legs">
-              <thead><tr><th scope="col">Time</th><th scope="col">Leg</th><th scope="col">Wind</th><th scope="col">Waves</th></tr></thead>
-              <tbody id="passage-legs"></tbody>
-            </table></div>
           </div>
         </section>
         <section id="energy" data-component="energy" aria-labelledby="energy-title">

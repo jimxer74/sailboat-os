@@ -104,7 +104,7 @@ test("the overview shows one card a day for three days, and nothing hourly", () 
   const app = open();
   assert.equal(app.get("days").children.length, 3);
   assert.deepEqual([...app.get("front").querySelectorAll("table")].map((table) => table.closest(".info")!.id), ["passage-info", "passage-info"]);
-  assert.equal(app.get("passage").hidden, true);
+  assert.equal(app.get("suggestion").hidden, true);
   const today = app.get("days").children[0]!;
   assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, up to \d+ degrees, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from S?E\. NW \d+ \(\d+\), night 22–24\. Open details$/);
   assert.match(today.querySelector(".name")!.textContent!, /^Today\d\d°$/);
@@ -392,10 +392,10 @@ test("energy and water stand on their own, wherever they are placed", () => {
   assert.deepEqual([app.text("energy-status"), app.text("water-status"), app.text("water-level")], ["Incomplete", "Incomplete", "--"]);
   assert.match(app.text("energy-charge"), /kWh$/, "missing water does not hide the battery");
   const names = () => [...app.get("front").querySelectorAll<HTMLElement>("[data-component]")].map((part) => part.dataset.component);
-  assert.deepEqual(names(), ["weather", "anchor-alarm", "passage", "energy", "water", "fuel"]);
+  assert.deepEqual(names(), ["weather", "anchor-alarm", "energy", "water", "fuel"]);
   app.get("front").prepend(app.get("water-tank"));
   app.fire("scenario", "change", { value: "0" });
-  assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "passage", "energy", "fuel"]);
+  assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "energy", "fuel"]);
   assert.deepEqual([app.text("water-level"), app.text("water-status"), app.text("energy-status")], ["360 L", "Low ahead", "Above reserve"]);
   app.fire("water-toggle", "click");
   app.fire("water-more", "click");
