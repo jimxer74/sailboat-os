@@ -9,6 +9,7 @@ import type { PassageHour } from "../src/passage.js";
 import { waveColour, windColour } from "../src/ramp.js";
 import type { PassagePlan, Scenario } from "../src/scenario.js";
 import { mount } from "../src/view.js";
+import { sailsFor } from "../src/sailing.js";
 import { supplied } from "./helpers.js";
 
 const HOUR = 3_600_000;
@@ -20,6 +21,21 @@ function passage(...stretches: [hours: number, met?: Partial<Met>][]): PassageHo
   const encounters = stretches.map(([hours, change]) => ({ ...met, ...change, from: now, until: (now += hours * HOUR) }));
   return { departure: 0, arrival: now, sample: { encounters } } as unknown as PassageHour;
 }
+
+test("the mainsail goes away from the wind, and downwind the sails are wing on wing", () => {
+  assert.deepEqual(sailsFor("Close, under 60°", 40), { main: -12, jib: -14 });
+  assert.deepEqual(sailsFor("Beam, 60–120°", -90), { main: 45, jib: 40 });
+  assert.deepEqual([sailsFor("Downwind, 120–180°", 150), sailsFor("Downwind, 120–180°", -150)], [{ main: -80, jib: 65 }, { main: 80, jib: -65 }]);
+  assert.deepEqual([sailsFor("Motor, estimated", 20), sailsFor("Motor, planned", null)], [{ main: null, jib: null }, { main: null, jib: null }]);
+  assert.equal(sailsFor(null, 90), null);
+});
+
+test("the side of the wind comes from the forecast and the heading, and is not guessed", () => {
+  const heading = plan.segments[0]!.headingDeg!;
+  const side = (windFromDeg: number | null, windAngleDeg: number | null) => lookAlong(passage([1, { windAngleDeg }]), plan, [{ segmentId: met.segmentId, from: 0, until: HOUR, windFromDeg, windKn: 14, gustKn: 18, waveM: 1, waveFromDeg: 0, periodS: 6 }])[0]!.windFromBowDeg;
+  assert.deepEqual([side((heading + 90) % 360, 90), side((heading + 270) % 360, 90), side(null, 90), side(heading, null), side(heading, 90)], [90, -90, null, null, null]);
+  assert.equal(lookAlong(passage([1]), plan)[0]!.windFromBowDeg, null);
+});
 
 test("a boundary belongs to the stretch it starts, and nothing is worked out between two", () => {
   const moments = lookAlong(passage([2, { windKn: 10 }], [1.5, { windKn: 20 }], [0.5]), plan);
@@ -124,6 +140,17 @@ test("both alternatives can be looked along, and going back finds everything as 
   assert.deepEqual(["inspect", "compare", "passage", "departure"].map((id) => app.get(id).hidden), [true, false, false, false]);
 });
 
+test("the boat has her sails set as the lane says, and none under engine or in a gap", () => {
+  const app = open("passage-long");
+  app.press("compare-inspect-0");
+  const boat = () => app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement;
+  const sails = () => [...boat().querySelectorAll(".sail")].map((sail) => (sail as SVGElement).dataset.set);
+  assert.deepEqual([boat().dataset.known, sails(), boat().dataset.motor], ["true", ["true", "true"], "false"]);
+  assert.deepEqual([...app.get("inspect-lanes").querySelectorAll('[data-kind="leg"]')].map((leg) => leg.textContent), ["Beam", "Motor", "Beam"]);
+  for (let hour = 0; hour < 48; hour += 1) app.key("ArrowRight");
+  assert.deepEqual([app.lanes()["Sail / Motor"], sails(), boat().dataset.motor], ["Motor, estimated", ["false", "false"], "true"]);
+});
+
 test("the bars have the colours of the shared scales", () => {
   const app = open("passage-long");
   app.press("compare-inspect-0");
@@ -156,5 +183,6 @@ test("a gap is striped and said, never calm", () => {
   app.key("End");
   assert.deepEqual([app.lanes()["Wind (gusts)"], app.lanes().Waves, app.lanes()["Sail / Motor"], app.get("inspect-gaps").textContent], ["--", "--", "--", "No forecast for this time"]);
   assert.ok(app.get("inspect-lanes").querySelectorAll('[data-kind="unknown"]').length >= 5);
+  assert.equal((app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement).dataset.known, "false", "no boat where nothing is known");
   assert.match(app.get("inspect-lanes").getAttribute("aria-valuetext")!, /Waves, limit 1: not known/);
 });

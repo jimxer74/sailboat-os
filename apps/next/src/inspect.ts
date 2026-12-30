@@ -6,7 +6,10 @@
  */
 import { sailName, waveSideName } from "./distribution.js";
 import type { PassageHour } from "./passage.js";
-import type { PassagePlan } from "./scenario.js";
+import type { PassagePlan, Scenario } from "./scenario.js";
+import { turnDeg } from "./angle.js";
+
+type Rows = NonNullable<Scenario["passage"]>["forecasts"][number]["intervals"];
 
 export type Moment = {
   from: number;
@@ -14,6 +17,8 @@ export type Moment = {
   /** A point of sail or the engine, as in the spread of hours. */
   sail: string | null;
   windAngleDeg: number | null;
+  /** The same angle with its side: positive when the wind comes over the starboard side. */
+  windFromBowDeg: number | null;
   windKn: number | null;
   gustKn: number | null;
   waveM: number | null;
@@ -33,11 +38,20 @@ const GAPS: Record<string, string> = {
   Heading: "Heading not known",
 };
 
-export function lookAlong({ sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan): Moment[] {
+/** `rows` is the forecast the hour was judged with. It is read only for the side the wind comes from. */
+export function lookAlong({ sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan, rows: readonly Rows[number][] = []): Moment[] {
+  const sideOf = ({ segmentId, from, until, windAngleDeg }: PassageHour["sample"]["encounters"][number]): number | null => {
+    const heading = segments.find(({ id }) => id === segmentId)?.headingDeg ?? null;
+    const wind = rows.find((row) => row.segmentId === segmentId && row.from <= from && row.until >= until)?.windFromDeg ?? null;
+    if (windAngleDeg === null || heading === null || wind === null) return null;
+    const deg = turnDeg(heading, wind);
+    return Math.abs(Math.abs(deg) - windAngleDeg) < 0.01 ? deg : null;
+  };
   return encounters.map((met) => {
     const { from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS, limits, unknown } = met;
     return {
       from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS,
+      windFromBowDeg: sideOf(met),
       sail: sailName(met, segments, criteria),
       windKn: unknown.includes("Inconsistent gust") ? null : met.windKn,
       waveSide: waveSideName(met),
