@@ -1,4 +1,4 @@
-import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, HarvestReading, Intention, PhysicalContext, Sector, SolarCheck, SourceKind, SunReading, WaterInputs } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, HarvestReading, Intention, PassageIdea, PhysicalContext, Sector, SolarCheck, SourceKind, SunReading, WaterInputs } from "./scenario.js";
 import type { ElectricalEvidence } from "./telemetry/index.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
@@ -64,6 +64,8 @@ export type Evidence = {
   models: string[];
   /** Every forecast received so far. */
   forecasts: Forecast[];
+  /** An idea for a passage, with only what had been entered and received by now, and the goal the crew linked it to. */
+  passage?: (PassageIdea & { goalId: string | null }) | null;
   /** Null when nothing is known about them. */
   resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };

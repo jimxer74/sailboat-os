@@ -5,6 +5,7 @@
  * rejected rather than ignored, so a typo cannot silently change what a scenario means.
  */
 import { isInside, type Place } from "./angle.js";
+import type { Conditions, Criteria, Screening, Segment } from "./weather-window/index.js";
 
 export const FORMAT = "sailboatos-scenario";
 export const VERSION = 1;
@@ -184,7 +185,13 @@ export type Scenario = {
   energy: EnergyInputs | null;
   water: (WaterInputs & { truth: WaterTruth }) | null;
   fuel: FuelInputs | null;
+  passage: PassageIdea | null;
 };
+
+/** What the crew had in mind from `enteredAt` on: the legs, what they would like, and the start times to check. */
+export type PassagePlan = { enteredAt: number; routeRevision: string; assumptionsRevision: string; segments: Segment[]; criteria: Criteria; departures: number[] };
+/** An idea for a passage. It is not a route, and nobody has decided to go. */
+export type PassageIdea = { id: string; name: string; plans: PassagePlan[]; forecasts: Screening["forecast"][] };
 
 export type ParseResult = { ok: true; scenario: Scenario } | { ok: false; errors: string[] };
 
@@ -303,7 +310,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources", "electricalReplay",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources", "electricalReplay", "passage",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -464,6 +471,7 @@ export function parseScenario(text: string): ParseResult {
   const energy = resources.energy === undefined || resources.energy === null ? null : readEnergy(r, resources.energy, start, end);
   const water = resources.water === undefined || resources.water === null ? null : readWater(r, resources.water, start);
   const fuel = resources.fuel === undefined || resources.fuel === null ? null : readFuel(r, resources.fuel, start);
+  const passage = root.passage === undefined || root.passage === null ? null : readPassage(r, root.passage, start);
   if (water && !r.errors.length && litresAt({ start, water }, end) < 0) r.fail("resources.water.use", "would take more than the tank holds");
 
   if (energy?.sources?.every((source) => source.watts) && !r.errors.length) {
@@ -506,6 +514,7 @@ export function parseScenario(text: string): ParseResult {
     energy,
     water,
     fuel,
+    passage,
   };
   return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };
 }
@@ -639,6 +648,94 @@ function readEnergy(r: Reader, value: unknown, start: number, end: number): Ener
   const sources = fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end);
   const solarCheck = fields.solarCheck === undefined ? undefined : readSolarCheck(r, fields.solarCheck, `${path}.solarCheck`, sources);
   return { ...readValidity(r, fields, path), ...(predictive ? { solarArray } : {}), ...(solarCheck ? { solarCheck } : {}), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources };
+}
+
+/** The bounds of the weather-window engine, or tighter, so it never has to refuse a scenario. */
+function readPassage(r: Reader, value: unknown, start: number): PassageIdea {
+  const fields = r.object(value, "passage", ["id", "name", "plans", "forecasts"]);
+  const id = r.text(fields.id, "passage.id", 60);
+  const legs = new Set<string>();
+  const plans = r.list(fields.plans, "passage.plans", 1, 10).map((entry, index): PassagePlan => {
+    const path = `passage.plans[${index}]`;
+    const plan = r.object(entry, path, ["enteredAt", "routeRevision", "assumptionsRevision", "segments", "criteria", "departures"]);
+    const segments = r.list(plan.segments, `${path}.segments`, 1, 12).map((leg, legIndex): Segment => {
+      const at = `${path}.segments[${legIndex}]`;
+      const values = r.object(leg, at, ["id", "headingDeg", "durationMinutes", "assumedSpeedKn", "propulsion"]);
+      return {
+        id: r.text(values.id, `${at}.id`, 40),
+        headingDeg: readBearing(r, values.headingDeg, `${at}.headingDeg`),
+        durationMinutes: r.number(values.durationMinutes, `${at}.durationMinutes`, 1, 24 * 60, true),
+        assumedSpeedKn: r.optionalNumber(values.assumedSpeedKn, `${at}.assumedSpeedKn`, 0.1, 100),
+        propulsion: r.choice(values.propulsion, `${at}.propulsion`, ["sail", "motor"] as const),
+      };
+    });
+    if (new Set(segments.map((leg) => leg.id)).size !== segments.length) r.fail(`${path}.segments`, "must have different ids");
+    for (const leg of segments) legs.add(leg.id);
+    const at = `${path}.criteria`;
+    const wanted = r.object(plan.criteria, at, ["revision", "preferredWindMinKn", "preferredWindMaxKn", "preferredAngleMinDeg", "preferredAngleMaxDeg", "maxGustKn", "maxWaveM", "minPeriodS"]);
+    const criteria: Criteria = {
+      revision: r.text(wanted.revision, `${at}.revision`, 40),
+      preferredWindMinKn: r.number(wanted.preferredWindMinKn, `${at}.preferredWindMinKn`, 0, 200),
+      preferredWindMaxKn: r.number(wanted.preferredWindMaxKn, `${at}.preferredWindMaxKn`, 0, 200),
+      preferredAngleMinDeg: r.number(wanted.preferredAngleMinDeg, `${at}.preferredAngleMinDeg`, 0, 180),
+      preferredAngleMaxDeg: r.number(wanted.preferredAngleMaxDeg, `${at}.preferredAngleMaxDeg`, 0, 180),
+      maxGustKn: r.number(wanted.maxGustKn, `${at}.maxGustKn`, 0, 250),
+      maxWaveM: r.number(wanted.maxWaveM, `${at}.maxWaveM`, 0, 40),
+      minPeriodS: r.number(wanted.minPeriodS, `${at}.minPeriodS`, 0.1, 60),
+    };
+    if (criteria.preferredWindMinKn > criteria.preferredWindMaxKn) r.fail(`${at}.preferredWindMinKn`, "must not be above preferredWindMaxKn");
+    if (criteria.preferredAngleMinDeg > criteria.preferredAngleMaxDeg) r.fail(`${at}.preferredAngleMinDeg`, "must not be above preferredAngleMaxDeg");
+    const departures = r.list(plan.departures, `${path}.departures`, 1, 12).map((time, timeIndex) => r.time(time, `${path}.departures[${timeIndex}]`));
+    r.ascending(departures, `${path}.departures`);
+    return {
+      enteredAt: r.time(plan.enteredAt, `${path}.enteredAt`),
+      routeRevision: r.text(plan.routeRevision, `${path}.routeRevision`, 40),
+      assumptionsRevision: r.text(plan.assumptionsRevision, `${path}.assumptionsRevision`, 40),
+      segments, criteria, departures,
+    };
+  });
+  r.ascending(plans.map(({ enteredAt }) => enteredAt), "passage.plans, enteredAt");
+  if (plans.length && plans[0]!.enteredAt > start) r.fail("passage.plans[0].enteredAt", "must not be after the start");
+
+  const forecasts = r.list(fields.forecasts, "passage.forecasts", 0, 20).map((entry, index): Screening["forecast"] => {
+    const path = `passage.forecasts[${index}]`;
+    const forecast = r.object(entry, path, ["source", "model", "routeRevision", "issuedAt", "receivedAt", "expiresAt", "intervals"]);
+    const [issuedAt, receivedAt, expiresAt] = [r.time(forecast.issuedAt, `${path}.issuedAt`), r.time(forecast.receivedAt, `${path}.receivedAt`), r.time(forecast.expiresAt, `${path}.expiresAt`)];
+    if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
+    if (expiresAt <= receivedAt) r.fail(`${path}.expiresAt`, "must be after receivedAt");
+    const intervals = r.list(forecast.intervals, `${path}.intervals`, 0, 100).map((row, rowIndex): Conditions => {
+      const at = `${path}.intervals[${rowIndex}]`;
+      const values = r.object(row, at, ["segmentId", "from", "until", "windKn", "windFromDeg", "gustKn", "waveM", "waveFromDeg", "periodS"]);
+      const interval = {
+        segmentId: r.text(values.segmentId, `${at}.segmentId`, 40),
+        from: r.time(values.from, `${at}.from`),
+        until: r.time(values.until, `${at}.until`),
+        windKn: r.optionalNumber(values.windKn, `${at}.windKn`, 0, 200),
+        windFromDeg: readBearing(r, values.windFromDeg, `${at}.windFromDeg`),
+        gustKn: r.optionalNumber(values.gustKn, `${at}.gustKn`, 0, 250),
+        waveM: r.optionalNumber(values.waveM, `${at}.waveM`, 0, 40),
+        waveFromDeg: readBearing(r, values.waveFromDeg, `${at}.waveFromDeg`),
+        periodS: r.optionalNumber(values.periodS, `${at}.periodS`, 0.1, 60),
+      };
+      if (interval.until <= interval.from) r.fail(`${at}.until`, "must be after from");
+      if (interval.segmentId && !legs.has(interval.segmentId)) r.fail(`${at}.segmentId`, "is not a segment of any plan");
+      return interval;
+    });
+    return {
+      kind: "simulated-forecast", candidateId: id,
+      source: r.text(forecast.source, `${path}.source`, 60), model: r.text(forecast.model, `${path}.model`, 40), routeRevision: r.text(forecast.routeRevision, `${path}.routeRevision`, 40),
+      issuedAt, receivedAt, expiresAt, intervals,
+    };
+  });
+  r.ascending(forecasts.map(({ issuedAt }) => issuedAt), "passage.forecasts, issuedAt");
+  return { id, name: r.text(fields.name, "passage.name", 60), plans, forecasts };
+}
+
+/** Degrees true from 0 up to but not including 360, or null. */
+function readBearing(r: Reader, value: unknown, path: string): number | null {
+  const bearing = r.optionalNumber(value, path, 0, 360);
+  if (bearing === 360) r.fail(path, "must be below 360. Use 0 for north");
+  return bearing;
 }
 
 function readFuel(r: Reader, value: unknown, start: number): FuelInputs {

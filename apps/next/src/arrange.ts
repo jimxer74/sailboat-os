@@ -3,7 +3,7 @@ import { COMPONENTS, DEFAULT, isDefault, move, parseLayouts, put, type Arrangeme
 import { loadLayouts, saveLayouts } from "./preferences.js";
 import type { PhysicalContext } from "./scenario.js";
 
-const NAMES: Record<ComponentId, string> = { weather: "Weather", "anchor-alarm": "Anchor alarm", energy: "Energy", water: "Fresh water", fuel: "Fuel" };
+const NAMES: Record<ComponentId, string> = { weather: "Weather", "anchor-alarm": "Anchor alarm", passage: "Passage idea", energy: "Energy", water: "Fresh water", fuel: "Fuel" };
 const ARROWS: Record<Direction, string> = { up: "↑", down: "↓", left: "←", right: "→" };
 /** The width at which a second column has room, as in styles.css. */
 const WIDE = "(min-width: 64rem)";

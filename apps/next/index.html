@@ -101,6 +101,29 @@
             </div>
           </div>
         </section>
+        <section id="passage" data-component="passage" aria-labelledby="passage-title" hidden>
+          <div class="component">
+            <div class="component-picture resource">
+              <p id="passage-name"></p>
+              <ol id="passage-rows"></ol>
+              <p id="passage-basis" class="read-at"></p>
+            </div>
+            <div class="component-head"><h2 id="passage-title">Passage idea</h2><p id="passage-status" class="status"></p></div>
+            <button type="button" id="passage-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="passage-info" aria-label="Information about the passage idea" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
+            <button type="button" id="passage-toggle" class="icon-button" aria-expanded="false" aria-controls="passage-panel" aria-label="Manage the passage idea" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+            <div id="passage-panel" class="pane" role="group" aria-label="Manage the passage idea" hidden>
+              <p class="pane-label" id="passage-goal"></p>
+              <button type="button" id="passage-link" aria-describedby="passage-goal">Part of this goal</button>
+            </div>
+          </div>
+          <div id="passage-info" class="note info" hidden>
+            <ul id="passage-notes"></ul>
+            <div class="table-wrap" id="passage-conditions"><table class="legs">
+              <thead><tr><th scope="col">Time</th><th scope="col">Leg</th><th scope="col">Wind</th><th scope="col">Waves</th></tr></thead>
+              <tbody id="passage-legs"></tbody>
+            </table></div>
+          </div>
+        </section>
         <section id="energy" data-component="energy" aria-labelledby="energy-title">
           <div class="component" id="energy-frame">
             <div class="component-picture resource">

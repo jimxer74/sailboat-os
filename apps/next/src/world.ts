@@ -8,6 +8,8 @@ export type Report =
   | { at: number; kind: "physical-context"; value: PhysicalContext }
   | { at: number; kind: "intention"; value: Intention }
   | { at: number; kind: "anchor-watch"; value: Watch }
+  /** The cruising goal the passage idea is part of, by its id, or null for none. */
+  | { at: number; kind: "passage-goal"; value: string | null }
   /** Start the area covered again from here. */
   | { at: number; kind: "area-reset" };
 
@@ -219,6 +221,12 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     instruments,
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
+    passage: scenario.passage && {
+      ...scenario.passage,
+      plans: scenario.passage.plans.filter(({ enteredAt }) => enteredAt <= now),
+      forecasts: scenario.passage.forecasts.filter(({ receivedAt }) => receivedAt <= now),
+      goalId: lastReport(reports, "passage-goal", now)?.value ?? null,
+    },
     resources: {
       energy,
       water: readWater(scenario, now),
