@@ -1,5 +1,5 @@
 import type { Evidence } from "./evidence.js";
-import type { PhysicalContext, Scenario } from "./scenario.js";
+import type { Scenario } from "./scenario.js";
 import { evidenceAt, type Report } from "./world.js";
 
 /** One run of one scenario. Same scenario, reports and time always give the same evidence. */
@@ -28,13 +28,6 @@ export function report(run: Run, entry: NewReport): Run {
   // Adjusting the same thing several times at one moment counts as one report.
   const kept = run.reports.filter((old) => old.at < run.now || (old.at === run.now && old.kind !== entry.kind));
   return { ...run, furthest: run.now, reports: [...kept, { ...entry, at: run.now } as Report] };
-}
-
-/** At anchor or at a marina, as last reported by now. At anchor when nobody has said, because that keeps the anchor alarm in sight. */
-export function heldOf({ scenario, reports, now }: Run): PhysicalContext {
-  const last = reports.filter((entry) => entry.kind === "physical-context" && entry.at <= now).at(-1);
-  const known = last?.kind === "physical-context" ? [last.value, last.held] : [scenario.initial.physicalContext];
-  return known.includes("moored") ? "moored" : "at-anchor";
 }
 
 export const atEnd = (run: Run): boolean => run.now >= run.scenario.end;

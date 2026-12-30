@@ -118,8 +118,8 @@ test("a goal stays through pages, plans and a reload, and changes none of them",
     app.set("Cruising towards the Ionian");
     assert.deepEqual([app.text("goal-line"), message()], ["Cruising towards the Ionian · Flexible timing", before]);
     assert.equal(app.run(), run, "the run does not know the goal");
-    for (const context of ["departure", "underway", "approach", "stay"]) {
-      app.fire(`context-button-${context}`);
+    for (const context of ["plan", "sail", "stay"]) {
+      app.fire(`page-${context}`);
       assert.equal(app.text("goal-line"), "Cruising towards the Ionian · Flexible timing");
     }
     app.send({ kind: "intention", value: "stay" });
@@ -153,7 +153,7 @@ test("long-term settings have their own page, which hides no warning and leads b
     app.fire("open-settings");
     assert.equal(shown(), "weather", "the icon also closes it, back to where it was opened");
     app.fire("open-settings");
-    app.fire("context-button-departure");
+    app.fire("page-plan");
     assert.deepEqual([shown(), app.get("open-settings").getAttribute("aria-expanded")], ["front", "false"]);
   });
 });

@@ -5,8 +5,8 @@ import { demoAt } from "./telemetry/demo.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
-  /** `held` is how the yacht lay before she left the Stay page, so that going back there does not have to ask again. */
-  | { at: number; kind: "physical-context"; value: PhysicalContext; held?: PhysicalContext }
+  /** What the crew or the simulation controls said about the yacht. Looking at another page is never one of these. */
+  | { at: number; kind: "physical-context"; value: PhysicalContext }
   | { at: number; kind: "intention"; value: Intention }
   | { at: number; kind: "anchor-watch"; value: Watch }
   /** The cruising goal the passage idea is part of, by its id, or null for none. */
