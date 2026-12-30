@@ -114,6 +114,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("tone").replaceChildren(picture(`level-${result.level}`, "level"), make("span", LEVELS[result.level]));
     // Only touch the live region when it changes, so a screen reader is not told the same thing again.
     if (get("headline").textContent !== result.headline) get("headline").textContent = result.headline;
+    // The hourly page has the same message in short, so no page is without it.
+    get("weather-message").dataset.level = result.level;
+    get("weather-message").hidden = result.level === "notice";
+    const short = `${LEVELS[result.level]}: ${result.headline}`;
+    if (get("weather-message").textContent !== short) get("weather-message").textContent = short;
     list("details", "p", result.details);
     list("limits", "li", result.limits);
     get("unknowns").hidden = result.limits.length === 0;
@@ -137,7 +142,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    // Moored is shown as "At marina", so there is no anchor to watch. On the way a running or paused alarm stays in sight.
+    // At a marina there is no anchor to watch, so the panel is left out. Its alert still shows, as in every context.
     const context = evidence.physicalContext.value;
     get("anchor").hidden = context === "moored" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;
@@ -313,7 +318,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ? [
           "The line is the expected level if you stay here. Shading is higher use. Amber is below your reserve.",
           `${water.level ? `Simulated gauge at ${at(water.level.observedAt)}` : "No reading"}${water.tankL === null ? "" : `, tank ${litres(water.tankL)}`}. Use: ${water.usualLPerDay === null ? "not entered" : `${litres(water.usualLPerDay)} a day`}${water.higherLPerDay === null ? "" : `, higher ${litres(water.higherLPerDay)}`}. No refill is assumed.`,
-          `Water is raised when the reserve may be reached within ${duration(RULES.waterSoonMs)}.`,
+          `Water is raised when the reserve may be reached within ${RULES.waterSoonMs / (7 * DAY)} weeks.`,
         ]
       : ["Tank, reserve and water use have not been given."]);
   }
@@ -686,12 +691,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
       // The menu is also there on the hourly page, where it leads back to the front page.
-      if (!get("weather").hidden) {
-        closeWeather();
-        if (evidenceOf(run).physicalContext.value === context) return;
-      }
-      // Pressing the chosen one again takes the report back.
-      run = report(run, { kind: "physical-context", value: evidenceOf(run).physicalContext.value === context ? "unknown" : context });
+      if (!get("weather").hidden) closeWeather();
+      if (evidenceOf(run).physicalContext.value === context) return;
+      run = report(run, { kind: "physical-context", value: context });
       render();
     });
   }

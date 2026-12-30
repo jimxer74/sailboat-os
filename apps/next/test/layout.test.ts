@@ -179,7 +179,7 @@ test("time, warnings and alerts never move anything, and the message stays above
       levels.add(app.get("outlook").dataset.level!);
       assert.equal(app.order(), order);
     }
-    assert.deepEqual([...levels].sort(), ["alert", "notice", "warning"]);
+    assert.deepEqual([...levels].sort(), ["alert", "warning"]);
     const parts = [...app.get("front").children].map((part) => part.id || part.className);
     assert.deepEqual(parts, ["situation", "outlook", "columns", "unknowns", "arrange-bar"]);
     assert.equal(app.document.querySelector("#columns #outlook, #columns #unknowns"), null);

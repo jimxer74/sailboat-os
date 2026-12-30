@@ -37,7 +37,7 @@ export const RULES = {
   modelTimeDifferenceMs: 3 * HOUR,
   modelGustDifferenceKn: 8,
   /** Water that may reach the reserve sooner than this is raised. */
-  waterSoonMs: 48 * HOUR,
+  waterSoonMs: 21 * DAY,
 } as const;
 
 export type Exposure = "sheltered" | "exposed" | "unknown";
@@ -340,29 +340,28 @@ export function assess(evidence: Evidence): Assessment {
 
   const strongNow = observed.wind !== null && (observed.wind.speedKn >= RULES.strongSpeedKn || observed.wind.gustKn >= RULES.strongGustKn);
   let level: Assessment["level"] = strongNow ? "alert" : tone === "review" || !fresh ? "warning" : "notice";
-  // Moored is shown as "At marina", where no anchor is down. Anywhere else it counts until the crew stops it.
-  if (evidence.anchor && !moored) {
+  // Choosing a context only changes the view. The alarm counts in all of them until the crew stops it.
+  if (evidence.anchor) {
     const anchor = viewAnchor(evidence, RULES.readingStaleMs);
     if (anchor.state === "outside") {
       // Nothing about the weather matters more than this, but it stays readable below.
-      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, ...(atAnchor ? [] : ["The anchor alarm is still on."]), `${headline}.`);
+      details.unshift(`${Math.round(anchor.distanceM!)} m from the anchor, circle ${Math.round(anchor.radiusM!)} m.`, ...(atAnchor ? [] : [`The anchor alarm is still on.${moored ? " Its controls are under At anchor." : ""}`]), `${headline}.`);
       headline = "The yacht is outside the anchor circle";
       tone = "review";
       level = "alert";
     } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
   }
 
-  if (isStationary(context)) {
-    const reserves = viewResources(evidence, resourceRules(evidence));
-    const concerns = [reserves.energy?.concern, reserves.water?.concern].filter((concern): concern is string => !!concern);
-    // Something to plan for. It leads only when nothing about safety or weather does.
-    if (concerns.length && tone === "quiet") {
-      details.unshift(...concerns.slice(1).map((concern) => `${concern}.`), `${headline}.`);
-      headline = concerns[0]!;
-      tone = "review";
-      level = "warning";
-    } else details.push(...concerns.map((concern) => `${concern}.`));
-  }
+  const reserves = viewResources(evidence, resourceRules(evidence));
+  const concerns = [reserves.energy?.concern, reserves.water?.concern].filter((concern): concern is string => !!concern);
+  // Something to plan for. It leads only when nothing about safety or weather is a warning.
+  if (concerns.length && level === "notice") {
+    details.unshift(...concerns.slice(1).map((concern) => `${concern}.`), `${headline}.`);
+    headline = concerns[0]!;
+    tone = "review";
+    level = "warning";
+  } else details.push(...concerns.map((concern) => `${concern}.`));
+  if (concerns.length && !isStationary(context)) limits.push("Battery and water are worked out as if the yacht stays in one place.");
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {

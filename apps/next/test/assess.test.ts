@@ -159,14 +159,8 @@ test("lying outside the anchor circle comes before the weather, and an unknown p
   assert.match(outside.text, /50 m from the anchor, circle 45 m\. \| No wind change to review/);
   assert.equal(all(evidence({ anchor, position: at(40) })).tone, "quiet");
   assert.match(all(evidence({ anchor })).text, /inside the anchor circle is not known/);
-  // Moored is in a marina, with no anchor down.
-  for (const position of [at(50), null]) {
-    const berth = all(evidence({ anchor, position, physicalContext: { value: "moored", reportedAt: NOW } }));
-    assert.equal(berth.tone, "quiet");
-    assert.doesNotMatch(berth.text, /anchor/);
-  }
   // Choosing another context must not silence it. Only the crew stops it.
-  for (const value of ["departure", "underway", "approach", "unknown"] as const) {
+  for (const value of ["moored", "departure", "underway", "approach", "unknown"] as const) {
     const elsewhere = all(evidence({ anchor, position: at(50), physicalContext: { value, reportedAt: NOW } }));
     assert.deepEqual([elsewhere.headline, elsewhere.level], ["The yacht is outside the anchor circle", "alert"], value);
     assert.match(elsewhere.text, /The anchor alarm is still on/);

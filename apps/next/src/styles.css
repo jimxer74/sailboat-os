@@ -108,6 +108,7 @@ html:has(.menu) { scroll-padding: 64px 0 64px; }
 .outlook { --level: var(--notice); --on: var(--on-strong); border-left: 6px solid var(--level); background: var(--notice-wash); padding: 0.75rem 1rem; }
 .outlook[data-level="warning"] { --level: var(--warning); --on: #1c2124; background: var(--warning-wash); }
 .outlook[data-level="alert"] { --level: var(--alert); background: var(--alert-wash); }
+.outlook.short { margin-bottom: 0.75rem; padding: 0.4rem 0.75rem; font-weight: 600; }
 .tone { display: flex; align-items: center; gap: 0.3rem; width: fit-content; background: var(--level); color: var(--on); padding: 0.1rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
 .level { width: 1.05rem; height: 1.05rem; }
 h1 { font-weight: 600; font-size: clamp(1.4rem, 1.15rem + 1.2vw, 1.85rem); line-height: 1.2; letter-spacing: -0.015em; text-wrap: balance; margin: 0.15rem 0 0.75rem; }
