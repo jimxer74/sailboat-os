@@ -22,10 +22,10 @@ const shift = (hours: number) => (evidence: Evidence) => evidence.passage!.forec
 
 test("it is new until opened, and changed only when something important did", () => {
   const first = see("passage-idea", 0, null)!;
-  assert.deepEqual(says(first), ["best Tue 06:00–13:00", "New"]);
+  assert.deepEqual(says(first), ["best Tue 05:00–13:00", "New"]);
   assert.equal(see("passage-idea", 0, null, true)!.mark, null, "nothing is new while it is open");
   assert.equal(see("passage-idea", 4, first.seen)!.mark, null, "hours that have passed are no change");
-  assert.deepEqual(says(see("passage-idea", 0, first.seen, false, shift(1))), ["best Tue 07:00–14:00", null], "an hour later is said and not marked");
+  assert.deepEqual(says(see("passage-idea", 0, first.seen, false, shift(1))), ["best Tue 06:00–14:00", null], "an hour later is said and not marked");
   const second = see("passage-idea", 5, first.seen)!;
   assert.deepEqual(says(second), ["best Tue 12:00–17:00", "Changed"]);
   assert.equal(see("passage-idea", 9, second.seen)!.mark, null);

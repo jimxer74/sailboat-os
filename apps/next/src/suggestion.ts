@@ -4,7 +4,7 @@
  * It reads results that are worked out elsewhere, and nothing reads it. Whether it is there, new or opened changes no
  * advice, alarm or warning.
  */
-import { span, summary, type PassageHour, type PassageView } from "./passage.js";
+import { span, summary, writeMotoring, type PassageHour, type PassageView } from "./passage.js";
 
 /** What each start time came to when the crew last had the suggestion open. */
 export type Seen = ReadonlyMap<number, string>;
@@ -38,7 +38,7 @@ export function suggestPassage(view: PassageView, at: (time: number) => string, 
   const had = hours.filter(({ departure }) => { const was = seen?.get(departure); return was !== undefined && was !== NOTHING; });
   const closed = had.length > 0 && had.every(({ level }) => level === "none");
   const words = view.best
-    ? [`${view.best.best.level === "good" ? "best" : "possible"} ${span(view.best.core.from, view.best.core.until, at)}`, ...view.best.best.catches.map(({ short }) => short)]
+    ? [`${view.best.best.level === "good" ? "best" : "possible"} ${span(view.best.core.from, view.best.core.until, at)}`, ...writeMotoring(view.best.best), ...view.best.best.catches.map(({ short }) => short)]
     : unsettled ? [`weather ${unsettled.hours[0]!.catches.length ? "possible" : "fits"} ${span(unsettled.from, unsettled.until, at)}`, ...unsettled.hours[0]!.catches.map(({ short }) => short), ...unsettled.hours[0]!.missing.map((text) => text.toLowerCase())]
     : [closed ? "no longer possible" : view.problem!.toLowerCase()];
   return {

@@ -3,7 +3,7 @@
   "version": 1,
   "id": "passage-long",
   "title": "Longer passage idea",
-  "description": "Calm at anchor, with an idea for a passage of three days. The forecast reaches eleven days ahead. One window opens on Wednesday and another a week from now. After that there is no forecast for the whole passage, so nothing is known.",
+  "description": "Calm at anchor, with an idea for a passage of three days. The forecast reaches eleven days ahead. One window opens on Wednesday, with half a day of motoring in light wind, and another a week from now. After that there is no forecast for the whole passage, so nothing is known.",
   "author": "SailboatOS",
   "fictional": true,
   "assumptions": [
@@ -4778,6 +4778,28 @@
           {
             "segmentId": "Day 1",
             "from": "2027-06-15T21:00Z",
+            "until": "2027-06-17T21:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
+            "waveM": 0.6,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 1",
+            "from": "2027-06-17T21:00Z",
+            "until": "2027-06-18T09:00Z",
+            "windKn": 6,
+            "windFromDeg": 350,
+            "gustKn": 8,
+            "waveM": 0.3,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 1",
+            "from": "2027-06-18T09:00Z",
             "until": "2027-06-19T09:00Z",
             "windKn": 14,
             "windFromDeg": 350,
@@ -4833,6 +4855,28 @@
           {
             "segmentId": "Day 2",
             "from": "2027-06-15T21:00Z",
+            "until": "2027-06-17T21:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
+            "waveM": 0.6,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 2",
+            "from": "2027-06-17T21:00Z",
+            "until": "2027-06-18T09:00Z",
+            "windKn": 6,
+            "windFromDeg": 350,
+            "gustKn": 8,
+            "waveM": 0.3,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 2",
+            "from": "2027-06-18T09:00Z",
             "until": "2027-06-19T09:00Z",
             "windKn": 14,
             "windFromDeg": 350,
@@ -4888,6 +4932,28 @@
           {
             "segmentId": "Day 3",
             "from": "2027-06-15T21:00Z",
+            "until": "2027-06-17T21:00Z",
+            "windKn": 14,
+            "windFromDeg": 350,
+            "gustKn": 18,
+            "waveM": 0.6,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 3",
+            "from": "2027-06-17T21:00Z",
+            "until": "2027-06-18T09:00Z",
+            "windKn": 6,
+            "windFromDeg": 350,
+            "gustKn": 8,
+            "waveM": 0.3,
+            "waveFromDeg": 310,
+            "periodS": 7
+          },
+          {
+            "segmentId": "Day 3",
+            "from": "2027-06-18T09:00Z",
             "until": "2027-06-19T09:00Z",
             "windKn": 14,
             "windFromDeg": 350,

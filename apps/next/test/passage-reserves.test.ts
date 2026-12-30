@@ -109,6 +109,17 @@ test("a tank already below its reserve is said, also when the arrival is unknown
   assert.equal(say({ ...exact, higher: exact.usual }), "15 L at reserve");
 });
 
+test("fuel counts the engine hours that were given, or the estimate when that is more", () => {
+  const from = evidence();
+  const plan = from.passage!.plans[0]!;
+  const departure = scenario.start + 28 * HOUR;
+  const left = (motoringH: number) => { const { fuel } = viewReserves(from, plan, departure, departure + 5 * HOUR, resourceRules(from).staleAfterMs, motoringH)!; return [fuel.usual?.left, fuel.higher?.left]; };
+  assert.deepEqual(left(2), [22.5, 12.5], "3 and 5 hours were given");
+  assert.deepEqual(left(4), [20, 12.5]);
+  plan.supplies!.fuel!.engineHoursUsual = null;
+  assert.deepEqual(left(4)[0], undefined, "an estimate does not stand in for hours that were not given");
+});
+
 test("the tanks change what is said about a start time but not the weather, and neither changes the advice", () => {
   const plain = evidence();
   const dry = evidence((e) => { e.resources.water!.level!.value = 31; });

@@ -19,8 +19,8 @@ type Assessment = ReturnType<typeof assessDepartures>;
 type Sample = Assessment["samples"][number];
 
 /**
- * good: inside everything the crew asked for, with room to spare. catch: possible, but something speaks against it.
- * none: over a limit, so not an opportunity. unknown: something needed to judge it is missing, whatever else is known.
+ * Only about the crew's limits, never about how good the sailing would be. good: within them, with room to spare.
+ * catch: within them but close to one, which a reserve in a tank is as well. none: over a limit, so not an opportunity. unknown: something needed to judge it is missing, whatever else is known.
  */
 export type Level = "good" | "catch" | "none" | "unknown";
 /** What speaks against it in a few words, and with figures where these are not already beside it. */
@@ -38,6 +38,8 @@ export type PassageHour = {
   over: { limit: string; worst: number; text: string }[];
   /** Since the forecast before, when the two can be compared. */
   change: "opened" | "closed" | null;
+  /** Estimated from the wind on each leg. The rest is sailing. */
+  motoringMs: number;
   /** How far the worst of the weather stays from the limits, from 0 to 1. */
   room: number;
   sample: Sample;
@@ -107,7 +109,8 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
     compared ??= !comparison ? null : comparison.comparable ? { issuedAt: before!.issuedAt } : { problem: comparison.reason };
     const earlier = new Map(comparison?.comparable ? comparison.matches.map((match) => [match.departure, match.earlier]) : []);
     for (const sample of assessed.samples) {
-      const reserves = viewReserves(evidence, plan, sample.departure, sample.arrival, staleAfterMs);
+      const motoringMs = estimateMotoring(sample, plan);
+      const reserves = viewReserves(evidence, plan, sample.departure, sample.arrival, staleAfterMs, motoringMs / HOUR);
       const weather = judge(sample, plan.criteria);
       const tank = weather.level === "catch" || weather.level === "good" ? tanks(reserves) : { catches: [], missing: [] };
       const [catches, missing] = [[...weather.catches, ...tank.catches], [...weather.missing, ...tank.missing]];
@@ -115,7 +118,7 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
       // Only the weather is compared. Unknown then or now is no change.
       const was = then ? judge(then, plan.criteria).level : "unknown";
       const change = was === "unknown" || weather.level === "unknown" || (was === "none") === (weather.level === "none") ? null : was === "none" ? "opened" : "closed";
-      hours.push({ departure: sample.departure, arrival: sample.arrival, ...weather, level: weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good", catches, missing, change, sample, reserves });
+      hours.push({ departure: sample.departure, arrival: sample.arrival, ...weather, level: weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good", catches, missing, change, motoringMs, sample, reserves });
     }
   }
 
@@ -142,12 +145,23 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
   };
 }
 
-/** Limits end an opportunity. Preferences, and coming close to a limit, are a catch. */
+/**
+ * The time on motoring legs, and on sailing legs with less wind, or wind closer to the bow, than the crew likes to sail
+ * in. A rough estimate: it knows nothing about how the yacht sails.
+ */
+function estimateMotoring({ encounters }: Sample, { segments, criteria }: PassagePlan): number {
+  const motor = new Set(segments.filter(({ propulsion }) => propulsion === "motor").map(({ id }) => id));
+  return encounters
+    .filter(({ segmentId, windKn, windAngleDeg }) => motor.has(segmentId) || (windKn !== null && windKn < criteria.preferredWindMinKn) || (windAngleDeg !== null && windAngleDeg < criteria.preferredAngleMinDeg))
+    .reduce((sum, { from, until }) => sum + until - from, 0);
+}
+export const mostlyMotoring = ({ departure, arrival, motoringMs }: PassageHour): boolean => motoringMs * 2 >= arrival - departure;
+
+/** Limits end an opportunity, and coming close to one is a catch. The wind the crew prefers is no limit. */
 function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Criteria): Pick<PassageHour, "level" | "catches" | "missing" | "over" | "room"> {
-  const { windKn, gustKn, waveM } = knownMax;
+  const { gustKn, waveM } = knownMax;
   const periods = encounters.flatMap(({ periodS }) => (periodS === null ? [] : [periodS]));
   const periodS = periods.length ? Math.min(...periods) : null;
-  const winds = encounters.flatMap((met) => (met.windKn === null ? [] : [met.windKn]));
   const measures = [
     { limit: "Gust above limit", name: "gusts", value: gustKn, room: gustKn === null ? 0 : criteria.maxGustKn ? 1 - gustKn / criteria.maxGustKn : 0, text: `Gusts ${gustKn} kn, limit ${criteria.maxGustKn}`, worst: gustKn ?? 0 },
     { limit: "Wave height above limit", name: "waves", value: waveM, room: waveM === null ? 0 : criteria.maxWaveM ? 1 - waveM / criteria.maxWaveM : 0, text: `Waves ${waveM} m, limit ${criteria.maxWaveM}`, worst: waveM ?? 0 },
@@ -162,11 +176,6 @@ function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Crit
     return { level: "unknown", catches: [], missing, over, room };
   }
   const catches: Catch[] = [];
-  if (limits.includes("Wind outside preference")) {
-    const [low, high] = [Math.min(...winds), windKn ?? 0];
-    catches.push({ short: low < criteria.preferredWindMinKn ? "light wind" : "more wind than preferred", detail: `Wind ${low === high ? low : `${low}–${high}`} kn, preferred ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn}` });
-  }
-  if (limits.includes("Wind angle outside preference")) catches.push({ short: "wind from another angle than preferred", detail: `Wind not ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow` });
   // Rounding must not turn exactly a tenth into less than that.
   for (const measure of measures) if (measure.room <= CLOSE + 1e-9) catches.push({ short: `${measure.name} close to your limit`, detail: measure.text });
   return { level: catches.length ? "catch" : "good", catches, missing: [], over, room };
@@ -185,7 +194,7 @@ function tanks(reserves: PassageReserves | null): { catches: Catch[]; missing: s
 }
 
 /** What an hour comes to, in a way that can be compared. */
-export const summary = ({ level, catches, missing }: PassageHour): string => [level, ...catches.map(({ short }) => short), ...missing].join(", ");
+export const summary = (hour: PassageHour): string => [hour.level, ...hour.catches.map(({ short }) => short), ...hour.missing, ...(hour.level !== "none" && mostlyMotoring(hour) ? ["mostly motoring"] : [])].join(", ");
 
 export function splitHours(hours: readonly PassageHour[]): PassagePart[] {
   const parts: PassagePart[] = [];
@@ -193,7 +202,8 @@ export function splitHours(hours: readonly PassageHour[]): PassagePart[] {
     const last = parts.at(-1);
     if (last && summary(last.best) === summary(hour)) {
       last.until = hour.departure;
-      if (compare(hour, last.best) < 0) last.best = hour;
+      // Among hours that come to the same, the least motoring comes first.
+      if ((hour.motoringMs - last.best.motoringMs || compare(hour, last.best)) < 0) last.best = hour;
     } else parts.push({ from: hour.departure, until: hour.departure, best: hour });
   }
   return parts;
@@ -216,10 +226,10 @@ function findPeriods(hours: readonly PassageHour[]): (PassagePeriod | PassageWin
   });
 }
 
-/** Without a catch first, then the fewest, then furthest from the limits. The earliest when all that is equal. */
+/** Without a catch first, then the fewest, then not mostly motoring, then furthest from the limits. The earliest when all that is equal. */
 function compare(a: PassageHour, b: PassageHour): number {
   const room = b.room - a.room;
-  return a.catches.length - b.catches.length || (Math.abs(room) < 1e-9 ? 0 : room) || a.departure - b.departure;
+  return a.catches.length - b.catches.length || Number(mostlyMotoring(a)) - Number(mostlyMotoring(b)) || (Math.abs(room) < 1e-9 ? 0 : room) || a.departure - b.departure;
 }
 
 /** Mon 09:00–12:00, or with both days when they differ. One time when both are the same. */
@@ -246,4 +256,10 @@ export function writeOver(hours: readonly PassageHour[]): string[] {
   const worst = new Map<string, PassageHour["over"][number]>();
   for (const found of hours.flatMap(({ over }) => over)) if (found.worst > (worst.get(found.limit)?.worst ?? -Infinity)) worst.set(found.limit, found);
   return [...worst.values()].map(({ text }) => text);
+}
+
+/** 2 of 3 h motoring. Nothing for less than an hour. */
+export function writeMotoring({ departure, arrival, motoringMs }: PassageHour): string[] {
+  const [motoring, whole] = [motoringMs, arrival - departure].map((ms) => Math.round(ms / HOUR)) as [number, number];
+  return motoringMs < HOUR ? [] : [motoring === whole ? "motoring all the way" : `${motoring} of ${whole} h motoring`];
 }

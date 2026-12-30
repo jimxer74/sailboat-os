@@ -52,8 +52,11 @@ function arrive(tank: Tank, stock: string, reserve: number | null, { usual, high
   return { now: now.currentL, reserve, belowNow: now.atOrBelowReserve === true, usual: left(usual), higher: left(higher), problem: known ?? problem };
 }
 
-/** Null when the plan says nothing about supplies. */
-export function viewReserves({ now, resources }: Evidence, plan: PassagePlan, departure: number, arrival: number, staleAfterMs: number): PassageReserves | null {
+/**
+ * Null when the plan says nothing about supplies. The engine hours the crew gave are used, or the estimate from the wind
+ * when that is more. An estimate never stands in for hours that were not given.
+ */
+export function viewReserves({ now, resources }: Evidence, plan: PassagePlan, departure: number, arrival: number, staleAfterMs: number, motoringH = 0): PassageReserves | null {
   const { supplies } = plan;
   if (!supplies) return null;
   const waitH = (departure - now) / HOUR;
@@ -92,8 +95,9 @@ export function viewReserves({ now, resources }: Evidence, plan: PassagePlan, de
       if (!holds(inputs) || !holds(planned)) return unknown("Figures not valid until arrival");
       if (!use || use.engineHoursUsual === null) return unknown("Engine hours not given");
       if (use.engineOffLPerDay === null) return unknown("Other diesel use not given");
-      const usual = total(use.engineHoursUsual, inputs.engine?.usualLPerH);
-      const higher = total(use.engineHoursHigher, inputs.engine?.higherLPerH);
+      const atLeast = (hours: number | null) => (hours === null ? null : Math.max(hours, motoringH));
+      const usual = total(atLeast(use.engineHoursUsual), inputs.engine?.usualLPerH);
+      const higher = total(atLeast(use.engineHoursHigher), inputs.engine?.higherLPerH);
       return { usual, higher, problem: usual === null ? "Engine burn not known" : higher === null ? "Higher use not given" : null };
     };
     return arrive(fuelTank(inputs, now), "Fuel", inputs.reserveL, uses(), waitH + passageH);

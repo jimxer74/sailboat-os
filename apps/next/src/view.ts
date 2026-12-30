@@ -581,7 +581,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         wind.append(make("span", "Up to"), make("strong", `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`));
         if (knownMax.waveM !== null) waves.append(waveMark(knownMax.waveM));
         waves.append(make("span", "Waves ", "hidden-text"), make("strong", `${knownMax.waveM ?? "?"} m`));
-        facts.append(wind, waves);
+        const whole = best.arrival - best.departure;
+        // The two add up to the passage, also after rounding.
+        const sailing = best.motoringMs >= HOUR && whole - best.motoringMs >= HOUR ? `${Math.round(whole / HOUR) - Math.round(best.motoringMs / HOUR)} h` : duration(whole - best.motoringMs);
+        const way = make("span", "", "stock");
+        if (best.motoringMs < whole) way.append(make("span", "Sail"), make("strong", sailing));
+        if (best.motoringMs) way.append(make("span", "Motor"), make("strong", duration(best.motoringMs)));
+        facts.append(wind, waves, way);
         if (best.reserves) facts.append(stock("water", "Water", best.reserves.water), stock("fuel-icon", "Fuel", best.reserves.fuel));
         item.append(facts);
       }
@@ -606,9 +612,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const have = (arrival: Arrival) => `${arrival.now === null ? "Level not known" : `${litres(arrival.now)} now`}, reserve ${arrival.reserve === null ? "not given" : litres(arrival.reserve)}`;
     list("passage-notes", "li", [
       "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival, battery use and daylight are not checked, so green does not mean safe.",
-      "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Green is within everything you asked for. Amber is possible with a catch: within a tenth of a limit, outside the wind you prefer, or water or fuel that may be short. Where nothing is shown, a limit is broken. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
-      "Best is the start time that stays furthest from your limits. The line above names the window without a catch, when there is one.",
-      `Your criteria (${criteria.revision}): wind ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn} kn, ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow, gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
+      "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Green is within your limits. Amber is within a tenth of one, or water or fuel may fall to your reserve. The colour says nothing about how good the sailing would be. Where nothing is shown, a limit is broken. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
+      "Best is a start time in the green, with as little motoring as possible, that stays furthest from your limits.",
+      `Motoring is a rough estimate: legs planned under engine, and wherever the wind is below ${criteria.preferredWindMinKn} kn or closer than ${criteria.preferredAngleMinDeg}° to the bow. Fuel counts the engine hours you gave, or this estimate when it is more.`,
+      `Your limits (${criteria.revision}): gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
       `Assumed (route ${routeRevision}, ${assumptionsRevision}): ${segments.map((leg) => `${leg.id} ${leg.durationMinutes} min ${leg.propulsion === "sail" ? "sailing" : "motoring"} ${leg.headingDeg === null ? "on an unknown heading" : `on ${leg.headingDeg}°`} at ${leg.assumedSpeedKn ?? "unknown"} kn`).join(", ")}.`,
       view.vintage
         ? `Forecast: ${view.vintage.model}, ${view.vintage.source}, issued ${at(view.vintage.issuedAt)}, received ${at(view.vintage.receivedAt)}, valid until ${at(view.vintage.expiresAt)}.`
@@ -646,7 +653,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           line.dataset.first = String(index === 0);
           const angle = (deg: number | null) => (deg === null ? "?" : `${Math.round(deg)}°`);
           const wind = make("td", `${strength({ speedKn: met.windKn, gustKn: met.gustKn })} at ${angle(met.windAngleDeg)}`);
-          wind.dataset.outside = String(met.limits.some((limit) => /^(Wind|Gust)/.test(limit)));
+          wind.dataset.outside = String(met.limits.includes("Gust above limit"));
           const waves = make("td", `${met.waveM ?? "?"} m, ${met.periodS ?? "?"} s at ${angle(met.waveAngleDeg)}`);
           waves.dataset.outside = String(met.limits.some((limit) => /wave/i.test(limit)));
           line.append(make("td", span(met.from, met.until, when)), make("td", met.segmentId), wind, waves);
