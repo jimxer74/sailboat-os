@@ -1,4 +1,5 @@
 import { assess, resourceRules, RULES, type Assessment } from "./assess.js";
+import { mountArrange } from "./arrange.js";
 import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
@@ -46,6 +47,8 @@ const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", 
 
 export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void): void {
   const { get, make, list } = helpers(doc);
+
+  const showArrangement = mountArrange(doc);
 
   /** A row of buttons, one of them chosen. The buttons are kept while their labels stay the same, so focus is not lost. */
   const choices = (id: string, entries: { value: string; label: string }[], selected: string) => {
@@ -120,6 +123,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderAnchor(evidence);
     renderResources(evidence);
     renderWeather(evidence, result);
+    showArrangement(evidence.physicalContext.value);
     publish();
   }
 

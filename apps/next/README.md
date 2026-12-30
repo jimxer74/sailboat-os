@@ -44,6 +44,15 @@ The anchor alarm is the model for every component with a picture. Build new ones
 
 Each part of the front page that can stand alone has a lasting name in `data-component`: `weather`, `anchor-alarm`, `energy` and `water`. It works wherever it is placed on the page.
 
+### Arranging the page
+
+The panels icon beside the place name starts arranging. Each part gets a strip to drag it by, and buttons that do the same one step at a time. From 64rem wide there can be two columns. Narrower screens show the second column under the first, and up and down run through both.
+
+- **Only the crew moves things.** Time, warnings and alerts never do. Restore default brings back the recommended order.
+- **Only the place changes.** The same page element moves, so an open pane, a what-if, the anchor alarm and the run are untouched.
+- **The header, the main message and "Not known" cannot be moved.** Parts cannot be hidden.
+- **Each context has its own layout.** Damaged or old saved layouts are repaired. A new part, added to `COMPONENTS` in `src/layout.ts`, appears after the one it follows by default.
+
 ## How it works
 
 | File | Job |
@@ -60,7 +69,9 @@ Each part of the front page that can stand alone has a lasting name in `data-com
 | `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
 | `src/scene.ts` | Draws the anchorage from above: land, waves outside the bay, wind with gusts, and the boat. An experiment. |
 | `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
-| `src/preferences.ts` | Remembers the header choice, and whether energy is shown as Trend or Now and in kWh or percent. Nothing else is stored. |
+| `src/layout.ts` | The order of the parts in each context: moving, repairing and the default. The idea follows v0.1's `packages/layout`, but that one places widgets in rows, so none of its code is used. |
+| `src/arrange.ts` | The arrange mode on the page: strips, buttons and dragging. |
+| `src/preferences.ts` | Remembers the header choice, the layouts, and whether energy is shown as Trend or Now and in kWh or percent. Nothing else is stored. |
 | `src/run.ts` | Step, reset and replay. The same scenario and reports always give the same run. |
 | `src/view.ts` | The app's page. It owns the run. |
 | `src/controls.ts` | The simulation controls' page, `controls.html`. It sends commands and shows the state the app sends back. |
@@ -104,5 +115,6 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
 - Waves are shown but not judged, and shelter from waves is not worked out.
+- Parts cannot be resized or hidden yet. Only the at-anchor page has more than one part, so only that one can be arranged.
 - A run is not saved. Reloading the page starts again.
 - Near a review limit, the message can change between steps, because each step is judged on its own.
