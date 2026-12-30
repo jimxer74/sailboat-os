@@ -5,12 +5,12 @@ export const COMPONENTS = ["weather", "anchor-alarm", "energy", "water", "fuel"]
 export type ComponentId = (typeof COMPONENTS)[number];
 /** Two columns, read top to bottom. A narrow screen shows the second under the first. */
 export type Arrangement = readonly [readonly ComponentId[], readonly ComponentId[]];
-/** One arrangement for each page. A page without one uses the default. Stay is kept under at-anchor, also at a marina. */
+/** One arrangement for each page. A page without one uses the default. Kept under the names of before: at-anchor is Stay, departure is Plan and underway is Sail. */
 export type Layouts = Partial<Record<PhysicalContext, Arrangement>>;
 export type Direction = "up" | "down" | "left" | "right";
 
 export const DEFAULT: Arrangement = [COMPONENTS, []];
-const CONTEXTS: readonly PhysicalContext[] = ["at-anchor", "departure", "underway", "approach", "unknown"];
+const CONTEXTS: readonly PhysicalContext[] = ["at-anchor", "departure", "underway"];
 
 export const isDefault = (arrangement: Arrangement): boolean => arrangement[1].length === 0 && arrangement[0].join() === COMPONENTS.join();
 

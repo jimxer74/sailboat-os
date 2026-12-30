@@ -1,4 +1,4 @@
-import { assess, isStationary, resourceRules, shoreUnknown, RULES, type Assessment } from "./assess.js";
+import { assess, hasLeft, isStationary, resourceRules, shoreUnknown, RULES, type Assessment } from "./assess.js";
 import { mountArrange } from "./arrange.js";
 import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
@@ -18,10 +18,11 @@ import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type PassageHour, type PassagePart, type PassageView } from "./passage.js";
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
+import { inOrder, lookAt, stepFrom, suggestPair, type Option, type Pair } from "./comparison.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
-import { atEnd, evidenceOf, heldOf, report, rewind, startRun, step, type Run } from "./run.js";
+import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
 import { parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
 
 const HOUR = 3_600_000;
@@ -39,15 +40,11 @@ const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
   "no-position": { text: "No position", status: "warning" },
   "not-set": { text: "Off", status: "idle" },
 };
-/** What is not covered yet in each context. */
-const NOTES: Record<PhysicalContext, string> = {
-  "at-anchor": "",
-  moored: "",
-  departure: "",
-  underway: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
-  approach: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
-  unknown: "",
-};
+/** What the crew looks at. It says nothing about the yacht: only a report does. */
+type Page = "stay" | "plan" | "sail";
+/** The names the layouts have been saved under. */
+const LAYOUT_OF: Record<Page, PhysicalContext> = { stay: "at-anchor", plan: "departure", sail: "underway" };
+const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The simulated yacht does not move, so the weather is for this position only.";
 /** Contexts in which the yacht is still at the scenario's place. */
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
@@ -56,7 +53,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
-  const contextButtons = ["contexts", "hold"].flatMap((id) => [...get(id).querySelectorAll<HTMLElement>("button")]);
+  const [pageButtons, holdButtons] = ["pages", "hold"].map((id) => [...get(id).querySelectorAll<HTMLElement>("button")]) as [HTMLElement[], HTMLElement[]];
 
   /** A row of buttons, one of them chosen. The buttons are kept while their labels stay the same, so focus is not lost. */
   const choices = (id: string, entries: { value: string; label: string }[], selected: string) => {
@@ -100,8 +97,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let whatIf: WhatIf = NO_CHANGE;
   let dayShown = 0;
   let modelShown: string | null = null;
-  /** The suggestion is closed until the crew opens it, and remembers what they last saw in it. */
-  let suggestionOpen = false;
+  let page: Page = "stay";
+  /** The two start times beside each other on Plan, and the one put there last. */
+  let pair: Pair | null = null;
+  let pairLatest: number | null = null;
+  /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
   let passageAt: number | null = null;
@@ -141,17 +141,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       get(id).hidden = result.level === "notice";
       if (get(id).textContent !== short) get(id).textContent = short;
     }
-    list("details", "p", result.details);
+    // Plan leaves the alarm's panel out, so an alert says where it is.
+    const elsewhere = page === "plan" && evidence.anchor && viewAnchor(evidence, RULES.readingStaleMs).state === "outside";
+    list("details", "p", elsewhere ? [...result.details, "The controls of the anchor alarm are under Stay."] : result.details);
     list("limits", "li", result.limits);
     get("unknowns").hidden = result.limits.length === 0;
-    const note = NOTES[evidence.physicalContext.value];
-    list("standing", "li", note ? [...result.remarks, note] : result.remarks);
+    list("standing", "li", page === "sail" ? [...result.remarks, SAIL_NOTE] : result.remarks);
     renderAhead(evidence, result);
     renderAnchor(evidence);
     renderPassage(evidence);
     renderResources(evidence);
     renderWeather(evidence, result);
-    showArrangement(evidence.physicalContext.value === "moored" ? "at-anchor" : evidence.physicalContext.value);
+    showArrangement(LAYOUT_OF[page]);
     publish();
   }
 
@@ -161,11 +162,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("place").textContent = AT_PLACE.includes(context) ? run.scenario.placeName : "Place not reported";
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
-    const staying = isStationary(context);
-    for (const button of contextButtons) button.setAttribute("aria-pressed", String(button.dataset.context === "stay" ? staying : button.dataset.context === context));
-    // How she is held is a fact about the yacht, said once on arrival. It is not a page of its own.
-    get("hold").hidden = !staying;
-    get("stay-icon").setAttribute("href", `#context-${heldOf(run)}`);
+    for (const button of pageButtons) button.setAttribute("aria-pressed", String(button.dataset.page === page));
+    // How she is held is a fact about the yacht, and is reported here. Neither is pressed when it is not known, or not so.
+    for (const button of holdButtons) button.setAttribute("aria-pressed", String(button.dataset.context === context));
+    get("hold").hidden = page !== "stay";
+    get("stay-icon").setAttribute("href", context === "moored" ? "#context-moored" : "#context-at-anchor");
+    get("sail-state").hidden = page !== "sail";
+    get("sail-state").textContent = context === "underway" ? "The yacht is reported under way." : context === "approach" ? "The yacht is reported on her approach." : "No passage is active.";
   }
 
   /** Settings that still need the skipper are counted on the gear in the header, and marked in their own row. */
@@ -242,12 +245,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    // Departure is about the passage, so the weather for this place is left out. Its warnings still show at the top.
-    doc.querySelector<HTMLElement>('[data-component="weather"]')!.hidden = evidence.physicalContext.value === "departure";
-    // Departure is only about the passage, so the panel is left out there. The alarm goes on, and its alert still shows.
-    // Elsewhere it is there while the alarm is on or paused, also at a marina, and always at anchor.
+    // Plan is only about the passage, so the weather here and the panel are left out. Their warnings still show at the top.
+    doc.querySelector<HTMLElement>('[data-component="weather"]')!.hidden = page === "plan";
+    // An alarm that is on or paused is in sight on the other pages. One that is off is too, unless no anchor is down.
     const context = evidence.physicalContext.value;
-    get("anchor").hidden = context === "departure" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
+    const unneeded = page === "sail" || context === "moored" || hasLeft(context);
+    get("anchor").hidden = page === "plan" || (unneeded && (!evidence.anchor || evidence.anchor.state === "off"));
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.
@@ -317,7 +320,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
 
   function renderResources(evidence: Evidence): void {
     const lyingStill = isStationary(evidence.physicalContext.value);
-    get("energy").hidden = get("water-tank").hidden = get("fuel").hidden = !lyingStill;
+    get("energy").hidden = get("water-tank").hidden = get("fuel").hidden = page !== "stay" || !lyingStill;
     if (!lyingStill) return;
     const rules = resourceRules(evidence);
     const { mode, unit } = energyDisplay;
@@ -502,6 +505,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     part.append(picture(symbol, "action"), make("span", `${name} `, "hidden-text"), make("strong", amount), make("span", note));
     return part;
   };
+  /** The two add up to the passage, also after rounding. Null when there is none of it. */
+  const sailAndMotor = ({ departure, arrival, motoringMs }: PassageHour) => {
+    const whole = arrival - departure;
+    const sailing = motoringMs >= HOUR && whole - motoringMs >= HOUR ? `${Math.round(whole / HOUR) - Math.round(motoringMs / HOUR)} h` : duration(whole - motoringMs);
+    return { sailing: motoringMs < whole ? sailing : null, motoring: motoringMs ? duration(motoringMs) : null };
+  };
   /** Wind, waves, sailing and motoring, and what is left on arrival, for one start time. */
   const factsOf = (best: PassageHour): HTMLElement => {
     const facts = make("div", "", "stocks");
@@ -510,12 +519,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     wind.append(make("span", "Up to"), make("strong", `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`));
     if (knownMax.waveM !== null) waves.append(waveMark(knownMax.waveM));
     waves.append(make("span", "Waves ", "hidden-text"), make("strong", `${knownMax.waveM ?? "?"} m`));
-    const whole = best.arrival - best.departure;
-    // The two add up to the passage, also after rounding.
-    const sailing = best.motoringMs >= HOUR && whole - best.motoringMs >= HOUR ? `${Math.round(whole / HOUR) - Math.round(best.motoringMs / HOUR)} h` : duration(whole - best.motoringMs);
+    const { sailing, motoring } = sailAndMotor(best);
     const way = make("span", "", "stock");
-    if (best.motoringMs < whole) way.append(make("span", "Sail"), make("strong", sailing));
-    if (best.motoringMs) way.append(make("span", "Motor"), make("strong", duration(best.motoringMs)));
+    if (sailing) way.append(make("span", "Sail"), make("strong", sailing));
+    if (motoring) way.append(make("span", "Motor"), make("strong", motoring));
     facts.append(wind, waves, way);
     if (best.reserves) facts.append(stock("water", "Water", best.reserves.water), stock("fuel-icon", "Fuel", best.reserves.fuel));
     return facts;
@@ -526,12 +533,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     render();
   }
 
-  /** The start time the crew chose, and what is left to settle. It is shown only in Departure and changes nothing else. */
-  function renderDeparture(evidence: Evidence, view: PassageView | null, { choice, hour, status, reasons, canKeep, earlier, later, toSettle }: DepartureView, when: (time: number) => string): void {
-    get("departure").hidden = evidence.physicalContext.value !== "departure";
-    get("departure-status").textContent = { none: "None chosen", tentative: "Tentative", review: "Needs review", unknown: "Needs review" }[status];
+  /** The start time the crew chose, and what is left to settle. It is there only once a time is chosen, and changes nothing else. */
+  function renderDeparture({ choice, hour, status, reasons, canKeep, earlier, later, toSettle }: DepartureView, when: (time: number) => string): void {
+    get("departure").hidden = !choice;
+    get("departure-status").textContent = { none: "", tentative: "Tentative", review: "Needs review", unknown: "Needs review" }[status];
     get("departure-status").dataset.status = status === "review" ? "warning" : "idle";
-    get("departure-toggle").hidden = get("departure-info-toggle").hidden = !choice;
     if (!choice) for (const [panel, toggle] of [["departure-panel", "departure-toggle"], ["departure-info", "departure-info-toggle"]] as const) { get(panel).hidden = true; get(toggle).setAttribute("aria-expanded", "false"); }
     const item = make("div", "", "departure-time");
     item.dataset.level = hour?.level ?? "unknown";
@@ -543,13 +549,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const why = hour?.catches.flatMap(({ detail }) => detail ?? []) ?? [];
       if (why.length) item.append(make("p", why.join(". "), "catch"));
       if (hour && hour.level !== "none" && !hour.sample.unknown.length) item.append(factsOf(hour));
-    } else item.append(make("p", view ? "Choose a time in the passage idea." : "There is no passage idea."));
+    }
     get("departure-time").replaceChildren(item);
     list("departure-reasons", "li", reasons);
     get("departure-keep").hidden = !canKeep;
     if (choice) get("departure-keep").textContent = `Keep ${when(choice.departure)}`;
     get("departure-open").hidden = !hour || hour.level === "none";
-    list("departure-items", "li", hour ? [...toSettle, `Daylight on arrival ${when(hour.arrival)}`, "Route, land and depth", "Traffic", "Crew and equipment", "Battery use on the passage"] : []);
+    const items = hour ? [...toSettle, `Daylight on arrival ${when(hour.arrival)}`, "Route, land and depth", "Traffic", "Crew and equipment", "Battery use on the passage"] : [];
+    list("departure-items", "li", items);
+    get("departure-open-title").textContent = `Still to settle: ${items.length}`;
     get("departure-chosen").textContent = choice ? when(choice.departure) : "";
     get<HTMLButtonElement>("departure-earlier").disabled = !earlier;
     get<HTMLButtonElement>("departure-later").disabled = !later;
@@ -562,11 +570,98 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : []);
   }
 
+  /** What two start times come to, row by row. Every figure comes from the passage idea, and what is not known has none. */
+  function renderComparison(evidence: Evidence, view: PassageView, choice: DepartureView["choice"], when: (time: number) => string): void {
+    if (!pair) pair = suggestPair(view);
+    get("compare").hidden = !pair;
+    if (!pair) return;
+    const [first, second] = pair;
+    const options = [first, second].map((time) => (time === null ? null : lookAt(view, time, evidence.now)));
+    type Cell = { text: string; note?: string; concern?: boolean; level?: string };
+    const known = (option: Option | null, of: (hour: PassageHour) => Cell | string | null): Cell => {
+      const value = option?.hour && of(option.hour);
+      return typeof value === "string" ? { text: value } : value ?? { text: option ? "--" : "" };
+    };
+    /** Weather only when all of it is known. A limit that is known to be broken is said in the first row all the same. */
+    const weather = (option: Option | null, of: (hour: PassageHour) => string | null) => known(option, (hour) => (hour.sample.unknown.length ? null : of(hour)));
+    const left = (name: "water" | "fuel") => (hour: PassageHour): Cell | null => {
+      if (!hour.reserves) return null;
+      const { amount, note, concern } = writeArrival(hour.reserves[name]);
+      return { text: amount, note, concern };
+    };
+    /** A tank that may be short is said in its own row. */
+    const limits = (option: Option | null): Cell => {
+      if (!option) return { text: "" };
+      if (!option.hour) return { text: "Not known", note: option.problem!, level: "unknown" };
+      const { level, catches, missing, over } = option.hour;
+      const gaps = over.length && option.hour.sample.unknown.length ? ["Part of the forecast is missing"] : [];
+      return { text: { good: "Within", catch: "Close", none: "Over", unknown: "Not known" }[level], note: [...over.map(({ text }) => text), ...catches.flatMap(({ detail }) => detail ?? []), ...missing, ...gaps].join(". "), level };
+    };
+    const rows: [string, (option: Option | null) => Cell][] = [
+      ["Limits", limits],
+      ["Wait", (option) => ({ text: !option ? "" : option.departure < evidence.now ? "--" : duration(option.departure - evidence.now) })],
+      ["Arrive", (option) => known(option, ({ arrival }) => when(arrival))],
+      ["Passage", (option) => known(option, ({ departure, arrival }) => duration(arrival - departure))],
+      ["Sail", (option) => weather(option, (hour) => sailAndMotor(hour).sailing ?? "0 h")],
+      ["Motor", (option) => weather(option, (hour) => sailAndMotor(hour).motoring ?? "0 h")],
+      ["Wind", (option) => weather(option, ({ sample: { knownMax } }) => `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`)],
+      ["Waves", (option) => weather(option, ({ sample: { knownMax } }) => `${knownMax.waveM ?? "?"} m`)],
+      ["Water left", (option) => known(option, left("water"))],
+      ["Fuel left", (option) => known(option, left("fuel"))],
+      ...(options.some((option) => option?.hour?.change) ? [["Forecast", (option) => known(option, ({ change }) => (change === "closed" ? "No longer possible" : change === "opened" ? "Now possible" : "No change"))] as [string, (option: Option | null) => Cell]] : []),
+    ];
+    get("compare-rows").replaceChildren(
+      ...rows.map(([name, of]) => {
+        const cells = options.map(of);
+        const line = make("tr");
+        const title = make("th", name);
+        title.setAttribute("scope", "row");
+        line.dataset.same = String(second !== null && name !== "Limits" && cells[0]!.text === cells[1]!.text && cells[0]!.note === cells[1]!.note);
+        line.append(title, ...cells.map(({ text, note, concern, level }) => {
+          const cell = make("td");
+          const inner = level ? make("span", text, "within") : null;
+          if (inner) inner.dataset.level = level!;
+          const words = note ? make("small", note) : null;
+          if (words) words.dataset.concern = String(concern ?? false);
+          if (inner) { if (words) inner.append(words); cell.append(inner); } else { cell.append(text); if (words) cell.append(words); }
+          return cell;
+        }));
+        return line;
+      }),
+    );
+    options.forEach((option, side) => {
+      const [earlier, later, button] = ["earlier", "later", "choose"].map((name) => get<HTMLButtonElement>(`compare-${name}-${side}`)) as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+      const time = option ? when(option.departure) : "";
+      get(`compare-when-${side}`).textContent = time;
+      const other = pair![1 - side as 0 | 1];
+      earlier.hidden = later.hidden = button.hidden = !option;
+      if (!option) return;
+      earlier.disabled = stepFrom(view, option.departure, -1, other) === null;
+      later.disabled = stepFrom(view, option.departure, 1, other) === null;
+      earlier.setAttribute("aria-label", `Earlier than ${time}`);
+      later.setAttribute("aria-label", `Later than ${time}`);
+      const picked = choice?.departure === option.departure;
+      const possible = option.hour?.level === "good" || option.hour?.level === "catch";
+      button.disabled = !picked && !possible;
+      button.textContent = picked ? "Chosen" : "Choose";
+      button.setAttribute("aria-pressed", String(picked));
+      button.setAttribute("aria-label", picked ? `Chosen, leaving ${time}. Press to clear` : `Choose to prepare for leaving ${time}`);
+    });
+  }
+
   function renderPassage(evidence: Evidence): void {
     const goal = goalAt(goals.list, evidence.now);
     const view = viewPassage(evidence, goal, resourceRules(evidence).staleAfterMs);
     const departure = viewDeparture(evidence, view);
-    if (!view) get("suggestion").hidden = true;
+    const planning = page === "plan";
+    get("planning").hidden = !planning;
+    get("no-passage").hidden = view !== null;
+    get("passage").hidden = !view;
+    if (!view) {
+      const context = evidence.physicalContext.value;
+      get("suggestion").hidden = get("compare").hidden = get("departure").hidden = true;
+      get("no-passage").textContent = !evidence.passage?.plans.length ? "There is no passage idea yet. Some of the simulated scenarios have one." : context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to work out the passage idea." : "The yacht is reported under way. A passage idea is worked out only from where she lies.";
+    }
     // The only thing to manage is the link to an active goal.
     get("passage-toggle").hidden = goal?.revision.status !== "active";
     if (!view || get("passage-toggle").hidden) {
@@ -576,18 +671,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     // The same weekday can come twice on a longer timeline.
     const when = view && view.days.length > 7 ? (time: number) => dated(time, evidence.utcOffsetMinutes) : at;
-    renderDeparture(evidence, view, departure, when);
     if (!view) return;
+    renderDeparture(departure, when);
+    if (planning) renderComparison(evidence, view, departure.choice, when);
+    get("passage-title").textContent = view.name;
     get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
     get("passage-link").setAttribute("aria-pressed", String(view.goal !== null));
     get("passage-name").textContent = view.goal ?? "";
     get("passage-name").hidden = view.goal === null;
     get("passage-basis").textContent = view.vintage ? `${view.vintage.model}, issued ${at(view.vintage.issuedAt)}` : view.mismatch ? "The last forecast is for another route" : "";
-    const suggestion = suggestPassage(view, when, suggestionSeen, suggestionOpen, departure.choice && evidence.physicalContext.value !== "departure" ? { departure: departure.choice.departure, review: departure.status !== "tentative" } : null);
-    if (suggestionOpen && suggestion) suggestionSeen = suggestion.seen;
-    get("suggestion").hidden = !suggestion;
-    get("passage").hidden = !suggestionOpen;
-    get("suggestion-toggle").setAttribute("aria-expanded", String(suggestionOpen));
+    const suggestion = suggestPassage(view, when, suggestionSeen, planning, departure.choice ? { departure: departure.choice.departure, review: departure.status !== "tentative" } : null);
+    if (planning && suggestion) suggestionSeen = suggestion.seen;
+    get("suggestion").hidden = page !== "stay" || !suggestion;
     get("suggestion-text").textContent = suggestion?.text ?? "";
     get("suggestion-mark").textContent = suggestion?.mark ?? "";
     get("suggestion-mark").hidden = !suggestion?.mark;
@@ -648,23 +743,28 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       if (kind !== "none" && best && !best.sample.unknown.length) item.append(factsOf(best));
       return item;
     };
-    // Each part of a window is described, in the order it has on the line, and can be chosen to prepare for.
+    // Each part of a window is described, in the order it has on the line, and its best start can be compared.
     const choosers = () => [...get("passage-chosen").querySelectorAll<HTMLElement>("button")];
     const chooser = choosers().findIndex((button) => button === doc.activeElement);
-    const choosable = (item: HTMLElement, { from, until, best }: PassagePart) => {
-      const picked = departure.choice && departure.choice.departure >= from && departure.choice.departure <= until ? departure.choice.departure : null;
-      const button = make("button", picked === null ? `Choose ${when(best.departure).slice(-5)}` : `Chosen ${when(picked).slice(-5)}`, "choose");
+    const comparable = (item: HTMLElement, { best }: PassagePart) => {
+      const button = make("button", `Compare ${when(best.departure).slice(-5)}`, "choose");
       button.setAttribute("type", "button");
-      button.setAttribute("aria-pressed", String(picked !== null));
-      button.setAttribute("aria-label", picked === null ? `Choose to prepare for leaving ${when(best.departure)}` : `Chosen, leaving ${when(picked)}. Press to clear`);
-      button.addEventListener("click", () => prepareFor(evidence, view, picked === null ? best : null));
+      button.setAttribute("aria-pressed", String(pair?.includes(best.departure) ?? false));
+      button.setAttribute("aria-label", `Compare leaving ${when(best.departure)}`);
+      button.addEventListener("click", () => {
+        if (!pair || pair.includes(best.departure)) return;
+        // The one put there last stays, and the other one makes room.
+        pair = inOrder(best.departure, pairLatest !== null && pair.includes(pairLatest) ? pairLatest : pair[0]);
+        pairLatest = best.departure;
+        render();
+      });
       item.append(button);
       return item;
     };
     get("passage-chosen").replaceChildren(
       ...(!chosen ? []
         : chosen.kind === "none" ? [describe("none", chosen.from, chosen.until, writeOver(chosen.hours), null)]
-        : chosen.kind === "window" ? splitHours(chosen.hours).map((part) => choosable(describe("window", part.from, part.until, part.best.catches.flatMap(({ detail }) => detail ?? []), part.best), part))
+        : chosen.kind === "window" ? splitHours(chosen.hours).map((part) => comparable(describe("window", part.from, part.until, part.best.catches.flatMap(({ detail }) => detail ?? []), part.best), part))
         : splitHours(chosen.hours).map(({ from, until, best }) => describe("unknown", from, until, view.vintage ? [...best.catches.flatMap(({ detail }) => detail ?? []), ...best.missing] : [view.problem!], best))),
     );
     if (chooser >= 0) choosers()[chooser]?.focus();
@@ -682,6 +782,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     list("passage-notes", "li", [
       "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival, battery use and daylight are not checked, so green does not mean safe.",
       "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Green is within your limits. Amber is within a tenth of one, or water or fuel may fall to your reserve. The colour says nothing about how good the sailing would be. Where nothing is shown, a limit is broken. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
+      "Compare puts two start times beside each other, with the wait before each. It chooses nothing. Choose says which one you prepare for.",
       "Best is a start time in the green, with as little motoring as possible, that stays furthest from your limits.",
       `Motoring is a rough estimate: legs planned under engine, and wherever the wind is below ${criteria.preferredWindMinKn} kn or closer than ${criteria.preferredAngleMinDeg}° to the bow. Fuel counts the engine hours you gave, or this estimate when it is more.`,
       `Your limits (${criteria.revision}): gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
@@ -1108,7 +1209,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("goal-toggle").setAttribute("aria-expanded", "false");
     notice = null;
     whatIf = NO_CHANGE;
-    suggestionOpen = false;
+    pair = pairLatest = null;
     suggestionSeen = null;
     passageAt = null;
   };
@@ -1122,6 +1223,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     load(scenarios.length - 1);
     notice = { title: `Imported "${result.scenario.title}".`, lines: [] };
   }
+  /** The only way that what is known about the yacht changes. Pages never call it. */
+  function reportYacht(value: PhysicalContext): void {
+    if (evidenceOf(run).physicalContext.value !== value) run = report(run, { kind: "physical-context", value });
+  }
+  /** Looking at another page. It reports nothing and changes nothing in the run. */
+  function showPage(next: Page): void {
+    if (page === next) return;
+    page = next;
+    render();
+    doc.defaultView?.scrollTo?.(0, 0);
+  }
   /** What the simulation controls ask for. Every command is answered with the new state. */
   function obey(command: Command): void {
     if (command.kind === "step") {
@@ -1134,6 +1246,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     else if (command.kind === "reset") load(current);
     else if (command.kind === "replay") {
       const stopAt = run.furthest;
+      // What was looked at later is not known yet at the start.
+      suggestionSeen = passageAt = pair = pairLatest = null;
       run = rewind(run);
       play(() => run.now >= stopAt);
     } else if (command.kind === "scenario") load(command.index);
@@ -1141,14 +1255,21 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const { value } = command;
       const intention: Intention = value.startsWith("leave:") ? { kind: "leave", at: Number(value.slice(6)) } : { kind: value === "stay" ? "stay" : "unknown" };
       run = report(run, { kind: "intention", value: intention });
-    } else if (command.kind === "style") cardStyle = command.value;
+    } else if (command.kind === "context") reportYacht(command.value);
+    else if (command.kind === "style") cardStyle = command.value;
     else if (command.kind === "import") importScenario(command.text);
     render();
   }
   link.listen(obey);
   get("open-controls").addEventListener("click", openControls);
 
-  for (const button of contextButtons) {
+  for (const button of holdButtons) {
+    button.addEventListener("click", () => {
+      reportYacht(button.dataset.context as PhysicalContext);
+      render();
+    });
+  }
+  for (const button of pageButtons) {
     button.addEventListener("click", () => {
       // The menu is also there on the hourly page and in the settings, where it leads back to the front page.
       if (!get("settings").hidden) {
@@ -1156,12 +1277,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         button.focus();
       }
       if (!get("weather").hidden) closeWeather();
-      const now = evidenceOf(run).physicalContext.value;
-      const stay = button.dataset.context === "stay";
-      const context = stay ? heldOf(run) : (button.dataset.context as PhysicalContext);
-      if (now === context || (stay && isStationary(now))) return;
-      run = report(run, { kind: "physical-context", value: context, ...(!isStationary(context) && { held: heldOf(run) }) });
-      render();
+      showPage(button.dataset.page as Page);
     });
   }
   get("open-settings").addEventListener("click", () => showSettings(get("settings").hidden));
@@ -1219,16 +1335,36 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("energy-toggle", "energy-panel");
   opens("water-toggle", "water-panel");
   get("suggestion-toggle").addEventListener("click", () => {
-    suggestionOpen = !suggestionOpen;
-    render();
-    // Something that no longer fits goes away once it has been seen.
-    if (get("suggestion").hidden) get("headline").focus();
+    showPage("plan");
+    get("passage-title").focus({ preventScroll: true });
   });
   opens("departure-info-toggle", "departure-info");
   opens("departure-toggle", "departure-panel");
-  const decide = (pick: (view: DepartureView) => PassageHour | null) => () => {
+  const viewNow = () => {
     const evidence = evidenceOf(run);
-    const view = viewPassage(evidence, goalAt(goals.list, evidence.now), resourceRules(evidence).staleAfterMs);
+    return { evidence, view: viewPassage(evidence, goalAt(goals.list, evidence.now), resourceRules(evidence).staleAfterMs) };
+  };
+  for (const side of [0, 1] as const) {
+    for (const [name, by] of [["earlier", -1], ["later", 1]] as const)
+      get(`compare-${name}-${side}`).addEventListener("click", () => {
+        const { view } = viewNow();
+        const [time, other] = [pair?.[side] ?? null, pair?.[1 - side as 0 | 1] ?? null];
+        const next = view && time !== null ? stepFrom(view, time, by, other) : null;
+        if (next === null) return;
+        // The columns stay where they are while a time is moved, so the button under the finger does too.
+        pair = side === 0 ? [next, other] : [other!, next];
+        pairLatest = next;
+        render();
+      });
+    get(`compare-choose-${side}`).addEventListener("click", () => {
+      const { evidence, view } = viewNow();
+      const time = pair?.[side] ?? null;
+      if (!view || time === null) return;
+      prepareFor(evidence, view, evidence.passage?.chosen?.departure === time ? null : lookAt(view, time, evidence.now).hour);
+    });
+  }
+  const decide = (pick: (view: DepartureView) => PassageHour | null) => () => {
+    const { evidence, view } = viewNow();
     if (view) prepareFor(evidence, view, pick(viewDeparture(evidence, view)));
   };
   get("departure-earlier").addEventListener("click", decide(({ earlier }) => earlier));

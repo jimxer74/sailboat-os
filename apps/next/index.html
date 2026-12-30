@@ -44,7 +44,7 @@
       <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
       <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
       <symbol id="context-underway" viewBox="0 0 24 24"><path d="M12 3v13M12 4c4 3 6 7 6.5 10H12M10 7c-2 2-4 5-4.5 7H10M3 17h18l-3 4H6z" /></symbol>
-      <symbol id="context-approach" viewBox="0 0 24 24"><path d="M21 3v18M4 12h12M11 7l5 5-5 5" /></symbol>
+
     </svg>
     <header class="top">
       <div class="readings">
@@ -70,32 +70,12 @@
           <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
           <div id="details"></div>
         </section>
-        <section id="departure" aria-labelledby="departure-title" hidden>
-          <div class="component">
-            <div class="component-picture resource">
-              <div id="departure-time"></div>
-              <ul id="departure-reasons"></ul>
-              <button type="button" id="departure-keep" class="choose" hidden></button>
-              <div id="departure-open"><h3 id="departure-open-title">Still to settle</h3><ul id="departure-items" aria-labelledby="departure-open-title"></ul></div>
-            </div>
-            <div class="component-head"><h2 id="departure-title">Departure</h2><p id="departure-status" class="status"></p></div>
-            <button type="button" id="departure-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="departure-info" aria-label="Information about the departure" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
-            <button type="button" id="departure-toggle" class="icon-button" aria-expanded="false" aria-controls="departure-panel" aria-label="Manage the departure time" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
-            <div id="departure-panel" class="pane" role="group" aria-label="Manage the departure time" hidden>
-              <p class="pane-label">Leave</p>
-              <div class="radius" role="group" aria-label="Departure time">
-                <button type="button" id="departure-earlier" aria-label="Earlier">−</button>
-                <output id="departure-chosen" aria-live="polite"></output>
-                <button type="button" id="departure-later" aria-label="Later">+</button>
-              </div>
-              <button type="button" id="departure-clear">Clear</button>
-            </div>
-          </div>
-          <div id="departure-info" class="note info" hidden><ul id="departure-notes"></ul></div>
-        </section>
         <div id="suggestion" hidden>
-          <button type="button" id="suggestion-toggle" class="suggestion" aria-expanded="false" aria-controls="passage"><svg class="action" aria-hidden="true"><use href="#context-underway" /></svg><span id="suggestion-text"></span><span id="suggestion-mark" class="status" data-status="idle"></span><svg class="action more" aria-hidden="true"><use href="#open-row" /></svg></button>
-          <section id="passage" aria-labelledby="passage-title" hidden>
+          <button type="button" id="suggestion-toggle" class="suggestion"><svg class="action" aria-hidden="true"><use href="#context-underway" /></svg><span id="suggestion-text"></span><span id="suggestion-mark" class="status" data-status="idle"></span><svg class="action more" aria-hidden="true"><use href="#open-row" /></svg></button>
+        </div>
+        <div id="planning" hidden>
+          <p id="no-passage" class="note"></p>
+          <section id="passage" aria-labelledby="passage-title">
             <div class="component">
               <div class="component-picture resource">
                 <p id="passage-name"></p>
@@ -108,7 +88,7 @@
                 <p id="passage-changes" class="aside" hidden></p>
                 <p id="passage-basis" class="read-at"></p>
               </div>
-              <div class="component-head"><h2 id="passage-title">Passage idea</h2></div>
+              <div class="component-head"><h2 id="passage-title" tabindex="-1"></h2></div>
               <button type="button" id="passage-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="passage-info" aria-label="Information about the passage idea" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
               <button type="button" id="passage-toggle" class="icon-button" aria-expanded="false" aria-controls="passage-panel" aria-label="Manage the passage idea" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
               <div id="passage-panel" class="pane" role="group" aria-label="Manage the passage idea" hidden>
@@ -129,7 +109,39 @@
               </table></div>
             </div>
           </section>
+          <section id="compare" aria-labelledby="compare-title">
+            <h2 id="compare-title">Compare</h2>
+            <table class="compare">
+              <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
+              <tbody id="compare-rows"></tbody>
+              <tfoot><tr><td></td><td><button type="button" id="compare-choose-0" class="choose"></button></td><td><button type="button" id="compare-choose-1" class="choose"></button></td></tr></tfoot>
+            </table>
+          </section>
+          <section id="departure" aria-labelledby="departure-title" hidden>
+            <div class="component">
+              <div class="component-picture resource">
+                <div id="departure-time"></div>
+                <ul id="departure-reasons"></ul>
+                <button type="button" id="departure-keep" class="choose" hidden></button>
+                <details id="departure-open"><summary id="departure-open-title"></summary><ul id="departure-items" aria-labelledby="departure-open-title"></ul></details>
+              </div>
+              <div class="component-head"><h2 id="departure-title">Preparation</h2><p id="departure-status" class="status"></p></div>
+              <button type="button" id="departure-info-toggle" class="icon-button second" aria-expanded="false" aria-controls="departure-info" aria-label="Information about the preparation" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
+              <button type="button" id="departure-toggle" class="icon-button" aria-expanded="false" aria-controls="departure-panel" aria-label="Manage the departure time" title="Manage"><svg aria-hidden="true"><use href="#manage" /></svg></button>
+              <div id="departure-panel" class="pane" role="group" aria-label="Manage the departure time" hidden>
+                <p class="pane-label">Leave</p>
+                <div class="radius" role="group" aria-label="Departure time">
+                  <button type="button" id="departure-earlier" aria-label="Earlier">−</button>
+                  <output id="departure-chosen" aria-live="polite"></output>
+                  <button type="button" id="departure-later" aria-label="Later">+</button>
+                </div>
+                <button type="button" id="departure-clear">Clear</button>
+              </div>
+            </div>
+            <div id="departure-info" class="note info" hidden><ul id="departure-notes"></ul></div>
+          </section>
         </div>
+        <p id="sail-state" class="note" hidden></p>
         <div class="columns" id="columns"><div class="column" id="column-1">
         <section data-component="weather" aria-labelledby="ahead-title">
           <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>
@@ -309,11 +321,10 @@
       </main>
     </div>
     <nav class="menu" aria-label="Context">
-      <div class="contexts" id="contexts" role="group" aria-label="What the yacht is doing">
-        <button type="button" id="context-button-stay" data-context="stay" aria-pressed="false"><svg aria-hidden="true"><use id="stay-icon" href="#context-at-anchor" /></svg>Stay</button>
-        <button type="button" id="context-button-departure" data-context="departure" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Departure</button>
-        <button type="button" id="context-button-underway" data-context="underway" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Underway</button>
-        <button type="button" id="context-button-approach" data-context="approach" aria-pressed="false"><svg aria-hidden="true"><use href="#context-approach" /></svg>Approach</button>
+      <div class="pages" id="pages" role="group" aria-label="Pages">
+        <button type="button" id="page-stay" data-page="stay" aria-pressed="false"><svg aria-hidden="true"><use id="stay-icon" href="#context-at-anchor" /></svg>Stay</button>
+        <button type="button" id="page-plan" data-page="plan" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Plan</button>
+        <button type="button" id="page-sail" data-page="sail" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Sail</button>
       </div>
     </nav>
     <footer>Prototype. Not for navigation.</footer>

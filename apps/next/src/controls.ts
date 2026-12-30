@@ -46,6 +46,9 @@ export function mountControls(doc: Document, link: Link<Command, Report>): void 
     get<HTMLButtonElement>("play").disabled = atEnd(run);
     get<HTMLButtonElement>("replay").disabled = run.furthest === scenario.start;
     options("scenario", labels.map((label, index) => ({ value: String(index), label })), String(current));
+    // How things started can be kept, but not said again: nobody can report that they do not know.
+    const context = evidence.physicalContext.value;
+    options("yacht", (Object.keys(CONTEXTS) as PhysicalContext[]).filter((value) => value === context || !["unknown", "departure"].includes(value)).map((value) => ({ value, label: CONTEXTS[value] })), context);
     get("plan").hidden = hasLeft(evidence.physicalContext.value);
     const intention = evidence.intention.value;
     const first = Math.ceil((run.now + 1) / (3 * HOUR)) * 3 * HOUR;
@@ -89,8 +92,9 @@ export function mountControls(doc: Document, link: Link<Command, Report>): void 
   for (const value of ["map", "simple"] as const) get(`style-${value}`).addEventListener("click", () => send({ kind: "style", value }));
   const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
   // Time stops while a menu is open, or its entries would change under the pointer.
-  for (const id of ["intention", "scenario"]) get(id).addEventListener("focus", () => send({ kind: "pause" }));
+  for (const id of ["intention", "scenario", "yacht"]) get(id).addEventListener("focus", () => send({ kind: "pause" }));
   get("intention").addEventListener("change", (event) => send({ kind: "intention", value: valueOf(event) }));
+  get("yacht").addEventListener("change", (event) => send({ kind: "context", value: valueOf(event) as PhysicalContext }));
   get("scenario").addEventListener("change", (event) => send({ kind: "scenario", index: Number(valueOf(event)) }));
   get("import").addEventListener("change", async (event) => {
     const input = event.target as HTMLInputElement;

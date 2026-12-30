@@ -1,4 +1,5 @@
 import type { Run } from "./run.js";
+import type { PhysicalContext } from "./scenario.js";
 
 /**
  * How the app and its simulation controls talk. They are two pages in one browser.
@@ -16,6 +17,8 @@ export type Command =
   | { kind: "replay" }
   | { kind: "scenario"; index: number }
   | { kind: "intention"; value: string }
+  /** What the simulated yacht does. It opens no page, and no page reports it. */
+  | { kind: "context"; value: PhysicalContext }
   | { kind: "style"; value: CardStyle }
   | { kind: "import"; text: string };
 export type State = {

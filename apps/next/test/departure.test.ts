@@ -1,15 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { parseHTML } from "linkedom";
 import { assess, resourceRules } from "../src/assess.js";
 import { chooseDeparture, viewDeparture } from "../src/departure.js";
 import { clock } from "../src/format.js";
-import type { Command, Report } from "../src/link.js";
 import { viewPassage } from "../src/passage.js";
 import { evidenceOf, report, rewind, startRun, step, type Run } from "../src/run.js";
 import type { Scenario } from "../src/scenario.js";
-import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
 
 const HOUR = 3_600_000;
@@ -92,61 +88,4 @@ test("a replay shows the choice only from when it was made, and it changes no ad
   const { passage: _, ...rest } = evidenceOf(run);
   const { passage: __, ...same } = evidenceOf(before);
   assert.deepEqual(rest, same, "position, plan, context and anchor alarm stay");
-});
-
-test("on the page: choose, prepare, review, change and clear", () => {
-  const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
-  let send = (_: Command) => {};
-  let state: Report["state"] = null;
-  mount(document, [scenario, supplied("settled-anchorage")], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {});
-  const get = (id: string) => document.getElementById(id)!;
-  const text = (id: string) => get(id).textContent ?? "";
-  const click = (element: Element) => { const event = document.createEvent("Event"); event.initEvent("click", true, true); element.dispatchEvent(event); };
-  const press = (id: string) => click(get(id));
-  const buttons = () => [...get("passage-chosen").querySelectorAll("button")];
-  const items = (id: string) => [...get(id).children].map((item) => item.textContent);
-  const advice = () => ["headline", "details", "anchor-status"].map(text).join("|");
-  const line = () => text("suggestion-text").replace("East to Vathy Cove (fictional) · ", "");
-
-  assert.equal(get("departure").hidden, true);
-  press("context-button-departure");
-  assert.deepEqual([get("departure").hidden, text("departure-status"), text("departure-time"), get("departure-toggle").hidden, get("departure-open").hidden], [false, "None chosen", "Choose a time in the passage idea.", true, true]);
-  assert.doesNotMatch(text("standing"), /not covered/);
-  const hidden = () => ["weather", "anchor-alarm"].map((id) => (document.querySelector(`[data-component="${id}"]`) as HTMLElement).hidden);
-  assert.deepEqual([hidden(), get("arrange").hidden], [[true, true], true], "only the passage is shown");
-  press("context-button-stay");
-  assert.deepEqual(hidden(), [false, false]);
-  press("suggestion-toggle");
-  const before = advice();
-  assert.deepEqual(buttons().map((button) => button.textContent), ["Choose 04:00", "Choose 06:00", "Choose 14:00"]);
-  click(buttons()[1]!);
-  assert.deepEqual(buttons().map((button) => [button.textContent, button.getAttribute("aria-pressed")]), [["Choose 04:00", "false"], ["Chosen 06:00", "true"], ["Choose 14:00", "false"]]);
-  assert.deepEqual([line(), advice(), get("departure").hidden], ["chosen Tue 06:00", before, true]);
-
-  press("context-button-departure");
-  assert.deepEqual([text("departure-status"), text("departure-time")], ["Tentative", "Leave Tue 06:00arrive Tue 09:00Up to14 (18) knWaves 0.6 mSail3 h"]);
-  assert.deepEqual(items("departure-items"), ["Water and fuel for the passage", "Daylight on arrival Tue 09:00", "Route, land and depth", "Traffic", "Crew and equipment", "Battery use on the passage"]);
-  assert.match(text("departure-notes"), /not a decision to go.*never moved to another time.*full hours.*does not mean safe/s);
-  assert.equal(state!.run.reports.some(({ kind }) => kind === "anchor-watch"), false, "the anchor alarm goes on");
-  press("departure-toggle");
-  press("departure-later");
-  assert.equal(text("departure-chosen"), "Tue 07:00");
-  press("departure-earlier");
-
-  for (let n = 0; n < 5; n += 1) send({ kind: "step" });
-  assert.deepEqual([text("departure-status"), text("departure-time"), get("departure-keep").hidden, get("departure-open").hidden], ["Needs review", "Leave Tue 06:00", true, true]);
-  assert.deepEqual(items("departure-reasons"), ["New forecast since you chose", "Not possible any more", "Gusts 27 kn, limit 22", "Waves 1.1 m, limit 1"]);
-  press("context-button-stay");
-  assert.equal(line(), "chosen Tue 06:00 · needs review");
-  press("context-button-departure");
-  press("departure-later");
-  assert.deepEqual([text("departure-status"), text("departure-chosen"), items("departure-reasons").length], ["Tentative", "Tue 12:00", 0]);
-  press("departure-clear");
-  assert.deepEqual([text("departure-status"), get("departure-panel").hidden, get("departure-toggle").hidden], ["None chosen", true, true]);
-  assert.deepEqual(state!.run.reports.filter(({ kind }) => kind === "departure-choice").map((entry) => entry.kind === "departure-choice" && entry.value && write(entry.value.departure)), ["Tue 06:00", null], "one report for each moment");
-  press("context-button-stay");
-  assert.equal(text("anchor-status"), "Active");
-  send({ kind: "scenario", index: 1 });
-  press("context-button-departure");
-  assert.equal(text("departure-time"), "There is no passage idea.");
 });
