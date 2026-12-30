@@ -353,7 +353,9 @@ export function assess(evidence: Evidence): Assessment {
   }
 
   const reserves = viewResources(evidence, resourceRules(evidence));
-  const concerns = [reserves.energy?.concern, reserves.water?.concern].filter((concern): concern is string => !!concern);
+  // What is already below its reserve comes before what may get there.
+  const raised = [reserves.energy, reserves.water, reserves.fuel].filter((outlook) => outlook?.concern).sort((a, b) => Number(b!.belowNow) - Number(a!.belowNow));
+  const concerns = raised.map((outlook) => outlook!.concern!);
   // Something to plan for. It leads only when nothing about safety or weather is a warning.
   if (concerns.length && level === "notice") {
     details.unshift(...concerns.slice(1).map((concern) => `${concern}.`), `${headline}.`);
@@ -361,7 +363,8 @@ export function assess(evidence: Evidence): Assessment {
     tone = "review";
     level = "warning";
   } else details.push(...concerns.map((concern) => `${concern}.`));
-  if (concerns.length && !isStationary(context)) limits.push("Battery and water are worked out as if the yacht stays in one place.");
+  if (reserves.fuel?.unknown) limits.push(reserves.fuel.unknown);
+  if ((reserves.energy?.concern || reserves.water?.concern) && !isStationary(context)) limits.push("Battery and water are worked out as if the yacht stays in one place.");
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));
   return {

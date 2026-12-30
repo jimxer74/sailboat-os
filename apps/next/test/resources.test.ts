@@ -167,7 +167,7 @@ test("files without resources still run, and say nothing is known", () => {
     const { resources: _, ...old } = JSON.parse(scenarioText(name));
     const result = parseScenario(JSON.stringify(old));
     assert.ok(result.ok, name);
-    assert.deepEqual(evidenceOf(startRun(result.scenario)).resources, { energy: null, water: null });
+    assert.deepEqual(evidenceOf(startRun(result.scenario)).resources, { energy: null, water: null, fuel: null });
   }
 });
 
