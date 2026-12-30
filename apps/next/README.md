@@ -21,10 +21,11 @@ Agreed with the owner on the first screen. Every new screen follows them.
 
 - **Show, do not tell.** Use a picture with its number beside it. Leave out text that the picture already makes obvious, and disclaimers.
 - **Glance first.** The front page answers "do I need to do something?". Detail is one tap away. Nothing is shown twice.
-- **Grey by default.** Colour has two uses only: wind speed and wave height (`src/ramp.ts`, the v0.1 scale), and how serious a message is.
+- **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
-- **Buttons and icons, not menus,** for choices the crew makes. Explanations sit behind an "i" icon.
+- **Buttons and icons, not menus,** for choices the crew makes.
+- **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay in the Simulation controls box.** Only the SIM tag is outside it.
 

@@ -127,6 +127,53 @@ test("dragging out of the circle is shown on the map and in the headline", () =>
   assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "outside");
 });
 
+test("the anchor alarm is managed behind the gear", () => {
+  const app = open();
+  const circle = () => app.get("anchor-scene").querySelector(".circle")?.getAttribute("data-state");
+  const land = () => app.get("anchor-scene").querySelector(".land")!.getAttribute("d");
+  assert.equal(app.get("anchor-panel").hidden, true);
+  app.fire("anchor-toggle", "click");
+  assert.equal(app.get("anchor-panel").hidden, false);
+  assert.deepEqual([app.text("anchor-power"), app.text("anchor-pause"), app.text("radius")], ["Stop", "Pause", "44 m"]);
+  app.fire("radius-more", "click");
+  app.fire("radius-more", "click");
+  assert.equal(app.text("radius"), "50 m");
+  assert.equal(app.text("events").match(/anchor alarm/g)!.length, 1, "one entry for one adjustment");
+  app.fire("radius-less", "click");
+  app.fire("radius-less", "click");
+  app.fire("radius-less", "click");
+  app.fire("radius-less", "click");
+  app.fire("radius-less", "click");
+  assert.equal(circle(), "outside", "a radius smaller than the distance raises the alert");
+  assert.equal(app.text("tone"), "Alert");
+  app.fire("anchor-pause", "click");
+  assert.deepEqual([circle(), app.text("anchor-pause"), app.text("tone")], ["paused", "Resume", "Notification"]);
+  assert.match(app.text("anchor-scene"), /Paused/);
+  assert.match(app.text("limits"), /paused/);
+  app.fire("anchor-pause", "click");
+  app.fire("radius-auto", "click");
+  assert.deepEqual([circle(), app.text("radius")], ["inside", "44 m"]);
+  app.fire("anchor-power", "click");
+  assert.deepEqual([circle(), app.text("anchor-power"), app.text("radius")], [undefined, "Start", "--"]);
+  assert.match(app.text("anchor-scene"), /Off/);
+  app.fire("anchor-power", "click");
+  assert.equal(circle(), "inside");
+  const before = land();
+  app.fire("anchor-here", "click");
+  assert.notEqual(land(), before, "the land keeps its place, so it moves on a map centred on the anchor");
+  assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^0 m from the anchor/);
+});
+
+test("an alarm can be started where none was set", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "2" });
+  app.fire("context-button-at-anchor", "click");
+  app.fire("anchor-power", "click");
+  assert.equal(app.text("radius"), "40 m");
+  assert.equal(app.get("radius-auto").hidden, true, "the rode is not known");
+  assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "inside");
+});
+
 test("without a watch or AIS the anchor map says so and draws no circle", () => {
   const app = open();
   app.fire("scenario", "change", { value: "2" });

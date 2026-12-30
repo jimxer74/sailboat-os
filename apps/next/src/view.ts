@@ -1,7 +1,8 @@
 import { assess, hasLeft, RULES, type Assessment } from "./assess.js";
-import { currentPosition, viewAnchor } from "./anchor.js";
+import { placeOf, type Place } from "./angle.js";
+import { changeRadius, currentPosition, startWatch, viewAnchor } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
-import { INSTRUMENTS, type Evidence, type InstrumentId } from "./evidence.js";
+import { INSTRUMENTS, type Evidence, type InstrumentId, type Watch } from "./evidence.js";
 import { clock, compass, duration, position, strength } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
@@ -135,7 +136,7 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       ...scenario.forecasts.filter((forecast) => forecast.receivedAt <= run.now).map((forecast) => ({ at: forecast.receivedAt, text: `${forecast.model} forecast received, issued ${at(forecast.issuedAt)}` })),
       ...run.reports
         .filter((entry) => entry.at <= run.now)
-        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
+        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : entry.kind === "anchor-watch" ? `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
       ...(atEnd(run) ? [{ at: run.now, text: "End of the scenario" }] : []),
     ];
     list("events", "li", events.sort((a, b) => b.at - a.at).map((event) => `${at(event.at)} ${event.text}`));
@@ -166,11 +167,38 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.
     const spoken = [
-      view.state === "not-set" ? "No anchor watch set" : view.state === "no-position" ? "Position not known" : `${Math.round(view.distanceM!)} m from the anchor, ${view.state} the circle of ${Math.round(view.radiusM!)} m`,
+      view.state === "not-set" ? "Anchor alarm off" : view.state === "paused" ? "Anchor alarm paused" : view.state === "no-position" ? "Position not known" : `${Math.round(view.distanceM!)} m from the anchor, ${view.state} the circle of ${Math.round(view.radiusM!)} m`,
       ...view.neighbours.map((other) => `${other.name}, ${Math.round(other.distanceM)} m ${compass(other.bearingDeg)}${other.old ? ", old signal" : ""}`),
       ...(view.neighbours.length ? [] : ["No AIS signals"]),
     ];
-    get("anchor-scene").replaceChildren(drawAnchor(doc, view, evidence.anchor ? mapOf(evidence) : null, measuredHeading(evidence), spoken.join(". ")));
+    get("anchor-scene").replaceChildren(drawAnchor(doc, view, mapAround(evidence), measuredHeading(evidence), spoken.join(". ")));
+    const { anchor } = evidence;
+    const running = anchor !== null && anchor.state !== "off";
+    const label = (id: string, symbol: string, text: string) => get(id).replaceChildren(picture(symbol, "action"), make("span", text));
+    label("anchor-power", running ? "stop" : "start", running ? "Stop" : "Start");
+    get<HTMLButtonElement>("anchor-power").disabled = startWatch(anchor, currentPosition(evidence, RULES.readingStaleMs)) === null;
+    label("anchor-pause", anchor?.state === "paused" ? "start" : "pause", anchor?.state === "paused" ? "Resume" : "Pause");
+    for (const id of ["anchor-pause", "radius-less", "radius-more", "radius-auto"]) get<HTMLButtonElement>(id).disabled = !running;
+    get<HTMLButtonElement>("anchor-here").disabled = !running || view.boat === null;
+    get("radius").textContent = view.radiusM === null ? "--" : `${Math.round(view.radiusM)} m`;
+    get("radius-auto").hidden = !anchor?.rode;
+    get("radius-auto").setAttribute("aria-pressed", String(anchor?.radiusM === null));
+  }
+
+  /** The land stays where it is when the skipper moves the anchor's place. */
+  const mapAround = (evidence: Evidence) => {
+    const map = mapOf(evidence);
+    const origin = evidence.anchor ?? currentPosition(evidence, RULES.readingStaleMs);
+    if (!map || !origin) return null;
+    const [east, north] = placeOf(origin, evidence.mapAt);
+    return { ...map, land: map.land.map((outline) => outline.map(([x, y]): Place => [x + east, y + north])) };
+  };
+
+  function setWatch(change: (evidence: Evidence) => Watch | null): void {
+    const value = change(evidenceOf(run));
+    if (!value) return;
+    run = report(run, { kind: "anchor-watch", value });
+    render();
   }
 
   /** The map belongs to the place, so it is shown only when the yacht is reported there. */
@@ -520,24 +548,41 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     run = report(run, { kind: "intention", value: intention });
     render();
   });
-  get("edit-readings").addEventListener("click", () => {
-    const panel = get("readings-panel");
-    panel.hidden = !panel.hidden;
-    get("edit-readings").setAttribute("aria-expanded", String(!panel.hidden));
-    get("edit-readings").setAttribute("aria-label", panel.hidden ? "Choose readings" : "Close the choice of readings");
-    if (!panel.hidden) renderChoices();
-  });
+  // Configure, information and manage: an icon that opens and closes its panel.
+  const opens = (toggle: string, panel: string, prepare = () => {}) =>
+    get(toggle).addEventListener("click", () => {
+      get(panel).hidden = !get(panel).hidden;
+      get(toggle).setAttribute("aria-expanded", String(!get(panel).hidden));
+      if (!get(panel).hidden) prepare();
+    });
+  opens("edit-readings", "readings-panel", renderChoices);
+  opens("remarks-toggle", "remarks");
+  opens("rules-toggle", "rules-panel");
+  opens("anchor-toggle", "anchor-panel");
+  get("anchor-power").addEventListener("click", () =>
+    setWatch((evidence) => (evidence.anchor && evidence.anchor.state !== "off" ? { ...evidence.anchor, state: "off" } : startWatch(evidence.anchor, currentPosition(evidence, RULES.readingStaleMs)))),
+  );
+  get("anchor-pause").addEventListener("click", () => setWatch(({ anchor }) => anchor && { ...anchor, state: anchor.state === "paused" ? "on" : "paused" }));
+  get("anchor-here").addEventListener("click", () =>
+    setWatch((evidence) => {
+      const fix = currentPosition(evidence, RULES.readingStaleMs);
+      return evidence.anchor && fix && { ...evidence.anchor, latDeg: fix.latDeg, lonDeg: fix.lonDeg };
+    }),
+  );
+  for (const [id, by] of [["radius-less", -1], ["radius-more", 1]] as const) {
+    get(id).addEventListener("click", () =>
+      setWatch((evidence) => {
+        const { radiusM } = viewAnchor(evidence, RULES.readingStaleMs);
+        return evidence.anchor && radiusM !== null ? { ...evidence.anchor, radiusM: changeRadius(radiusM, by) } : null;
+      }),
+    );
+  }
+  get("radius-auto").addEventListener("click", () => setWatch(({ anchor }) => anchor && { ...anchor, radiusM: null }));
   for (const style of ["map", "simple"] as const) {
     get(`style-${style}`).addEventListener("click", () => {
       cardStyle = style;
       for (const other of ["map", "simple"]) get(`style-${other}`).setAttribute("aria-pressed", String(other === style));
       render();
-    });
-  }
-  for (const [toggle, panel] of [["remarks-toggle", "remarks"], ["rules-toggle", "rules-panel"]] as const) {
-    get(toggle).addEventListener("click", () => {
-      get(panel).hidden = !get(panel).hidden;
-      get(toggle).setAttribute("aria-expanded", String(!get(panel).hidden));
     });
   }
   get("close-weather").addEventListener("click", closeWeather);

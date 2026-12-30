@@ -331,7 +331,8 @@ export function assess(evidence: Evidence): Assessment {
       headline = "The yacht is outside the anchor circle";
       tone = "review";
       level = "alert";
-    } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
+    } else if (anchor.state === "paused") limits.push("The anchor alarm is paused, so dragging would not be raised.");
+    else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
   }
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));

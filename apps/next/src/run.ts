@@ -25,7 +25,8 @@ export const rewind = (run: Run): Run => ({ ...run, now: run.scenario.start });
 
 /** A new report during a replay starts a different history, so the old one from here on is dropped. */
 export function report(run: Run, entry: NewReport): Run {
-  const kept = run.reports.filter((old) => old.at <= run.now);
+  // Adjusting the same thing several times at one moment counts as one report.
+  const kept = run.reports.filter((old) => old.at < run.now || (old.at === run.now && old.kind !== entry.kind));
   return { ...run, furthest: run.now, reports: [...kept, { ...entry, at: run.now } as Report] };
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { haversineM, watchRadiusM } from "../../../services/alarm-engine/src/geo.js";
-import { circleRadiusM, currentPosition, viewAnchor } from "../src/anchor.js";
+import { changeRadius, circleRadiusM, currentPosition, startWatch, viewAnchor } from "../src/anchor.js";
 import { bearingDeg, distanceM, placeOf, positionAt, type Place } from "../src/angle.js";
 import type { Evidence } from "../src/evidence.js";
 import { anchorReachM } from "../src/scene.js";
@@ -11,7 +11,7 @@ const MINUTE = 60_000;
 const DROP = { latDeg: 38.4, lonDeg: 20.6 };
 const fix = (place: Place, ageMs = 0) => ({ observedAt: NOW - ageMs, ...positionAt(DROP, place) });
 const view = (changes: Partial<Evidence>) =>
-  viewAnchor({ now: NOW, position: null, anchor: { ...DROP, rodeM: 35, toleranceM: 10 }, ais: [], instruments: { depth: { value: 5, observedAt: NOW } }, ...changes } as unknown as Evidence, 20 * MINUTE);
+  viewAnchor({ now: NOW, position: null, anchor: { ...DROP, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null }, ais: [], instruments: { depth: { value: 5, observedAt: NOW } }, ...changes } as unknown as Evidence, 20 * MINUTE);
 
 test("the circle and distances agree with v0.1's anchor alarm", () => {
   for (const rode of [0, 5, 35, 80]) for (const depth of [null, 0, 4.8, 5, 40]) assert.ok(Math.abs(circleRadiusM(rode, depth, 10) - watchRadiusM(rode, depth, 10)) < 1e-9);
@@ -30,6 +30,20 @@ test("inside, outside, no position and no watch are told apart", () => {
   assert.equal(view({ position: fix([0, 10], 21 * MINUTE) }).state, "no-position");
   assert.equal(view({}).state, "no-position");
   assert.equal(view({ position: fix([0, 10]), anchor: null }).state, "not-set");
+});
+
+test("the alarm can be paused, turned off, resized and started again", () => {
+  const set = { ...DROP, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null };
+  const position = fix([0, 100]);
+  assert.equal(view({ position, anchor: { ...set, state: "paused" } }).state, "paused");
+  const off = view({ position, anchor: { ...set, state: "off" } });
+  assert.deepEqual([off.state, off.radiusM, off.distanceM], ["not-set", null, null]);
+  assert.equal(view({ position, anchor: { ...set, radiusM: 120 } }).state, "inside");
+  assert.deepEqual([changeRadius(44.4, 1), changeRadius(44.4, -1), changeRadius(45, 1), changeRadius(10, -1), changeRadius(300, 1)], [45, 40, 50, 10, 300]);
+  assert.deepEqual(startWatch({ ...set, state: "off" }, position), set, "the anchor has not moved");
+  const fresh = startWatch(null, position)!;
+  assert.deepEqual([fresh.latDeg, fresh.state], [position.latDeg, "on"]);
+  assert.equal(startWatch(null, null), null, "not without a position");
 });
 
 test("an unknown depth gives the widest circle and is said", () => {

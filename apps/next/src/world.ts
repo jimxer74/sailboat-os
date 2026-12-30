@@ -1,11 +1,12 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
-import type { Evidence, InstrumentReading, WindReading } from "./evidence.js";
+import type { Evidence, InstrumentReading, Watch, WindReading } from "./evidence.js";
 import { chargeAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
   | { at: number; kind: "physical-context"; value: PhysicalContext }
-  | { at: number; kind: "intention"; value: Intention };
+  | { at: number; kind: "intention"; value: Intention }
+  | { at: number; kind: "anchor-watch"; value: Watch };
 
 const wrapDeg = (value: number) => ((value % 360) + 360) % 360;
 
@@ -148,8 +149,9 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       : { value: initial.intention, reportedAt: initial.intention.kind === "unknown" ? null : scenario.start },
     shelter: scenario.shelter,
     map: scenario.map,
+    mapAt: scenario.position,
     position: readPosition(scenario, now),
-    anchor: scenario.anchorWatch && { ...scenario.position, ...scenario.anchorWatch },
+    anchor: lastReport(reports, "anchor-watch", now)?.value ?? (scenario.anchorWatch && { ...scenario.position, state: "on", rode: scenario.anchorWatch, radiusM: null }),
     ais: hearAis(scenario, now),
     latestWind,
     instruments: readInstruments(scenario, now, latestWind),

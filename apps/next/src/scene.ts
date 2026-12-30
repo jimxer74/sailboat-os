@@ -149,7 +149,7 @@ export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | 
     if (view.distanceM !== null) write(svg, `${Math.round(view.distanceM)} m`, x + ux * 26, y + uy * 20 + 4);
   }
   // A lost signal must not look like an empty anchorage.
-  const lost = [...(view.boat ? [] : ["GPS --"]), ...(view.neighbours.length ? [] : ["AIS --"])];
+  const lost = [...(view.state === "paused" ? ["Paused"] : view.state === "not-set" ? ["Off"] : []), ...(view.boat ? [] : ["GPS --"]), ...(view.neighbours.length ? [] : ["AIS --"])];
   if (lost.length) write(svg, lost.join("  "), -142, -86, "metric lost");
   return svg;
 }

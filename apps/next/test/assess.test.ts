@@ -26,6 +26,7 @@ const evidence = (change: Partial<Evidence> = {}): Evidence => ({
   intention: { value: { kind: "unknown" }, reportedAt: null },
   shelter: [{ fromDeg: 240, toDeg: 20 }],
   map: null,
+  mapAt: { latDeg: 38, lonDeg: 20 },
   position: null,
   anchor: null,
   ais: [],
@@ -137,7 +138,7 @@ test("only something happening now is an alert, and a concern ahead or no foreca
   assert.equal(all(measured(20, 24)).level, "alert");
   assert.equal(all(measured(15, 25)).level, "alert");
   assert.notEqual(all(measured(15, 24)).level, "alert");
-  const anchor = { latDeg: 38, lonDeg: 20, rodeM: 35, toleranceM: 10 };
+  const anchor = { latDeg: 38, lonDeg: 20, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null };
   assert.equal(all(evidence({ anchor, position: { observedAt: NOW, latDeg: 38.001, lonDeg: 20 } })).level, "alert");
   assert.equal(all(evidence({ physicalContext: { value: "unknown", reportedAt: null } })).level, "notice");
 });
@@ -148,7 +149,7 @@ test("light wind is quiet for a yacht that stays, and not assessed for one on th
 });
 
 test("lying outside the anchor circle comes before the weather, and an unknown position is said", () => {
-  const anchor = { latDeg: 38, lonDeg: 20, rodeM: 35, toleranceM: 10 };
+  const anchor = { latDeg: 38, lonDeg: 20, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null };
   const at = (metresNorth: number) => ({ observedAt: NOW, latDeg: 38 + metresNorth / 111_195, lonDeg: 20 });
   const outside = all(evidence({ anchor, position: at(50) }));
   assert.equal(outside.headline, "The yacht is outside the anchor circle");
@@ -240,4 +241,13 @@ test("the stated plan is related to the wind but never hides it", () => {
 
 test("without a reported location the outlook is not called quiet", () => {
   assert.equal(all(evidence({ physicalContext: { value: "unknown", reportedAt: null } })).tone, "unknown");
+});
+
+test("a paused anchor alarm raises nothing, but says that it is paused", () => {
+  const anchor = { latDeg: 38, lonDeg: 20, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null };
+  const position = { observedAt: NOW, latDeg: 38.01, lonDeg: 20 };
+  assert.equal(all(evidence({ anchor, position })).level, "alert");
+  const paused = all(evidence({ anchor: { ...anchor, state: "paused" }, position }));
+  assert.notEqual(paused.level, "alert");
+  assert.match(paused.limits.join(), /anchor alarm is paused/);
 });
