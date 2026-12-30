@@ -34,9 +34,11 @@ The SmartShunt current is `electrical.batteries.house.current`, in amperes. On a
 
 The four Renogy batteries have their own paths: `electrical.batteries.renogy1.current` through `renogy4`. Signal K battery ids cannot contain a hyphen, so the ids are `renogy1` to `renogy4`. Nothing publishes those yet. A later `bt-sensors-plugin-sk` Renogy battery class is the intended source. This repository does not include that plugin or any Bluetooth code. A missing path stays "not available" and is not estimated from the shunt. The home playback publishes a simulated split, marked simulated in the Signal K metadata, so the list can be tried ashore.
 
+**Owner reuse direction (30 December 2026):** retain the Signal K foundation and per-battery Renogy interface bindings for the next version. Qualify actual Bluetooth/plugin compatibility and live publishing separately; existing paths and simulated values do not establish device support. See [two-mode energy spec](ux/scenarios/anchor-weather-energy.md#signal-k-and-renogy-reuse) and [DATA-01 #97](https://github.com/jimxer74/sailboat-os/issues/97). No change to the installed electrical system or live access authorized.
+
 ## Implications for Sailboat OS (observe and advise only)
 
-- Victron MPPTs: readable over Victron BLE instant readout. The Rutland regulator and the Renogy DC-DC charger likely publish no data; their contribution is inferred from the SmartShunt net current minus solar.
+- Victron MPPTs: readable over Victron BLE instant readout. The Rutland regulator and the Renogy DC-DC charger likely publish no data (not qualified). The SmartShunt reports net battery current, not gross charging-source output. Subtracting solar from the net shunt current cannot identify wind or DC-DC production without independently qualified load and other-source measurements. Keep unmeasured contributions unknown; infer aggregate balance only on a complete, time-aligned and consistently defined measurement boundary.
 - Bilge: sense the "pump running" signal and the float switch, read-only, to alert on long or frequent cycles. Never switch a pump automatically.
 - Autopilots (EV-200, Cetrek): display only, never commanded.
 - Pi and HAT power: a dedicated small fused circuit from the 50 A DC panel through a 12 V to 5 V converter, or a HAT with a 12 V input.
