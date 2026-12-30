@@ -114,8 +114,18 @@
             <table class="compare">
               <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
               <tbody id="compare-rows"></tbody>
-              <tfoot><tr><td></td><td><button type="button" id="compare-choose-0" class="choose"></button></td><td><button type="button" id="compare-choose-1" class="choose"></button></td></tr></tfoot>
+              <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-inspect-0" class="choose">Inspect</button><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-inspect-1" class="choose">Inspect</button><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>
+          </section>
+          <section id="inspect" aria-labelledby="inspect-title" hidden>
+            <div class="inspect-head"><button type="button" id="inspect-close" class="icon-button" aria-label="Back to Compare" title="Back to Compare"><svg aria-hidden="true"><use href="#back" /></svg></button><h2 id="inspect-title" tabindex="-1"></h2><div class="views" id="inspect-which" role="group" aria-label="Start time"></div></div>
+            <p id="inspect-problem" class="note"></p>
+            <div id="inspect-body">
+              <div class="inspect-time"><p id="inspect-at"></p><span class="nudge"><button type="button" id="inspect-earlier" aria-label="Previous change">‹</button><button type="button" id="inspect-later" aria-label="Next change">›</button></span></div>
+              <div id="inspect-lanes" role="slider" tabindex="0" aria-label="Time on the passage" aria-valuemin="0"></div>
+              <p id="inspect-gaps" class="note"></p>
+              <p id="inspect-basis" class="note"></p>
+            </div>
           </section>
           <section id="departure" aria-labelledby="departure-title" hidden>
             <div class="component">

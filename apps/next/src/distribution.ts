@@ -26,6 +26,12 @@ const UNKNOWN = "Not known";
 
 const sideOf = (sides: readonly { name: string; below: number }[], angle: number): string => sides.find(({ below }) => angle < below)!.name;
 
+/** The point of sail or the engine for one stretch. Null when it is not known. */
+export const sailName = (met: Encounter, segments: PassagePlan["segments"], criteria: PassagePlan["criteria"]): string | null =>
+  ({ planned: PLANNED, estimated: ESTIMATED, sail: met.windAngleDeg === null ? null : sideOf(POINTS_OF_SAIL, met.windAngleDeg), unknown: null })[propulsionOf(met, segments, criteria)];
+/** Where the waves come from against the heading. Null when it is not known. */
+export const waveSideName = ({ waveAngleDeg }: Pick<Encounter, "waveAngleDeg">): string | null => (waveAngleDeg === null ? null : sideOf(WAVE_SIDES, waveAngleDeg));
+
 export function distribute({ departure, arrival, sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan): Distribution {
   const time = (has: (met: Encounter) => boolean) => encounters.filter(has).reduce((sum, { from, until }) => sum + until - from, 0);
   const spread = (title: string | null, categories: Omit<Share, "ms">[], nameOf: (met: Encounter) => string | null): Spread => ({
@@ -42,13 +48,13 @@ export function distribute({ departure, arrival, sample: { encounters } }: Passa
     sail: spread(
       null,
       [...POINTS_OF_SAIL.map(({ name }) => ({ name, kind: "sail" as const, colour: null })), ...[PLANNED, ESTIMATED].map((name) => ({ name, kind: "motor" as const, colour: null }))],
-      (met) => ({ planned: PLANNED, estimated: ESTIMATED, sail: met.windAngleDeg === null ? null : sideOf(POINTS_OF_SAIL, met.windAngleDeg), unknown: null })[propulsionOf(met, segments, criteria)],
+      (met) => sailName(met, segments, criteria),
     ),
     // With gusts below the wind one of the two is wrong, and nobody knows which.
     wind: spread(null, magnitudes(WIND_BANDS), ({ windKn, unknown }) => (windKn === null || unknown.includes("Inconsistent gust") ? null : bandOf(WIND_BANDS, windKn).name)),
     gust: extreme("gustKn", "Gust above limit", Math.max),
     height: spread("Height", magnitudes(WAVE_BANDS), ({ waveM }) => (waveM === null ? null : bandOf(WAVE_BANDS, waveM).name)),
-    direction: spread("From", WAVE_SIDES.map(({ name }) => ({ name, kind: "direction" as const, colour: null })), ({ waveAngleDeg }) => (waveAngleDeg === null ? null : sideOf(WAVE_SIDES, waveAngleDeg))),
+    direction: spread("From", WAVE_SIDES.map(({ name }) => ({ name, kind: "direction" as const, colour: null })), waveSideName),
     period: extreme("periodS", "Short wave period", Math.min),
   };
 }
