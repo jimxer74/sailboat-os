@@ -1,0 +1,143 @@
+import type { Evidence } from "../evidence.js";
+import type { ResourceRules } from "../resources.js";
+import { candidates, dataset, type Position } from "../passage-geography/index.js";
+import { area } from "../passage-geography/coast.js";
+import { projectStudy } from "../passage-geography/projection.js";
+import { example } from "../passage-planning/example.js";
+import type { Model } from "../passage-planning/performance.js";
+export { studyOverlay, type StudyProjection } from "../passage-geography/projection.js";
+export { area } from "../passage-geography/coast.js";
+
+type Entry = NonNullable<Evidence["geographicStudy"]>;
+export type Draft = {
+  basis: { kind: "entered" } | { kind: "synthetic-practice"; start: number };
+  origin: Position;
+  destination: Position;
+  marginM: number;
+  departures: readonly number[];
+  criteria: Omit<Entry["criteria"],"revision">;
+  current: Model["current"];
+  propulsion: Model["propulsion"];
+};
+
+const hour = 3600000;
+const bounded = (n: number,max: number) => Number.isFinite(n) && n >= 0 && n <= max;
+const minute = (n: number) => bounded(n,8.64e15 - 14*24*hour) && n % 60000 === 0;
+
+export function practiceCoverage(start: number) {
+  if (!minute(start)) throw RangeError("Expected a simulation start on a UTC minute");
+  return { area, start, turn: start+12*hour, until: start+48*hour,
+    supplies: { expiresAt: start+48*hour, water: { usualLPerDay: 48, higherLPerDay: 72 },
+      fuel: { engineHours: "modeled-motoring-only" as const, engineOffLPerDay: 0 } } };
+}
+
+export function practiceDraft(start: number): Draft {
+  const { turn } = practiceCoverage(start);
+  const { criteria: { revision, ...criteria }, model: { current, propulsion } } = example();
+  return { basis: { kind: "synthetic-practice", start }, origin: [20.075,39.2],
+    destination: [20.285,39.2], marginM: 150, departures: [start+2*hour,turn],
+    criteria, current, propulsion };
+}
+
+export function enteredDraft(evidence: Evidence): Draft | null {
+  const plan = evidence.geographicStudy;
+  if (!plan || plan.enteredAt > evidence.now) return null;
+  const { geography: { origin,destination,marginM }, departures, criteria: { revision,...criteria },
+    model: { current,propulsion } } = plan;
+  return structuredClone({ basis: { kind: "entered" as const }, origin,destination,marginM,
+    departures,criteria,current,propulsion });
+}
+
+// Fixed-width, exact numeric keys, independent of property order and locale.
+// Edited keys exceed the 40-character import limit and fit the engine's 100.
+function key(values: number[]) {
+  const bytes = new Uint8Array(values.length*8);
+  const view = new DataView(bytes.buffer);
+  values.forEach((v,i) => view.setFloat64(i*8,v || 0));
+  return "draft-"+btoa(String.fromCharCode(...bytes));
+}
+
+function settings(d: Draft) {
+  const { current:c, propulsion:p, criteria:w, departures } = d;
+  if (!Array.isArray(departures) || !departures.length || departures.length > 48 ||
+      !Array.from(departures).every((at,i) => minute(at) && (!i || at > departures[i-1]!)))
+    throw RangeError("Expected 1–48 increasing UTC departure minutes");
+  if (c !== null && (!bounded(c.speedKn,20) || !bounded(c.towardDeg,360) || c.towardDeg === 360))
+    throw RangeError("Invalid fictional current");
+  if (!(p.kind === "sail-only" && !("motorKn" in p) ||
+        p.kind === "motor-fallback" && bounded(p.motorKn,10) && p.motorKn >= 2))
+    throw RangeError("Invalid propulsion");
+  if (!bounded(w.preferredWindMinKn,w.preferredWindMaxKn) || !bounded(w.preferredWindMaxKn,200) ||
+      !bounded(w.preferredAngleMinDeg,w.preferredAngleMaxDeg) || !bounded(w.preferredAngleMaxDeg,180) ||
+      !bounded(w.maxGustKn,250) || !bounded(w.maxWaveM,40) || !bounded(w.minPeriodS,60) || w.minPeriodS < .1)
+    throw RangeError("Invalid crew limits or preferences");
+  return {
+    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,1]),
+    criteria: key([w.preferredWindMinKn,w.preferredWindMaxKn,w.preferredAngleMinDeg,
+      w.preferredAngleMaxDeg,w.maxGustKn,w.maxWaveM,w.minPeriodS]),
+  };
+}
+
+function practiceField(g: Entry["geography"], start: number): Entry["forecasts"][number] {
+  const { turn,until } = practiceCoverage(start);
+  return { kind: "simulated-forecast", source: "synthetic", model: "Practice 1 · whole edge",
+    revision: "practice-1-"+start, routeRevision: g.revision,
+    issuedAt: start, receivedAt: start, expiresAt: until,
+    intervals: candidates(g).flatMap(({id,from,to}) => {
+      const south = Math.min(from[1],to[1]) < 39.19;
+      const common = { segmentId: id, windKn: 10, gustKn: south ? 23 : 15,
+        waveM: south ? 1.5 : 1, waveFromDeg: 90, periodS: 7 };
+      return [{ ...common, from: start, until: turn, windFromDeg: 0 },
+        { ...common, from: turn, until, windFromDeg: 90 }];
+    }) };
+}
+
+// Rebuild against the current simulation snapshot. Never install this in Run.
+function hypothetical(evidence: Evidence, d: Draft): Entry {
+  const edits = settings(d);
+  const { origin,destination,marginM,departures,criteria,current,propulsion,basis } = d;
+  if (!Array.isArray(origin) || !Array.isArray(destination) || origin.length !== 2 || destination.length !== 2)
+    throw RangeError("Expected longitude, latitude pairs");
+  const coordinates = [...origin,...destination,marginM];
+  const entry = evidence.geographicStudy;
+  if (basis.kind === "entered") {
+    const initial = enteredDraft(evidence);
+    if (!initial || !entry) throw RangeError("No entered study");
+    const original = settings(initial);
+    const g = entry.geography;
+    const base = [...g.origin,...g.destination,g.marginM];
+    const changed = coordinates.some((v,i) => v !== base[i]);
+    return { ...entry, departures: [...departures],
+      geography: { ...g,origin,destination,marginM,revision: changed ? key(coordinates) : g.revision },
+      forecasts: changed ? [] : entry.forecasts,
+      criteria: { ...criteria, revision: edits.criteria === original.criteria ? entry.criteria.revision : edits.criteria },
+      model: { ...entry.model,current,propulsion,
+        revision: edits.model === original.model ? entry.model.revision : edits.model } };
+  }
+  if (basis.kind !== "synthetic-practice") throw RangeError("Unsupported weather basis");
+  const { start } = basis;
+  const { supplies } = practiceCoverage(start);
+  const geography: Entry["geography"] = { origin,destination,marginM, bounds: area, dataset,
+    crs: "OGC:CRS84", revision: key([...coordinates,start]) };
+  const polar = example().model.polar!;
+  return { enteredAt: start, geography, weatherBasis: "synthetic-whole-edge", supplies,
+    departures: [...departures], forecasts: [practiceField(geography,start)],
+    criteria: { ...criteria,revision: edits.criteria },
+    model: { current,propulsion,revision: edits.model,
+      polar: { winds: [...polar.winds], rows: polar.rows.map(r => ({ angle:r.angle,speeds:[...r.speeds] })) } } };
+}
+
+/** One per Plan workspace. Cancel on reset, incomplete input or scenario change.
+ * A superseded call rejects with AbortError. No draft choice is persisted. */
+export function draftSession() {
+  let pending: AbortController | undefined;
+  const cancel = () => pending?.abort();
+  return { cancel, async calculate(evidence: Evidence, rules: ResourceRules, draft: Draft) {
+    cancel();
+    const { signal } = pending = new AbortController();
+    const geographicStudy = hypothetical(evidence,draft);
+    const result = await projectStudy({ ...evidence,geographicStudy },rules,{ signal });
+    signal.throwIfAborted();
+    return result;
+  } };
+}
