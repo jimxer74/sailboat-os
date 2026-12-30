@@ -43,7 +43,7 @@ export type ForecastPoint = {
 /** A simple picture of the anchorage: land outlines around the anchor, which is at 0, 0. */
 export type AnchorageMap = { widthM: number; land: Place[][] };
 export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
-export const SENSORS = ["wind", "depth", "battery", "navigation", "ais"] as const;
+export const SENSORS = ["wind", "depth", "battery", "navigation", "ais", "water"] as const;
 export type Sensor = (typeof SENSORS)[number];
 export type SensorFault = { sensor: Sensor; from: number; to: number; kind: "silent" | "implausible" };
 
@@ -51,6 +51,27 @@ export type SensorFault = { sensor: Sensor; from: number; to: number; kind: "sil
 export type AnchorWatch = { rodeM: number; toleranceM: number };
 /** Metres east and north of the yacht's anchor. */
 export type Vessel = { name: string; track: { at: number; place: Place; headingDeg: number }[] };
+
+/**
+ * Solar energy at the battery, in Wh for each interval from `startsAt`. Null means not given.
+ * `lowGenerationWh` is the same with less sun. It is not a statistical limit.
+ */
+export type SolarForecast = { issuedAt: number; receivedAt: number; expiresAt: number; startsAt: number; stepHours: number; generationWh: (number | null)[]; lowGenerationWh: (number | null)[] | null };
+/** What the skipper entered about the battery, and the solar forecasts. Null means not entered. */
+export type EnergyInputs = {
+  enteredAt: number;
+  expiresAt: number;
+  usableWh: number | null;
+  reserveWh: number | null;
+  /** Average use that is always there. */
+  essentialW: number | null;
+  /** Something optional, such as cooking, with what one time costs and when it usually happens. */
+  activity: { name: string; wh: number; localHour: number } | null;
+  forecasts: SolarForecast[];
+};
+export type WaterInputs = { enteredAt: number; expiresAt: number; tankL: number | null; reserveL: number | null; usualLPerDay: number | null; higherLPerDay: number | null };
+/** What is really in the tank and really used. Only the simulated gauge reads it. */
+export type WaterTruth = { startL: number; use: { at: number; litresPerDay: number }[] };
 
 /** True instrument values. Battery charge is not listed: it follows from the current. */
 export type InstrumentState = {
@@ -97,6 +118,9 @@ export type Scenario = {
   /** Forecast models in order of preference. The advice uses the first one that is fresh. */
   models: string[];
   forecasts: Forecast[];
+  /** Null when the file says nothing about them. They are then unknown. */
+  energy: EnergyInputs | null;
+  water: (WaterInputs & { truth: WaterTruth }) | null;
 };
 
 export type ParseResult = { ok: true; scenario: Scenario } | { ok: false; errors: string[] };
@@ -113,6 +137,15 @@ export function chargeAt({ start, battery, instruments }: Pick<Scenario, "start"
     ampHours += ((amps(from) + amps(to)) / 2) * ((to - from) / HOUR);
   }
   return battery.startSocPct + (ampHours / battery.capacityAh) * 100;
+}
+
+/** Usable litres in the tank: the start less everything used since. */
+export function litresAt({ start, water }: { start: number; water: { truth: WaterTruth } }, at: number): number {
+  const { startL, use } = water.truth;
+  return use.reduce((litres, { at: from, litresPerDay }, index) => {
+    const until = Math.min(at, use[index + 1]?.at ?? Infinity);
+    return litres - (Math.max(0, until - Math.max(from, start)) / (24 * HOUR)) * litresPerDay;
+  }, startL);
 }
 
 type Fields = Record<string, unknown>;
@@ -201,7 +234,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -357,6 +390,12 @@ export function parseScenario(text: string): ParseResult {
   });
   for (const model of models) r.ascending(forecasts.filter((forecast) => forecast.model === model).map((forecast) => forecast.issuedAt), `forecasts from ${model}, issuedAt`);
 
+  // Optional, so files from before resources were added still run.
+  const resources = root.resources === undefined ? {} : r.object(root.resources, "resources", ["energy", "water"]);
+  const energy = resources.energy === undefined || resources.energy === null ? null : readEnergy(r, resources.energy);
+  const water = resources.water === undefined || resources.water === null ? null : readWater(r, resources.water, start);
+  if (water && !r.errors.length && litresAt({ start, water }, end) < 0) r.fail("resources.water.use", "would take more than the tank holds");
+
   const scenario: Scenario = {
     id,
     title: r.text(root.title, "scenario.title", 80),
@@ -381,6 +420,68 @@ export function parseScenario(text: string): ParseResult {
     sensor,
     models,
     forecasts,
+    energy,
+    water,
   };
   return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };
+}
+
+const MAX_WH = 100_000;
+const MAX_LITRES = 5000;
+
+function readValidity(r: Reader, fields: Fields, path: string): { enteredAt: number; expiresAt: number } {
+  const enteredAt = r.time(fields.enteredAt, `${path}.enteredAt`);
+  const expiresAt = r.time(fields.expiresAt, `${path}.expiresAt`);
+  if (expiresAt <= enteredAt) r.fail(`${path}.expiresAt`, "must be after enteredAt");
+  return { enteredAt, expiresAt };
+}
+
+function readEnergy(r: Reader, value: unknown): EnergyInputs {
+  const path = "resources.energy";
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts"]);
+  const usableWh = r.optionalNumber(fields.usableWh, `${path}.usableWh`, 1, MAX_WH);
+  const reserveWh = r.optionalNumber(fields.reserveWh, `${path}.reserveWh`, 0, MAX_WH);
+  if (usableWh !== null && reserveWh !== null && reserveWh > usableWh) r.fail(`${path}.reserveWh`, "must not be above usableWh");
+  let activity: EnergyInputs["activity"] = null;
+  if (fields.activity !== null) {
+    const extra = r.object(fields.activity, `${path}.activity`, ["name", "wh", "localHour"]);
+    activity = { name: r.text(extra.name, `${path}.activity.name`, 40), wh: r.number(extra.wh, `${path}.activity.wh`, 1, 20_000), localHour: r.number(extra.localHour, `${path}.activity.localHour`, 0, 23, true) };
+  }
+  const forecasts = r.list(fields.forecasts, `${path}.forecasts`, 0, 60).map((entry, index): SolarForecast => {
+    const at = `${path}.forecasts[${index}]`;
+    const forecast = r.object(entry, at, ["issuedAt", "receivedAt", "expiresAt", "startsAt", "stepHours", "generationWh", "lowGenerationWh"]);
+    const issuedAt = r.time(forecast.issuedAt, `${at}.issuedAt`);
+    const receivedAt = r.time(forecast.receivedAt, `${at}.receivedAt`);
+    const expiresAt = r.time(forecast.expiresAt, `${at}.expiresAt`);
+    if (receivedAt < issuedAt) r.fail(`${at}.receivedAt`, "must not be before issuedAt");
+    if (expiresAt <= receivedAt) r.fail(`${at}.expiresAt`, "must be after receivedAt");
+    const values = (list: unknown, name: string) => r.list(list, `${at}.${name}`, 1, 200).map((wh, slot) => r.optionalNumber(wh, `${at}.${name}[${slot}]`, 0, MAX_WH));
+    const generationWh = values(forecast.generationWh, "generationWh");
+    const lowGenerationWh = forecast.lowGenerationWh === null ? null : values(forecast.lowGenerationWh, "lowGenerationWh");
+    if (lowGenerationWh && lowGenerationWh.length !== generationWh.length) r.fail(`${at}.lowGenerationWh`, "must have as many entries as generationWh");
+    if (lowGenerationWh?.some((wh, slot) => wh !== null && generationWh[slot] != null && wh > generationWh[slot]!)) r.fail(`${at}.lowGenerationWh`, "must not be above generationWh");
+    // A daily total says nothing about the hours, so long intervals are refused instead of being spread out.
+    return { issuedAt, receivedAt, expiresAt, startsAt: r.time(forecast.startsAt, `${at}.startsAt`), stepHours: r.number(forecast.stepHours, `${at}.stepHours`, 1, 3, true), generationWh, lowGenerationWh };
+  });
+  r.ascending(forecasts.map((forecast) => forecast.issuedAt), `${path}.forecasts, issuedAt`);
+  return { ...readValidity(r, fields, path), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts };
+}
+
+function readWater(r: Reader, value: unknown, start: number): WaterInputs & { truth: WaterTruth } {
+  const path = "resources.water";
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "tankL", "reserveL", "usualLPerDay", "higherLPerDay", "startL", "use"]);
+  const optional = (name: string, min: number) => r.optionalNumber(fields[name], `${path}.${name}`, min, MAX_LITRES);
+  const tankL = optional("tankL", 1);
+  const [reserveL, usualLPerDay, higherLPerDay] = [optional("reserveL", 0), optional("usualLPerDay", 1), optional("higherLPerDay", 1)];
+  if (usualLPerDay !== null && higherLPerDay !== null && higherLPerDay < usualLPerDay) r.fail(`${path}.higherLPerDay`, "must not be below usualLPerDay");
+  if (tankL !== null && reserveL !== null && reserveL > tankL) r.fail(`${path}.reserveL`, "must not be above tankL");
+  const startL = r.number(fields.startL, `${path}.startL`, 0, tankL ?? MAX_LITRES);
+  const use = r.list(fields.use, `${path}.use`, 1, 200).map((entry, index) => {
+    const at = `${path}.use[${index}]`;
+    const values = r.object(entry, at, ["at", "litresPerDay"]);
+    return { at: r.time(values.at, `${at}.at`), litresPerDay: r.number(values.litresPerDay, `${at}.litresPerDay`, 0, MAX_LITRES) };
+  });
+  r.ascending(use.map(({ at }) => at), `${path}.use`);
+  if (use.length && use[0]!.at > start) r.fail(`${path}.use[0].at`, "must not be after the start");
+  return { ...readValidity(r, fields, path), tankL, reserveL, usualLPerDay, higherLPerDay, truth: { startL, use } };
 }

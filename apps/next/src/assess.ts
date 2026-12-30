@@ -10,6 +10,7 @@ import type { Evidence } from "./evidence.js";
 import { clock, compass, duration, strength, wind } from "./format.js";
 import type { Forecast, ForecastPoint, PhysicalContext, Sector } from "./scenario.js";
 import { turnDeg } from "./angle.js";
+import { viewResources, type ResourceRules } from "./resources.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -35,6 +36,8 @@ export const RULES = {
   thunderPct: 30,
   modelTimeDifferenceMs: 3 * HOUR,
   modelGustDifferenceKn: 8,
+  /** Water that may reach the reserve sooner than this is raised. */
+  waterSoonMs: 48 * HOUR,
 } as const;
 
 export type Exposure = "sheltered" | "exposed" | "unknown";
@@ -117,6 +120,9 @@ export function lookAheadEnd(now: number, utcOffsetMinutes: number): number {
   const offset = utcOffsetMinutes * 60_000;
   return (Math.floor((now + offset) / DAY) + RULES.lookAheadDays) * DAY - offset;
 }
+
+/** The reserves look as far ahead as the weather cards. */
+export const resourceRules = ({ now, utcOffsetMinutes }: Evidence): ResourceRules => ({ endsAt: lookAheadEnd(now, utcOffsetMinutes), staleAfterMs: RULES.readingStaleMs, waterSoonMs: RULES.waterSoonMs });
 
 /** The forecast from the point covering `now` to the end of the look-ahead. */
 function lookAhead(forecast: Forecast, now: number, end: number, shelter: Sector[] | null): OutlookPoint[] {
@@ -332,6 +338,18 @@ export function assess(evidence: Evidence): Assessment {
       tone = "review";
       level = "alert";
     } else if (anchor.state === "no-position") limits.push("No current position, so whether the yacht is inside the anchor circle is not known.");
+  }
+
+  if (atAnchor) {
+    const reserves = viewResources(evidence, resourceRules(evidence));
+    const concerns = [reserves.energy?.concern, reserves.water?.concern].filter((concern): concern is string => !!concern);
+    // Something to plan for. It leads only when nothing about safety or weather does.
+    if (concerns.length && tone === "quiet") {
+      details.unshift(...concerns.slice(1).map((concern) => `${concern}.`), `${headline}.`);
+      headline = concerns[0]!;
+      tone = "review";
+      level = "warning";
+    } else details.push(...concerns.map((concern) => `${concern}.`));
   }
 
   details.push(...intentionNotes(evidence, fresh ? episode : null, fresh ? points : [], at));

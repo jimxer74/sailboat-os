@@ -22,11 +22,11 @@ test("it imports only its own files and the shared data-quality rules", () => {
   assert.ok(importsOf("view.ts").length > 3, "imports are found");
   for (const name of files) {
     assert.doesNotMatch(read(name), /\bimport\s*\(/, name);
-    for (const source of importsOf(name)) assert.match(source, /^(\.\/[a-z-]+\.(js|css)|\.\.\/scenarios\/[a-z-]+\.json\?raw|@sailboat\/data-quality)$/, `${name} imports ${source}`);
+    for (const source of importsOf(name)) assert.match(source, /^(\.\/(resource-outlook\/)?[a-z-]+\.(js|css)|\.\.\/scenarios\/[a-z-]+\.json\?raw|@sailboat\/data-quality)$/, `${name} imports ${source}`);
   }
 });
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "world.ts", "run.ts", "evidence.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "world.ts", "run.ts", "evidence.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });

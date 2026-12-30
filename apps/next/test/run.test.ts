@@ -28,8 +28,8 @@ test("the same scenario gives exactly the same run", () => {
 
 test("the settled run never raises a review and the changing run raises one and then clears it", () => {
   assert.deepEqual(new Set(history(startRun(supplied("settled-anchorage"))).tones), new Set(["quiet"]));
-  // Without the anchor watch, because the yacht drags in this run and stays outside her circle.
-  const { tones } = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null }));
+  // The weather alone: in this run the yacht also drags, and battery and water run low.
+  const { tones } = history(startRun({ ...supplied("changing-anchorage"), anchorWatch: null, energy: null, water: null }));
   const phases = tones.filter((tone, index) => tone !== tones[index - 1]);
   assert.deepEqual(phases, ["quiet", "review", "quiet"]);
 });
