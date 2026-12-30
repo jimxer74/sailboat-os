@@ -27,7 +27,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Buttons and icons, not menus,** for choices the crew makes.
 - **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
-- **Simulation tools stay in the Simulation controls box.** Only the SIM tag is outside it.
+- **Simulation tools stay out of the app.** They have a window of their own, opened by the SIM tag, which is the only trace of them in the app.
 
 ### The baseline component
 
@@ -57,7 +57,9 @@ The anchor alarm is the model for every component with a picture. Build new ones
 | `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
 | `src/preferences.ts` | Remembers the header choice in the browser. Nothing else is stored. |
 | `src/run.ts` | Step, reset and replay. The same scenario and reports always give the same run. |
-| `src/view.ts` | The page. |
+| `src/view.ts` | The app's page. It owns the run. |
+| `src/controls.ts` | The simulation controls' page, `controls.html`. It sends commands and shows the state the app sends back. |
+| `src/link.ts` | The channel between the two pages. It stays inside the browser. |
 
 Reading quality uses the shared `@sailboat/data-quality` rules. The review limits at the top of `assess.ts` are provisional prototype values, not limits for a real yacht.
 

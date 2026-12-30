@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Simulation controls</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <main class="controls">
+      <h1>Simulation controls</h1>
+      <p id="no-app">Open these from the SIM tag in the app.</p>
+      <fieldset id="controls" disabled>
+        <div class="sim-bar">
+          <p class="sim-time" id="sim-time"></p>
+          <button type="button" id="step"></button>
+          <button type="button" id="play">Play</button>
+        </div>
+        <label class="field">Scenario <select id="scenario"></select></label>
+        <label class="field" id="plan">Plan <select id="intention"></select></label>
+        <div class="switch" role="group" aria-label="Weather cards">
+          <button type="button" id="style-map" aria-pressed="true">Map cards</button>
+          <button type="button" id="style-simple" aria-pressed="false">Simple cards</button>
+        </div>
+        <div class="row">
+          <button type="button" id="reset" title="Start again without your reports">Reset</button>
+          <button type="button" id="replay" title="Repeat this run from the start">Replay this run</button>
+        </div>
+        <label class="field">Import <input type="file" id="import" accept=".json,application/json" /></label>
+        <div id="import-result" role="status"></div>
+        <details><summary>Log</summary><ol id="events" class="log"></ol></details>
+        <details><summary>About this scenario</summary><p id="scenario-text"></p><ul id="assumptions"></ul></details>
+      </fieldset>
+    </main>
+    <script type="module" src="/src/controls-page.ts"></script>
+  </body>
+</html>

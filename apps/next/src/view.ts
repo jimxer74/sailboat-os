@@ -1,4 +1,4 @@
-import { assess, hasLeft, RULES, type Assessment } from "./assess.js";
+import { assess, RULES, type Assessment } from "./assess.js";
 import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
@@ -8,8 +8,10 @@ import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
 import { loadHeader, saveHeader } from "./preferences.js";
+import { helpers } from "./dom.js";
+import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
-import { MAX_TEXT_LENGTH, parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
+import { parseScenario, type Intention, type PhysicalContext, type Scenario } from "./scenario.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -26,37 +28,21 @@ const ALARM: Record<AnchorView["state"], { text: string; status: Status }> = {
   "no-position": { text: "No position", status: "warning" },
   "not-set": { text: "Off", status: "idle" },
 };
-const CONTEXTS: Record<PhysicalContext, { name: string; note: string }> = {
-  "at-anchor": { name: "at anchor", note: "" },
-  moored: { name: "moored", note: "The berth, lines and fenders are not covered yet." },
-  departure: { name: "preparing for departure", note: "Preparations and the passage are not covered yet." },
-  underway: { name: "underway", note: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
-  approach: { name: "approaching", note: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only." },
-  unknown: { name: "not reported", note: "" },
+/** What is not covered yet in each context. */
+const NOTES: Record<PhysicalContext, string> = {
+  "at-anchor": "",
+  moored: "The berth, lines and fenders are not covered yet.",
+  departure: "Preparations and the passage are not covered yet.",
+  underway: "Route, traffic and progress are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
+  approach: "The destination and entrance are not covered yet. The simulated yacht does not move, so the weather is for this position only.",
+  unknown: "",
 };
 /** Contexts in which the yacht is still at the scenario's place. */
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[]): void {
-  const get = <T extends HTMLElement>(id: string): T => doc.getElementById(id) as T;
-  const make = (tag: string, text = "", className = ""): HTMLElement => {
-    const element = doc.createElement(tag);
-    element.textContent = text;
-    if (className) element.className = className;
-    return element;
-  };
-  const list = (id: string, tag: string, lines: string[]) => get(id).replaceChildren(...lines.map((line) => make(tag, line)));
-  const options = (id: string, entries: { value: string; label: string }[], selected: string) => {
-    get(id).replaceChildren(
-      ...entries.map(({ value, label }) => {
-        const option = make("option", label);
-        option.setAttribute("value", value);
-        if (value === selected) option.setAttribute("selected", "");
-        return option;
-      }),
-    );
-  };
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void): void {
+  const { get, make, list } = helpers(doc);
 
   /** A row of buttons, one of them chosen. The buttons are kept while their labels stay the same, so focus is not lost. */
   const choices = (id: string, entries: { value: string; label: string }[], selected: string) => {
@@ -88,20 +74,20 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   let current = 0;
   let run: Run = startRun(scenarios[0]!.scenario);
   let points = parsePoints(loadHeader());
-  let cardStyle: "map" | "simple" = "map";
+  let cardStyle: CardStyle = "map";
+  let notice: State["notice"] = null;
   let dayShown = 0;
   let modelShown: string | null = null;
   let openedFrom: number | null = null;
   let timer: ReturnType<typeof setInterval> | null = null;
 
+  const publish = () => link.send({ state: { labels: scenarios.map(({ label }) => label), current, run, playing: timer !== null, cardStyle, notice } });
   const pause = () => {
     if (timer !== null) clearInterval(timer);
     timer = null;
-    get("play").textContent = "Play";
   };
   const play = (until: () => boolean) => {
     pause();
-    get("play").textContent = "Pause";
     timer = setInterval(() => {
       run = step(run);
       if (until()) pause();
@@ -112,7 +98,6 @@ export function mount(doc: Document, supplied: Scenario[]): void {
   function render(): void {
     const evidence = evidenceOf(run);
     const result = assess(evidence);
-    renderSimulation();
     renderReadings(evidence);
     renderReports(evidence);
     get("outlook").dataset.tone = result.tone;
@@ -123,33 +108,12 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     list("details", "p", result.details);
     list("limits", "li", result.limits);
     get("unknowns").hidden = result.limits.length === 0;
-    const { note } = CONTEXTS[evidence.physicalContext.value];
+    const note = NOTES[evidence.physicalContext.value];
     list("standing", "li", note ? [...result.remarks, note] : result.remarks);
     renderAhead(evidence, result);
     renderAnchor(evidence);
     renderWeather(evidence, result);
-  }
-
-  function renderSimulation(): void {
-    const { scenario } = run;
-    const at = (time: number) => clock(time, scenario.utcOffsetMinutes);
-    get("sim-time").textContent = at(run.now);
-    get("step").textContent = `Step ${duration(scenario.stepMs)}`;
-    get<HTMLButtonElement>("step").disabled = atEnd(run);
-    get<HTMLButtonElement>("play").disabled = atEnd(run);
-    get<HTMLButtonElement>("replay").disabled = run.furthest === scenario.start;
-    options("scenario", scenarios.map(({ label }, index) => ({ value: String(index), label })), String(current));
-    get("scenario-text").textContent = scenario.description;
-    list("assumptions", "li", [...scenario.assumptions, `Author: ${scenario.author}. Seed: ${scenario.seed}. File: ${scenario.id}.`]);
-    const events = [
-      { at: scenario.start, text: "Run started" },
-      ...scenario.forecasts.filter((forecast) => forecast.receivedAt <= run.now).map((forecast) => ({ at: forecast.receivedAt, text: `${forecast.model} forecast received, issued ${at(forecast.issuedAt)}` })),
-      ...run.reports
-        .filter((entry) => entry.at <= run.now)
-        .map((entry) => ({ at: entry.at, text: entry.kind === "intention" ? `You reported the plan: ${intentionText(entry.value, at)}` : entry.kind === "area-reset" ? "You reset the area covered" : entry.kind === "anchor-watch" ? `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}` : `You reported the yacht: ${CONTEXTS[entry.value].name}` })),
-      ...(atEnd(run) ? [{ at: run.now, text: "End of the scenario" }] : []),
-    ];
-    list("events", "li", events.sort((a, b) => b.at - a.at).map((event) => `${at(event.at)} ${event.text}`));
+    publish();
   }
 
   function renderReports(evidence: Evidence): void {
@@ -159,16 +123,6 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("position").textContent = fix ? position(fix.latDeg, fix.lonDeg) : "Position not known";
     for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) button.setAttribute("aria-pressed", String(button.dataset.context === context));
-    get("plan").hidden = hasLeft(context);
-    const intention = evidence.intention.value;
-    const first = Math.ceil((evidence.now + 1) / (3 * HOUR)) * 3 * HOUR;
-    const times = Array.from({ length: 16 }, (_, index) => first + index * 3 * HOUR);
-    if (intention.kind === "leave" && !times.includes(intention.at)) times.unshift(intention.at);
-    options(
-      "intention",
-      [{ value: "unknown", label: "not stated" }, { value: "stay", label: "stay for now" }, ...times.sort((a, b) => a - b).map((time) => ({ value: `leave:${time}`, label: `leave ${at(time)}` }))],
-      intention.kind === "leave" ? `leave:${intention.at}` : intention.kind,
-    );
   }
 
   function renderAnchor(evidence: Evidence): void {
@@ -523,30 +477,44 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     dayShown = 0;
     modelShown = null;
     run = startRun(scenarios[index]!.scenario);
+    notice = null;
+  };
+  function importScenario(text: string): void {
+    const result = parseScenario(text);
+    if (!result.ok) {
+      notice = { title: "Not imported. The current run is unchanged.", lines: result.errors };
+      return;
+    }
+    scenarios.push({ scenario: result.scenario, label: `${result.scenario.title} (imported)` });
+    load(scenarios.length - 1);
+    notice = { title: `Imported "${result.scenario.title}".`, lines: [] };
+  }
+  /** What the simulation controls ask for. Every command is answered with the new state. */
+  function obey(command: Command): void {
+    if (command.kind === "step") {
+      pause();
+      run = step(run);
+    } else if (command.kind === "play") {
+      if (timer === null && !atEnd(run)) play(() => atEnd(run));
+      else pause();
+    } else if (command.kind === "pause") pause();
+    else if (command.kind === "reset") load(current);
+    else if (command.kind === "replay") {
+      const stopAt = run.furthest;
+      run = rewind(run);
+      play(() => run.now >= stopAt);
+    } else if (command.kind === "scenario") load(command.index);
+    else if (command.kind === "intention") {
+      const { value } = command;
+      const intention: Intention = value.startsWith("leave:") ? { kind: "leave", at: Number(value.slice(6)) } : { kind: value === "stay" ? "stay" : "unknown" };
+      run = report(run, { kind: "intention", value: intention });
+    } else if (command.kind === "style") cardStyle = command.value;
+    else if (command.kind === "import") importScenario(command.text);
     render();
-  };
-  const problems = (title: string, lines: string[]) => {
-    const items = make("ul");
-    items.append(...lines.map((line) => make("li", line)));
-    get("import-result").replaceChildren(make("p", title), items);
-  };
-  const valueOf = (event: Event) => (event.target as HTMLSelectElement).value;
+  }
+  link.listen(obey);
+  get("open-controls").addEventListener("click", openControls);
 
-  get("step").addEventListener("click", () => {
-    pause();
-    run = step(run);
-    render();
-  });
-  get("play").addEventListener("click", () => (timer === null ? play(() => atEnd(run)) : pause()));
-  get("reset").addEventListener("click", () => load(current));
-  get("replay").addEventListener("click", () => {
-    const stopAt = run.furthest;
-    run = rewind(run);
-    render();
-    play(() => run.now >= stopAt);
-  });
-  // Rebuilding a menu while it is open would close it, so time stops while a report is being made.
-  for (const id of ["intention", "scenario"]) get(id).addEventListener("focus", pause);
   for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
@@ -555,12 +523,6 @@ export function mount(doc: Document, supplied: Scenario[]): void {
       render();
     });
   }
-  get("intention").addEventListener("change", (event) => {
-    const value = valueOf(event);
-    const intention: Intention = value.startsWith("leave:") ? { kind: "leave", at: Number(value.slice(6)) } : { kind: value === "stay" ? "stay" : "unknown" };
-    run = report(run, { kind: "intention", value: intention });
-    render();
-  });
   // Configure, information and manage: an icon that opens and closes its panel.
   const opens = (toggle: string, panel: string, prepare = () => {}) =>
     get(toggle).addEventListener("click", () => {
@@ -595,32 +557,9 @@ export function mount(doc: Document, supplied: Scenario[]): void {
     render();
   });
   get("radius-auto").addEventListener("click", () => setWatch(({ anchor }) => anchor && { ...anchor, radiusM: null }));
-  for (const style of ["map", "simple"] as const) {
-    get(`style-${style}`).addEventListener("click", () => {
-      cardStyle = style;
-      for (const other of ["map", "simple"]) get(`style-${other}`).setAttribute("aria-pressed", String(other === style));
-      render();
-    });
-  }
   get("close-weather").addEventListener("click", closeWeather);
   onChoice("day", (value) => (dayShown = Number(value)));
   onChoice("model", (value) => (modelShown = value));
-  get("scenario").addEventListener("change", (event) => load(Number(valueOf(event))));
-  get("import").addEventListener("change", async (event) => {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (!file) return;
-    const result = file.size > MAX_TEXT_LENGTH * 4 ? parseScenario(" ".repeat(MAX_TEXT_LENGTH + 1)) : parseScenario(await file.text().catch(() => ""));
-    input.value = "";
-    if (!result.ok) {
-      problems("Not imported. The current run is unchanged.", result.errors);
-      return;
-    }
-    scenarios.push({ scenario: result.scenario, label: `${result.scenario.title} (imported)` });
-    load(scenarios.length - 1);
-    problems(`Imported "${result.scenario.title}".`, []);
-  });
-
   renderKey();
   render();
 }
@@ -649,9 +588,4 @@ function warnings(day: DaySummary): DayEvent[] {
   const { directionDeg, speedKn, gustKn } = day;
   const whole: DayEvent[] = day.review ? [{ kind: "wind", from: day.start, to: day.start + DAY, night: false, review: true, directionDeg, speedKn, gustKn }] : [];
   return [...whole, ...day.events.filter((event) => event.review)];
-}
-
-function intentionText(intention: Intention, at: (time: number) => string): string {
-  if (intention.kind === "leave") return `leave ${at(intention.at)}`;
-  return intention.kind === "stay" ? "stay for now" : "not stated";
 }

@@ -2,15 +2,24 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
+import { mountControls } from "../src/controls.js";
+import type { Command, Report } from "../src/link.js";
 import { mount } from "../src/view.js";
 import { scenarioText, supplied, SUPPLIED } from "./helpers.js";
 
 const page = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const controlsPage = readFileSync(new URL("../controls.html", import.meta.url), "utf8");
 
 function open() {
   const { document, Event } = parseHTML(page) as unknown as { document: Document; Event: typeof globalThis.Event };
-  mount(document, SUPPLIED.map(supplied));
-  const get = (id: string) => document.getElementById(id)!;
+  const controls = (parseHTML(controlsPage) as unknown as { document: Document }).document;
+  // Joined directly here. In the browser the two pages use a channel, which copies what it carries.
+  let toApp = (_: Command) => {};
+  let toControls = (_: Report) => {};
+  let opened = 0;
+  mount(document, SUPPLIED.map(supplied), { send: (message) => toControls(structuredClone(message)), listen: (hear) => (toApp = hear) }, () => (opened += 1));
+  mountControls(controls, { send: (message) => toApp(structuredClone(message)), listen: (hear) => (toControls = hear) });
+  const get = (id: string) => (document.getElementById(id) ?? controls.getElementById(id))!;
   const fire = (id: string, type: string, target: Record<string, unknown> = {}) => {
     const event = new Event(type);
     for (const [key, value] of Object.entries(target)) Object.defineProperty(get(id), key, { value, configurable: true, writable: true });
@@ -21,12 +30,39 @@ function open() {
     fire("import", "change", { files: [{ size: content.length, text: async () => content }], value: "" });
     await new Promise((done) => setTimeout(done, 0));
   };
-  return { get, fire, text, importFile };
+  return { get, fire, text, importFile, document, close: () => toControls({ state: null }), opened: () => opened };
 }
 
 test("the page always says it is a simulation and not for navigation", () => {
-  assert.match(page, /<header[\s\S]*title="Simulation">SIM<[\s\S]*<\/header>/);
+  assert.match(page, /<header[\s\S]*aria-label="Simulation\. Open its controls"[\s\S]*>SIM<[\s\S]*<\/header>/);
   assert.match(page, /Not for navigation/);
+});
+
+test("the app itself holds no simulation controls, only the tag that opens them", () => {
+  const app = open();
+  for (const id of ["step", "play", "scenario", "intention", "import", "reset"]) assert.equal(app.document.getElementById(id), null, id);
+  assert.doesNotMatch(app.document.body.textContent!, /Simulation controls/);
+  app.fire("open-controls", "click");
+  assert.equal(app.opened(), 1);
+});
+
+test("the controls follow the app, and are off when it closes", () => {
+  const app = open();
+  const off = () => (app.get("controls") as HTMLFieldSetElement).disabled;
+  assert.deepEqual([off(), app.get("no-app").hidden], [false, true]);
+  app.close();
+  assert.deepEqual([off(), app.get("no-app").hidden], [true, false]);
+  app.fire("context-button-moored", "click");
+  assert.equal(off(), false, "any change in the app brings them back");
+  assert.match(app.text("events"), /You reported the yacht: moored/);
+});
+
+test("play runs until it is paused", () => {
+  const app = open();
+  app.fire("play", "click");
+  assert.equal(app.text("play"), "Pause");
+  app.fire("intention", "focus");
+  assert.equal(app.text("play"), "Play", "opening a menu stops time");
 });
 
 test("stepping time changes the outlook, and reset goes back", () => {

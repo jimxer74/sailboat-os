@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 
 /** The built app may load only its own files and may not open any connection. */
@@ -12,4 +13,7 @@ const isolation: Plugin = {
 // This computer only, and its own port, so it can run beside v0.1.
 const local = { host: "127.0.0.1", port: 5180, strictPort: true };
 
-export default defineConfig({ plugins: [isolation], build: { modulePreload: { polyfill: false } }, server: local, preview: local });
+/** The app, and its simulation controls in a window of their own. */
+const input = ["index.html", "controls.html"].map((page) => fileURLToPath(new URL(page, import.meta.url)));
+
+export default defineConfig({ plugins: [isolation], build: { modulePreload: { polyfill: false }, rollupOptions: { input } }, server: local, preview: local });

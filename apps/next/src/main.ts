@@ -3,7 +3,14 @@ import interrupted from "../scenarios/interrupted-evidence.json?raw";
 import settled from "../scenarios/settled-anchorage.json?raw";
 import "./styles.css";
 import { parseScenario } from "./scenario.js";
+import { linkOver, type Command, type Report } from "./link.js";
 import { mount } from "./view.js";
+
+// The tab's name stays through a reload, so controls that are already open keep working.
+if (!window.name.startsWith("sailboat-app-")) window.name = `sailboat-app-${crypto.randomUUID()}`;
+const link = linkOver<Report, Command>(window.name, "app");
+window.addEventListener("pagehide", () => link.send({ state: null }));
+const openControls = () => window.open(`controls.html#${window.name}`, `controls-${window.name}`, "popup,width=400,height=760")?.focus();
 
 // Supplied scenarios go through the same checks as an imported file.
 mount(
@@ -13,4 +20,6 @@ mount(
     if (!result.ok) throw new Error(`A supplied scenario is invalid. ${result.errors.join(" ")}`);
     return result.scenario;
   }),
+  link,
+  openControls,
 );
