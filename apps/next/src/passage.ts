@@ -49,7 +49,9 @@ export type PassageHour = {
  */
 type Stretch<Kind> = { kind: Kind; from: number; until: number; hours: PassageHour[] };
 export type PassagePeriod = Stretch<"none" | "unknown">;
-export type PassageWindow = Stretch<"window"> & { best: PassageHour; /** The hours around the best that come to the same. */ core: { from: number; until: number } };
+/** Full hours in a row that come to the same, with the best of them. */
+export type PassagePart = { from: number; until: number; best: PassageHour };
+export type PassageWindow = Stretch<"window"> & { best: PassageHour; /** The part that the best is in. */ core: PassagePart };
 
 export type PassageView = {
   name: string;
@@ -185,6 +187,18 @@ function tanks(reserves: PassageReserves | null): { catches: Catch[]; missing: s
 /** What an hour comes to, in a way that can be compared. */
 export const summary = ({ level, catches, missing }: PassageHour): string => [level, ...catches.map(({ short }) => short), ...missing].join(", ");
 
+export function splitHours(hours: readonly PassageHour[]): PassagePart[] {
+  const parts: PassagePart[] = [];
+  for (const hour of hours) {
+    const last = parts.at(-1);
+    if (last && summary(last.best) === summary(hour)) {
+      last.until = hour.departure;
+      if (compare(hour, last.best) < 0) last.best = hour;
+    } else parts.push({ from: hour.departure, until: hour.departure, best: hour });
+  }
+  return parts;
+}
+
 function findPeriods(hours: readonly PassageHour[]): (PassagePeriod | PassageWindow)[] {
   const periods: Stretch<"window" | "none" | "unknown">[] = [];
   for (const hour of hours) {
@@ -197,12 +211,8 @@ function findPeriods(hours: readonly PassageHour[]): (PassagePeriod | PassageWin
   }
   return periods.map((period) => {
     if (period.kind !== "window") return { ...period, kind: period.kind };
-    const best = period.hours.reduce((first, next) => (compare(next, first) < 0 ? next : first));
-    const index = period.hours.indexOf(best);
-    let [first, last] = [index, index];
-    while (first > 0 && summary(period.hours[first - 1]!) === summary(best)) first -= 1;
-    while (last < period.hours.length - 1 && summary(period.hours[last + 1]!) === summary(best)) last += 1;
-    return { ...period, kind: "window", best, core: { from: period.hours[first]!.departure, until: period.hours[last]!.departure } };
+    const core = splitHours(period.hours).reduce((first, next) => (compare(next.best, first.best) < 0 ? next : first));
+    return { ...period, kind: "window", best: core.best, core };
   });
 }
 

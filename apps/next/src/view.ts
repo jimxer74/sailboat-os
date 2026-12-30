@@ -15,7 +15,7 @@ import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
 import { changeGoals, goalAt, GoalError, goalLine, isLocked, lastChange, readGoals, sessionOf, withoutGoals, writeGoals, type Change, type Current } from "./goals.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
-import { sameDay, span, summary, viewPassage, writeHours, writeOver, type PassageHour } from "./passage.js";
+import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type PassagePart } from "./passage.js";
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -532,10 +532,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...view.days.slice(0, -1).map((start, index) => place(make("span", index % every ? "" : index === 0 ? "Today" : when(start).slice(0, -6)), start, start + (end - begin) / count)),
     );
     // Each hour stands for leaving at that full hour.
-    const chosen = view.periods.find(({ from, until }) => passageAt !== null && passageAt >= from && passageAt <= until) ?? view.best ?? view.periods.find(({ kind }) => kind === "unknown") ?? view.periods[0];
+    // The time between windows is no opportunity, so it stays empty. Without any window it is said why.
+    const offered = view.periods.filter(({ kind }) => kind !== "none");
+    const chosen = offered.find(({ from, until }) => passageAt !== null && passageAt >= from && passageAt <= until) ?? view.best ?? offered[0] ?? view.periods[0];
     const focused = [...get("passage-periods").children].findIndex((part) => part === doc.activeElement);
     get("passage-periods").replaceChildren(
-      ...view.periods.map((period) => {
+      ...offered.map((period) => {
         const { kind, from, until, hours } = period;
         const part = place(make("button", "", "period"), from, until + HOUR);
         part.setAttribute("type", "button");
@@ -544,15 +546,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         const block = make("span", "", "block");
         block.setAttribute("aria-hidden", "true");
         if (kind === "window")
-          for (let first = 0; first < hours.length; ) {
-            let next = first + 1;
-            while (next < hours.length && hours[next]!.level === hours[first]!.level) next += 1;
-            const piece = place(make("span"), hours[first]!.departure, hours[next - 1]!.departure + HOUR, [from, until + HOUR]);
-            piece.dataset.level = hours[first]!.level;
+          for (const { from: first, until: last, best } of splitHours(hours)) {
+            const piece = place(make("span"), first, last + HOUR, [from, until + HOUR]);
+            piece.dataset.level = best.level;
             block.append(piece);
-            first = next;
           }
-        part.append(block, make("span", `${{ window: "Possible", none: "Not possible", unknown: "Not known" }[kind]} ${span(from, until, when)}`, "hidden-text"));
+        part.append(block, make("span", `${kind === "window" ? "Possible" : "Not known"} ${span(from, until, when)}`, "hidden-text"));
         part.addEventListener("click", () => {
           passageAt = period.kind === "window" ? period.best.departure : from;
           render();
@@ -562,41 +561,43 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     );
     if (focused >= 0) (get("passage-periods").children[focused] as HTMLElement | undefined)?.focus();
 
-    const details: HTMLElement[] = [];
     const window = chosen?.kind === "window" ? chosen : null;
     get("passage-way").hidden = !window;
     if (window) place(get("passage-way"), window.best.departure, window.best.arrival).dataset.beyond = String(window.best.arrival > end);
-    if (chosen) {
-      const { kind, from, until, hours } = chosen;
-      const oneDay = sameDay(from, until, when);
-      const short = (moment: number) => (oneDay && sameDay(from, moment, when) ? when(moment).slice(-5) : when(moment));
-      const times = (keep: (hour: PassageHour) => boolean) => writeHours(hours.filter(keep), (a, b) => (oneDay ? span(a, b, when).slice(when(a).length - 5) : span(a, b, when)));
+    const describe = (kind: "window" | "none" | "unknown", from: number, until: number, why: string[], best: PassagePart["best"] | null) => {
+      const item = make("li");
+      item.dataset.level = kind === "window" && best ? best.level : kind;
+      const short = (moment: number) => (sameDay(from, until, when) && sameDay(from, moment, when) ? when(moment).slice(-5) : when(moment));
       const title = make("p", "", "leave");
       title.append(make("strong", `${{ window: "Leave", none: "Not possible", unknown: "Not known" }[kind]} ${span(from, until, when)}`));
-      if (window) title.append(make("span", `${from === until ? "" : `Best ${short(window.best.departure)}, `}arrive ${short(window.best.arrival)}`));
-      details.push(title);
-      const shown = window?.best ?? hours[0]!;
-      const why = kind === "none" ? writeOver(hours) : kind === "unknown" ? (view.vintage ? shown.missing : [view.problem!]) : shown.catches.flatMap(({ detail }) => detail ?? []);
-      if (why.length) details.push(make("p", why.join(". "), "catch"));
+      if (kind === "window" && best) title.append(make("span", `${from === until ? "" : `Best ${short(best.departure)}, `}arrive ${short(best.arrival)}`));
+      item.append(title);
+      if (why.length) item.append(make("p", why.join(". "), "catch"));
       // The weather that is known is shown, also when a tank is not.
-      if (kind !== "none" && !shown.sample.unknown.length) {
+      if (kind !== "none" && best && !best.sample.unknown.length) {
         const facts = make("div", "", "stocks");
-        const { knownMax } = shown.sample;
+        const { knownMax } = best.sample;
         const [wind, waves] = [make("span", "", "stock"), make("span", "", "stock")];
         wind.append(make("span", "Up to"), make("strong", `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`));
         if (knownMax.waveM !== null) waves.append(waveMark(knownMax.waveM));
         waves.append(make("span", "Waves ", "hidden-text"), make("strong", `${knownMax.waveM ?? "?"} m`));
         facts.append(wind, waves);
-        if (shown.reserves) facts.append(stock("water", "Water", shown.reserves.water), stock("fuel-icon", "Fuel", shown.reserves.fuel));
-        details.push(facts);
+        if (best.reserves) facts.append(stock("water", "Water", best.reserves.water), stock("fuel-icon", "Fuel", best.reserves.fuel));
+        item.append(facts);
       }
-      const others = kind !== "none" && !shown.sample.unknown.length ? [...new Set(hours.filter((hour) => summary(hour) !== summary(shown)).map(summary))] : [];
-      for (const other of others) details.push(make("p", `${times((hour) => summary(hour) === other)}: ${other.replace(/^(good|catch|unknown), /, "")}`, "aside"));
-      const [opened, closed] = [times(({ change }) => change === "opened"), times(({ change }) => change === "closed")];
-      if (opened || closed) details.push(make("p", [closed && `No longer possible ${closed}`, opened && `Now possible ${opened}`].filter(Boolean).join(". "), "aside"));
-    }
-    get("passage-chosen").replaceChildren(...details);
-    get("passage-chosen").dataset.level = window ? window.best.level : (chosen?.kind ?? "unknown");
+      return item;
+    };
+    // Each part of a window is described, in the order it has on the line.
+    get("passage-chosen").replaceChildren(
+      ...(!chosen ? []
+        : chosen.kind === "none" ? [describe("none", chosen.from, chosen.until, writeOver(chosen.hours), null)]
+        : splitHours(chosen.hours).map(({ from, until, best }) => describe(chosen.kind, from, until, chosen.kind === "window" ? best.catches.flatMap(({ detail }) => detail ?? []) : view.vintage ? best.missing : [view.problem!], best))),
+    );
+    // A window that a new forecast has taken away does not disappear without a word.
+    const everyHour = view.periods.flatMap((period) => period.hours);
+    const [closed, opened] = (["closed", "opened"] as const).map((change) => writeHours(everyHour.filter((hour) => hour.change === change), (from, until) => span(from, until, when)));
+    get("passage-changes").textContent = [closed && `No longer possible ${closed}`, opened && `Now possible ${opened}`].filter(Boolean).join(". ");
+    get("passage-changes").hidden = !closed && !opened;
 
     const { criteria, segments, routeRevision, assumptionsRevision, supplies } = view.plan;
     const { water, fuel } = evidence.resources;
@@ -605,7 +606,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const have = (arrival: Arrival) => `${arrival.now === null ? "Level not known" : `${litres(arrival.now)} now`}, reserve ${arrival.reserve === null ? "not given" : litres(arrival.reserve)}`;
     list("passage-notes", "li", [
       "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival, battery use and daylight are not checked, so green does not mean safe.",
-      "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Tall green is within everything you asked for. Low amber is possible with a catch: within a tenth of a limit, outside the wind you prefer, or water or fuel that may be short. Empty is over a limit. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
+      "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Green is within everything you asked for. Amber is possible with a catch: within a tenth of a limit, outside the wind you prefer, or water or fuel that may be short. Where nothing is shown, a limit is broken. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
       "Best is the start time that stays furthest from your limits. The line above names the window without a catch, when there is one.",
       `Your criteria (${criteria.revision}): wind ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn} kn, ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow, gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
       `Assumed (route ${routeRevision}, ${assumptionsRevision}): ${segments.map((leg) => `${leg.id} ${leg.durationMinutes} min ${leg.propulsion === "sail" ? "sailing" : "motoring"} ${leg.headingDeg === null ? "on an unknown heading" : `on ${leg.headingDeg}°`} at ${leg.assumedSpeedKn ?? "unknown"} kn`).join(", ")}.`,

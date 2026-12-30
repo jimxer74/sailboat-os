@@ -291,19 +291,20 @@ ul { padding-left: 1.2rem; }
 [data-kind="window"] .block { z-index: 2; min-width: 6px; background: var(--raised); box-shadow: 0 0 0 1px var(--soft); }
 [data-kind="unknown"] .block { min-width: 5px; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
 .period[aria-pressed="true"] .block { box-shadow: 0 0 0 2px var(--ink); }
-.period[data-kind="none"][aria-pressed="true"] .block { box-shadow: 0 0 0 1px var(--soft); }
-.block span { position: absolute; bottom: 0; }
-.block [data-level="good"] { top: 0; background: var(--active); }
-/* Lower as well as amber, so colour is never the only sign. */
-.block [data-level="catch"] { top: 50%; background: var(--warning); }
+/* A line between the parts, because green and amber can be equally bright. */
+.block span { position: absolute; top: 0; bottom: 0; }
+.block span + span { border-left: 2px solid var(--raised); }
+.block [data-level="good"] { background: var(--active); }
+.block [data-level="catch"] { background: var(--warning); }
 #passage-way { position: absolute; bottom: 0.45rem; min-width: 4px; height: 2px; background: var(--ink); }
 #passage-way::after { content: ""; position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 #passage-way[data-beyond="true"]::after { display: none; }
-#passage-chosen { border-left: 5px solid var(--line); padding-left: 0.6rem; font-variant-numeric: tabular-nums; }
-#passage-chosen[data-level="good"] { border-color: var(--active); }
-#passage-chosen[data-level="catch"] { border-color: var(--warning); }
+#passage-chosen { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; font-variant-numeric: tabular-nums; }
+#passage-chosen li { border-left: 5px solid var(--line); padding-left: 0.6rem; }
+#passage-chosen [data-level="good"] { border-color: var(--active); }
+#passage-chosen [data-level="catch"] { border-color: var(--warning); }
 .leave { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
-.aside { font-size: 0.875rem; color: var(--soft); }
+.aside { margin-top: 0.4rem; font-size: 0.875rem; color: var(--soft); }
 .catch { font-size: 0.875rem; }
 .stocks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; font-size: 0.875rem; }
 .stock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; }
