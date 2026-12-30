@@ -40,6 +40,7 @@
       <symbol id="start" viewBox="0 0 24 24"><path d="M7 4.5v15L19.5 12z" /></symbol>
       <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
       <symbol id="stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></symbol>
+      <symbol id="goal" viewBox="0 0 24 24"><path d="M6 21V4M6 4.5c4-2.5 7 2.5 12 0V13c-5 2.5-8-2.5-12 0" /></symbol>
       <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
       <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
       <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
@@ -64,12 +65,30 @@
             <p class="where"><span class="place" id="place"></span> <span class="position" id="position"></span></p>
             <button type="button" id="arrange" class="icon-button" aria-pressed="false" aria-label="Arrange this page" title="Arrange"><svg aria-hidden="true"><use href="#arrange-icon" /></svg></button>
           </div>
+          <button type="button" id="goal-toggle" class="goal-line" aria-expanded="false" aria-controls="goal-panel"><svg class="action" aria-hidden="true"><use href="#goal" /></svg><span id="goal-line"></span></button>
         </section>
         <section class="outlook" id="outlook" aria-labelledby="headline">
           <p class="tone" id="tone"></p>
           <h1 id="headline" tabindex="-1" aria-live="polite"></h1>
           <div id="details"></div>
         </section>
+        <form id="goal-panel" class="goal-form" aria-label="Cruising goal" novalidate hidden>
+          <p id="goal-state" hidden></p>
+          <div id="goal-fields">
+            <label for="goal-objective">Goal or region</label><input type="text" id="goal-objective" maxlength="200" autocomplete="off" placeholder="Cruising towards the Ionian" />
+            <label for="goal-period">Preferred period</label><input type="text" id="goal-period" maxlength="80" autocomplete="off" placeholder="Optional" />
+            <label for="goal-preferences">Preferences</label><input type="text" id="goal-preferences" maxlength="200" autocomplete="off" placeholder="Optional" />
+            <label for="goal-constraints">Constraints</label><input type="text" id="goal-constraints" maxlength="200" autocomplete="off" placeholder="Optional" />
+          </div>
+          <p id="goal-error" role="alert"></p>
+          <div class="row">
+            <button type="submit" id="goal-save">Save</button>
+            <button type="button" id="goal-cancel"></button>
+            <button type="button" id="goal-pause"></button>
+            <button type="button" id="goal-archive">Archive</button>
+            <button type="button" id="goal-delete"></button>
+          </div>
+        </form>
         <div class="columns" id="columns"><div class="column" id="column-1">
         <section data-component="weather" aria-labelledby="ahead-title">
           <h2 id="ahead-title" class="hidden-text">Weather ahead</h2>

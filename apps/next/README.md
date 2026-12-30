@@ -54,6 +54,15 @@ The panels icon beside the place name starts arranging. Each part gets a strip t
 - **The header, the main message and "Not known" cannot be moved.** Parts cannot be hidden.
 - **Each context has its own layout.** Damaged or old saved layouts are repaired. A new part, added to `COMPONENTS` in `src/layout.ts`, appears after the one it follows by default.
 
+### The cruising goal
+
+The line under the place is the crew's strategic goal, such as "Cruising towards the Ionian · Flexible timing". Press it to set, change, pause or archive the goal. It needs no date and leads to no route. It is separate from the plan to stay or leave, and it changes no warning, alarm or page.
+
+- **A goal belongs to one simulated scenario.** It is kept in this browser and comes back when exactly the same scenario is run again, also after a reload. Another scenario, or a changed file, has goals of its own.
+- **Only what had been reported by then is shown.** Going back in time shows the goal as it was. After a reload the run starts from the beginning, so a goal set later appears when that time is reached.
+- **History is never overwritten.** Before the last change the goal can be read but not edited. Step to that time, or delete the scenario's goals, which has to be pressed twice.
+- **Damaged or unsupported storage shows no goal** and says so in the editor. It is left alone until it is deleted. Up to 20 scenarios with 10 goals each are kept. When a goal cannot be saved, the editor says why and the page does not change.
+
 ## How it works
 
 | File | Job |
@@ -73,7 +82,8 @@ The panels icon beside the place name starts arranging. Each part gets a strip t
 | `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |
 | `src/layout.ts` | The order of the parts in each context: moving, repairing and the default. The idea follows v0.1's `packages/layout`, but that one places widgets in rows, so none of its code is used. |
 | `src/arrange.ts` | The arrange mode on the page: strips, buttons and dragging. |
-| `src/preferences.ts` | Remembers the header choice, the layouts, and whether energy is shown as Trend or Now and in kWh or percent. Nothing else is stored. |
+| `src/preferences.ts` | Remembers the simulated goals, the header choice, the layouts, and whether energy is shown as Trend or Now and in kWh or percent. Nothing else is stored. |
+| `src/goals.ts` | The cruising goals of one scenario: reading, changing and keeping them. Every change and check is made by `src/cruising-intent/`. |
 | `src/run.ts` | Step, reset and replay. The same scenario and reports always give the same run. |
 | `src/view.ts` | The app's page. It owns the run. |
 | `src/controls.ts` | The simulation controls' page, `controls.html`. It sends commands and shows the state the app sends back. |

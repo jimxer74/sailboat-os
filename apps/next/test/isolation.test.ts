@@ -11,9 +11,9 @@ const files = [
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^"]+)";/gm)].map((match) => match[1]!);
 
-test("the app has no network or background code, and stores only display choices", () => {
+test("the app has no network or background code, and stores only display choices and simulated goals", () => {
   for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
-  assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout");
+  assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals");
   for (const name of files) assert.doesNotMatch(read(name), /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|sessionStorage|indexedDB|serviceWorker|Worker)\b|\bNotification\s*[.(]|\bshowNotification\b/, name);
 });
 
@@ -31,6 +31,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "evidence.ts" && source === "./telemetry/index.js") continue;
       if (name === "telemetry/index.ts" && source === "../evidence.js") continue;
       if (["power.ts", "view.ts"].includes(name) && source === "./energy-inputs/charging-performance.js") continue;
+      if (name === "goals.ts" && source === "./cruising-intent/index.js") continue;
       if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
       if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
       if (name === "energy-inputs/index.ts" && source === "../resource-outlook/index.js") continue;
@@ -41,5 +42,5 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });
