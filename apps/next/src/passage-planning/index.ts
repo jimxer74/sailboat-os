@@ -1,0 +1,180 @@
+import { bearingDeg, distanceM, type Place } from "../angle.js";
+import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
+import { progress, validPolar, type Model } from "./performance.js";
+
+const minute = 60_000;
+const horizon = 14 * 24 * 60;
+const clock = (at: number) => Number.isSafeInteger(at) && at >= 0 && at <= 8.64e15;
+const label = (id: string) => typeof id === "string" && !!id.trim() && id.length <= 100;
+type Edge = { id: string; from: Place; to: Place; eligibility: "allowed" | "blocked" | "unknown" };
+type Path = { id: string; edges: readonly string[] };
+type Field = Omit<Screening["forecast"], "candidateId"> & { revision: string };
+
+export interface Planning {
+  now: number;
+  departures: readonly number[];
+  corridor: {
+    kind: "fictional";
+    revision: string;
+    origin: Place;
+    destination: Place;
+    edges: readonly Edge[];
+    paths: readonly Path[];
+  };
+  model: Model;
+  criteria: Criteria;
+  /** One received vintage. Each segmentId identifies a whole directed edge
+   * in this exact corridor revision. Times are Unix ms on the minute grid. */
+  forecast: Field | null;
+}
+
+function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Planning) {
+  const point = (p: Place) => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+    Math.max(Math.abs(p[0]),Math.abs(p[1])) <= 1_000_000;
+  if (!clock(now) || !departures.length || departures.length > 48 || c.kind !== "fictional" ||
+      !c.paths.length || c.paths.length > 4 || !c.edges.length || c.edges.length > 48 ||
+      !point(c.origin) || !point(c.destination) || !distanceM(c.origin,c.destination) ||
+      ![c.revision,model.revision,criteria.revision].every(label) || (f && f.intervals.length > 256))
+    throw RangeError("Invalid fictional comparison or size");
+  let previous = -1;
+  for (const at of departures) {
+    if (!clock(at) || at % minute || at <= previous || !clock(at + horizon * minute))
+      throw RangeError("Expected increasing departure minutes");
+    previous = at;
+  }
+  for (const edge of c.edges)
+    if (!label(edge.id) || !point(edge.from) || !point(edge.to) || !distanceM(edge.from,edge.to))
+      throw RangeError("Invalid edge");
+  for (const path of c.paths)
+    if (!label(path.id) || !path.edges.length || path.edges.length > 12 ||
+        !path.edges.every(label) || new Set(path.edges).size !== path.edges.length)
+      throw RangeError("Invalid path");
+  if (new Set(c.edges.map(e => e.id)).size !== c.edges.length ||
+      new Set(c.paths.map(p => p.id)).size !== c.paths.length) throw RangeError("Ambiguous geometry");
+  const mode = model.propulsion;
+  if (mode?.kind !== "sail-only" && !(mode?.kind === "motor-fallback" &&
+      Number.isFinite(mode.motorKn) && mode.motorKn >= 2 && mode.motorKn <= 10))
+    throw RangeError("Explicit sail-only or conditional motor speed required");
+}
+
+function unavailable(f: Field | null, revision: string, now: number) {
+  if (!f) return "forecast-missing";
+  if (f.kind !== "simulated-forecast" || f.routeRevision !== revision ||
+      ![f.revision,f.model,f.source].every(label)) return "forecast-mismatch";
+  if (![f.issuedAt,f.receivedAt,f.expiresAt].every(clock) || f.issuedAt > f.receivedAt ||
+      f.receivedAt >= f.expiresAt) return "invalid-vintage";
+  if (now < f.receivedAt) return "forecast-future";
+  if (now >= f.expiresAt) return "forecast-expired";
+  for (const r of f.intervals)
+    if (!label(r.segmentId) || !clock(r.from) || !clock(r.until) || r.from >= r.until ||
+        r.from % minute || r.until % minute) return "invalid-interval";
+  return null;
+}
+
+type Track = Exclude<ReturnType<typeof progress>, string>;
+type Encounter = ReturnType<typeof assessDepartures>["samples"][number]["encounters"][number];
+
+// Adapt a single uniform encounter to WINDOW-01. For a stalled calculation
+// inspect just the first covered minute for known breaches, never add it to travel.
+function inspect(p: Planning, id: string, row: Conditions, at: number, minutes: number, track?: Track) {
+  const segment = { id: row.segmentId, durationMinutes: minutes, headingDeg: track?.headingDeg ?? null,
+    assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion ?? "sail" };
+  const result = assessDepartures({
+    candidate: { id, routeRevision: p.corridor.revision, assumptionsRevision: p.model.revision, segments: [segment] },
+    forecast: { ...p.forecast!, candidateId: id, intervals: [row] },
+    departures: [at], criteria: p.criteria,
+  }, p.now);
+  return result.samples[0]!.encounters[0]!;
+}
+
+type Step = Encounter & Track & {
+  courseDeg: number; distanceNm: number; start: Place; end: Place;
+  windFromDeg: number | null; waveFromDeg: number | null;
+};
+
+function evaluate(p: Planning, path: Path, departure: number, issue: string | null) {
+  const { corridor, forecast } = p;
+  const steps: Step[] = [];
+  const limits = new Set<string>();
+  const unknown = new Set<string>();
+  const base = { pathId: path.id, departure, waitingH: departure < p.now ? null : (departure - p.now) / 3_600_000, steps };
+  const stop = (reason: string, edgeId?: string, at?: number) => ({
+    ...base, estimate: null, failure: { reason, edgeId, at }, limits: [...limits], unknown: [...unknown,reason],
+  });
+  const edges: Edge[] = [];
+  let point = corridor.origin;
+  for (const id of path.edges) {
+    const edge = corridor.edges.find(e => e.id === id);
+    if (!edge || edge.eligibility !== "allowed") return stop(edge?.eligibility === "blocked" ? "blocked" : "unqualified", id);
+    if (distanceM(point,edge.from)) return stop("disconnected",id);
+    edges.push(edge);
+    point = edge.to;
+  }
+  if (distanceM(point,corridor.destination)) return stop("wrong-destination");
+  if (departure < p.now) return stop("departure-past");
+  if (issue || !forecast) return stop(issue ?? "forecast-missing");
+
+  let at = departure, distanceNm = 0, motorMinutes = 0;
+  for (const edge of edges) {
+    const rows = forecast.intervals.filter(r => r.segmentId === edge.id);
+    const courseDeg = bearingDeg(edge.from,edge.to);
+    let remaining = distanceM(edge.from,edge.to) / 1852;
+    distanceNm += remaining;
+    let start = edge.from;
+    // Adapt voyage-planner.ts evaluateLeg: advance time by distance/SOG.
+    // Uniform edge fields allow exact splits at changes instead of four samples.
+    while (remaining > 0) {
+      if (steps.length >= 24) return stop("encounter-bound",edge.id,at);
+      const matches = rows.filter(r => r.from <= at && at < r.until);
+      if (matches.length !== 1) return stop(matches.length ? "forecast-overlap" : "forecast-gap",edge.id,at);
+      const row = matches[0]!;
+      const until = Math.min(row.until, ...rows.filter(r => r.from > at).map(r => r.from));
+      const track = progress(courseDeg,row,p.model);
+      if (typeof track === "string") {
+        const observed = inspect(p,path.id,row,at,1);
+        observed.limits.forEach(l => limits.add(l));
+        observed.unknown.forEach(u => unknown.add(u));
+        return stop(track,edge.id,at);
+      }
+      const needed = Math.ceil(remaining * 60 / track.sogKn);
+      const minutes = Math.min(needed,(until - at) / minute);
+      if ((at - departure) / minute + minutes > horizon) return stop("duration-bound",edge.id,at);
+      const encounter = inspect(p,path.id,row,at,minutes,track);
+      encounter.limits.forEach(l => limits.add(l));
+      encounter.unknown.forEach(u => unknown.add(u));
+      const miles = minutes === needed ? remaining : track.sogKn * minutes / 60;
+      const end: Place = minutes === needed ? edge.to : [
+        start[0] + (edge.to[0] - start[0]) * miles / remaining,
+        start[1] + (edge.to[1] - start[1]) * miles / remaining,
+      ];
+      steps.push({ ...encounter, ...track, courseDeg, distanceNm: miles, start, end,
+        windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg });
+      if (track.propulsion === "motor") motorMinutes += minutes;
+      at = encounter.until;
+      start = end;
+      remaining -= miles;
+    }
+  }
+  const durationMinutes = (at - departure) / minute;
+  return { ...base, failure: null, limits: [...limits], unknown: [...unknown],
+    estimate: { distanceNm, arrival: at, durationH: durationMinutes / 60,
+      engineH: motorMinutes / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
+}
+
+/** Conditional fictional samples only. No ranking or operational ETA. */
+export function comparePaths(p: Planning) {
+  validate(p);
+  const issue = unavailable(p.forecast,p.corridor.revision,p.now);
+  const model = p.model.polar && validPolar(p.model.polar) ? p.model : { ...p.model, polar: null };
+  const f = p.forecast;
+  const vintage = issue || !f ? null : {
+    kind: f.kind, revision: f.revision, model: f.model, source: f.source,
+    issuedAt: f.issuedAt, receivedAt: f.receivedAt, expiresAt: f.expiresAt,
+  };
+  return {
+    asOf: p.now, routeRevision: p.corridor.revision, model, criteria: p.criteria,
+    vintage, forecastIssue: issue,
+    unassessed: ["Real land, depth and clearance", "Manoeuvres and delays", "Comfort and motion", "Daylight and traffic"],
+    samples: p.departures.flatMap(at => p.corridor.paths.map(path => evaluate({ ...p, model },path,at,issue))),
+  };
+}
