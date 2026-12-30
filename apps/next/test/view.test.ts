@@ -52,7 +52,7 @@ test("the controls follow the app, and are off when it closes", () => {
   assert.deepEqual([off(), app.get("no-app").hidden], [false, true]);
   app.close();
   assert.deepEqual([off(), app.get("no-app").hidden], [true, false]);
-  app.fire("context-button-moored", "click");
+  app.fire("hold-moored", "click");
   assert.equal(off(), false, "any change in the app brings them back");
   assert.match(app.text("events"), /You reported the yacht: at marina/);
 });
@@ -119,13 +119,13 @@ test("map cards draw the boat, wind and waves, and the simple style is one tap a
   assert.equal(app.get("days").querySelectorAll(".scene").length, 0);
 });
 
-test("the position follows the place name, and the context is chosen with five buttons", () => {
+test("the position follows the place name, and the context is chosen with four buttons", () => {
   const app = open();
   assert.match(app.text("place"), /^Petra Bay/);
   assert.match(app.text("position"), /^38°\d\d\.\d{3}′N 020°\d\d\.\d{3}′E$/);
   const pressed = () => [...app.get("contexts").querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent!.trim());
-  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "At marina", "Departure", "Underway", "Approach"]);
-  assert.deepEqual(pressed(), ["At anchor"]);
+  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["Stay", "Departure", "Underway", "Approach"]);
+  assert.deepEqual(pressed(), ["Stay"]);
   app.fire("context-button-underway", "click");
   assert.deepEqual(pressed(), ["Underway"]);
   assert.match(app.text("standing"), /not covered yet/);
@@ -140,7 +140,7 @@ test("only at anchor is the boat drawn bow to the wind", () => {
   const app = open();
   const turns = () => [...app.get("days").querySelectorAll(".scene")].map((scene) => scene.querySelector(".boat")!.parentElement!.getAttribute("transform"));
   assert.ok(new Set(turns()).size > 1, "turns with each day's wind");
-  app.fire("context-button-moored", "click");
+  app.fire("hold-moored", "click");
   assert.equal(new Set(turns()).size, 1, "stays as she lies");
   app.fire("context-button-underway", "click");
   assert.deepEqual(turns(), [null, null, null]);
@@ -151,8 +151,37 @@ test("the anchor map shows the yacht in her circle and boats heard on AIS", () =
   assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^26 m from the anchor, inside the circle of 44 m\. Thalia, 97 m SE$/);
   assert.deepEqual([...app.get("anchor-scene").querySelectorAll("text")].map((label) => label.textContent), ["44 m", "97 m", "26 m"]);
   assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
-  app.fire("context-button-moored", "click");
-  assert.equal(app.get("anchor").hidden, true);
+  app.fire("hold-moored", "click");
+  assert.equal(app.get("anchor").hidden, false, "at a marina it stays while the alarm is on");
+  app.fire("anchor-power", "click");
+  assert.equal(app.get("anchor").hidden, true, "and goes once the crew stops it");
+  app.fire("hold-at-anchor", "click");
+  assert.deepEqual([app.get("anchor").hidden, app.text("anchor-status")], [false, "Off"], "at anchor an alarm that is off is in sight");
+});
+
+test("how the yacht is held is chosen on the Stay page, and kept while the crew looks at the others", () => {
+  const app = open();
+  const held = () => [...app.get("hold").querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent);
+  assert.deepEqual([app.get("hold").hidden, held()], [false, ["At anchor"]]);
+  app.fire("hold-moored", "click");
+  app.fire("context-button-stay", "click");
+  assert.deepEqual([held(), app.get("context-button-stay").getAttribute("aria-pressed")], [["At marina"], "true"], "pressing the current page does nothing");
+  for (const context of ["departure", "underway", "approach"]) {
+    app.fire(`context-button-${context}`, "click");
+    assert.equal(app.get("hold").hidden, true, context);
+  }
+  assert.equal(app.get("stay-icon").getAttribute("href"), "#context-moored");
+  app.fire("context-button-stay", "click");
+  assert.deepEqual([app.get("hold").hidden, held()], [false, ["At marina"]], "also when it all happened at one moment");
+  steps(app, 1);
+  app.fire("context-button-underway", "click");
+  steps(app, 1);
+  app.fire("context-button-stay", "click");
+  assert.deepEqual(held(), ["At marina"]);
+  app.fire("hold-at-anchor", "click");
+  app.fire("context-button-departure", "click");
+  app.fire("context-button-stay", "click");
+  assert.deepEqual(held(), ["At anchor"]);
 });
 
 test("dragging out of the circle is shown on the map and in the headline", () => {
@@ -230,7 +259,7 @@ test("the area the boat has covered is drawn, and can be reset", () => {
 test("an alarm can be started where none was set", () => {
   const app = open();
   app.fire("scenario", "change", { value: "2" });
-  app.fire("context-button-at-anchor", "click");
+  app.fire("context-button-stay", "click");
   app.fire("anchor-power", "click");
   assert.equal(app.text("radius"), "40 m");
   assert.equal(app.get("radius-auto").hidden, true, "the rode is not known");
@@ -240,7 +269,7 @@ test("an alarm can be started where none was set", () => {
 test("without a watch or AIS the anchor map says so and draws no circle", () => {
   const app = open();
   app.fire("scenario", "change", { value: "2" });
-  app.fire("context-button-at-anchor", "click");
+  app.fire("context-button-stay", "click");
   assert.equal(app.get("anchor-scene").querySelector(".circle"), null);
   assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
   assert.doesNotMatch(app.text("anchor-scene"), /AIS/);
@@ -387,7 +416,7 @@ test("changing the view keeps a choice being tried, and Now does not show it as 
 test("energy and water stand on their own, wherever they are placed", () => {
   const app = open();
   app.fire("scenario", "change", { value: "2" });
-  app.fire("context-button-at-anchor", "click");
+  app.fire("context-button-stay", "click");
   steps(app, 9);
   assert.deepEqual([app.text("energy-status"), app.text("water-status"), app.text("water-level")], ["Incomplete", "Incomplete", "--"]);
   assert.match(app.text("energy-charge"), /kWh$/, "missing water does not hide the battery");
@@ -426,11 +455,11 @@ test("the context menu is on every page, and leads back from the hourly page wit
   const openDay = () => app.get("days").querySelector<HTMLElement>(".day")!.click();
   openDay();
   assert.equal(app.get("front").hidden, true);
-  app.fire("context-button-at-anchor", "click");
-  assert.deepEqual([app.get("front").hidden, app.get("weather").hidden, app.get("context-button-at-anchor").getAttribute("aria-pressed")], [false, true, "true"]);
+  app.fire("context-button-stay", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("weather").hidden, app.get("context-button-stay").getAttribute("aria-pressed")], [false, true, "true"]);
   openDay();
-  app.fire("context-button-moored", "click");
-  assert.deepEqual([app.get("front").hidden, app.get("context-button-moored").getAttribute("aria-pressed")], [false, "true"]);
+  app.fire("context-button-underway", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("context-button-underway").getAttribute("aria-pressed")], [false, "true"]);
 });
 
 test("at marina shows weather, energy and water, and counts shore power as unknown", () => {
@@ -438,7 +467,7 @@ test("at marina shows weather, energy and water, and counts shore power as unkno
   app.fire("scenario", "change", { value: "1" });
   steps(app, 6);
   const atAnchor = app.text("energy-summary");
-  app.fire("context-button-moored", "click");
+  app.fire("hold-moored", "click");
   assert.deepEqual([app.get("energy").hidden, app.get("water-tank").hidden], [false, false]);
   assert.deepEqual([app.text("energy-status"), app.text("energy-summary")], ["Low ahead", atAnchor]);
   assert.match(app.text("details"), /Battery below reserve by .* if there is less sun/);
@@ -449,13 +478,13 @@ test("at marina shows weather, energy and water, and counts shore power as unkno
   assert.deepEqual([row[2], row[3]], ["Shore power --", "Use --"]);
   assert.match(row[0]!, /^Solar \d+ W$/);
   assert.match(row[4]!, /^Battery charging \+\d+ W$/, "what is measured stays");
-  app.fire("context-button-at-anchor", "click");
+  app.fire("hold-at-anchor", "click");
   assert.doesNotMatch(app.text("energy-now"), /Shore power/);
   assert.match(app.text("energy-now"), /Use\d+ W/);
   assert.doesNotMatch(app.text("limits"), /shore power/);
 });
 
-test("the anchor alarm stays as the crew left it through every context, and in sight except in a marina and in Departure", () => {
+test("the anchor alarm stays as the crew left it through every context, and in sight except in Departure", () => {
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   steps(app, 32);
@@ -465,24 +494,22 @@ test("the anchor alarm stays as the crew left it through every context, and in s
   const state = () => [app.text("headline"), app.get("outlook").dataset.level, app.text("anchor-status"), app.text("radius"), app.get("anchor").hidden, app.get("anchor-panel").hidden];
   const before = state();
   assert.deepEqual(before.slice(1, 3), ["alert", "Alarm"]);
-  for (const context of ["underway", "approach", "at-anchor"]) {
-    app.fire(`context-button-${context}`, "click");
-    assert.deepEqual(state(), before, context);
+  for (const button of ["context-button-underway", "context-button-approach", "context-button-stay", "hold-moored", "hold-at-anchor"]) {
+    app.fire(button, "click");
+    assert.deepEqual(state(), before, button);
   }
-  for (const context of ["moored", "departure"]) {
-    app.fire(`context-button-${context}`, "click");
-    assert.equal(app.get("anchor").hidden, true, context);
-    assert.deepEqual(state().slice(0, 2), before.slice(0, 2), "but the alert is as active as anywhere");
-    assert.match(app.text("details"), /Its controls are under At anchor/);
-  }
-  app.fire("context-button-at-anchor", "click");
+  app.fire("context-button-departure", "click");
+  assert.equal(app.get("anchor").hidden, true);
+  assert.deepEqual(state().slice(0, 2), before.slice(0, 2), "but the alert is as active as anywhere");
+  assert.match(app.text("details"), /Its controls are under Stay/);
+  app.fire("context-button-stay", "click");
   assert.deepEqual(state(), before, "as it was left");
   app.fire("context-button-underway", "click");
   app.fire("anchor-pause", "click");
   assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Paused", false], "paused is still in sight");
   app.fire("anchor-power", "click");
   assert.equal(app.get("anchor").hidden, true, "stopped by the crew");
-  app.fire("context-button-at-anchor", "click");
+  app.fire("context-button-stay", "click");
   assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Off", false]);
   app.fire("anchor-power", "click");
   assert.deepEqual([app.text("anchor-status"), app.text("radius")], ["Alarm", before[3]], "and it starts again as it was");
@@ -495,7 +522,7 @@ test("a choice being tried survives going to the berth and back", () => {
   const tried = [app.text("water-status"), app.text("water-rate"), app.text("water-summary")];
   assert.equal(tried[0], "What if");
   for (const context of ["moored", "at-anchor"]) {
-    app.fire(`context-button-${context}`, "click");
+    app.fire(`hold-${context}`, "click");
     assert.deepEqual([app.text("water-status"), app.text("water-rate"), app.text("water-summary")], tried);
   }
 });
