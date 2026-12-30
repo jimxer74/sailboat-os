@@ -340,8 +340,8 @@ export function assess(evidence: Evidence): Assessment {
 
   const strongNow = observed.wind !== null && (observed.wind.speedKn >= RULES.strongSpeedKn || observed.wind.gustKn >= RULES.strongGustKn);
   let level: Assessment["level"] = strongNow ? "alert" : tone === "review" || !fresh ? "warning" : "notice";
-  // The alarm runs until the crew stops it, whatever context is chosen.
-  if (evidence.anchor) {
+  // Moored means in a marina, where no anchor is down. Anywhere else it counts until the crew stops it.
+  if (evidence.anchor && !moored) {
     const anchor = viewAnchor(evidence, RULES.readingStaleMs);
     if (anchor.state === "outside") {
       // Nothing about the weather matters more than this, but it stays readable below.

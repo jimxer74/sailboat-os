@@ -137,8 +137,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    // A running or paused alarm is never out of sight. Elsewhere it goes once the crew has stopped it.
-    get("anchor").hidden = evidence.physicalContext.value !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
+    // Moored means in a marina, so there is no anchor to watch. On the way a running or paused alarm stays in sight.
+    const context = evidence.physicalContext.value;
+    get("anchor").hidden = context === "moored" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;
     const view = viewAnchor(evidence, RULES.readingStaleMs);
     // The picture speaks for itself. This is the same for those who cannot see it.

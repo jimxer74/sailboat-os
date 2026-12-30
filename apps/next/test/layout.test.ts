@@ -193,9 +193,7 @@ test("a column whose parts are all hidden takes no room", () => {
     app.click("arrange");
     for (const id of ["weather", "energy", "water"] as const) app.go(id, "right");
     app.click("arrange-done");
-    assert.equal(app.order(), "anchor-alarm | weather water energy");
-    assert.deepEqual([app.get("column-1").hidden, app.get("columns").dataset.split], [false, "true"]);
-    app.click("anchor-power");
+    assert.equal(app.order(), "anchor-alarm | water energy weather");
     assert.deepEqual([app.get("anchor").hidden, app.get("column-1").hidden, app.get("column-2").hidden, app.get("columns").dataset.split], [true, true, false, "false"]);
   }, true);
 });

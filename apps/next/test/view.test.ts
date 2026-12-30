@@ -150,8 +150,6 @@ test("the anchor map shows the yacht in her circle and boats heard on AIS", () =
   assert.deepEqual([...app.get("anchor-scene").querySelectorAll("text")].map((label) => label.textContent), ["44 m", "97 m", "26 m"]);
   assert.equal(app.get("anchor-scene").querySelectorAll(".other").length, 1);
   app.fire("context-button-moored", "click");
-  assert.equal((app.get("anchor") as HTMLElement).hidden, false, "still on");
-  app.fire("anchor-power", "click");
   assert.equal(app.get("anchor").hidden, true);
 });
 
@@ -453,7 +451,7 @@ test("moored shows weather, energy and water, and counts shore power as unknown"
   assert.doesNotMatch(app.text("limits"), /shore power/);
 });
 
-test("the anchor alarm stays as the crew left it through every context, and in sight while it runs", () => {
+test("the anchor alarm stays as the crew left it through every context, and in sight except in a marina", () => {
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   steps(app, 32);
@@ -463,11 +461,16 @@ test("the anchor alarm stays as the crew left it through every context, and in s
   const state = () => [app.text("headline"), app.get("outlook").dataset.level, app.text("anchor-status"), app.text("radius"), app.get("anchor").hidden, app.get("anchor-panel").hidden];
   const before = state();
   assert.deepEqual(before.slice(1, 3), ["alert", "Alarm"]);
-  for (const context of ["moored", "departure", "underway", "approach", "at-anchor"]) {
+  for (const context of ["departure", "underway", "approach", "at-anchor"]) {
     app.fire(`context-button-${context}`, "click");
     assert.deepEqual(state(), before, context);
   }
   app.fire("context-button-moored", "click");
+  assert.equal(app.get("anchor").hidden, true, "no anchor is down in a marina");
+  assert.doesNotMatch(app.text("headline") + app.text("details") + app.text("limits"), /anchor/);
+  app.fire("context-button-at-anchor", "click");
+  assert.deepEqual(state(), before, "as it was left");
+  app.fire("context-button-departure", "click");
   app.fire("anchor-pause", "click");
   assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Paused", false], "paused is still in sight");
   app.fire("anchor-power", "click");

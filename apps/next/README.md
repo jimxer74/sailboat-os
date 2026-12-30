@@ -113,7 +113,7 @@ Copy a file from `scenarios/`, change it and import it in the app. No source cha
 - A choice tried behind the gear is forgotten when the pane closes. It never changes the readings, the advice or the run. Refilling and other ways of charging are not covered.
 - The app raises water when the reserve may be reached within 48 hours. That limit is provisional.
 - Moored shows the weather, energy and water. The berth, lines, fenders and shelter there are not assessed, and the shelter reported for the anchorage is not used. Shore power counts as unknown unless a `shore` source is listed: the outlook leaves it out, and what is used now is then not worked out. A listed one shows in Now but is not in the outlook. The simulated yacht still swings to her anchor.
-- The anchor alarm belongs to the yacht, not to a page. While it is on or paused its panel and alert show in every context, and choosing a context never changes it. It is only the prototype's picture of an alarm, and stops when the page is closed.
+- The anchor alarm belongs to the yacht, not to a page. Moored means in a marina, so neither its panel nor its alert shows there. A mooring ball counts as at anchor. In every other context the panel and alert stay while it is on or paused. Choosing a context never changes it, so back at anchor it is as the crew left it. It is only the prototype's picture of an alarm, and stops when the page is closed.
 - The yacht is assumed not to move, so apparent wind is the measured wind.
 - At anchor, day cards draw the boat bow to the typical wind. Current, wind shifts and sheering at anchor are ignored.
 - Waves are shown but not judged, and shelter from waves is not worked out.
