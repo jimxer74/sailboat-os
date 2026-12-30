@@ -8,10 +8,25 @@ import { searchPaths } from "./index.js";
 export function projectRoutes(evidence: Evidence, rules: ResourceRules) {
   const { routePlanning: plan, now } = evidence;
   if (!plan || plan.enteredAt > now) return null;
-  const { corridor, model, departures, criteria, supplies } = plan;
+  const { corridor, model, departures, criteria } = plan;
   // Import orders by issuance. Late delivery of an older run cannot replace a newer issue.
   const forecast = plan.forecasts.filter(f => f.receivedAt <= now).at(-1) ?? null;
   const result = searchPaths({ now, corridor, model, departures, criteria, forecast });
+  return {
+    ...result, method: "fictional-route-search" as const,
+    ...routeResources(evidence,rules,plan,result),
+    coordinates: "Local east/north metres only. No navigation clearance.",
+    receivedRevision: forecast?.revision ?? null,
+  };
+}
+
+/** Common reserve and identity adapter for an already evaluated search. */
+export function routeResources(evidence: Evidence, rules: ResourceRules,
+  plan: Pick<NonNullable<Evidence["routePlanning"]>, "enteredAt" | "supplies" | "model" | "criteria">,
+  result: ReturnType<typeof searchPaths>) {
+  const { model, criteria, supplies } = plan;
+  const { now } = evidence;
+  const { routeRevision } = result;
   const { water, fuel } = evidence.resources;
   const tanks = { ...evidence, resources: {
     energy: null, water: water && water.enteredAt <= now ? water : null,
@@ -19,13 +34,13 @@ export function projectRoutes(evidence: Evidence, rules: ResourceRules) {
   } };
   const current = viewResources(tanks,rules);
   const samples = result.samples.map(sample => {
-    const id = JSON.stringify([corridor.revision,model.revision,criteria.revision,sample.pathId,sample.departure]);
+    const id = JSON.stringify([routeRevision,model.revision,criteria.revision,sample.pathId,sample.departure]);
     const { estimate } = sample;
     if (!estimate || !supplies) return { ...sample, id, reserves: null };
     // This scenario explicitly assumes no additional engine use while waiting
     // or sailing. Null fuel assumptions never acquire an engine-hour estimate.
     const passage: PassagePlan = {
-      enteredAt: plan.enteredAt, routeRevision: corridor.revision, assumptionsRevision: model.revision, criteria,
+      enteredAt: plan.enteredAt, routeRevision, assumptionsRevision: model.revision, criteria,
       segments: sample.steps.map(s => ({
         id: s.segmentId, durationMinutes: (s.until - s.from) / 60_000, headingDeg: s.headingDeg,
         assumedSpeedKn: s.stwKn, propulsion: s.propulsion,
@@ -41,12 +56,7 @@ export function projectRoutes(evidence: Evidence, rules: ResourceRules) {
     return { ...sample, id, reserves: viewReserves(tanks,passage,sample.departure,estimate.arrival,
       rules.staleAfterMs,estimate.engineH) };
   });
-  return {
-    ...result, method: "fictional-route-search" as const, samples,
-    coordinates: "Local east/north metres only. No navigation clearance.",
-    receivedRevision: forecast?.revision ?? null,
-    currentTanks: { water: current.water, fuel: current.fuel },
-  };
+  return { samples, currentTanks: { water: current.water, fuel: current.fuel } };
 }
 
 export type RouteProjection = NonNullable<ReturnType<typeof projectRoutes>>;

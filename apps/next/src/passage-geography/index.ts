@@ -53,7 +53,8 @@ function qualify(a: Position,b: Position,coast: Coast,pad: number): "unknown" | 
 }
 
 /** Optional in-memory asset must pass the same pin. Null means missing. */
-export async function explore(input: Study, asset?: string | null) {
+export async function explore(input: Study, asset?: string | null, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   const { forecast, model, criteria, now, departures } = input;
   const g = structuredClone(input.geography);
   const raw = candidates(g);
@@ -61,6 +62,7 @@ export async function explore(input: Study, asset?: string | null) {
     throw RangeError("Only synthetic whole-edge forecasts are supported");
   const compatible = g.dataset === dataset;
   const coast = compatible ? await loadCoast(asset) : null;
+  signal?.throwIfAborted();
   // Conservative rounding allowance plus projection scale guard.
   const pad = 2 + g.marginM * 1.005;
   const edges = raw.map(edge => ({ ...edge, eligibility: qualify(edge.from,edge.to,coast,pad) }));

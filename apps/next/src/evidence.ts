@@ -71,6 +71,7 @@ export type Evidence = {
   /** An idea for a passage, with only what had been entered and received by now, the goal the crew linked it to and the start time they chose. */
   passage?: (PassageIdea & { goalId: string | null; chosen: DepartureChoice | null }) | null;
   routePlanning?: Scenario["routePlanning"];
+  geographicStudy?: Scenario["geographicStudy"];
   /** Null when nothing is known about them. */
   resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };
