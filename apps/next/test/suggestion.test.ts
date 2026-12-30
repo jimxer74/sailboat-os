@@ -49,6 +49,8 @@ test("the catch is in the line", () => {
   assert.deepEqual(says(less), ["possible Mon 23:00–Wed 11:00 · water short · fuel may be short", "Changed"]);
   const unknown = see("passage-reserves", 0, start.seen, false, (evidence) => { evidence.resources.fuel!.report = null; });
   assert.deepEqual(says(unknown), ["weather fits Mon 23:00–Wed 11:00 · fuel on arrival not known", "Changed"]);
+  const both = see("passage-reserves", 0, null, false, (evidence) => { evidence.resources.fuel!.report = null; evidence.resources.water!.level!.value = 40; });
+  assert.deepEqual(says(both), ["weather possible Mon 23:00–Wed 11:00 · water short · fuel on arrival not known", "New"], "what is known is still said");
   const plenty = see("passage-reserves", 0, null, false, (evidence) => { evidence.resources.water!.level!.value = 200; evidence.resources.fuel!.report!.litres = 100; });
   assert.deepEqual(says(plenty), ["best Mon 23:00–Wed 11:00", "New"]);
 });

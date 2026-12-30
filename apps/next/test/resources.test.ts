@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { assess, resourceRules } from "../src/assess.js";
 import type { Evidence } from "../src/evidence.js";
-import { nextLocalHour, NO_CHANGE, viewResources, type WhatIf } from "../src/resources.js";
+import { nextLocalHour, NO_CHANGE, viewResources, type WhatIf, writeDays } from "../src/resources.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "../src/run.js";
 import { litresAt, parseScenario } from "../src/scenario.js";
 import { scenarioText, supplied, SUPPLIED } from "./helpers.js";
@@ -52,11 +52,11 @@ test("part of a forecast hour counts for its share", () => {
 
 test("water reaches the reserve sooner with higher use, and a tried use changes only the outlook", () => {
   const usual = view(hand()).water!;
-  assert.equal(usual.summary, "Reserve in 1.5–3.0 days");
-  assert.equal(usual.concern, "Water reserve reached in 1.5–3.0 days");
+  assert.equal(usual.summary, "Reserve in 1–3 days");
+  assert.equal(usual.concern, "Water reserve reached in 1–3 days");
   near(usual.usual.at(-1)!.level, 28);
   const less = view(hand(), { activities: 0, litresPerDay: 12 }).water!;
-  assert.equal(less.summary, "Reserve in 2.0–6.0 days");
+  assert.equal(less.summary, "Reserve in 2–6 days");
   assert.equal(less.now, 100);
   assert.equal(view(hand({}, { level: { value: 28, observedAt: NOW } })).water!.concern, "Water is at or below your reserve");
 });
@@ -193,4 +193,8 @@ test("the next local hour is today until it has passed", () => {
   const at = (time: string) => new Date(nextLocalHour(Date.parse(time), 18, 180)).toISOString();
   assert.equal(at("2027-06-14T15:00Z"), "2027-06-14T15:00:00.000Z");
   assert.equal(at("2027-06-14T15:01Z"), "2027-06-15T15:00:00.000Z");
+});
+
+test("days are whole and never more than there are", () => {
+  for (const [soonest, latest, text] of [[5.3, 7.1, "5–7 days"], [1.9, 2.5, "1–2 days"], [2.1, 2.9, "2 days"], [1.2, 1.8, "1 day"], [0.4, 1.6, "0–1 days"], [0.2, 0.9, "less than a day"], [2.9999999999, 3, "3 days"]] as const) assert.equal(writeDays(soonest, latest), text);
 });

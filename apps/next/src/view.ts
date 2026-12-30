@@ -591,7 +591,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("passage-chosen").replaceChildren(
       ...(!chosen ? []
         : chosen.kind === "none" ? [describe("none", chosen.from, chosen.until, writeOver(chosen.hours), null)]
-        : splitHours(chosen.hours).map(({ from, until, best }) => describe(chosen.kind, from, until, chosen.kind === "window" ? best.catches.flatMap(({ detail }) => detail ?? []) : view.vintage ? best.missing : [view.problem!], best))),
+        : splitHours(chosen.hours).map(({ from, until, best }) => describe(chosen.kind, from, until, chosen.kind === "window" ? best.catches.flatMap(({ detail }) => detail ?? []) : view.vintage ? [...best.catches.flatMap(({ detail }) => detail ?? []), ...best.missing] : [view.problem!], best))),
     );
     // A window that a new forecast has taken away does not disappear without a word.
     const everyHour = view.periods.flatMap((period) => period.hours);

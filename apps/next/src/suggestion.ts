@@ -39,7 +39,7 @@ export function suggestPassage(view: PassageView, at: (time: number) => string, 
   const closed = had.length > 0 && had.every(({ level }) => level === "none");
   const words = view.best
     ? [`${view.best.best.level === "good" ? "best" : "possible"} ${span(view.best.core.from, view.best.core.until, at)}`, ...view.best.best.catches.map(({ short }) => short)]
-    : unsettled ? [`weather fits ${span(unsettled.from, unsettled.until, at)}`, ...unsettled.hours[0]!.missing.map((text) => text.toLowerCase())]
+    : unsettled ? [`weather ${unsettled.hours[0]!.catches.length ? "possible" : "fits"} ${span(unsettled.from, unsettled.until, at)}`, ...unsettled.hours[0]!.catches.map(({ short }) => short), ...unsettled.hours[0]!.missing.map((text) => text.toLowerCase())]
     : [closed ? "no longer possible" : view.problem!.toLowerCase()];
   return {
     text: [view.name, ...words].join(" · "),
