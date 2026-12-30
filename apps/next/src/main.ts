@@ -10,7 +10,8 @@ import { linkOver, type Command, type Report } from "./link.js";
 import { mount } from "./view.js";
 
 // The tab's name stays through a reload, so controls that are already open keep working.
-if (!window.name.startsWith("sailboat-app-")) window.name = `sailboat-app-${crypto.randomUUID()}`;
+// Not randomUUID, which browsers refuse on a phone that opens the app over plain Wi-Fi.
+if (!window.name.startsWith("sailboat-app-")) window.name = `sailboat-app-${crypto.getRandomValues(new Uint32Array(4)).join("-")}`;
 const link = linkOver<Report, Command>(window.name, "app");
 window.addEventListener("pagehide", () => link.send({ state: null }));
 const openControls = () => window.open(`controls.html#${window.name}`, `controls-${window.name}`, "popup,width=400,height=760")?.focus();

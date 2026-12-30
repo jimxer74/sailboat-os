@@ -13,6 +13,8 @@ npm run next
 
 This builds the app and opens http://127.0.0.1:5180/ on this computer. It can run beside v0.1. Stop it with Ctrl+C. For live reload while developing, use `npm run dev -w @sailboat/next`.
 
+To open it on a phone, run `npm run phone -w @sailboat/next` and open the Network address it prints, such as `http://192.168.1.3:5182/`, on a phone on the same Wi-Fi. Anyone on that network can open it while the command runs. The phone runs a copy of its own, with its own scenario, goal and layout. `npm run next` stays on this computer only.
+
 Checks: `npm run test:next`, `npm run typecheck:next`, `npm run build:next`.
 
 ## UI principles
