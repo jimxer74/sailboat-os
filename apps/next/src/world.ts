@@ -153,7 +153,8 @@ function readEnergy(scenario: Scenario, now: number): Evidence["resources"]["ene
   const { sources, forecasts, ...entered } = scenario.energy;
   return {
     ...entered,
-    forecasts: forecasts.filter((forecast) => forecast.receivedAt <= now),
+    ...(entered.solarArray && entered.solarArray.enteredAt > now ? { solarArray: null } : {}),
+    forecasts: forecasts.filter((forecast) => forecast.issuedAt <= now && forecast.receivedAt <= now),
     sources:
       sources?.map(({ name, kind, watts }) => {
         const sample = watts && lastSample(scenario, kind, now);
