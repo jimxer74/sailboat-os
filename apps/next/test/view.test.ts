@@ -54,7 +54,7 @@ test("the controls follow the app, and are off when it closes", () => {
   assert.deepEqual([off(), app.get("no-app").hidden], [true, false]);
   app.fire("context-button-moored", "click");
   assert.equal(off(), false, "any change in the app brings them back");
-  assert.match(app.text("events"), /You reported the yacht: moored/);
+  assert.match(app.text("events"), /You reported the yacht: at marina/);
 });
 
 test("play runs until it is paused", () => {
@@ -123,7 +123,7 @@ test("the position follows the place name, and the context is chosen with five b
   assert.match(app.text("place"), /^Petra Bay/);
   assert.match(app.text("position"), /^38°\d\d\.\d{3}′N 020°\d\d\.\d{3}′E$/);
   const pressed = () => [...app.get("contexts").querySelectorAll('[aria-pressed="true"]')].map((button) => button.textContent!.trim());
-  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "Moored", "Departure", "Underway", "Approach"]);
+  assert.deepEqual([...app.get("contexts").querySelectorAll("button")].map((button) => button.textContent!.trim()), ["At anchor", "At marina", "Departure", "Underway", "Approach"]);
   assert.deepEqual(pressed(), ["At anchor"]);
   app.fire("context-button-underway", "click");
   assert.deepEqual(pressed(), ["Underway"]);
@@ -429,7 +429,7 @@ test("the context menu is on every page, and leads back from the hourly page wit
   assert.deepEqual([app.get("front").hidden, app.get("context-button-moored").getAttribute("aria-pressed")], [false, "true"]);
 });
 
-test("moored shows weather, energy and water, and counts shore power as unknown", () => {
+test("at marina shows weather, energy and water, and counts shore power as unknown", () => {
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   steps(app, 6);

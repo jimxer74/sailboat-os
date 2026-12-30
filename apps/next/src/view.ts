@@ -137,7 +137,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function renderAnchor(evidence: Evidence): void {
-    // Moored means in a marina, so there is no anchor to watch. On the way a running or paused alarm stays in sight.
+    // Moored is shown as "At marina", so there is no anchor to watch. On the way a running or paused alarm stays in sight.
     const context = evidence.physicalContext.value;
     get("anchor").hidden = context === "moored" || context !== "at-anchor" && (!evidence.anchor || evidence.anchor.state === "off");
     if (get("anchor").hidden) return;

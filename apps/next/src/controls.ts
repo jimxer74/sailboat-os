@@ -8,7 +8,7 @@ import { MAX_TEXT_LENGTH, type Intention, type PhysicalContext } from "./scenari
 const HOUR = 3_600_000;
 const CONTEXTS: Record<PhysicalContext, string> = {
   "at-anchor": "at anchor",
-  moored: "moored",
+  moored: "at marina",
   departure: "preparing for departure",
   underway: "underway",
   approach: "approaching",
