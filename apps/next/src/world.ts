@@ -1,5 +1,5 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
-import type { Evidence, InstrumentReading, Watch, WindReading, FuelEvidence } from "./evidence.js";
+import type { DepartureChoice, Evidence, InstrumentReading, Watch, WindReading, FuelEvidence } from "./evidence.js";
 import { chargeAt, litresAt, wattsAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 import { demoAt } from "./telemetry/demo.js";
 
@@ -10,6 +10,8 @@ export type Report =
   | { at: number; kind: "anchor-watch"; value: Watch }
   /** The cruising goal the passage idea is part of, by its id, or null for none. */
   | { at: number; kind: "passage-goal"; value: string | null }
+  /** The start time to prepare for, or null for none. It says nothing about whether the yacht has left. */
+  | { at: number; kind: "departure-choice"; value: DepartureChoice | null }
   /** Start the area covered again from here. */
   | { at: number; kind: "area-reset" };
 
@@ -226,6 +228,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
       plans: scenario.passage.plans.filter(({ enteredAt }) => enteredAt <= now),
       forecasts: scenario.passage.forecasts.filter(({ receivedAt }) => receivedAt <= now),
       goalId: lastReport(reports, "passage-goal", now)?.value ?? null,
+      chosen: lastReport(reports, "departure-choice", now)?.value ?? null,
     },
     resources: {
       energy,

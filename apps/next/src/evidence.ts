@@ -36,6 +36,9 @@ export type WaterEvidence = WaterInputs & { level: InstrumentReading | null };
 /** What was entered, and the crew's last report of the usable fuel. */
 export type FuelEvidence = Omit<FuelInputs, "reports"> & { report: FuelReport | null };
 
+/** A start time the crew chose to prepare for, and what it was chosen on. Not a departure. */
+export type DepartureChoice = { departure: number; candidateId: string; routeRevision: string; assumptionsRevision: string; criteriaRevision: string; forecastIssuedAt: number; result: string };
+
 /**
  * Everything the yacht and crew could know at one moment, and the only input to the advice logic.
  * It carries no scenario name, no true weather and nothing that has not happened yet.
@@ -64,8 +67,8 @@ export type Evidence = {
   models: string[];
   /** Every forecast received so far. */
   forecasts: Forecast[];
-  /** An idea for a passage, with only what had been entered and received by now, and the goal the crew linked it to. */
-  passage?: (PassageIdea & { goalId: string | null }) | null;
+  /** An idea for a passage, with only what had been entered and received by now, the goal the crew linked it to and the start time they chose. */
+  passage?: (PassageIdea & { goalId: string | null; chosen: DepartureChoice | null }) | null;
   /** Null when nothing is known about them. */
   resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };

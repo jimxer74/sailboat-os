@@ -66,6 +66,7 @@ export function mountControls(doc: Document, link: Link<Command, Report>): void 
       if (entry.kind === "intention") return `You reported the plan: ${intentionText(entry.value, at)}`;
       if (entry.kind === "area-reset") return "You reset the area covered";
       if (entry.kind === "passage-goal") return entry.value ? "You linked the passage idea to your cruising goal" : "You unlinked the passage idea from your cruising goal";
+      if (entry.kind === "departure-choice") return entry.value ? `You chose to prepare for leaving ${at(entry.value.departure)}` : "You cleared the departure time";
       if (entry.kind === "anchor-watch") return `You set the anchor alarm: ${entry.value.state}${entry.value.radiusM === null ? "" : `, ${entry.value.radiusM} m`}`;
       return `You reported the yacht: ${CONTEXTS[entry.value]}`;
     };

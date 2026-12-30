@@ -121,7 +121,7 @@ test("an arrangement is remembered for its context, and the default can be resto
     app.click("context-button-at-anchor");
     assert.equal(app.order(), "weather water anchor-alarm energy fuel | ");
     app.click("anchor-power");
-    app.click("context-button-departure");
+    app.click("context-button-underway");
     assert.deepEqual([app.get("arrange").hidden, app.get("arrange-bar").hidden], [true, true], "one part cannot be arranged");
     app.click("context-button-moored");
     assert.equal(app.order(), "energy weather anchor-alarm water fuel | ");
@@ -181,7 +181,7 @@ test("time, warnings and alerts never move anything, and the message stays above
     }
     assert.deepEqual([...levels].sort(), ["alert", "warning"]);
     const parts = [...app.get("front").children].map((part) => part.id || part.className);
-    assert.deepEqual(parts, ["situation", "outlook", "suggestion", "columns", "unknowns", "arrange-bar"]);
+    assert.deepEqual(parts, ["situation", "outlook", "departure", "suggestion", "columns", "unknowns", "arrange-bar"]);
     assert.equal(app.document.querySelector("#columns #outlook, #columns #unknowns"), null);
   });
 });

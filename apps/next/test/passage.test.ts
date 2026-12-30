@@ -149,9 +149,9 @@ test("a longer passage stretches the timeline as far as the forecast, and is kno
   assert.equal(view.best!.best.motoringMs / HOUR, 12);
 });
 
-test("it is shown only while lying still, and only when there is an idea", () => {
+test("it is shown only before leaving, and only when there is an idea", () => {
   const run = runTo(8);
-  for (const [context, shown] of [["at-anchor", true], ["moored", true], ["departure", false], ["underway", false], ["approach", false], ["unknown", false]] as const)
+  for (const [context, shown] of [["at-anchor", true], ["moored", true], ["departure", true], ["underway", false], ["approach", false], ["unknown", false]] as const)
     assert.equal(viewPassage(evidenceOf(report(run, { kind: "physical-context", value: context })), null) !== null, shown, context);
   assert.equal(viewPassage(evidenceOf(startRun(supplied("settled-anchorage"))), null), null);
 });
@@ -219,7 +219,7 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   assert.equal(text("passage-scale"), "TodayTueWed");
   assert.deepEqual(parts().map((part) => [part.textContent, part.getAttribute("aria-pressed")]), [["Possible Tue 00:00–18:00", "true"], ["Possible Wed 09:00–15:00", "false"], ["Not known Wed 16:00–23:00", "false"]]);
   assert.deepEqual([...parts()[0]!.querySelectorAll<HTMLElement>(".block span")].map(({ dataset }) => dataset.level), ["good", "good", "catch"]);
-  assert.equal(text("passage-chosen"), "Leave Tue 00:00–04:00Best 04:00, arrive 07:00Up to14 (18) knWaves 0.6 mSail1 hMotor2 hLeave Tue 05:00–13:00Best 06:00, arrive 09:00Up to14 (18) knWaves 0.6 mSail3 hLeave Tue 14:00–18:00Best 14:00, arrive 17:00Gusts 21 kn, limit 22Up to17 (21) knWaves 0.8 mSail3 h");
+  assert.equal(text("passage-chosen"), "Leave Tue 00:00–04:00Best 04:00, arrive 07:00Up to14 (18) knWaves 0.6 mSail1 hMotor2 hChoose 04:00Leave Tue 05:00–13:00Best 06:00, arrive 09:00Up to14 (18) knWaves 0.6 mSail3 hChoose 06:00Leave Tue 14:00–18:00Best 14:00, arrive 17:00Gusts 21 kn, limit 22Up to17 (21) knWaves 0.8 mSail3 hChoose 14:00");
   const levels = () => ([...get("passage-chosen").children] as HTMLElement[]).map(({ dataset }) => dataset.level);
   assert.deepEqual([levels(), get("passage-changes").hidden], [["good", "good", "catch"], true]);
   choose(2);
@@ -268,7 +268,7 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   assert.deepEqual(line(), [`${name} · possible Mon 23:00–Tue 19:00 · fuel may be short`, "New", "false"]);
   press("suggestion-toggle");
   // 05:00 to 23:00 is 18 h: 105 − 22.5 − 7.5 and 105 − 30 − 10 litres.
-  assert.match(text("passage-chosen"), /^Leave Mon 23:00–Tue 19:00Best Mon 23:00, arrive Tue 04:00Up to14 \(18\) knWaves 0\.6 mSail5 hWater 65–75 LFuel 13–23 Lbelow reserve at higher useLeave Tue 20:00–Wed 11:00Best Tue 20:00, arrive Wed 01:00Up to14 \(18\) knWaves 0\.6 mSail5 hWater 30–49 Lat reserve at higher useFuel 13–23 Lbelow reserve at higher use$/);
+  assert.match(text("passage-chosen"), /^Leave Mon 23:00–Tue 19:00Best Mon 23:00, arrive Tue 04:00Up to14 \(18\) knWaves 0\.6 mSail5 hWater 65–75 LFuel 13–23 Lbelow reserve at higher useChoose 23:00Leave Tue 20:00–Wed 11:00Best Tue 20:00, arrive Wed 01:00Up to14 \(18\) knWaves 0\.6 mSail5 hWater 30–49 Lat reserve at higher useFuel 13–23 Lbelow reserve at higher useChoose 20:00$/);
   assert.match(text("passage-stocks"), /Mon 23:0075 L \(\+45\)65 L \(\+35\)23 L \(\+8\)13 L \(−2\)$/);
   assert.match(text("passage-notes"), /battery use and daylight are not checked.*105 L now, reserve 30 L\. Use at anchor 30 L a day, higher 40 L a day\. On passage 36 L a day.*Engine on passage 3 h, higher 5 h.*No refill is counted\. Where you could refill has to be looked into/);
   send({ kind: "scenario", index: 3 });

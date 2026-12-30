@@ -142,7 +142,7 @@ test("only at anchor is the boat drawn bow to the wind", () => {
   assert.ok(new Set(turns()).size > 1, "turns with each day's wind");
   app.fire("context-button-moored", "click");
   assert.equal(new Set(turns()).size, 1, "stays as she lies");
-  app.fire("context-button-departure", "click");
+  app.fire("context-button-underway", "click");
   assert.deepEqual(turns(), [null, null, null]);
 });
 
@@ -455,7 +455,7 @@ test("at marina shows weather, energy and water, and counts shore power as unkno
   assert.doesNotMatch(app.text("limits"), /shore power/);
 });
 
-test("the anchor alarm stays as the crew left it through every context, and in sight except in a marina", () => {
+test("the anchor alarm stays as the crew left it through every context, and in sight except in a marina and in Departure", () => {
   const app = open();
   app.fire("scenario", "change", { value: "1" });
   steps(app, 32);
@@ -465,17 +465,19 @@ test("the anchor alarm stays as the crew left it through every context, and in s
   const state = () => [app.text("headline"), app.get("outlook").dataset.level, app.text("anchor-status"), app.text("radius"), app.get("anchor").hidden, app.get("anchor-panel").hidden];
   const before = state();
   assert.deepEqual(before.slice(1, 3), ["alert", "Alarm"]);
-  for (const context of ["departure", "underway", "approach", "at-anchor"]) {
+  for (const context of ["underway", "approach", "at-anchor"]) {
     app.fire(`context-button-${context}`, "click");
     assert.deepEqual(state(), before, context);
   }
-  app.fire("context-button-moored", "click");
-  assert.equal(app.get("anchor").hidden, true, "no anchor is down in a marina");
-  assert.deepEqual(state().slice(0, 2), before.slice(0, 2), "but the alert is as active as anywhere");
-  assert.match(app.text("details"), /Its controls are under At anchor/);
+  for (const context of ["moored", "departure"]) {
+    app.fire(`context-button-${context}`, "click");
+    assert.equal(app.get("anchor").hidden, true, context);
+    assert.deepEqual(state().slice(0, 2), before.slice(0, 2), "but the alert is as active as anywhere");
+    assert.match(app.text("details"), /Its controls are under At anchor/);
+  }
   app.fire("context-button-at-anchor", "click");
   assert.deepEqual(state(), before, "as it was left");
-  app.fire("context-button-departure", "click");
+  app.fire("context-button-underway", "click");
   app.fire("anchor-pause", "click");
   assert.deepEqual([app.text("anchor-status"), app.get("anchor").hidden], ["Paused", false], "paused is still in sight");
   app.fire("anchor-power", "click");
