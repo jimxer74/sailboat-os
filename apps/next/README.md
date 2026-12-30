@@ -24,7 +24,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is. Green on a function means it is running on current data and has nothing to raise.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
-- **Buttons and icons, not menus,** for choices the crew makes.
+- **Buttons and icons, not dropdowns,** for choices the crew makes. The contexts are a menu fixed to the bottom of the window, always within reach.
 - **Three icons open everything else,** at the right of the part they belong to. Configure (sliders) chooses what is shown. Information (i) explains. Manage (gear) controls a function, such as starting or pausing the anchor alarm, or tries out other choices. They share one size and line weight (`.icon-button`), and all open and close a panel in the same way.
 - **Missing is shown as missing** (`--` or `?`), never as zero or calm.
 - **Simulation tools stay out of the app.** They have a window of their own, opened by the SIM tag, which is the only trace of them in the app.

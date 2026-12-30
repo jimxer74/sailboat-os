@@ -676,6 +676,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   for (const button of get("contexts").querySelectorAll<HTMLElement>("button")) {
     button.addEventListener("click", () => {
       const context = button.dataset.context as PhysicalContext;
+      // The menu is also there on the hourly page, where it leads back to the front page.
+      if (!get("weather").hidden) {
+        closeWeather();
+        if (evidenceOf(run).physicalContext.value === context) return;
+      }
       // Pressing the chosen one again takes the report back.
       run = report(run, { kind: "physical-context", value: evidenceOf(run).physicalContext.value === context ? "unknown" : context });
       render();

@@ -415,3 +415,16 @@ test("the energy view and unit are remembered", () => {
     else delete (globalThis as { localStorage?: unknown }).localStorage;
   }
 });
+
+test("the context menu is on every page, and leads back from the hourly page without changing what was reported", () => {
+  const app = open();
+  assert.equal(app.document.querySelector("main .contexts"), null);
+  const openDay = () => app.get("days").querySelector<HTMLElement>(".day")!.click();
+  openDay();
+  assert.equal(app.get("front").hidden, true);
+  app.fire("context-button-at-anchor", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("weather").hidden, app.get("context-button-at-anchor").getAttribute("aria-pressed")], [false, true, "true"]);
+  openDay();
+  app.fire("context-button-moored", "click");
+  assert.deepEqual([app.get("front").hidden, app.get("context-button-moored").getAttribute("aria-pressed")], [false, "true"]);
+});

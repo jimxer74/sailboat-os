@@ -63,13 +63,6 @@
             <p class="where"><span class="place" id="place"></span> <span class="position" id="position"></span></p>
             <button type="button" id="arrange" class="icon-button" aria-pressed="false" aria-label="Arrange this page" title="Arrange"><svg aria-hidden="true"><use href="#arrange-icon" /></svg></button>
           </div>
-          <div class="contexts" id="contexts" role="group" aria-label="What the yacht is doing">
-            <button type="button" id="context-button-at-anchor" data-context="at-anchor" aria-pressed="false"><svg aria-hidden="true"><use href="#context-at-anchor" /></svg>At anchor</button>
-            <button type="button" id="context-button-moored" data-context="moored" aria-pressed="false"><svg aria-hidden="true"><use href="#context-moored" /></svg>Moored</button>
-            <button type="button" id="context-button-departure" data-context="departure" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Departure</button>
-            <button type="button" id="context-button-underway" data-context="underway" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Underway</button>
-            <button type="button" id="context-button-approach" data-context="approach" aria-pressed="false"><svg aria-hidden="true"><use href="#context-approach" /></svg>Approach</button>
-          </div>
         </section>
         <section class="outlook" id="outlook" aria-labelledby="headline">
           <p class="tone" id="tone"></p>
@@ -198,6 +191,15 @@
         </section>
       </main>
     </div>
+    <nav class="menu" aria-label="Context">
+      <div class="contexts" id="contexts" role="group" aria-label="What the yacht is doing">
+        <button type="button" id="context-button-at-anchor" data-context="at-anchor" aria-pressed="false"><svg aria-hidden="true"><use href="#context-at-anchor" /></svg>At anchor</button>
+        <button type="button" id="context-button-moored" data-context="moored" aria-pressed="false"><svg aria-hidden="true"><use href="#context-moored" /></svg>Moored</button>
+        <button type="button" id="context-button-departure" data-context="departure" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Departure</button>
+        <button type="button" id="context-button-underway" data-context="underway" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Underway</button>
+        <button type="button" id="context-button-approach" data-context="approach" aria-pressed="false"><svg aria-hidden="true"><use href="#context-approach" /></svg>Approach</button>
+      </div>
+    </nav>
     <footer>Prototype. Not for navigation.</footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
