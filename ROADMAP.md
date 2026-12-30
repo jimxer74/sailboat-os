@@ -2,6 +2,10 @@
 
 **Current direction — 29 December 2026, prepared in PR #86.** Owner directs UI-led development of a clean-slate next version. Preserve v0.1 as-is as a concept demonstrator and reusable codebase; no required integration, migration or parity. Reuse useful components selectively and retain independent safety functions; deterministic-first delivery, richer variable simulation, and eventual real-world learning. Discovery and bounded cognitive autonomy remain longer-term ambitions. See [VISION](VISION.md), [integration plan](docs/ux/INTEGRATION-PLAN.md), [AGENTS](AGENTS.md), [SAFETY](SAFETY.md). This sequence replaces previous task ordering upon integration; no implementation assignment, release, spending or schedule change.
 
+## High-priority UI follow-up — 30 December 2026
+
+**UI-LAYOUT-01 — [#94](https://github.com/jimxer74/sailboat-os/issues/94), configurable contextual layouts.** Owner explicitly prioritizes user-controlled component placement as a core enabler for discovering useful information combinations in real sailing. Complete the current resource UI [#91](https://github.com/jimxer74/sailboat-os/issues/91), then select this as the next preferred UI task before broad expansion into new contextual pages. Codex's independent analytical work [#92](https://github.com/jimxer74/sailboat-os/issues/92) may continue. Deliver movable components, remembered context-specific placement, responsive reflow and reset to contextual defaults, selectively reusing v0.1 layout code where useful. Keep critical attention and monitoring independent of customization. See [design philosophy](docs/ux/DESIGN-PHILOSOPHY.md#configurable-contextual-layouts-owner-direction-30-december-2026). Sizing and optional component selection are follow-ons; no general dashboard platform. Preserve protected T6 safety readiness. High priority is not an immediate dispatch or permission to interrupt active work.
+
 ## Current delivery sequence — 29 December 2026
 
 | Order | Next usable outcome |
