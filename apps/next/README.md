@@ -21,7 +21,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 
 - **Show, do not tell.** Use a picture with its number beside it. Leave out text that the picture already makes obvious, and disclaimers.
 - **Glance first.** The front page answers "do I need to do something?". Detail is one tap away. Nothing is shown twice.
-- **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is.
+- **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is. Green on a function means it is running on current data and has nothing to raise.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Buttons and icons, not menus,** for choices the crew makes.

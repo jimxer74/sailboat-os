@@ -243,11 +243,10 @@ test("without a reported location the outlook is not called quiet", () => {
   assert.equal(all(evidence({ physicalContext: { value: "unknown", reportedAt: null } })).tone, "unknown");
 });
 
-test("a paused anchor alarm raises nothing, but says that it is paused", () => {
+test("a paused anchor alarm raises nothing", () => {
   const anchor = { latDeg: 38, lonDeg: 20, state: "on" as const, rode: { rodeM: 35, toleranceM: 10 }, radiusM: null };
   const position = { observedAt: NOW, latDeg: 38.01, lonDeg: 20 };
   assert.equal(all(evidence({ anchor, position })).level, "alert");
   const paused = all(evidence({ anchor: { ...anchor, state: "paused" }, position }));
   assert.notEqual(paused.level, "alert");
-  assert.match(paused.limits.join(), /anchor alarm is paused/);
 });

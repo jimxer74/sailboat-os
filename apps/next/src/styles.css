@@ -14,6 +14,7 @@
   --warning-wash: light-dark(#fbefd3, #30270f);
   --alert: light-dark(#c42121, #ff7163);
   --alert-wash: light-dark(#fadfdc, #3a1816);
+  --active: light-dark(#1b7f45, #58c987);
   --on-strong: light-dark(#ffffff, #111314);
   --land: light-dark(#b6bdc1, #454c50);
   --sun: light-dark(#f7bd2b, #ffcb47);
@@ -145,8 +146,17 @@ ul { padding-left: 1.2rem; }
 .swatch { display: inline-block; width: 0.9rem; height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.1rem; border: 1px solid var(--soft); }
 /* The anchor circle, in the same greys as the day cards. */
 #anchor-scene .scene { aspect-ratio: 3 / 2; }
-#anchor-scene { border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.anchor-frame { border: 1px solid var(--line); border-radius: 2px; overflow: hidden; }
+.anchor-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.35rem 0.6rem; background: var(--raised); }
+#anchor-status { padding: 0.1rem 0.5rem; font-size: 0.875rem; font-weight: 600; }
+[data-state="inside"] > .anchor-head #anchor-status { background: var(--active); color: var(--on-strong); }
+.anchor-frame[data-state="outside"] { border-color: var(--alert); }
+[data-state="outside"] > .anchor-head { background: var(--alert); color: var(--on-strong); }
+[data-state="paused"] > .anchor-head { background: var(--wash); color: var(--soft); }
+[data-state="no-position"] > .anchor-head #anchor-status { background: var(--warning); color: #1c2124; }
+[data-state="not-set"] > .anchor-head { color: var(--soft); }
 .circle { fill: none; stroke: var(--ink); stroke-width: 1; stroke-dasharray: 4 3; }
+.circle[data-state="inside"] { stroke: var(--active); stroke-width: 2; stroke-dasharray: none; }
 .circle[data-state="outside"] { stroke: var(--alert); stroke-width: 2.5; stroke-dasharray: none; }
 .circle[data-state="paused"] { stroke: var(--soft); opacity: 0.6; }
 .rode { fill: none; stroke: var(--soft); stroke-width: 0.8; }

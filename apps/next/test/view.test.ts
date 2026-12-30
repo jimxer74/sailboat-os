@@ -134,7 +134,7 @@ test("the anchor alarm is managed behind the gear", () => {
   assert.equal(app.get("anchor-panel").hidden, true);
   app.fire("anchor-toggle", "click");
   assert.equal(app.get("anchor-panel").hidden, false);
-  assert.deepEqual([app.text("anchor-power"), app.text("anchor-pause"), app.text("radius")], ["Stop", "Pause", "44 m"]);
+  assert.deepEqual([app.text("anchor-power"), app.text("anchor-pause"), app.text("radius"), app.text("anchor-status")], ["Stop", "Pause", "44 m", "Active"]);
   app.fire("radius-more", "click");
   app.fire("radius-more", "click");
   assert.equal(app.text("radius"), "50 m");
@@ -144,24 +144,34 @@ test("the anchor alarm is managed behind the gear", () => {
   app.fire("radius-less", "click");
   app.fire("radius-less", "click");
   app.fire("radius-less", "click");
+  assert.equal(app.text("anchor-status"), "Alarm");
   assert.equal(circle(), "outside", "a radius smaller than the distance raises the alert");
   assert.equal(app.text("tone"), "Alert");
   app.fire("anchor-pause", "click");
   assert.deepEqual([circle(), app.text("anchor-pause"), app.text("tone")], ["paused", "Resume", "Notification"]);
-  assert.match(app.text("anchor-scene"), /Paused/);
-  assert.match(app.text("limits"), /paused/);
+  assert.equal(app.text("anchor-status"), "Paused");
   app.fire("anchor-pause", "click");
   app.fire("radius-auto", "click");
   assert.deepEqual([circle(), app.text("radius")], ["inside", "44 m"]);
   app.fire("anchor-power", "click");
   assert.deepEqual([circle(), app.text("anchor-power"), app.text("radius")], [undefined, "Start", "--"]);
-  assert.match(app.text("anchor-scene"), /Off/);
+  assert.equal(app.text("anchor-status"), "Off");
   app.fire("anchor-power", "click");
   assert.equal(circle(), "inside");
   const before = land();
   app.fire("anchor-here", "click");
   assert.notEqual(land(), before, "the land keeps its place, so it moves on a map centred on the anchor");
   assert.match(app.get("anchor-scene").querySelector("svg")!.getAttribute("aria-label")!, /^0 m from the anchor/);
+});
+
+test("the anchor alarm is never shown as active without a current position", async () => {
+  const app = open();
+  const scenario = JSON.parse(scenarioText("settled-anchorage"));
+  scenario.sensor.faults = [{ sensor: "navigation", kind: "silent", from: scenario.start, to: new Date(Date.parse(scenario.start) + 6 * 3_600_000).toISOString().replace(":00.000Z", "Z") }];
+  await app.importFile(JSON.stringify(scenario));
+  assert.doesNotMatch(app.text("import-result"), /Not imported/);
+  assert.equal(app.text("anchor-status"), "No position");
+  assert.equal(app.get("anchor-scene").querySelector(".circle")!.getAttribute("data-state"), "no-position");
 });
 
 test("an alarm can be started where none was set", () => {
