@@ -110,6 +110,10 @@ Plan is for exploring the next passage. It opens from the menu or from the line 
   - A route that could not be followed to the end has no arrival, distance, hours or tanks. Inspect shows it as far as it goes. A limit known to be broken, and a tank that is short now, are said all the same.
   - That the search was cut short, that no route is open and, before anything is picked, that there is no forecast are said above the table.
   - The search runs again only when the time, the routes, the forecast or the tanks change.
+  - **On a real coastline** (`geographicStudy`, `src/study.ts`) each route is named by how far it passes from the straight line, and Inspect shows it on a chart (`src/chart.ts`). The yacht, her wind and the waves are those of the calculated step at the time on the line. Along a step she moves evenly, because it has one course and one speed. She never goes beyond its end.
+  - The result takes a moment. Anything newer cancels it, and earlier figures and the chart are taken away until the new ones come. Without an arrival there is no chart.
+  - The chart is drawn from the same checked coastline as the calculation, so what is seen is what was tested. Outside that coastline it is grey. Depth is not in it.
+  - The offline map viewer is not used here. It would need a frame that may open connections inside the simulation page (`frame-src`), and messages to it. The page could not tell that the map had failed without messages back, so it would need this chart in any case. A browser that cannot check the coastline, as on a phone over plain Wi-Fi, works out no route and says so.
   - A route cannot be prepared for yet, so there is no Choose. The Stay page does not suggest routes yet.
 - **Without an idea** Plan says so, and why. It is worked out only while the yacht is reported at anchor or at a marina.
 
@@ -133,6 +137,7 @@ Choose under a compared time says that the crew prepares for it. Preparation the
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
 | `src/routes.ts` | Calculated routes in the form that Compare and Inspect show. |
+| `src/study.ts`, `src/chart.ts` | Calculated routes on a real coastline, and the chart in Inspect. |
 | `src/comparison.ts` | The two start times beside each other on Plan: which to begin with, how to move them, and what each comes to now. |
 | `src/distribution.ts` | How the hours of a compared passage are spread over points of sail, wind and waves. |
 | `src/inspect.ts` | One compared passage along its time: the stretches, the one at a moment, and the marks of the time line. |

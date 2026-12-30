@@ -1,0 +1,119 @@
+/**
+ * Calculated routes on a real coastline, in the form that Compare and Inspect show.
+ *
+ * passage-geography works them out, and that takes a moment. A result is used only for the evidence it was made from:
+ * anything newer cancels it. Nothing is worked out again here.
+ */
+import type { Place } from "./angle.js";
+import type { Evidence } from "./evidence.js";
+import { compass } from "./format.js";
+import { loadCoast, project, type Bounds } from "./passage-geography/coast.js";
+import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
+import type { ResourceRules } from "./resources.js";
+import type { Routes } from "./routes.js";
+
+type Land = readonly (readonly Place[])[];
+/** Everything the chart draws. Places are metres east and north, as the routes were worked out. */
+export type ChartRoute = {
+  land: Land;
+  /** The coastline is known only inside this box. */
+  known: Place[];
+  route: Place[];
+  /** The one it is compared with, when there is one. */
+  other: Place[] | null;
+  steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null }[];
+};
+export type StudyRoutes = Routes & { study: StudyProjection; land: Land | null };
+
+const NM = 1852;
+type Path = StudyProjection["samples"][number]["path"];
+const placesOf = (path: Path): Place[] => [project(path[0]!.from), ...path.map(({ to }) => project(to))];
+
+/** By where it passes from the straight line, because the stretches have no names of their own. */
+export function nameOf(path: Path): string {
+  if (path.length === 1) return "Direct";
+  const places = placesOf(path);
+  const [start, via, end] = [places[0]!, places[1]!, places.at(-1)!];
+  const [east, north] = [via[0] - (start[0] + end[0]) / 2, via[1] - (start[1] + end[1]) / 2];
+  return `${compass((Math.atan2(east, north) * 180) / Math.PI)} ${(Math.hypot(east, north) / NM).toFixed(1)} NM`;
+}
+
+/** Why there is no route at all. Not known is never said to be blocked. */
+function troubleOf({ coverage, endpoints }: StudyProjection): string | null {
+  if (coverage.issue === "unverified-asset") return "The coastline could not be checked, so no route is worked out";
+  if (coverage.issue === "unsupported-dataset") return "These routes are for a coastline that is not here";
+  for (const [name, state] of [["start", endpoints.origin], ["destination", endpoints.destination]] as const) {
+    if (state === "blocked") return `The ${name} is on land or too close to it`;
+    if (state === "unknown") return `The ${name} is too near the edge of the known coastline`;
+  }
+  return null;
+}
+
+function notesOf({ edges, geography, coverage }: StudyProjection): string[] {
+  const count = (state: string) => edges.filter(({ eligibility }) => eligibility === state).length;
+  return [
+    `Ways round a real coastline, at least ${geography.marginM} m from it, with the time each one takes at simulated speeds in simulated weather. None is recommended.`,
+    "Each is named by how far it passes from the straight line, and on which side.",
+    ...(count("blocked") ? [`${count("blocked")} of ${edges.length} stretches cross land or pass too close to it${edges[0]!.eligibility === "blocked" ? ", the straight line among them" : ""}.`] : []),
+    ...(count("unknown") ? [`${count("unknown")} of ${edges.length} stretches could not be checked against the coastline, and are not used.`] : []),
+    coverage.credit,
+  ];
+}
+
+type Entry = { key: string; state: "working" | "ready" | "failed"; routes: StudyRoutes | null; request: AbortController };
+
+/** `done` is called when a result that is still wanted has come. */
+export function rememberStudy(done: () => void, work: typeof projectStudy = projectStudy) {
+  let last: Entry | null = null;
+  return {
+    /** Null when there is no study. While it is worked out, `routes` are the earlier ones, for their names only. */
+    read(evidence: Evidence, rules: ResourceRules): Pick<Entry, "state" | "routes"> | null {
+      if (!evidence.geographicStudy) return null;
+      const key = JSON.stringify([evidence.now, evidence.geographicStudy, evidence.resources.water, evidence.resources.fuel, rules]);
+      if (last?.key === key) return last;
+      last?.request.abort();
+      const entry: Entry = { key, state: "working", routes: last?.routes ?? null, request: new AbortController() };
+      last = entry;
+      Promise.all([work(evidence, rules, { signal: entry.request.signal }), loadCoast()]).then(
+        ([study, land]) => {
+          if (last !== entry) return;
+          entry.state = study ? "ready" : "failed";
+          entry.routes = study && { ...study, study, land, names: Object.fromEntries(study.samples.map(({ pathId, path }) => [pathId, nameOf(path)])), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) };
+          done();
+        },
+        () => {
+          if (last !== entry) return;
+          Object.assign(entry, { state: "failed", routes: null });
+          done();
+        },
+      );
+      return entry;
+    },
+    /** Nobody is looking. A result that is there stays for when they come back. */
+    pause(): void {
+      if (last?.state !== "working") return;
+      last.request.abort();
+      last = { ...last, key: "" };
+    },
+    /** Another scenario, or the same one from its start. */
+    forget(): void {
+      last?.request.abort();
+      last = null;
+    },
+  };
+}
+
+/** Null when the route has no arrival now, and the chart is then taken away. */
+export function chartOf({ study, land }: StudyRoutes, id: string, otherId: string | null): ChartRoute | null {
+  const overlay = studyOverlay(study, id);
+  if (!overlay || !land) return null;
+  const [west, south, east, north]: Bounds = overlay.coverage.area;
+  const other = study.samples.find((sample) => sample.id === otherId && sample.path !== overlay.edges);
+  return {
+    land,
+    known: ([[west, south], [west, north], [east, north], [east, south]] as const).map(project),
+    route: placesOf(overlay.edges),
+    other: other ? placesOf(other.path) : null,
+    steps: overlay.steps.map(({ from, until, startWgs84, endWgs84, headingDeg, windFromDeg, waveM, waveFromDeg }) => ({ from, until, start: project(startWgs84), end: project(endWgs84), headingDeg, windFromDeg, waveM, waveFromDeg })),
+  };
+}

@@ -11,7 +11,15 @@ import { judgeTanks, judgeWeather, type Judged } from "./passage.js";
 import { projectRoutes, type RouteProjection } from "./passage-planning/projection.js";
 import type { ResourceRules } from "./resources.js";
 
-export type { RouteProjection };
+/** What Compare and Inspect need from the calculation, on whatever water it was made. */
+export type Routes = Omit<RouteProjection, "method" | "coordinates"> & {
+  /** For routes whose stretches have no names to read. */
+  names?: Record<string, string>;
+  /** Why there is no route, when more is known than that none is open. */
+  trouble?: string | null;
+  /** About these routes, for the information. */
+  notes?: string[];
+};
 type Sample = RouteProjection["samples"][number];
 
 /** What the crew chose to compare. The words are kept, so that a route that is gone can still be named. */
@@ -40,8 +48,8 @@ export function rememberRoutes(project: typeof projectRoutes = projectRoutes): (
   };
 }
 
-export const routeName = (routes: RouteProjection, pathId: string): string => routes.search.paths.find(({ id }) => id === pathId)?.edges.join(" → ") ?? pathId;
-export const choiceOf = (routes: RouteProjection, { id, pathId, departure }: Sample): RouteChoice => ({ id, route: routeName(routes, pathId), departure });
+export const routeName = (routes: Routes, pathId: string): string => routes.names?.[pathId] ?? routes.search.paths.find(({ id }) => id === pathId)?.edges.join(" → ") ?? pathId;
+export const choiceOf = (routes: Routes, { id, pathId, departure }: Sample): RouteChoice => ({ id, route: routeName(routes, pathId), departure });
 
 const PROBLEMS: Record<string, string> = {
   "forecast-missing": "No forecast received yet",
@@ -94,7 +102,7 @@ function traceOfRoute({ departure, steps }: Sample): Trace | null {
 }
 
 /** One choice as it is worked out now. It is never replaced by another one. */
-export function lookAtRoute(routes: RouteProjection, choice: RouteChoice, when: (time: number) => string): RouteOption {
+export function lookAtRoute(routes: Routes, choice: RouteChoice, when: (time: number) => string): RouteOption {
   const { water, fuel } = routes.currentTanks;
   const low = { water: water?.belowNow ?? false, fuel: fuel?.belowNow ?? false };
   const sample = routes.samples.find(({ id }) => id === choice.id);
@@ -120,7 +128,7 @@ export function lookAtRoute(routes: RouteProjection, choice: RouteChoice, when: 
 }
 
 /** The same route at the time before or after, that is not compared already. */
-export function stepRoute(routes: RouteProjection, choice: RouteChoice, by: -1 | 1, taken: string | null): RouteChoice | null {
+export function stepRoute(routes: Routes, choice: RouteChoice, by: -1 | 1, taken: string | null): RouteChoice | null {
   const now = routes.samples.find(({ id }) => id === choice.id);
   if (!now) return null;
   const others = routes.samples.filter(({ id, pathId, departure }) => pathId === now.pathId && id !== taken && (by < 0 ? departure < now.departure : departure > now.departure)).sort((a, b) => a.departure - b.departure);
@@ -130,9 +138,9 @@ export function stepRoute(routes: RouteProjection, choice: RouteChoice, by: -1 |
 
 const CUT = { paths: "there are more than 12", extensions: "there are too many ways", depth: "some have more than 12 legs" } as const;
 /** What the crew has to know about all of them, or nothing. */
-export function writeRoutesState({ search, forecastIssue }: RouteProjection, withForecast: boolean): string[] {
+export function writeRoutesState({ search, forecastIssue, trouble }: Routes, withForecast: boolean): string[] {
   return [
-    ...(search.status === "no-eligible-path" ? ["No route is open"] : []),
+    ...(trouble ? [trouble] : search.status === "no-eligible-path" ? ["No route is open"] : []),
     ...(search.truncated.length ? [`Not every route was looked at: ${search.truncated.map((reason) => CUT[reason]).join(", ")}`] : []),
     ...(withForecast && forecastIssue ? [writeProblem(forecastIssue)] : []),
   ];

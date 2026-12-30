@@ -347,6 +347,19 @@ ul { padding-left: 1.2rem; }
 .inspect-time button { font-size: 1.5rem; line-height: 1; }
 .inspect-time .icon-button[aria-pressed="true"] { background: none; color: inherit; }
 #inspect-lanes ~ .note { margin: 0.5rem 0 0; }
+#routes-info { overflow-wrap: anywhere; }
+/* Where the route goes, in the same greys as the other maps. */
+#inspect-chart { margin-top: 0.4rem; border: 1px solid var(--line); }
+#inspect-chart .scene { display: block; width: 100%; aspect-ratio: 3 / 2; }
+#inspect-body[aria-busy="true"] { opacity: 0; }
+.route { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linejoin: round; }
+.other-route { stroke: var(--soft); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.route-end { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
+.route-end[data-end="arrive"] { fill: var(--ink); }
+.beyond { fill: var(--line); }
+.scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }
+.metric.credit { fill: var(--soft); font-size: 7.5px; font-weight: 400; text-anchor: end; }
+.wave-arrow[data-known="false"] { visibility: hidden; }
 #inspect-lanes { margin-top: 0.4rem; cursor: ew-resize; touch-action: pan-y; user-select: none; }
 .along { padding-bottom: 0.6rem; }
 .along-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; color: var(--soft); }
@@ -361,6 +374,7 @@ ul { padding-left: 1.2rem; }
 .stretch[data-kind="leg"]:first-child { border-left: 0; }
 .water { position: relative; height: 6.5rem; background: var(--raised); }
 .yacht { position: absolute; top: 0; width: 6.5rem; height: 6.5rem; }
+.yacht.on-route { position: static; width: 52px; height: 52px; overflow: visible; }
 .yacht.small { position: static; flex: none; width: 2.1rem; height: 1.5rem; margin-left: 0.2rem; }
 .yacht[data-known="false"], .yacht [data-known="false"], .yacht[data-motor="false"] .wake { visibility: hidden; }
 .yacht .hull { fill: color-mix(in srgb, var(--soft) 45%, var(--raised)); stroke: var(--ink); stroke-width: 1; }
