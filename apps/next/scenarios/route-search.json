@@ -1,0 +1,235 @@
+{
+  "format": "sailboatos-scenario",
+  "version": 1,
+  "id": "route-search",
+  "title": "Two paths in a fictional corridor",
+  "description": "A route entered at 05:15 UTC receives forecasts at 05:30 and 05:45. Compare a short direct trip with a longer sailing alternative. The second forecast expires at 06:00.",
+  "author": "Codex",
+  "fictional": true,
+  "assumptions": [
+    "The fictional graph uses local metres independent of the anchorage and maps. No navigation clearance.",
+    "Fictional polar, zero current and a six-knot motor. Engine runs only for modeled motoring. No replenishment."
+  ],
+  "seed": 100,
+  "start": "2027-06-14T05:00Z",
+  "durationHours": 2,
+  "stepMinutes": 15,
+  "utcOffsetMinutes": 0,
+  "place": {
+    "name": "Fictional inlet",
+    "position": {
+      "latDeg": 38.2,
+      "lonDeg": 20.5
+    },
+    "shelteredFrom": null,
+    "map": null
+  },
+  "initial": {
+    "physicalContext": "at-anchor",
+    "intention": {
+      "kind": "stay"
+    }
+  },
+  "truth": {
+    "wind": [
+      {
+        "at": "2027-06-14T05:00Z",
+        "directionDeg": 290,
+        "speedKn": 10,
+        "gustKn": 14
+      },
+      {
+        "at": "2027-06-14T07:00Z",
+        "directionDeg": 290,
+        "speedKn": 10,
+        "gustKn": 14
+      }
+    ]
+  },
+  "battery": {
+    "capacityAh": 400,
+    "startSocPct": 70
+  },
+  "instruments": [
+    {
+      "at": "2027-06-14T05:00Z",
+      "depthM": 9,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 25,
+      "houseCurrentA": 5,
+      "houseVoltageV": 12,
+      "starterVoltageV": 12
+    },
+    {
+      "at": "2027-06-14T07:00Z",
+      "depthM": 9,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 25,
+      "houseCurrentA": 5,
+      "houseVoltageV": 12,
+      "starterVoltageV": 12
+    }
+  ],
+  "anchorWatch": null,
+  "traffic": [],
+  "sensor": {
+    "everyMinutes": 5,
+    "speedNoiseKn": 0,
+    "directionNoiseDeg": 0,
+    "faults": []
+  },
+  "models": [
+    "Fictional"
+  ],
+  "forecasts": [],
+  "resources": {
+    "water": {
+      "enteredAt": "2027-06-14T01:00Z",
+      "expiresAt": "2027-06-23T21:00Z",
+      "tankL": 200,
+      "reserveL": 30,
+      "usualLPerDay": 24,
+      "higherLPerDay": 40,
+      "startL": 105,
+      "use": [
+        {
+          "at": "2027-06-14T05:00Z",
+          "litresPerDay": 24
+        }
+      ]
+    },
+    "fuel": {
+      "enteredAt": "2027-06-14T01:00Z",
+      "expiresAt": "2027-06-23T21:00Z",
+      "capacityL": 120,
+      "reserveL": 15,
+      "engine": {
+        "operatingPoint": "cruising in calm water",
+        "usualLPerH": 2.5,
+        "higherLPerH": 3.5
+      },
+      "otherLPerH": 0,
+      "reports": [
+        {
+          "at": "2027-06-14T01:00Z",
+          "expiresAt": "2027-06-14T23:00Z",
+          "litres": 30
+        }
+      ]
+    }
+  },
+  "routePlanning": {
+    "enteredAt": "2027-06-14T05:15Z",
+    "corridor": {
+      "kind": "fictional",
+      "revision": "triangle-1",
+      "origin": [0, 0],
+      "destination": [0, 11112],
+      "edges": [
+        {
+          "id": "north",
+          "from": [0, 0],
+          "to": [0, 11112],
+          "eligibility": "allowed"
+        },
+        {
+          "id": "out",
+          "from": [0, 0],
+          "to": [7408, 5556],
+          "eligibility": "allowed"
+        },
+        {
+          "id": "back",
+          "from": [7408, 5556],
+          "to": [0, 11112],
+          "eligibility": "allowed"
+        }
+      ]
+    },
+    "departures": [
+      "2027-06-14T06:00Z",
+      "2027-06-14T09:00Z"
+    ],
+    "model": {
+      "revision": "bench-1",
+      "current": {
+        "speedKn": 0,
+        "towardDeg": 0
+      },
+      "propulsion": {
+        "kind": "motor-fallback",
+        "motorKn": 6
+      },
+      "polar": {
+        "winds": [8, 12],
+        "rows": [
+          {
+            "angle": 45,
+            "speeds": [4, 6]
+          },
+          {
+            "angle": 90,
+            "speeds": [4, 6]
+          },
+          {
+            "angle": 180,
+            "speeds": [3, 5]
+          }
+        ]
+      }
+    },
+    "criteria": {
+      "revision": "crew-1",
+      "preferredWindMinKn": 5,
+      "preferredWindMaxKn": 16,
+      "preferredAngleMinDeg": 45,
+      "preferredAngleMaxDeg": 150,
+      "maxGustKn": 20,
+      "maxWaveM": 2,
+      "minPeriodS": 5
+    },
+    "supplies": {
+      "expiresAt": "2027-06-14T15:00Z",
+      "water": {
+        "usualLPerDay": 48,
+        "higherLPerDay": 60
+      },
+      "fuel": {
+        "engineHours": "modeled-motoring-only",
+        "engineOffLPerDay": 0
+      }
+    },
+    "forecasts": [
+      {
+        "revision": "run-1",
+        "routeRevision": "triangle-1",
+        "model": "uniform",
+        "source": "fixture",
+        "issuedAt": "2027-06-14T05:25Z",
+        "receivedAt": "2027-06-14T05:30Z",
+        "expiresAt": "2027-06-14T07:00Z",
+        "intervals": [
+          { "segmentId": "north", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "out", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 14, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "back", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 14, "waveM": 1, "waveFromDeg": 90, "periodS": 7 }
+        ]
+      },
+      {
+        "revision": "run-2",
+        "routeRevision": "triangle-1",
+        "model": "uniform",
+        "source": "fixture",
+        "issuedAt": "2027-06-14T05:40Z",
+        "receivedAt": "2027-06-14T05:45Z",
+        "expiresAt": "2027-06-14T06:00Z",
+        "intervals": [
+          { "segmentId": "north", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 14, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "out", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 14, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "back", "from": "2027-06-14T06:00Z", "until": "2027-06-14T12:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 14, "waveM": 1, "waveFromDeg": 90, "periodS": 7 }
+        ]
+      }
+    ]
+  }
+}

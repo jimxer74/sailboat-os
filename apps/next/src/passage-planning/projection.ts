@@ -1,0 +1,58 @@
+import type { Evidence } from "../evidence.js";
+import type { PassagePlan } from "../scenario.js";
+import { viewReserves } from "../passage-reserves.js";
+import { viewResources, type ResourceRules } from "../resources.js";
+import { searchPaths } from "./index.js";
+
+/** Only simulation Evidence crosses this boundary. No access to Run or future scenario rows. */
+export function projectRoutes(evidence: Evidence, rules: ResourceRules) {
+  const { routePlanning: plan, now } = evidence;
+  if (!plan || plan.enteredAt > now) return null;
+  const { corridor, model, departures, criteria, supplies } = plan;
+  // Import orders by issuance. Late delivery of an older run cannot replace a newer issue.
+  const forecast = plan.forecasts.filter(f => f.receivedAt <= now).at(-1) ?? null;
+  const result = searchPaths({ now, corridor, model, departures, criteria, forecast });
+  const { water, fuel } = evidence.resources;
+  const tanks = { ...evidence, resources: {
+    energy: null, water: water && water.enteredAt <= now ? water : null,
+    fuel: fuel && fuel.enteredAt <= now ? fuel : null,
+  } };
+  const current = viewResources(tanks,rules);
+  const samples = result.samples.map(sample => {
+    const id = JSON.stringify([corridor.revision,model.revision,criteria.revision,sample.pathId,sample.departure]);
+    const { estimate } = sample;
+    if (!estimate || !supplies) return { ...sample, id, reserves: null };
+    // This scenario explicitly assumes no additional engine use while waiting
+    // or sailing. Null fuel assumptions never acquire an engine-hour estimate.
+    const passage: PassagePlan = {
+      enteredAt: plan.enteredAt, routeRevision: corridor.revision, assumptionsRevision: model.revision, criteria,
+      segments: sample.steps.map(s => ({
+        id: s.segmentId, durationMinutes: (s.until - s.from) / 60_000, headingDeg: s.headingDeg,
+        assumedSpeedKn: s.stwKn, propulsion: s.propulsion,
+      })),
+      supplies: {
+        water: supplies.water, expiresAt: supplies.expiresAt,
+        fuel: supplies.fuel?.engineHours === "modeled-motoring-only" ? {
+          engineOffLPerDay: supplies.fuel.engineOffLPerDay,
+          engineHoursUsual: estimate.engineH, engineHoursHigher: estimate.engineH,
+        } : null,
+      },
+    };
+    return { ...sample, id, reserves: viewReserves(tanks,passage,sample.departure,estimate.arrival,
+      rules.staleAfterMs,estimate.engineH) };
+  });
+  return {
+    ...result, method: "fictional-route-search" as const, samples,
+    coordinates: "Local east/north metres only. No navigation clearance.",
+    receivedRevision: forecast?.revision ?? null,
+    currentTanks: { water: current.water, fuel: current.fuel },
+  };
+}
+
+export type RouteProjection = NonNullable<ReturnType<typeof projectRoutes>>;
+
+/** Resolve both explicit choices in the same snapshot. Never substitute another departure. */
+export function routePair(view: RouteProjection, leftId: string, rightId: string) {
+  const find = (id: string) => view.samples.find(s => s.id === id) ?? null;
+  return [find(leftId),find(rightId)] as const;
+}
