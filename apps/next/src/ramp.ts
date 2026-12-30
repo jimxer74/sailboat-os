@@ -10,6 +10,20 @@ export const WAVE_STOPS: readonly Stop[] = [[0, 198, 236, 208], [0.5, 42, 143, 9
 export const windColour = (kn: number): string => blend(kn, WIND_STOPS);
 export const waveColour = (metres: number): string => blend(metres, WAVE_STOPS);
 
+/**
+ * The ranges a spread of wind or waves is shown in. A range starts at its lower end and stops before its upper one. Its
+ * colour is that of its middle, or of its lower end when it has no upper one. It stands for the range, not for a value.
+ */
+export type Band = { name: string; from: number; below: number; colour: string };
+const bands = (edges: readonly number[], unit: string, colour: (value: number) => string): readonly Band[] =>
+  edges.map((from, index) => {
+    const below = edges[index + 1] ?? Infinity;
+    return { name: below === Infinity ? `${from}+ ${unit}` : `${from}–${below} ${unit}`, from, below, colour: colour(below === Infinity ? from : (from + below) / 2) };
+  });
+export const WIND_BANDS = bands([0, 10, 20, 30], "kn", windColour);
+export const WAVE_BANDS = bands([0, 0.5, 1, 1.5, 2], "m", waveColour);
+export const bandOf = (list: readonly Band[], value: number): Band => list.find(({ below }) => value < below)!;
+
 function blend(value: number, stops: readonly Stop[]): string {
   const upper = stops.findIndex(([at]) => value <= at);
   const b = stops[upper === -1 ? stops.length - 1 : upper]!;

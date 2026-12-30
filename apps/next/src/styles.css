@@ -302,10 +302,10 @@ ul { padding-left: 1.2rem; }
 /* Two start times beside each other. What is the same in both steps back. */
 #compare { padding: 0.5rem 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
 .compare { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9375rem; line-height: 1.3; }
-.compare :is(th, td) { padding: 0.25rem 0 0.25rem 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.compare :is(th, td) { border: 0; padding: 0.25rem 0 0.25rem 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .compare tr > :first-child { width: 4.6rem; padding-left: 0; font-weight: 400; font-size: 0.875rem; color: var(--soft); }
-.compare tbody tr { border-top: 1px solid var(--line); }
-.compare :is(thead, tfoot) :is(td, th) { border: 0; }
+@media (min-width: 380px) { .compare tr > :first-child { width: 7rem; } }
+.compare :is(tbody, tfoot) tr { border-top: 1px solid var(--line); }
 .compare tbody td { font-weight: 600; }
 .compare [data-same="true"] td { font-weight: 400; color: var(--soft); }
 .compare small { display: block; font-size: 0.8125rem; font-weight: 400; color: var(--ink); }
@@ -313,6 +313,22 @@ ul { padding-left: 1.2rem; }
 .compare .within { border-left: 5px solid var(--line); padding-left: 0.4rem; display: block; }
 .compare .within[data-level="good"] { border-color: var(--active); }
 .compare .within[data-level="catch"] { border-color: var(--warning); }
+.compare-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.compare-head .views { margin: 0 -0.6rem 0 0; }
+.unfold { display: flex; align-items: center; justify-content: space-between; gap: 0.2rem; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 0.875rem; line-height: 1.2; color: var(--ink); }
+.unfold .action { flex: none; width: 1rem; height: 1rem; }
+.unfold[aria-expanded="true"] .action { transform: rotate(180deg); }
+.compare tr:has(.unfold) > * { padding-top: 0; padding-bottom: 0; vertical-align: middle; }
+.compare tbody .share { border: 0; }
+.compare .share > :first-child { font-size: 0.8125rem; }
+.compare .share [colspan] { width: auto; padding-top: 0.5rem; }
+.compare .share .swatch { width: 0.7rem; height: 0.7rem; margin-right: 0.25rem; vertical-align: 0; }
+/* As long as its part of the passage. The outline keeps a pale colour visible. */
+.track { display: block; height: 7px; margin-top: 2px; background: var(--wash); }
+.track span { display: block; height: 100%; box-sizing: border-box; background: var(--soft); }
+.track [data-kind="magnitude"] { border: 1px solid var(--soft); }
+.track [data-kind="motor"] { background: var(--ink); }
+.track [data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--soft) 0 2px, transparent 2px 5px); }
 .nudge { display: flex; gap: 4px; margin-top: 0.2rem; }
 .nudge button { min-width: 44px; padding: 0; }
 .choose { min-height: 44px; padding: 0 0.7rem; font-size: 0.875rem; }

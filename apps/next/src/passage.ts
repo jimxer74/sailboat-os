@@ -149,11 +149,14 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
  * The time on motoring legs, and on sailing legs with less wind, or wind closer to the bow, than the crew likes to sail
  * in. A rough estimate: it knows nothing about how the yacht sails.
  */
-function estimateMotoring({ encounters }: Sample, { segments, criteria }: PassagePlan): number {
-  const motor = new Set(segments.filter(({ propulsion }) => propulsion === "motor").map(({ id }) => id));
-  return encounters
-    .filter(({ segmentId, windKn, windAngleDeg }) => motor.has(segmentId) || (windKn !== null && windKn < criteria.preferredWindMinKn) || (windAngleDeg !== null && windAngleDeg < criteria.preferredAngleMinDeg))
-    .reduce((sum, { from, until }) => sum + until - from, 0);
+const estimateMotoring = ({ encounters }: Sample, { segments, criteria }: PassagePlan): number =>
+  encounters.filter((met) => ["planned", "estimated"].includes(propulsionOf(met, segments, criteria))).reduce((sum, { from, until }) => sum + until - from, 0);
+
+/** How one stretch is covered. Not known when the wind or its angle is missing and what is known does not settle it. */
+export function propulsionOf({ segmentId, windKn, windAngleDeg }: Sample["encounters"][number], segments: PassagePlan["segments"], criteria: Criteria): "planned" | "estimated" | "sail" | "unknown" {
+  if (segments.some(({ id, propulsion }) => id === segmentId && propulsion === "motor")) return "planned";
+  if ((windKn !== null && windKn < criteria.preferredWindMinKn) || (windAngleDeg !== null && windAngleDeg < criteria.preferredAngleMinDeg)) return "estimated";
+  return windKn === null || windAngleDeg === null ? "unknown" : "sail";
 }
 export const mostlyMotoring = ({ departure, arrival, motoringMs }: PassageHour): boolean => motoringMs * 2 >= arrival - departure;
 

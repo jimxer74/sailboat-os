@@ -62,7 +62,7 @@ test("Plan opens without a chosen time, compares two, and reports nothing", () =
   app.click(app.comparers()[2]!);
   assert.deepEqual(app.times(), ["Tue 04:00", "Tue 14:00"]);
   assert.deepEqual(app.comparers().map((button) => button.getAttribute("aria-pressed")), ["true", "false", "true"]);
-  assert.deepEqual([app.row("Limits"), app.row("Sail"), app.row("Motor"), app.row("Wind"), app.row("Waves")], [["Within", "CloseGusts 21 kn, limit 22"], ["1 h", "3 h"], ["2 h", "0 h"], ["14 (18) kn", "17 (21) kn"], ["0.6 m", "0.8 m"]]);
+  assert.deepEqual([app.row("Limits"), app.row("Sail / Motor"), app.row("Wind"), app.row("Waves")], [["Within", "CloseGusts 21 kn, limit 22"], ["1 h / 2 h", "3 h / 0 h"], ["14 (18) kn", "17 (21) kn"], ["0.6 m", "0.8 m"]]);
   app.press("page-sail");
   app.press("page-stay");
   assert.deepEqual([stay(), app.run()], before, "the run, the yacht and the messages are as they were");
@@ -115,7 +115,7 @@ test("water and fuel come from the same estimate, with the wait counted", () => 
   assert.notEqual(app.row("Water left")![1], app.row("Water left")![0], "waiting uses water");
   app.pick(LONG);
   assert.equal(app.times()[0], "Wed 16 00:00");
-  assert.deepEqual([app.row("Passage")![0], app.row("Sail")![0], app.row("Motor")![0]], ["72 h", "60 h", "12 h"]);
+  assert.deepEqual([app.row("Passage")![0], app.row("Sail / Motor")![0]], ["72 h", "60 h / 12 h"]);
 });
 
 test("without an idea, or without knowing how the yacht lies, Plan says so and offers nothing", () => {

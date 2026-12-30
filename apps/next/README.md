@@ -24,6 +24,7 @@ Agreed with the owner on the first screen. Every new screen follows them.
 - **Show, do not tell.** Use a picture with its number beside it. Leave out text that the picture already makes obvious, and disclaimers.
 - **Glance first.** The front page answers "do I need to do something?". Detail is one tap away. Nothing is shown twice.
 - **Grey by default.** Colour is for wind speed and wave height (`src/ramp.ts`, the v0.1 scale), the sky pictures, and how serious a message is. Green on a function means it is running on current data and has nothing to raise.
+- **One scale for wind and one for waves.** Everything that shows a strength or height takes its colour from `windColour(kn)` or `waveColour(m)`, gusts from the wind one. A spread uses the ranges in `WIND_BANDS` and `WAVE_BANDS`, each in the colour of its middle, or of its lower end when it has no upper one. These colours never mean good, bad or over a limit. Points of sail, engine and wave direction are grey with words, and what is not known is striped grey.
 - **Three message levels.** Notification is blue, warning is amber (ahead of you) and alert is red (happening now). Each has an icon and a word, so colour is never the only sign.
 - **One way to write wind and waves.** `S 20 (28)` is direction, wind and gusts in knots. Wave height is in metres.
 - **Suggestions stay quiet.** What the crew could do, as opposed to what they have to know, is one closed line under the main message (`src/suggestion.ts`). It gives the point and the catch, never just that something exists. It is grey, never in a message colour, and changes no message. "New" stays until it is opened and "Changed" comes back only when something important changed. With nothing to suggest there is no line. A later kind of suggestion shares this line and does not add another.
@@ -91,6 +92,10 @@ Plan is for exploring the next passage. It opens from the menu or from the line 
 
 - **Plan shows only the passage.** The weather cards for this place and the anchor alarm panel are left out. Their warnings and alerts still show at the top, and an anchor alert says that the controls are under Stay.
 - **Compare puts two start times beside each other** (`src/comparison.ts`): limits, wait, arrival, sailing and motoring, wind, waves, what is left in the tanks, and what the last forecast changed. It starts with the best time and one from another window. Each can be moved to any hour that was judged, also one over a limit. What is the same in both is grey.
+- **Sail / Motor, Wind and Waves open in place** for both times (`src/distribution.ts`), in hours or percent. Each stretch counts for as long as it lasts, in one range: from the lower end up to, but not including, the upper one. Percent is of the whole passage without the wait, and what is not known is its own part, so the parts always make the whole. A range neither time has is left out.
+  - Wind is the true wind, and gusts are apart from it. Close, beam and downwind are the angle of the true wind to the heading of the leg, and wave directions are where the waves come from against the same heading.
+  - Motor, planned is a leg under engine. Motor, estimated is the rough estimate described above. When the wind that decides it is missing, the hours are not known.
+  - Not worked out: apparent wind, currents, tacks and gybes, comfort, and wave steepness. Which rows are open is not kept after a reload.
 - **Comparing chooses nothing** and is not reported. The times stay when the forecast changes, and only their figures do. A replay, another scenario or a reload starts again.
 - **Every figure comes from the passage idea.** Nothing is worked out again, and what is not known is --. A limit known to be broken is said even when part of the forecast is missing.
 - **Without an idea** Plan says so, and why. It is worked out only while the yacht is reported at anchor or at a marina.
@@ -115,6 +120,7 @@ Choose under a compared time says that the crew prepares for it. Preparation the
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
 | `src/comparison.ts` | The two start times beside each other on Plan: which to begin with, how to move them, and what each comes to now. |
+| `src/distribution.ts` | How the hours of a compared passage are spread over points of sail, wind and waves. |
 | `src/departure.ts` | The start time the crew chose to prepare for: what it was chosen on, whether it needs a review and why, and what is left to settle. |
 | `src/suggestion.ts` | The line for the passage idea: what it says, when it is there, and whether it is new or changed. A day that gets better or worse, or three hours in a row that change, are news. |
 | `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |
@@ -122,7 +128,7 @@ Choose under a compared time says that the crew prepares for it. Preparation the
 | `src/fuel.ts` | How many engine hours the reported fuel lasts before the reserve, at usual and higher burn, and what is left after a tried number of hours. |
 | `src/power.ts` | What charges the batteries and what is used right now. Use is worked out only when every source and the battery were read at the same moment. It also hands the solar readings to `src/energy-inputs/charging-performance.ts`, which decides whether they are what the sunlight should give. |
 | `src/reserve-picture.ts` | Draws the expected level, the shaded worse case and the reserve. |
-| `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options. Otherwise only notifications, warnings and alerts have colour. |
+| `src/ramp.ts` | Wind and wave colours, the same as on v0.1's route options, and the ranges used for spreads. Otherwise only notifications, warnings and alerts have colour. |
 | `src/anchor.ts` | Where the yacht lies in her anchor circle, and boats heard on AIS. The circle follows v0.1's rule. It makes no sound. |
 | `src/scene.ts` | Draws the anchorage from above: land, waves outside the bay, wind with gusts, and the boat. An experiment. |
 | `src/header.ts` | The readings that are always visible, and how they are chosen and ordered. |

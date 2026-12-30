@@ -19,6 +19,7 @@ import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type Pas
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Option, type Pair } from "./comparison.js";
+import { distribute, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
@@ -101,6 +102,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** The two start times beside each other on Plan, and the one put there last. */
   let pair: Pair | null = null;
   let pairLatest: number | null = null;
+  /** The rows of the comparison that are open, and how their hours are written. Only what is shown, never what is known. */
+  const openRows = new Set<string>();
+  let spreadUnit: Unit = "hours";
   /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
@@ -602,20 +606,105 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ["Wait", (option) => ({ text: !option ? "" : option.departure < evidence.now ? "--" : duration(option.departure - evidence.now) })],
       ["Arrive", (option) => known(option, ({ arrival }) => when(arrival))],
       ["Passage", (option) => known(option, ({ departure, arrival }) => duration(arrival - departure))],
-      ["Sail", (option) => weather(option, (hour) => sailAndMotor(hour).sailing ?? "0 h")],
-      ["Motor", (option) => weather(option, (hour) => sailAndMotor(hour).motoring ?? "0 h")],
+      ["Sail / Motor", (option) => weather(option, (hour) => { const { sailing, motoring } = sailAndMotor(hour); return `${sailing ?? "0 h"} / ${motoring ?? "0 h"}`; })],
       ["Wind", (option) => weather(option, ({ sample: { knownMax } }) => `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`)],
       ["Waves", (option) => weather(option, ({ sample: { knownMax } }) => `${knownMax.waveM ?? "?"} m`)],
       ["Water left", (option) => known(option, left("water"))],
       ["Fuel left", (option) => known(option, left("fuel"))],
       ...(options.some((option) => option?.hour?.change) ? [["Forecast", (option) => known(option, ({ change }) => (change === "closed" ? "No longer possible" : change === "opened" ? "Now possible" : "No change"))] as [string, (option: Option | null) => Cell]] : []),
     ];
+    choices("compare-unit", [{ value: "hours", label: "Hours" }, { value: "percent", label: "%" }], spreadUnit);
+    get("compare-unit").hidden = openRows.size === 0;
+    const spreads = options.map((option) => (option?.hour ? distribute(option.hour, view.plan) : null));
+    const { criteria } = view.plan;
+    /** One category of both, beside each other. A bar is as long as its part of the whole passage. */
+    const share = (of: (from: Distribution) => Spread, index: number): HTMLElement[] => {
+      const both = spreads.map((from) => from && of(from));
+      const category = both.find((spread) => spread)?.shares[index];
+      // A category that neither has says nothing.
+      if (!category || both.every((spread) => !spread?.shares[index]!.ms)) return [];
+      const line = make("tr", "", "share");
+      const title = make("th");
+      title.setAttribute("scope", "row");
+      if (category.colour) title.append(swatch(category.colour));
+      title.append(category.name);
+      const texts = both.map((spread, side) => (spread ? writeShares(spread.shares, spreads[side]!.totalMs, spreadUnit)[index]! : options[side] ? "--" : ""));
+      line.dataset.same = String(second !== null && texts[0] === texts[1]);
+      line.append(title, ...texts.map((text, side) => {
+        const cell = make("td", text);
+        const spread = both[side];
+        if (spread) {
+          const [track, bar] = [make("span", "", "track"), make("span")];
+          track.setAttribute("aria-hidden", "true");
+          bar.dataset.kind = category.kind;
+          bar.style.setProperty("width", `${((spread.shares[index]!.ms / spreads[side]!.totalMs) * 100).toFixed(2)}%`);
+          if (category.colour) bar.style.setProperty("background-color", category.colour);
+          if (spread.shares[index]!.ms) track.append(bar);
+          cell.append(track);
+        }
+        return cell;
+      }));
+      return [line];
+    };
+    const spreadRows = (of: (from: Distribution) => Spread): HTMLElement[] => {
+      const known = spreads.find((from) => from);
+      if (!known) return [];
+      const { title, shares } = of(known);
+      const lines = shares.flatMap((_, index) => share(of, index));
+      if (!title) return lines;
+      const head = make("tr", "", "share");
+      const name = make("th", title);
+      name.setAttribute("scope", "rowgroup");
+      name.setAttribute("colspan", "3");
+      head.append(name);
+      return [head, ...lines];
+    };
+    /** The strongest gust and the shortest period are single values, not hours, so they have no bar. */
+    const extreme = (name: string, unit: string, limit: string, of: (from: Distribution) => Extreme, colour: ((value: number) => string) | null): HTMLElement => {
+      const line = make("tr", "", "share");
+      const title = make("th", name);
+      title.setAttribute("scope", "row");
+      line.append(title, ...spreads.map((from, side) => {
+        const found = from && of(from);
+        const cell = make("td");
+        if (!found || found.value === null) cell.append(options[side] ? "--" : "");
+        else {
+          if (colour) cell.append(swatch(colour(found.value)));
+          cell.append(`${found.value} ${unit}`);
+          const notes = [...(found.pastMs ? [`${writeShares([{ name: "", kind: "unknown", colour: null, ms: found.pastMs }], found.pastMs, "hours")[0]} ${limit}`] : []), ...(found.partly ? ["not known for all of it"] : [])];
+          if (notes.length) cell.append(make("small", notes.join(", ")));
+        }
+        return cell;
+      }));
+      line.dataset.same = String(second !== null && line.children[1]!.textContent === line.children[2]!.textContent);
+      return line;
+    };
+    const details: Record<string, { id: string; rows: () => HTMLElement[] }> = {
+      "Sail / Motor": { id: "sail", rows: () => spreadRows(({ sail }) => sail) },
+      Wind: { id: "wind", rows: () => [...spreadRows(({ wind }) => wind), extreme("Gusts up to", "kn", `over your limit, ${criteria.maxGustKn} kn`, ({ gust }) => gust, windColour)] },
+      Waves: { id: "waves", rows: () => [...spreadRows(({ height }) => height), ...spreadRows(({ direction }) => direction), extreme("Shortest period", "s", `under your limit, ${criteria.minPeriodS} s`, ({ period }) => period, null)] },
+    };
+    const focused = doc.activeElement?.id ?? "";
     get("compare-rows").replaceChildren(
-      ...rows.map(([name, of]) => {
+      ...rows.flatMap(([name, of]) => {
         const cells = options.map(of);
         const line = make("tr");
-        const title = make("th", name);
+        const detail = details[name];
+        const open = detail !== undefined && openRows.has(detail.id);
+        const title = make("th", detail ? "" : name);
         title.setAttribute("scope", "row");
+        if (detail) {
+          const button = make("button", name, "unfold");
+          button.id = `compare-open-${detail.id}`;
+          button.setAttribute("type", "button");
+          button.setAttribute("aria-expanded", String(open));
+          button.append(picture("open-row", "action"));
+          button.addEventListener("click", () => {
+            if (!openRows.delete(detail.id)) openRows.add(detail.id);
+            render();
+          });
+          title.append(button);
+        }
         line.dataset.same = String(second !== null && name !== "Limits" && cells[0]!.text === cells[1]!.text && cells[0]!.note === cells[1]!.note);
         line.append(title, ...cells.map(({ text, note, concern, level }) => {
           const cell = make("td");
@@ -626,9 +715,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           if (inner) { if (words) inner.append(words); cell.append(inner); } else { cell.append(text); if (words) cell.append(words); }
           return cell;
         }));
-        return line;
+        // Without any known hours the row itself has said so.
+        return [line, ...(open && spreads.some((from) => from) ? detail.rows() : [])];
       }),
     );
+    if (focused.startsWith("compare-open-")) get(focused).focus();
     options.forEach((option, side) => {
       const [earlier, later, button] = ["earlier", "later", "choose"].map((name) => get<HTMLButtonElement>(`compare-${name}-${side}`)) as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
       const time = option ? when(option.departure) : "";
@@ -783,6 +874,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival, battery use and daylight are not checked, so green does not mean safe.",
       "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Green is within your limits. Amber is within a tenth of one, or water or fuel may fall to your reserve. The colour says nothing about how good the sailing would be. Where nothing is shown, a limit is broken. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
       "Compare puts two start times beside each other, with the wait before each. It chooses nothing. Choose says which one you prepare for.",
+      `Sail / Motor, Wind and Waves open to show how the hours of the passage are spread, without the wait. Percentages are of the whole passage, with what is not known as its own part. Close, beam and downwind are the angle of the true wind to the heading of each leg. Motor, planned is a leg under engine. Motor, estimated is the rough estimate below. Where waves come from is against the same heading. A colour stands for a range of wind or wave height, never for a limit.`,
       "Best is a start time in the green, with as little motoring as possible, that stays furthest from your limits.",
       `Motoring is a rough estimate: legs planned under engine, and wherever the wind is below ${criteria.preferredWindMinKn} kn or closer than ${criteria.preferredAngleMinDeg}° to the bow. Fuel counts the engine hours you gave, or this estimate when it is more.`,
       `Your limits (${criteria.revision}): gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
@@ -971,6 +1063,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
 
   const windArrow = (fromDeg: number, speedKn: number | null) => picture("wind-arrow", "wind-arrow", fromDeg, speedKn === null ? "" : windColour(speedKn));
 
+  const swatch = (colour: string): HTMLElement => {
+    const mark = make("i", "", "swatch");
+    mark.style.setProperty("background-color", colour);
+    return mark;
+  };
+
   /** A crest in the colour of its height. */
   const waveMark = (heightM: number): SVGElement => {
     const svg = doc.createElementNS(SVG, "svg") as SVGElement;
@@ -992,10 +1090,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const line = make("div", "", "key-row");
       line.append(make("span", `${title}, ${unit}`));
       stops.forEach(([at], index) => {
-        const mark = make("i", "", "swatch");
-        mark.style.setProperty("background-color", colour(at));
         const entry = make("span");
-        entry.append(mark, `${at}${index === stops.length - 1 ? "+" : ""}`);
+        entry.append(swatch(colour(at)), `${at}${index === stops.length - 1 ? "+" : ""}`);
         line.append(entry);
       });
       return line;
@@ -1403,6 +1499,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     energyDisplay = { ...energyDisplay, ...change };
     saveEnergy(energyDisplay);
   };
+  onChoice("compare-unit", (value) => {
+    spreadUnit = value === "percent" ? "percent" : "hours";
+    render();
+  });
   onChoice("energy-mode", (value) => showEnergy({ mode: value === "now" ? "now" : "trend" }));
   get("energy-charge").addEventListener("click", () => {
     showEnergy({ unit: energyDisplay.unit === "%" ? "kWh" : "%" });
