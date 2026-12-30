@@ -42,7 +42,7 @@ Repository examined at `1b10a7fdd164fd609a2446fc3289854b7f382bac`. Owner reports
 ## 3. Logical architecture
 
 ```text
-Contextual UI (anchor / marina / departure / underway / approach)
+Contextual UI (Stay / Plan / Sail)
    |-- bounded schematic (SVG / Canvas)
    +-- shared movable interactive Map component (MapLibre, 2D)
            |-- domain-owned display overlays
@@ -76,11 +76,10 @@ Map is a stable independently movable component under [configurable contextual l
 
 | Context | Typical overlays (when qualified) |
 | --- | --- |
-| At anchor | Yacht, anchor circle, track, nearby AIS, wind; independent anchor controls remain accessible |
-| At marina | Position, local geography and relevant replenishment information |
-| Departure | Candidate passages, departure timing/weather and preparation |
-| Underway | Track, progress, nearby traffic, upcoming conditions |
-| Approach | Destination surroundings and arrival-related concerns, not chart guidance |
+| Stay — at anchor | Yacht, anchor circle, track, nearby AIS, wind; independent anchor controls remain accessible |
+| Stay — at a marina or on a mooring ball | Position, local geography and relevant replenishment information |
+| Plan | Candidate passages, departure timing/weather, alternative comparison and preparation |
+| Sail | Track, progress, nearby traffic, upcoming conditions; destination surroundings and arrival-related concerns during approach, not chart guidance |
 | Strategic exploration | Broad goal regions, supported candidate relationships and weather opportunities |
 
 Use simple static overlays initially. [Animated weather concept](animated-voyage-weather-visualization.md) is optional later, scoped to selected route/time with static fallback; never continuously animate all components. Coastal wave values are not an in-bay sea-state model. Reuse existing [weather-window experience](../ux/scenarios/weather-window-awareness.md) and [cruising intent](../ux/scenarios/cruising-intent.md); no geographical inference from a free-text objective. Goal entry is in Settings, not a permanent header line (owner change in #118).
