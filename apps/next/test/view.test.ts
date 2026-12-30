@@ -103,7 +103,7 @@ test("a rejected import leaves the run alone and an accepted one starts", async 
 test("the overview shows one card a day for three days, and nothing hourly", () => {
   const app = open();
   assert.equal(app.get("days").children.length, 3);
-  assert.deepEqual([...app.get("front").querySelectorAll("table")].map((table) => table.closest(".info")!.id), ["passage-info"]);
+  assert.deepEqual([...app.get("front").querySelectorAll("table")].map((table) => table.closest(".info")!.id), ["passage-info", "passage-info"]);
   assert.equal(app.get("passage").hidden, true);
   const today = app.get("days").children[0]!;
   assert.match(today.getAttribute("aria-label")!, /^Today\. sunny, up to \d+ degrees, wind NW \d+ \(\d+\) knots, gusts in brackets\. waves outside the bay \d\.\d metres from S?E\. NW \d+ \(\d+\), night 22–24\. Open details$/);

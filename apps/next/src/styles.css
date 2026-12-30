@@ -269,6 +269,10 @@ ul { padding-left: 1.2rem; }
 #energy .lane-summary { margin-left: 0; }
 
 /* A passage idea: one line for each start time, on a common time scale. */
+/* The status is longer here, so the heading takes the room it needs and the name follows below it. */
+#passage .component { display: flex; flex-direction: column; background: var(--sea); }
+#passage .component-head { position: static; order: -1; min-height: 44px; align-content: flex-start; padding: 0.4rem 0 0 0.6rem; }
+#passage .resource { padding-top: 0; }
 #passage-rows { list-style: none; padding: 0; margin: 0.3rem 0 0; display: grid; gap: 0.5rem; font-variant-numeric: tabular-nums; }
 #passage-rows p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
 .legs-bar { position: relative; height: 0.8rem; margin: 0.15rem 0; background: var(--raised); border: 1px solid var(--line); }
@@ -276,6 +280,10 @@ ul { padding-left: 1.2rem; }
 .legs-bar [data-state="outside"] { background: var(--warning); }
 .legs-bar [data-state="unknown"] { background: none; border: 1.5px dashed var(--soft); }
 .legs-reason { font-size: 0.875rem; }
+.stocks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; font-size: 0.875rem; }
+.stock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; }
+.stock[data-concern="true"] { background: var(--warning); color: #1c2124; padding: 0 0.35rem; }
+.legs caption { text-align: left; padding: 0 0.35rem; }
 .legs { border-collapse: collapse; margin-top: 0.5rem; font-variant-numeric: tabular-nums; }
 .legs :is(th, td) { padding: 0.2rem 0.35rem; text-align: left; vertical-align: top; }
 .legs [data-first="true"] td { border-top: 1px solid var(--line); }
@@ -381,9 +389,6 @@ footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--so
   .component:has(> .pane:not([hidden])) .resource { padding-top: 70px; }
 }
 
-@media (max-width: 22rem) {
-  #passage .resource { padding-top: 60px; }
-}
 @media (max-width: 40rem) {
   .pane .action { display: none; }
 }

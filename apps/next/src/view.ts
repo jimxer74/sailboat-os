@@ -16,6 +16,7 @@ import { changeGoals, goalAt, GoalError, goalLine, isLocked, lastChange, readGoa
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
 import { span, viewPassage } from "./passage.js";
+import { viewReserves, writeArrival, type Arrival } from "./passage-reserves.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
 import { atEnd, evidenceOf, report, rewind, startRun, step, type Run } from "./run.js";
@@ -499,6 +500,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("passage-basis").textContent = view.vintage ? `${view.vintage.model}, issued ${at(view.vintage.issuedAt)}` : view.mismatch ? "The last forecast is for another route" : "";
     const first = view.rows[0]?.departure ?? 0;
     const whole = Math.max(...view.rows.map(({ arrival }) => arrival)) - first;
+    const reserves = new Map(view.rows.map((row) => [row, viewReserves(evidence, view.plan, row.departure, row.arrival, resourceRules(evidence).staleAfterMs)]));
+    const stock = (symbol: string, name: string, arrival: Arrival) => {
+      const { amount, note, concern } = writeArrival(arrival);
+      const part = make("span", "", "stock");
+      part.dataset.concern = String(concern);
+      part.append(picture(symbol, "action"), make("span", `${name} `, "hidden-text"), make("strong", amount), make("span", note));
+      return part;
+    };
     get("passage-rows").replaceChildren(
       ...view.rows.map((row) => {
         const item = make("li");
@@ -517,21 +526,54 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         if (view.vintage) line.append(make("span", row.result, "legs-result"));
         item.append(line, bar);
         if (row.reasons.length) item.append(make("p", row.reasons.join(". "), "legs-reason"));
+        const left = reserves.get(row);
+        if (left) {
+          const arriving = make("div", "Arrive with", "stocks");
+          arriving.append(stock("water", "Water", left.water), stock("fuel-icon", "Fuel", left.fuel));
+          item.append(arriving);
+        }
         return item;
       }),
     );
 
-    const { criteria, segments, routeRevision, assumptionsRevision } = view.plan;
+    const { criteria, segments, routeRevision, assumptionsRevision, supplies } = view.plan;
+    const { water, fuel } = evidence.resources;
+    const [per, hours] = [(value: number | null | undefined) => (value == null ? "not given" : `${value} L a day`), (value: number | null | undefined) => (value == null ? "not given" : `${value} h`)];
+    const shown = reserves.get(view.rows[0]!) ?? null;
+    const have = (arrival: Arrival) => `${arrival.now === null ? "Level not known" : `${litres(arrival.now)} now`}, reserve ${arrival.reserve === null ? "not given" : litres(arrival.reserve)}`;
     list("passage-notes", "li", [
-      "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, arrival and reserves are not checked, so fitting does not mean safe.",
+      "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival and battery use are not checked, so fitting does not mean safe.",
       "Only these start times were checked, not the times between them. Grey fits, amber does not and dashed is not known.",
       `Your criteria (${criteria.revision}): wind ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn} kn, ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow, gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
       `Assumed (route ${routeRevision}, ${assumptionsRevision}): ${segments.map((leg) => `${leg.id} ${leg.durationMinutes} min ${leg.propulsion === "sail" ? "sailing" : "motoring"} ${leg.headingDeg === null ? "on an unknown heading" : `on ${leg.headingDeg}°`} at ${leg.assumedSpeedKn ?? "unknown"} kn`).join(", ")}.`,
       view.vintage
         ? `Forecast: ${view.vintage.model}, ${view.vintage.source}, issued ${at(view.vintage.issuedAt)}, received ${at(view.vintage.receivedAt)}, valid until ${at(view.vintage.expiresAt)}.`
         : "There is no forecast that can be used now, so nothing is shown as fitting.",
+      ...(shown && supplies
+        ? [
+            `Water: ${have(shown.water)}. Use at anchor ${per(water?.usualLPerDay)}, higher ${per(water?.higherLPerDay)}. On passage ${per(supplies.water?.usualLPerDay)}, higher ${per(supplies.water?.higherLPerDay)}.`,
+            `Fuel: ${have(shown.fuel)}. Engine on passage ${hours(supplies.fuel?.engineHoursUsual)}, higher ${hours(supplies.fuel?.engineHoursHigher)}, at ${fuel?.engine?.usualLPerH ?? "?"} L an hour, higher ${fuel?.engine?.higherLPerH ?? "?"}. Other diesel while it runs: ${fuel?.otherLPerH == null ? "not given" : `${fuel.otherLPerH} L an hour`}. With the engine off: ${per(supplies.fuel?.engineOffLPerDay)}.`,
+            `What is left on arrival is worked out from the level now, the wait and the passage. These assumptions were entered ${at(view.plan.enteredAt)} and hold until ${at(supplies.expiresAt)}. No refill is counted. Where you could refill has to be looked into.`,
+          ]
+        : ["Water and fuel for the passage are not worked out, because no use was given."]),
       ...(view.compared === null ? [] : ["problem" in view.compared ? `Not compared with the forecast before. ${view.compared.problem}.` : `Changes are since the forecast issued ${at(view.compared.issuedAt)}.`]),
     ]);
+    get("passage-supplies").hidden = !shown;
+    const amount = (left: { left: number; margin: number } | null) => (left ? `${litres(left.left)} (${Math.round(left.margin) > 0 ? "+" : left.margin < 0 ? "−" : ""}${Math.abs(Math.round(left.margin))})` : "?");
+    get("passage-stocks").replaceChildren(
+      ...view.rows.flatMap((row) => {
+        const left = reserves.get(row);
+        if (!left) return [];
+        const line = make("tr");
+        line.dataset.first = "true";
+        line.append(make("td", at(row.departure)), ...[left.water.usual, left.water.higher, left.fuel.usual, left.fuel.higher].map((entry) => {
+          const cell = make("td", amount(entry));
+          cell.dataset.outside = String(entry !== null && entry.margin <= 0);
+          return cell;
+        }));
+        return [line];
+      }),
+    );
     get("passage-conditions").hidden = !view.vintage;
     get("passage-legs").replaceChildren(
       ...(view.vintage ? view.rows : []).flatMap((row) =>

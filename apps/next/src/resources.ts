@@ -8,7 +8,7 @@ import type { Evidence, EnergyEvidence, WaterEvidence } from "./evidence.js";
 import { clock } from "./format.js";
 import { viewFuel, type FuelOutlook } from "./fuel.js";
 import { predictiveTrend, type Slot } from "./energy-inputs/trend.js";
-import { energy, water, type Balance, type Bank, type Evidence as Input } from "./resource-outlook/index.js";
+import { energy, water, type Balance, type Bank, type Evidence as Input, type Tank } from "./resource-outlook/index.js";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -148,12 +148,17 @@ function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: numb
   return { ...(model && { model: model.diagnostics }), now: main.currentWh, capacity: inputs.usableWh, reserve: inputs.reserveWh, usual: points(main), worse: low ? points(low) : [], concern, belowNow, summary, complete };
 }
 
+/** The measured level and the crew's reserve, as the tank calculation takes them. */
+export function waterTank(inputs: WaterEvidence, now: number, staleAfterMs: number): Tank {
+  const { level } = inputs;
+  const usableL: Input | null = level && inputs.tankL !== null && level.value <= inputs.tankL ? { value: level.value, atMs: level.observedAt, expiresMs: level.observedAt + staleAfterMs + 1, quality: "simulated" } : null;
+  return { nowMs: now, usableL, reserveL: entered(inputs.reserveL, inputs) };
+}
+
 function viewWater(evidence: Evidence, inputs: WaterEvidence, litresPerDay: number | null, rules: ResourceRules): Outlook {
   const { now } = evidence;
   const horizonH = (rules.endsAt - now) / HOUR;
-  const { level } = inputs;
-  const usableL: Input | null = level && inputs.tankL !== null && level.value <= inputs.tankL ? { value: level.value, atMs: level.observedAt, expiresMs: level.observedAt + rules.staleAfterMs + 1, quality: "simulated" } : null;
-  const tank = { nowMs: now, usableL, reserveL: entered(inputs.reserveL, inputs) };
+  const tank = waterTank(inputs, now, rules.staleAfterMs);
   const times = [...Array.from({ length: Math.ceil(horizonH / 3) }, (_, index) => index * 3), horizonH];
   const rate = litresPerDay ?? inputs.usualLPerDay;
   // The higher use stays as much above the usual as the skipper entered.

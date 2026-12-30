@@ -189,7 +189,15 @@ export type Scenario = {
 };
 
 /** What the crew had in mind from `enteredAt` on: the legs, what they would like, and the start times to check. */
-export type PassagePlan = { enteredAt: number; routeRevision: string; assumptionsRevision: string; segments: Segment[]; criteria: Criteria; departures: number[] };
+export type PassagePlan = { enteredAt: number; routeRevision: string; assumptionsRevision: string; segments: Segment[]; criteria: Criteria; departures: number[]; supplies?: PassageSupplies };
+/** What the crew expects to use. Null means not given, which is never the same as zero. */
+export type PassageSupplies = {
+  expiresAt: number;
+  /** Use while under way. Use until departure is the one in resources.water. */
+  water: { usualLPerDay: number | null; higherLPerDay: number | null } | null;
+  /** Engine hours on the whole passage, sailing legs included, and any diesel used while the engine is off. */
+  fuel: { engineHoursUsual: number | null; engineHoursHigher: number | null; engineOffLPerDay: number | null } | null;
+};
 /** An idea for a passage. It is not a route, and nobody has decided to go. */
 export type PassageIdea = { id: string; name: string; plans: PassagePlan[]; forecasts: Screening["forecast"][] };
 
@@ -657,7 +665,7 @@ function readPassage(r: Reader, value: unknown, start: number): PassageIdea {
   const legs = new Set<string>();
   const plans = r.list(fields.plans, "passage.plans", 1, 10).map((entry, index): PassagePlan => {
     const path = `passage.plans[${index}]`;
-    const plan = r.object(entry, path, ["enteredAt", "routeRevision", "assumptionsRevision", "segments", "criteria", "departures"]);
+    const plan = r.object(entry, path, ["enteredAt", "routeRevision", "assumptionsRevision", "segments", "criteria", "departures", "supplies"]);
     const segments = r.list(plan.segments, `${path}.segments`, 1, 12).map((leg, legIndex): Segment => {
       const at = `${path}.segments[${legIndex}]`;
       const values = r.object(leg, at, ["id", "headingDeg", "durationMinutes", "assumedSpeedKn", "propulsion"]);
@@ -692,6 +700,7 @@ function readPassage(r: Reader, value: unknown, start: number): PassageIdea {
       routeRevision: r.text(plan.routeRevision, `${path}.routeRevision`, 40),
       assumptionsRevision: r.text(plan.assumptionsRevision, `${path}.assumptionsRevision`, 40),
       segments, criteria, departures,
+      ...(plan.supplies === undefined ? {} : { supplies: readSupplies(r, plan.supplies, `${path}.supplies`, segments) }),
     };
   });
   r.ascending(plans.map(({ enteredAt }) => enteredAt), "passage.plans, enteredAt");
@@ -729,6 +738,29 @@ function readPassage(r: Reader, value: unknown, start: number): PassageIdea {
   });
   r.ascending(forecasts.map(({ issuedAt }) => issuedAt), "passage.forecasts, issuedAt");
   return { id, name: r.text(fields.name, "passage.name", 60), plans, forecasts };
+}
+
+function readSupplies(r: Reader, value: unknown, path: string, segments: Segment[]): PassageSupplies {
+  const fields = r.object(value, path, ["expiresAt", "water", "fuel"]);
+  const hours = (motoring: boolean) => segments.reduce((sum, leg) => sum + (motoring && leg.propulsion !== "motor" ? 0 : leg.durationMinutes / 60), 0);
+  let water: PassageSupplies["water"] = null;
+  if (fields.water !== null) {
+    const use = r.object(fields.water, `${path}.water`, ["usualLPerDay", "higherLPerDay"]);
+    water = { usualLPerDay: r.optionalNumber(use.usualLPerDay, `${path}.water.usualLPerDay`, 1, MAX_LITRES), higherLPerDay: r.optionalNumber(use.higherLPerDay, `${path}.water.higherLPerDay`, 1, MAX_LITRES) };
+    if (water.usualLPerDay !== null && water.higherLPerDay !== null && water.higherLPerDay < water.usualLPerDay) r.fail(`${path}.water.higherLPerDay`, "must not be below usualLPerDay");
+  }
+  let fuel: PassageSupplies["fuel"] = null;
+  if (fields.fuel !== null) {
+    const use = r.object(fields.fuel, `${path}.fuel`, ["engineHoursUsual", "engineHoursHigher", "engineOffLPerDay"]);
+    // Never fewer than the motoring legs, and never longer than the passage.
+    fuel = {
+      engineHoursUsual: r.optionalNumber(use.engineHoursUsual, `${path}.fuel.engineHoursUsual`, hours(true), hours(false)),
+      engineHoursHigher: r.optionalNumber(use.engineHoursHigher, `${path}.fuel.engineHoursHigher`, hours(true), hours(false)),
+      engineOffLPerDay: r.optionalNumber(use.engineOffLPerDay, `${path}.fuel.engineOffLPerDay`, 0, 500),
+    };
+    if (fuel.engineHoursUsual !== null && fuel.engineHoursHigher !== null && fuel.engineHoursHigher < fuel.engineHoursUsual) r.fail(`${path}.fuel.engineHoursHigher`, "must not be below engineHoursUsual");
+  }
+  return { expiresAt: r.time(fields.expiresAt, `${path}.expiresAt`), water, fuel };
 }
 
 /** Degrees true from 0 up to but not including 360, or null. */

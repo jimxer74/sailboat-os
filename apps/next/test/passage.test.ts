@@ -31,11 +31,11 @@ const later = (idea: NonNullable<Scenario["passage"]>, hour: number, plan: Parti
 const goal = (status: "active" | "paused", id = "goal-1") => ({ id, revision: { status, goal: { objective: "Towards the Ionian" } } }) as unknown as Current;
 
 test("a new forecast changes which start times fit, only once it is received", () => {
-  assert.deepEqual(results(7), ["Fits", "Does not fit: Waves 1.5 m, limit 1", "Fits"]);
-  assert.equal(see(7)!.status.text, "2 of 3 times fit");
+  assert.deepEqual(results(7), ["Weather fits", "Weather does not fit: Waves 1.5 m, limit 1", "Weather fits"]);
+  assert.equal(see(7)!.status.text, "Weather fits 2 of 3 times");
   assert.equal(see(7)!.compared, null, "there was no forecast before");
-  assert.deepEqual(results(7.5), ["No longer fits: Gusts 28 kn, limit 22", "Now fits", "No longer known: No forecast Mon 17:00–18:00"]);
-  assert.deepEqual(see(7.5)!.status, { text: "Mon 12:00 fits", fits: true });
+  assert.deepEqual(results(7.5), ["Weather no longer fits: Gusts 28 kn, limit 22", "Weather now fits", "Weather no longer known: No forecast Mon 17:00–18:00"]);
+  assert.deepEqual(see(7.5)!.status, { text: "Weather fits Mon 12:00", fits: true });
   assert.deepEqual(see(7.5)!.compared, { issuedAt: at(4) });
   assert.deepEqual(see(7.5)!.rows[0]!.parts.map(({ state }) => state), ["fits", "fits", "outside", "fits"]);
 });
@@ -51,7 +51,7 @@ test("an expired forecast offers nothing, and an older one never takes its place
   assert.equal(see(10)!.status.fits, true);
   const old = see(10.5)!;
   assert.deepEqual([old.status, old.vintage, old.compared], [{ text: "Forecast expired", fits: false }, null, null]);
-  assert.ok(old.rows.every(({ result, parts }) => result === "Not known" && parts.every(({ state }) => state === "unknown")));
+  assert.ok(old.rows.every(({ result, parts }) => result === "Weather not known" && parts.every(({ state }) => state === "unknown")));
   const longer = changed((idea) => (idea.forecasts[0]!.expiresAt = at(20)));
   assert.equal(see(10.5, longer)!.status.text, "Forecast expired");
   assert.equal(see(6, changed((idea) => (idea.forecasts = [])))!.status.text, "No forecast");
@@ -59,14 +59,14 @@ test("an expired forecast offers nothing, and an older one never takes its place
 
 test("a known restriction stays visible when something else is missing", () => {
   const partly = changed((idea) => idea.forecasts[1]!.intervals.forEach((row) => { if (row.gustKn === 28) row.waveM = null; }));
-  assert.equal(results(7.5, partly)[0], "No longer known: Gusts 28 kn, limit 22. Not usable: wave height".replace(". ", ": "));
+  assert.equal(results(7.5, partly)[0], "Weather no longer known: Gusts 28 kn, limit 22. Not usable: wave height".replace(". ", ": "));
 });
 
 test("a changed route or changed criteria is never reported as a change in the weather", () => {
   const stricter = changed((idea) => later(idea, 8, { criteria: { ...idea.plans[0]!.criteria, revision: "p2", maxGustKn: 15 } }));
   assert.deepEqual(see(7.5, stricter)!.compared, { issuedAt: at(4) });
   assert.deepEqual(see(8, stricter)!.compared, { problem: "Criteria changed" });
-  assert.deepEqual(results(8, stricter), ["Does not fit: Gusts 28 kn, limit 15", "Does not fit: Gusts 18 kn, limit 15", "Not known: Gusts 18 kn, limit 15: No forecast Mon 17:00–18:00"]);
+  assert.deepEqual(results(8, stricter), ["Weather does not fit: Gusts 28 kn, limit 15", "Weather does not fit: Gusts 18 kn, limit 15", "Weather not known: Gusts 18 kn, limit 15: No forecast Mon 17:00–18:00"]);
   const moved = changed((idea) => later(idea, 8, { routeRevision: "r2" }));
   assert.deepEqual([see(8, moved)!.status, see(8, moved)!.vintage, see(8, moved)!.mismatch], [{ text: "No forecast", fits: false }, null, true]);
 });
@@ -92,7 +92,7 @@ test("a goal is named only when it is active and the crew linked it", () => {
 test("a replay gives the same, and the idea changes no advice", () => {
   const run = runTo(8);
   let again = rewind(run);
-  assert.equal(viewPassage(evidenceOf(again), null)!.status.text, "2 of 3 times fit");
+  assert.equal(viewPassage(evidenceOf(again), null)!.status.text, "Weather fits 2 of 3 times");
   while (again.now < run.now) again = step(again);
   assert.deepEqual(viewPassage(evidenceOf(again), null), viewPassage(evidenceOf(run), null));
   assert.deepEqual(assess(evidenceOf(run)), assess(evidenceOf(runTo(8, { ...scenario, passage: null }))));
@@ -117,20 +117,20 @@ test("a scenario with a wrong passage is refused, and older ones still run", () 
     [(p: any) => (p.forecasts[1].expiresAt = p.forecasts[1].receivedAt), /expiresAt: must be after receivedAt/],
     [(p: any) => p.forecasts.reverse(), /issuedAt: times must increase/],
   ] as const) assert.match(errors(change), expected);
-  for (const name of SUPPLIED.slice(0, -1)) assert.equal(supplied(name).passage, null);
+  for (const name of SUPPLIED.slice(0, -2)) assert.equal(supplied(name).passage, null);
 });
 
 test("on the page: the times, the change, the details, the link to a goal, and quiet elsewhere", () => {
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [scenario, supplied("settled-anchorage")], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {});
+  mount(document, [scenario, supplied("settled-anchorage"), supplied("passage-reserves")], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {});
   const get = (id: string) => document.getElementById(id)!;
   const text = (id: string) => get(id).textContent ?? "";
   const press = (id: string) => { const event = document.createEvent("Event"); event.initEvent("click", true, true); get(id).dispatchEvent(event); };
   for (let n = 0; n < 5; n += 1) send({ kind: "step" });
-  assert.deepEqual([get("passage").hidden, text("passage-status"), get("passage-status").dataset.status], [false, "Mon 12:00 fits", "notice"]);
-  assert.match(text("passage-rows"), /Mon 09:00–12:00No longer fitsGusts 28 kn, limit 22Mon 12:00–15:00Now fitsMon 15:00–18:00No longer knownNo forecast Mon 17:00–18:00/);
+  assert.deepEqual([get("passage").hidden, text("passage-status"), get("passage-status").dataset.status], [false, "Weather fits Mon 12:00", "notice"]);
+  assert.match(text("passage-rows"), /Mon 09:00–12:00Weather no longer fitsGusts 28 kn, limit 22Mon 12:00–15:00Weather now fitsMon 15:00–18:00Weather no longer knownNo forecast Mon 17:00–18:00/);
   assert.match(text("passage-notes"), /not a plan to go.*not the times between them.*gusts up to 22 kn.*Bay 60 min sailing on 90° at 6 kn.*issued Mon 07:00, received Mon 07:30, valid until Mon 10:30.*since the forecast issued Mon 04:00/);
   assert.equal(get("passage-legs").children.length, 4 + 2 + 3);
   assert.equal(get("passage-toggle").hidden, true, "without a goal there is nothing to manage");
@@ -163,6 +163,13 @@ test("on the page: the times, the change, the details, the link to a goal, and q
   assert.equal(get("passage").hidden, false);
   for (let n = 0; n < 6; n += 1) send({ kind: "step" });
   assert.deepEqual([text("passage-status"), get("passage-status").dataset.status, get("passage-conditions").hidden, text("passage-rows")], ["Forecast expired", "idle", true, "Mon 12:00–15:00Mon 15:00–18:00"]);
+  assert.deepEqual([get("passage-supplies").hidden, document.querySelectorAll(".stock").length], [true, 0], "nothing about tanks without given use");
+  send({ kind: "scenario", index: 2 });
+  assert.equal(text("passage-status"), "Weather fits 2 of 3 times");
+  assert.match(text("passage-rows"), /Wed 09:00–14:00Weather fitsArrive withWater 8–33 Lbelow reserve at higher useFuel 13–23 Lbelow reserve at higher use$/);
+  assert.deepEqual([...document.querySelectorAll<HTMLElement>(".stock")].map(({ dataset }) => dataset.concern), ["false", "true", "false", "true", "true", "true"]);
+  assert.match(text("passage-stocks"), /Wed 09:0033 L \(\+3\)8 L \(−22\)23 L \(\+8\)13 L \(−2\)$/);
+  assert.match(text("passage-notes"), /battery use are not checked.*105 L now, reserve 30 L\. Use at anchor 30 L a day, higher 40 L a day\. On passage 36 L a day.*Engine on passage 3 h, higher 5 h.*No refill is counted\. Where you could refill has to be looked into/);
   send({ kind: "scenario", index: 1 });
   assert.equal(get("passage").hidden, true);
   assert.ok(state);
