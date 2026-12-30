@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { distribute } from "../src/distribution.js";
-import { boundaryFrom, lookAlong, momentAt, runs, ticks } from "../src/inspect.js";
+import { boundaryFrom, lookAlong, momentAt, runs, ticks, writeOverAt } from "../src/inspect.js";
 import type { Command, Report } from "../src/link.js";
 import type { PassageHour } from "../src/passage.js";
 import { waveColour, windColour } from "../src/ramp.js";
@@ -42,6 +42,33 @@ test("a known broken limit stays when something else is missing, and a preferenc
   assert.deepEqual([gust!.windKn, gust!.over], [null, [`Gusts 30 kn, limit ${plan.criteria.maxGustKn}`]]);
   assert.deepEqual(light!.over, []);
   assert.deepEqual([odd!.windKn, odd!.gaps], [null, ["Gusts are given below the wind"]]);
+});
+
+test("no limit is said to hold when something that has one is missing", () => {
+  const said = (change: Partial<Met>) => writeOverAt(lookAlong(passage([1, change]), plan)[0]!);
+  assert.equal(said({}), "No");
+  assert.deepEqual([{ gustKn: null }, { waveM: null }, { periodS: null }, { gustKn: 5, unknown: ["Inconsistent gust"] }].map(said), [null, null, null, null]);
+  assert.equal(said({ windKn: null }), "No", "the wind itself has no limit");
+  assert.match(said({ gustKn: 30, waveM: null, limits: ["Gust above limit"] })!, /^Gusts 30 kn/);
+});
+
+test("the row of broken limits is not known in a gap, and still says what is broken before it", () => {
+  const app = open("passage-idea", (scenario) => {
+    // Too much gust from 07:00 to 08:00 on Tuesday, and nothing after it.
+    const [gusty, until] = [scenario.start + 26 * HOUR, scenario.start + 27 * HOUR];
+    for (const forecast of scenario.passage!.forecasts)
+      forecast.intervals = forecast.intervals.flatMap((row) => [{ ...row, until: Math.min(row.until, gusty) }, { ...row, from: Math.max(row.from, gusty), until: Math.min(row.until, until), gustKn: 30 }].filter(({ from, until: end }) => from < end));
+  });
+  for (let n = 0; n < 40 && app.get("compare-when-0").textContent !== "Tue 06:00"; n += 1) app.press(app.get("compare-when-0").textContent! < "Tue 06:00" ? "compare-later-0" : "compare-earlier-0");
+  assert.equal(app.get("compare-when-0").textContent, "Tue 06:00");
+  app.press("compare-inspect-0");
+  assert.equal(app.lanes()["Over your limits"], "No");
+  app.key("ArrowRight");
+  assert.match(app.lanes()["Over your limits"]!, /^Gusts 30 kn/);
+  app.key("End");
+  assert.equal(app.lanes()["Over your limits"], "--");
+  assert.match(app.get("inspect-lanes").getAttribute("aria-valuetext")!, /Over your limits: not known/);
+  assert.equal(app.get("inspect-lanes").querySelectorAll('[data-kind="over"] ~ [data-kind="unknown"]').length, 1);
 });
 
 test("the marks are on local hours and midnights, never too many", () => {

@@ -51,6 +51,10 @@ export function lookAlong({ sample: { encounters } }: PassageHour, { segments, c
   });
 }
 
+/** What is over a limit, "No" only when everything that has a limit is known, and otherwise null. */
+export const writeOverAt = ({ over, gustKn, waveM, periodS, gaps }: Moment): string | null =>
+  over.length ? over.join(". ") : gustKn === null || waveM === null || periodS === null || gaps.includes(GAPS["Inconsistent gust"]!) ? null : "No";
+
 /** The stretch at a time. A boundary belongs to the stretch it starts, and the arrival to the last one. */
 export const momentAt = (moments: readonly Moment[], time: number): Moment => moments.find(({ until }) => time < until) ?? moments.at(-1)!;
 

@@ -19,7 +19,7 @@ import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type Pas
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Option, type Pair } from "./comparison.js";
-import { boundaryFrom, lookAlong, momentAt, runs, ticks, type Moment } from "./inspect.js";
+import { boundaryFrom, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { distribute, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -800,7 +800,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       { name: `Waves, limit ${criteria.maxWaveM}`, tall: true, blocks: levels(({ waveM }) => waveM, () => null, criteria.maxWaveM, waveColour), at: ({ waveM }) => some(waveM, "m") },
       { name: "Waves from", blocks: named(({ waveSide }) => waveSide, () => "direction"), at: ({ waveSide, waveAngleDeg }) => angle(waveSide, waveAngleDeg) },
       { name: "Wave period", blocks: named(({ periodS }) => (periodS === null ? null : `${periodS} s`), () => "direction"), at: ({ periodS }) => some(periodS, "s") },
-      ...(moments.some(({ over }) => over.length) ? [{ name: "Over your limits", blocks: moments.filter(({ over }) => over.length).map(({ from, until }) => block(from, until, "over")), at: ({ over }: Moment) => over.join(". ") || "No" }] : []),
+      ...(moments.some(({ over }) => over.length) ? [{ name: "Over your limits", blocks: moments.filter((moment) => writeOverAt(moment) !== "No").map((moment) => block(moment.from, moment.until, moment.over.length ? "over" : "unknown")), at: (moment: Moment) => writeOverAt(moment) ?? "--" }] : []),
     ];
     const scale = make("div", "", "scale");
     scale.append(...ticks(departure, arrival, evidence.utcOffsetMinutes).map(({ at, day }) => {
