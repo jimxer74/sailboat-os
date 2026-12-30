@@ -15,6 +15,10 @@ const DAY = 24 * HOUR;
 export type WhatIf = { activities: number; litresPerDay: number | null };
 export const NO_CHANGE: WhatIf = { activities: 0, litresPerDay: null };
 
+/** Battery levels in kWh, or as a share of the same usable capacity. Only the writing differs. */
+export type Unit = "kWh" | "%";
+export const writeEnergy = (wh: number, capacityWh: number, unit: Unit): string => (unit === "%" ? `${Math.round((wh / capacityWh) * 100)}%` : `${kWh(wh)} kWh`);
+
 export type Point = { hours: number; level: number };
 export type Outlook = {
   /** Measured now. Null when there is no usable reading. */
@@ -72,7 +76,7 @@ const kWh = (wh: number) => (wh / 1000).toFixed(1);
 /** "2 to 3", or one number when both read the same. */
 const range = (low: string, high: string) => (low === high ? low : `${low}–${high}`);
 
-function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: number, rules: ResourceRules): Outlook {
+function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: number, rules: ResourceRules, unit: Unit): Outlook {
   const { now } = evidence;
   const at = (hours: number) => clock(now + hours * HOUR, evidence.utcOffsetMinutes);
   const charge = evidence.instruments.houseSoc;
@@ -115,13 +119,14 @@ function viewEnergy(evidence: Evidence, inputs: EnergyEvidence, activities: numb
   const complete = main.status === "complete" && lowEnds === null;
   const spare = main.minimumCoveredMarginWh;
   const worstSpare = Math.min(spare ?? 0, (lowEnds === null ? low?.minimumCoveredMarginWh : null) ?? spare ?? 0);
+  const percent = (wh: number) => String(Math.round((wh / inputs.usableWh!) * 100));
   let summary: string;
   if (concern) {
     summary = concern.replace(/^Battery (is )?b/, "B");
     if (breach && lowBreach && lowBreach < breach) summary += `, ${at(lowBreach)} with less sun`;
   } else if (main.coveredH === 0 || spare === null) summary = !forecast && main.currentWh !== null ? "No solar forecast" : problem(main.reasons);
   else if (main.status !== "complete") summary = `Known only until ${at(main.coveredH)}`;
-  else summary = `Lowest ${range(kWh(worstSpare), kWh(spare))} kWh above reserve`;
+  else summary = `Lowest ${unit === "%" ? `${range(percent(worstSpare), percent(spare))}%` : `${range(kWh(worstSpare), kWh(spare))} kWh`} above reserve`;
   if (lowEnds !== null) summary += lowEnds === 0 ? ". Less sun not known" : `. Less sun known only until ${at(lowEnds)}`;
   const points = (result: typeof main): Point[] => (result.coveredH > 0 ? result.trajectory.map((step) => ({ hours: step.elapsedH, level: step.energyWh })) : []);
   return { now: main.currentWh, capacity: inputs.usableWh, reserve: inputs.reserveWh, usual: points(main), worse: low ? points(low) : [], concern, belowNow, summary, complete };
@@ -150,11 +155,11 @@ function viewWater(evidence: Evidence, inputs: WaterEvidence, litresPerDay: numb
   return { now: main.currentL, capacity: inputs.tankL, reserve: inputs.reserveL, usual: points(main), worse: more ? points(more) : [], concern, belowNow, summary, complete };
 }
 
-export function viewResources(evidence: Evidence, rules: ResourceRules, whatIf: WhatIf = NO_CHANGE): Resources {
+export function viewResources(evidence: Evidence, rules: ResourceRules, whatIf: WhatIf = NO_CHANGE, unit: Unit = "kWh"): Resources {
   const inputs = evidence.resources;
   return {
     hours: (rules.endsAt - evidence.now) / HOUR,
-    energy: inputs.energy && viewEnergy(evidence, inputs.energy, whatIf.activities, rules),
+    energy: inputs.energy && viewEnergy(evidence, inputs.energy, whatIf.activities, rules, unit),
     water: inputs.water && viewWater(evidence, inputs.water, whatIf.litresPerDay, rules),
   };
 }

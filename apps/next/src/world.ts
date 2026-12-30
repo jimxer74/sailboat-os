@@ -1,6 +1,6 @@
 import { positionAt, turnDeg, type Place } from "./angle.js";
 import type { Evidence, InstrumentReading, Watch, WindReading } from "./evidence.js";
-import { chargeAt, litresAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
+import { chargeAt, litresAt, wattsAt, type InstrumentState, type Intention, type PhysicalContext, type Scenario, type Sensor, type WindState } from "./scenario.js";
 
 /** Something the skipper reported during the run. It changes what is known, not the weather. */
 export type Report =
@@ -146,6 +146,21 @@ function readInstruments(scenario: Scenario, now: number, windReading: WindReadi
   };
 }
 
+/** Each charging source has its own meter. One without a meter is listed, and nothing more is known of it. */
+function readEnergy(scenario: Scenario, now: number): Evidence["resources"]["energy"] {
+  if (!scenario.energy) return null;
+  const { sources, forecasts, ...entered } = scenario.energy;
+  return {
+    ...entered,
+    forecasts: forecasts.filter((forecast) => forecast.receivedAt <= now),
+    sources:
+      sources?.map(({ name, kind, watts }) => {
+        const sample = watts && lastSample(scenario, kind, now);
+        return { name, kind, measured: watts !== null, reading: sample && { observedAt: sample.observedAt, value: sample.implausible ? 99_999 : wattsAt(watts, sample.observedAt) } };
+      }) ?? null,
+  };
+}
+
 /** The simulated tank gauge. What is really used stays hidden, as with the wind. */
 function readWater(scenario: Scenario, now: number): Evidence["resources"]["water"] {
   if (!scenario.water) return null;
@@ -185,7 +200,7 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
     resources: {
-      energy: scenario.energy && { ...scenario.energy, forecasts: scenario.energy.forecasts.filter((forecast) => forecast.receivedAt <= now) },
+      energy: readEnergy(scenario, now),
       water: readWater(scenario, now),
     },
   };

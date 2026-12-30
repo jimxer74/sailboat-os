@@ -43,7 +43,10 @@ export type ForecastPoint = {
 /** A simple picture of the anchorage: land outlines around the anchor, which is at 0, 0. */
 export type AnchorageMap = { widthM: number; land: Place[][] };
 export type Forecast = { model: string; issuedAt: number; receivedAt: number; points: ForecastPoint[] };
-export const SENSORS = ["wind", "depth", "battery", "navigation", "ais", "water"] as const;
+/** What can charge the house batteries. Each kind has its own simulated power sensor. */
+export const SOURCES = ["solar", "wind-generator", "engine", "shore"] as const;
+export type SourceKind = (typeof SOURCES)[number];
+export const SENSORS = ["wind", "depth", "battery", "navigation", "ais", "water", ...SOURCES] as const;
 export type Sensor = (typeof SENSORS)[number];
 export type SensorFault = { sensor: Sensor; from: number; to: number; kind: "silent" | "implausible" };
 
@@ -57,6 +60,8 @@ export type Vessel = { name: string; track: { at: number; place: Place; headingD
  * `lowGenerationWh` is the same with less sun. It is not a statistical limit.
  */
 export type SolarForecast = { issuedAt: number; receivedAt: number; expiresAt: number; startsAt: number; stepHours: number; generationWh: (number | null)[]; lowGenerationWh: (number | null)[] | null };
+/** A fitted source and its true power into the house system. Null means that nothing measures it. */
+export type ChargingSource = { name: string; kind: SourceKind; watts: { at: number; watts: number }[] | null };
 /** What the skipper entered about the battery, and the solar forecasts. Null means not entered. */
 export type EnergyInputs = {
   enteredAt: number;
@@ -68,6 +73,8 @@ export type EnergyInputs = {
   /** Something optional, such as cooking, with what one time costs and when it usually happens. */
   activity: { name: string; wh: number; localHour: number } | null;
   forecasts: SolarForecast[];
+  /** Every source that is fitted. Null when nobody has said. */
+  sources: ChargingSource[] | null;
 };
 export type WaterInputs = { enteredAt: number; expiresAt: number; tankL: number | null; reserveL: number | null; usualLPerDay: number | null; higherLPerDay: number | null };
 /** What is really in the tank and really used. Only the simulated gauge reads it. */
@@ -146,6 +153,12 @@ export function litresAt({ start, water }: { start: number; water: { truth: Wate
     const until = Math.min(at, use[index + 1]?.at ?? Infinity);
     return litres - (Math.max(0, until - Math.max(from, start)) / (24 * HOUR)) * litresPerDay;
   }, startL);
+}
+
+export function wattsAt(points: { at: number; watts: number }[], at: number): number {
+  const index = Math.max(1, points.findIndex((point) => point.at >= at));
+  const [a, b] = [points[index - 1]!, points[index]!];
+  return a.watts + ((b.watts - a.watts) * (at - a.at)) / (b.at - a.at);
 }
 
 type Fields = Record<string, unknown>;
@@ -392,9 +405,15 @@ export function parseScenario(text: string): ParseResult {
 
   // Optional, so files from before resources were added still run.
   const resources = root.resources === undefined ? {} : r.object(root.resources, "resources", ["energy", "water"]);
-  const energy = resources.energy === undefined || resources.energy === null ? null : readEnergy(r, resources.energy);
+  const energy = resources.energy === undefined || resources.energy === null ? null : readEnergy(r, resources.energy, start, end);
   const water = resources.water === undefined || resources.water === null ? null : readWater(r, resources.water, start);
   if (water && !r.errors.length && litresAt({ start, water }, end) < 0) r.fail("resources.water.use", "would take more than the tank holds");
+
+  if (energy?.sources?.every((source) => source.watts) && !r.errors.length) {
+    // What is used is the charging less what the battery takes, so it can never be negative.
+    const short = instruments.find((state) => state.at >= start && state.at <= end && energy.sources!.reduce((sum, source) => sum + wattsAt(source.watts!, state.at), 0) < state.houseCurrentA * state.houseVoltageV - 1);
+    if (short) r.fail("resources.energy.sources", `give less than the battery takes at ${new Date(short.at).toISOString().slice(0, 16)}Z`);
+  }
 
   const scenario: Scenario = {
     id,
@@ -436,9 +455,26 @@ function readValidity(r: Reader, fields: Fields, path: string): { enteredAt: num
   return { enteredAt, expiresAt };
 }
 
-function readEnergy(r: Reader, value: unknown): EnergyInputs {
+function readSources(r: Reader, value: unknown, path: string, start: number, end: number): ChargingSource[] {
+  return r.list(value, path, 1, 8).map((entry, index): ChargingSource => {
+    const at = `${path}[${index}]`;
+    const fields = r.object(entry, at, ["name", "kind", "watts"]);
+    const name = r.text(fields.name, `${at}.name`, 30);
+    const kind = r.choice(fields.kind, `${at}.kind`, SOURCES);
+    if (fields.watts === null) return { name, kind, watts: null };
+    const watts = r.list(fields.watts, `${at}.watts`, 2, 400).map((point, slot) => {
+      const values = r.object(point, `${at}.watts[${slot}]`, ["at", "watts"]);
+      return { at: r.time(values.at, `${at}.watts[${slot}].at`), watts: r.number(values.watts, `${at}.watts[${slot}].watts`, 0, 50_000) };
+    });
+    r.ascending(watts.map((point) => point.at), `${at}.watts`);
+    if (watts.length && (watts[0]!.at > start || watts.at(-1)!.at < end)) r.fail(`${at}.watts`, "must cover the whole run");
+    return { name, kind, watts };
+  });
+}
+
+function readEnergy(r: Reader, value: unknown, start: number, end: number): EnergyInputs {
   const path = "resources.energy";
-  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts"]);
+  const fields = r.object(value, path, ["enteredAt", "expiresAt", "usableWh", "reserveWh", "essentialW", "activity", "forecasts", "sources"]);
   const usableWh = r.optionalNumber(fields.usableWh, `${path}.usableWh`, 1, MAX_WH);
   const reserveWh = r.optionalNumber(fields.reserveWh, `${path}.reserveWh`, 0, MAX_WH);
   if (usableWh !== null && reserveWh !== null && reserveWh > usableWh) r.fail(`${path}.reserveWh`, "must not be above usableWh");
@@ -464,7 +500,7 @@ function readEnergy(r: Reader, value: unknown): EnergyInputs {
     return { issuedAt, receivedAt, expiresAt, startsAt: r.time(forecast.startsAt, `${at}.startsAt`), stepHours: r.number(forecast.stepHours, `${at}.stepHours`, 1, 3, true), generationWh, lowGenerationWh };
   });
   r.ascending(forecasts.map((forecast) => forecast.issuedAt), `${path}.forecasts, issuedAt`);
-  return { ...readValidity(r, fields, path), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts };
+  return { ...readValidity(r, fields, path), usableWh, reserveWh, essentialW: r.optionalNumber(fields.essentialW, `${path}.essentialW`, 0, 20_000), activity, forecasts, sources: fields.sources === undefined ? null : readSources(r, fields.sources, `${path}.sources`, start, end) };
 }
 
 function readWater(r: Reader, value: unknown, start: number): WaterInputs & { truth: WaterTruth } {

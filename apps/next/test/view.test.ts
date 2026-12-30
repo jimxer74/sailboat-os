@@ -321,3 +321,97 @@ test("the weather remarks open and close with the i button, and nothing unknown 
   app.fire("remarks-toggle", "click");
   assert.equal(app.get("remarks").hidden, true);
 });
+
+const pressed = (app: ReturnType<typeof open>, id: string, value: string) => {
+  const button = app.get(id).querySelector(`[data-value="${value}"]`) as HTMLElement;
+  const event = app.document.createEvent("Event");
+  event.initEvent("click", true, true);
+  button.dispatchEvent(event);
+};
+const steps = (app: ReturnType<typeof open>, count: number) => {
+  for (let n = 0; n < count; n += 1) app.fire("step", "click");
+};
+
+test("the battery can be read in kWh or percent, and nothing but the writing changes", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 5);
+  const picture = () => app.get("energy-trend").querySelector(".usual")!.getAttribute("d");
+  const before = [app.text("headline"), app.text("details"), app.text("energy-status"), app.text("energy-summary"), picture()];
+  assert.equal(app.text("energy-charge"), "4.0 kWh");
+  assert.match(app.text("energy-trend"), /Reserve 1\.5 kWh/);
+  app.fire("energy-charge", "click");
+  assert.equal(app.text("energy-charge"), "78%");
+  assert.match(app.text("readings"), /House78%/, "the same figure as the header");
+  assert.match(app.text("energy-trend"), /Reserve 30%/);
+  assert.deepEqual([app.text("headline"), app.text("details"), app.text("energy-status"), app.text("energy-summary"), picture()], before);
+  app.fire("energy-charge", "click");
+  assert.equal(app.text("energy-charge"), "4.0 kWh");
+});
+
+test("Now shows where power comes from and goes, and keeps the warning", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 6);
+  const warning = [app.text("energy-status"), app.text("energy-summary"), app.text("headline")];
+  assert.equal(warning[0], "Low ahead");
+  pressed(app, "energy-mode", "now");
+  assert.deepEqual([app.get("energy-trend").hidden, app.get("energy-now").hidden], [true, false]);
+  assert.deepEqual([app.text("energy-status"), app.text("energy-summary"), app.text("headline")], warning);
+  const flows = () => [...app.get("energy-now").querySelectorAll<HTMLElement>(".branch")].map((row) => `${row.querySelector(".branch-label span")!.textContent} ${row.dataset.flow}`);
+  assert.deepEqual(flows(), ["Solar in", "Wind generator in", "Use out", "Battery charging out"]);
+  steps(app, 9);
+  assert.deepEqual(flows(), ["Solar none", "Wind generator in", "Use out", "Battery discharging in"]);
+  assert.match(app.text("energy-now"), /Battery discharging−\d+ W/);
+});
+
+test("changing the view keeps a choice being tried, and Now does not show it as real", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "1" });
+  steps(app, 5);
+  app.fire("energy-toggle", "click");
+  pressed(app, "activity", "1");
+  const tried = app.text("energy-summary");
+  assert.equal(app.text("energy-status"), "What if");
+  pressed(app, "energy-mode", "now");
+  assert.equal(app.text("energy-status"), "Low ahead");
+  assert.equal(app.get("energy-panel").hidden, true);
+  pressed(app, "energy-mode", "trend");
+  assert.deepEqual([app.text("energy-status"), app.text("energy-summary"), app.get("energy-panel").hidden], ["What if", tried, false]);
+});
+
+test("energy and water stand on their own, wherever they are placed", () => {
+  const app = open();
+  app.fire("scenario", "change", { value: "2" });
+  app.fire("context-button-at-anchor", "click");
+  steps(app, 9);
+  assert.deepEqual([app.text("energy-status"), app.text("water-status"), app.text("water-level")], ["Incomplete", "Incomplete", "--"]);
+  assert.match(app.text("energy-charge"), /kWh$/, "missing water does not hide the battery");
+  const names = () => [...app.get("front").querySelectorAll<HTMLElement>("[data-component]")].map((part) => part.dataset.component);
+  assert.deepEqual(names(), ["weather", "anchor-alarm", "energy", "water"]);
+  app.get("front").prepend(app.get("water-tank"));
+  app.fire("scenario", "change", { value: "0" });
+  assert.deepEqual(names(), ["water", "weather", "anchor-alarm", "energy"]);
+  assert.deepEqual([app.text("water-level"), app.text("water-status"), app.text("energy-status")], ["360 L", "Above reserve", "Above reserve"]);
+  app.fire("water-toggle", "click");
+  app.fire("water-more", "click");
+  assert.deepEqual([app.text("water-status"), app.text("energy-status")], ["What if", "Above reserve"]);
+});
+
+test("the energy view and unit are remembered", () => {
+  const kept = new Map<string, string>();
+  const store = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) };
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true });
+  try {
+    const app = open();
+    app.fire("energy-charge", "click");
+    pressed(app, "energy-mode", "now");
+    const again = open();
+    assert.equal(again.text("energy-charge"), "82%");
+    assert.equal(again.get("energy-now").hidden, false);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else delete (globalThis as { localStorage?: unknown }).localStorage;
+  }
+});

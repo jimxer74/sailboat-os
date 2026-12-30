@@ -1,4 +1,4 @@
-import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, Intention, PhysicalContext, Sector, WaterInputs } from "./scenario.js";
+import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, Intention, PhysicalContext, Sector, SourceKind, WaterInputs } from "./scenario.js";
 
 /** One reading as the simulated yacht sent it. Values may be nonsense; whoever uses them must check. */
 export type WindReading = { observedAt: number; directionDeg: number; speedKn: number; gustKn: number };
@@ -24,7 +24,9 @@ export type InstrumentId = (typeof INSTRUMENTS)[number];
 export type InstrumentReading = { value: number; observedAt: number };
 
 /** What was entered, with only the solar forecasts received so far. The stock is the battery reading. */
-export type EnergyEvidence = EnergyInputs;
+export type EnergyEvidence = Omit<EnergyInputs, "sources"> & { sources: SourceReading[] | null };
+/** Power from one fitted charging source into the house system, in watts. */
+export type SourceReading = { name: string; kind: SourceKind; measured: boolean; reading: InstrumentReading | null };
 /** What was entered, and the last tank reading in litres. */
 export type WaterEvidence = WaterInputs & { level: InstrumentReading | null };
 
