@@ -24,7 +24,7 @@ const best = (hours: readonly string[]): string => ["good", "catch", "unknown"].
  * Null when there is nothing to suggest. That there is no window any more is said only to a crew that had looked at
  * one, until they have seen that too. A start time that has passed is not a change, and nor is a new day at the end.
  */
-export function suggestPassage(view: PassageView, at: (time: number) => string, seen: Seen | null, open: boolean): Suggestion | null {
+export function suggestPassage(view: PassageView, at: (time: number) => string, seen: Seen | null, open: boolean, chosen: { departure: number; review: boolean } | null = null): Suggestion | null {
   const hours = view.periods.flatMap((period) => period.hours);
   const changed = seen !== null && view.days.slice(0, -1).some((start, day) => {
     const both = hours.filter(({ departure }) => departure >= start && departure < view.days[day + 1]! && seen.has(departure)).map((hour) => ({ was: seen.get(hour.departure)!, is: said(hour) }));
@@ -33,11 +33,14 @@ export function suggestPassage(view: PassageView, at: (time: number) => string, 
     return moved || best(both.map(({ was }) => was)) !== best(both.map(({ is }) => is));
   });
   const unsettled = view.periods.find((period) => unsure(period.hours[0]!));
-  if (!view.best && !unsettled && !open && !changed) return null;
+  if (!view.best && !unsettled && !open && !changed && !chosen) return null;
   // Every time that was possible is over a limit now. That is known, whatever is not known about other times.
   const had = hours.filter(({ departure }) => { const was = seen?.get(departure); return was !== undefined && was !== NOTHING; });
   const closed = had.length > 0 && had.every(({ level }) => level === "none");
-  const words = view.best
+  // Once the crew has chosen a time, the line keeps to that one, also when another looks better.
+  const words = chosen
+    ? [`chosen ${at(chosen.departure)}`, ...(chosen.review ? ["needs review"] : [])]
+    : view.best
     ? [`${view.best.best.level === "good" ? "best" : "possible"} ${span(view.best.core.from, view.best.core.until, at)}`, ...writeMotoring(view.best.best), ...view.best.best.catches.map(({ short }) => short)]
     : unsettled ? [`weather ${unsettled.hours[0]!.catches.length ? "possible" : "fits"} ${span(unsettled.from, unsettled.until, at)}`, ...unsettled.hours[0]!.catches.map(({ short }) => short), ...unsettled.hours[0]!.missing.map((text) => text.toLowerCase())]
     : [closed ? "no longer possible" : view.problem!.toLowerCase()];

@@ -84,6 +84,15 @@ At anchor and at a marina, a scenario may carry an idea for a passage: legs, the
 - **Water and fuel on arrival can turn a window amber, but never open one.** Each window shows, for its best start time, what would be left after the wait and the passage, at usual and higher use, and says when that is below the crew's reserve. Use at anchor is never taken for use on passage, and sailing legs say nothing about engine hours, so both have to be given. Every assumption has to hold until arrival. What is missing is said and gives no figure, but a tank already below its reserve is still said. No refill is counted.
 - **The cruising goal is named only when the crew links it** behind the component's gear, and only while that goal is active. Its words are never interpreted. The link is part of the run, so a reload starts without it.
 
+### Preparing a departure
+
+Each part of a passage window has a button to choose its best start time. Departure then shows that time with the arrival, the weather, the sailing and motoring hours, what is left in the tanks, and what is still to settle (`src/departure.ts`).
+
+- **It is a time to prepare for, not a departure.** It starts no passage, stops no alarm and changes no advice or warning. Only the crew chooses, changes or clears it.
+- **It is never moved.** When the forecast, the route, the assumptions or the crew's limits have changed, the forecast has expired or the time has passed, it says that it needs a review and why. If the time is still possible the crew can keep it.
+- **It is a report in the run,** with the route, assumptions, limits and forecast it was chosen on. A replay shows it from the moment it was made. A reload starts without it.
+- **What the app does not know stays on the list:** daylight on arrival, route, land and depth, traffic, crew and equipment, and battery use on the passage. The list cannot be ticked off.
+
 ## How it works
 
 | File | Job |
@@ -94,6 +103,7 @@ At anchor and at a marina, a scenario may carry an idea for a passage: legs, the
 | `src/assess.ts` | The advice rules. They never see the scenario name, the true weather or the future. |
 | `src/day.ts` | Sums up each day as one card: typical daytime wind, plus events that stand out, such as a windy night or a possible thunderstorm. |
 | `src/resources.ts` | How long battery and water last if the yacht stays. It prepares the inputs for `src/resource-outlook/`, which does the calculation, and words the results. |
+| `src/departure.ts` | The start time the crew chose to prepare for: what it was chosen on, whether it needs a review and why, and what is left to settle. |
 | `src/suggestion.ts` | The line for the passage idea: what it says, when it is there, and whether it is new or changed. A day that gets better or worse, or three hours in a row that change, are news. |
 | `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |
 | `src/passage.ts` | When the yacht could leave: every full hour as good, with a catch, not possible or not known, the windows these make, the best one, and what changed since the forecast before. The weather is judged in `src/weather-window/`. |

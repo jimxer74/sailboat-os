@@ -77,12 +77,12 @@ export type PassageView = {
 
 /**
  * An idea for a passage: when the yacht could leave in the days ahead, judged by the weather-window engine at every
- * full hour. Null when there is nothing to think about: no idea, or not lying still.
+ * full hour. Null when there is nothing to think about: no idea, or already under way.
  */
 export function viewPassage(evidence: Evidence, goal: Current | null, staleAfterMs: number): PassageView | null {
   const { passage, now, physicalContext, utcOffsetMinutes } = evidence;
   const plan = passage?.plans.at(-1);
-  if (!passage || !plan || !["at-anchor", "moored"].includes(physicalContext.value)) return null;
+  if (!passage || !plan || !["at-anchor", "moored", "departure"].includes(physicalContext.value)) return null;
   const linked = goal && goal.revision.status === "active" && goal.id === passage.goalId ? goal : null;
   const offset = utcOffsetMinutes * 60_000;
   const today = Math.floor((now + offset) / (DAY_H * HOUR)) * DAY_H * HOUR - offset;
