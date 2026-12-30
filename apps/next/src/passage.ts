@@ -1,5 +1,4 @@
 import type { Evidence } from "./evidence.js";
-import { clock } from "./format.js";
 import type { Current } from "./goals.js";
 import { viewReserves, writeArrival, type Arrival, type PassageReserves } from "./passage-reserves.js";
 import type { PassagePlan } from "./scenario.js";
@@ -8,8 +7,9 @@ import { assessDepartures, type Criteria, type Screening } from "./weather-windo
 
 const HOUR = 3_600_000;
 const DAY_H = 24;
-/** The same days as the weather cards. */
-const DAYS = 3;
+/** At least the days of the weather cards, and as far as the forecast reaches. */
+const MIN_DAYS = 3;
+const MAX_DAYS = 16;
 /** The engine takes this many start times at once. */
 const AT_ONCE = 48;
 /** Within a tenth of a limit is close to it. */
@@ -20,7 +20,7 @@ type Sample = Assessment["samples"][number];
 
 /**
  * good: inside everything the crew asked for, with room to spare. catch: possible, but something speaks against it.
- * none: over a limit, so not an opportunity. unknown: something needed to judge it is missing.
+ * none: over a limit, so not an opportunity. unknown: something needed to judge it is missing, whatever else is known.
  */
 export type Level = "good" | "catch" | "none" | "unknown";
 /** What speaks against it in a few words, and with figures where these are not already beside it. */
@@ -32,6 +32,8 @@ export type PassageHour = {
   arrival: number;
   level: Level;
   catches: Catch[];
+  /** What is missing, when that is why it is not known. */
+  missing: string[];
   /** The limits that are broken, with figures. Also when something else is missing. */
   over: { limit: string; worst: number; text: string }[];
   /** Since the forecast before, when the two can be compared. */
@@ -41,9 +43,13 @@ export type PassageHour = {
   sample: Sample;
   reserves: PassageReserves | null;
 };
-/** Full hours in a row that come to the same. */
-export type PassageWindow = { from: number; until: number; level: "good" | "catch"; catches: Catch[]; best: PassageHour };
-export type PassageDay = { start: number; hours: PassageHour[]; windows: PassageWindow[] };
+/**
+ * Full hours in a row. A window is one unbroken time when the yacht could leave, whatever the catches in it. The time
+ * between windows is a period as well, so that it can be asked why.
+ */
+type Stretch<Kind> = { kind: Kind; from: number; until: number; hours: PassageHour[] };
+export type PassagePeriod = Stretch<"none" | "unknown">;
+export type PassageWindow = Stretch<"window"> & { best: PassageHour; /** The hours around the best that come to the same. */ core: { from: number; until: number } };
 
 export type PassageView = {
   name: string;
@@ -51,7 +57,9 @@ export type PassageView = {
   goal: string | null;
   /** Why there is nothing to choose from, or null when there is a window. */
   problem: string | null;
-  days: PassageDay[];
+  /** The first moment of each day on the timeline, and of the day after the last. */
+  days: number[];
+  periods: (PassagePeriod | PassageWindow)[];
   windows: PassageWindow[];
   best: PassageWindow | null;
   plan: PassagePlan;
@@ -74,15 +82,17 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
   const linked = goal && goal.revision.status === "active" && goal.id === passage.goalId ? goal : null;
   const offset = utcOffsetMinutes * 60_000;
   const today = Math.floor((now + offset) / (DAY_H * HOUR)) * DAY_H * HOUR - offset;
-  const departures = Array.from({ length: DAYS * DAY_H }, (_, hour) => today + hour * HOUR).filter((at) => at >= now);
+  // The latest issue is the only one in use. An earlier one is history, even while the latest cannot be used.
+  const [before, latest] = [passage.forecasts.at(-2), passage.forecasts.at(-1)];
+  const reach = Math.max(today, ...(latest?.intervals ?? []).map(({ until }) => until));
+  const dayCount = Math.min(MAX_DAYS, Math.max(MIN_DAYS, Math.ceil((reach - today) / (DAY_H * HOUR))));
+  const departures = Array.from({ length: dayCount * DAY_H }, (_, hour) => today + hour * HOUR).filter((at) => at >= now);
   const screening = ({ routeRevision, assumptionsRevision, segments, criteria }: PassagePlan, forecast: Screening["forecast"], from: number): Screening => ({
     candidate: { id: passage.id, routeRevision, assumptionsRevision, segments, ...(linked ? { intentId: linked.id } : {}) },
     criteria,
     departures: departures.slice(from, from + AT_ONCE),
     forecast,
   });
-  // The latest issue is the only one in use. An earlier one is history, even while the latest cannot be used.
-  const [before, latest] = [passage.forecasts.at(-2), passage.forecasts.at(-1)];
   // The forecast before is judged by what the crew had entered when it arrived, so a change of mind is not taken for a change in the weather.
   const planThen = before && passage.plans.filter(({ enteredAt }) => enteredAt <= before.receivedAt).at(-1);
 
@@ -92,22 +102,24 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
     const assessed = assessDepartures(screening(plan, latest, from), now);
     [vintage, reason] = [assessed.vintage, assessed.reason];
     const comparison = before && planThen && !reason ? compareDepartures(screening(planThen, before, from), screening(plan, latest, from), now) : null;
-    compared = !comparison ? null : comparison.comparable ? { issuedAt: before!.issuedAt } : { problem: comparison.reason };
+    compared ??= !comparison ? null : comparison.comparable ? { issuedAt: before!.issuedAt } : { problem: comparison.reason };
     const earlier = new Map(comparison?.comparable ? comparison.matches.map((match) => [match.departure, match.earlier]) : []);
     for (const sample of assessed.samples) {
       const reserves = viewReserves(evidence, plan, sample.departure, sample.arrival, staleAfterMs);
       const weather = judge(sample, plan.criteria);
-      const catches = weather.level === "catch" || weather.level === "good" ? [...weather.catches, ...tanks(reserves)] : [];
+      const tank = weather.level === "catch" || weather.level === "good" ? tanks(reserves) : { catches: [], missing: [] };
+      const [catches, missing] = [[...weather.catches, ...tank.catches], [...weather.missing, ...tank.missing]];
       const then = earlier.get(sample.departure);
       // Only the weather is compared. Unknown then or now is no change.
       const was = then ? judge(then, plan.criteria).level : "unknown";
       const change = was === "unknown" || weather.level === "unknown" || (was === "none") === (weather.level === "none") ? null : was === "none" ? "opened" : "closed";
-      hours.push({ departure: sample.departure, arrival: sample.arrival, ...weather, level: weather.level === "good" && catches.length ? "catch" : weather.level, catches, change, sample, reserves });
+      hours.push({ departure: sample.departure, arrival: sample.arrival, ...weather, level: weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good", catches, missing, change, sample, reserves });
     }
   }
 
-  const windows = findWindows(hours);
-  const best = windows.reduce<PassageWindow | null>((first, next) => (first === null || compare(next, first) < 0 ? next : first), null);
+  const periods = findPeriods(hours);
+  const windows = periods.filter((period): period is PassageWindow => period.kind === "window");
+  const best = windows.reduce<PassageWindow | null>((first, next) => (first === null || compare(next.best, first.best) < 0 ? next : first), null);
   return {
     name: passage.name,
     goal: linked?.revision.goal.objective ?? null,
@@ -117,10 +129,8 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
       : reason ? "No forecast"
       : hours.some(({ level }) => level === "unknown") ? "Not known"
       : "Not possible",
-    days: Array.from({ length: DAYS }, (_, day) => {
-      const [start, end] = [today + day * DAY_H * HOUR, today + (day + 1) * DAY_H * HOUR];
-      return { start, hours: hours.filter(({ departure }) => departure >= start && departure < end), windows: windows.filter(({ from, until }) => from < end && until >= start) };
-    }),
+    days: Array.from({ length: dayCount + 1 }, (_, day) => today + day * DAY_H * HOUR),
+    periods,
     windows,
     best,
     plan,
@@ -131,7 +141,7 @@ export function viewPassage(evidence: Evidence, goal: Current | null, staleAfter
 }
 
 /** Limits end an opportunity. Preferences, and coming close to a limit, are a catch. */
-function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Criteria): Pick<PassageHour, "level" | "catches" | "over" | "room"> {
+function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Criteria): Pick<PassageHour, "level" | "catches" | "missing" | "over" | "room"> {
   const { windKn, gustKn, waveM } = knownMax;
   const periods = encounters.flatMap(({ periodS }) => (periodS === null ? [] : [periodS]));
   const periodS = periods.length ? Math.min(...periods) : null;
@@ -143,8 +153,12 @@ function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Crit
   ];
   const over = measures.filter(({ limit }) => limits.includes(limit)).map(({ limit, worst, text }) => ({ limit, worst, text }));
   const room = Math.max(0, Math.min(...measures.map((measure) => measure.room)));
-  if (over.length) return { level: "none", catches: [], over, room };
-  if (unknown.length) return { level: "unknown", catches: [], over, room };
+  if (over.length) return { level: "none", catches: [], missing: [], over, room };
+  if (unknown.length) {
+    const others = unknown.filter((reason) => reason !== "No segment forecast").map((reason) => reason.toLowerCase());
+    const missing = [...(others.length < unknown.length ? ["No forecast for the whole passage"] : []), ...(others.length ? [`Not usable: ${others.join(", ")}`] : [])];
+    return { level: "unknown", catches: [], missing, over, room };
+  }
   const catches: Catch[] = [];
   if (limits.includes("Wind outside preference")) {
     const [low, high] = [Math.min(...winds), windKn ?? 0];
@@ -153,59 +167,71 @@ function judge({ encounters, limits, unknown, knownMax }: Sample, criteria: Crit
   if (limits.includes("Wind angle outside preference")) catches.push({ short: "wind from another angle than preferred", detail: `Wind not ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow` });
   // Rounding must not turn exactly a tenth into less than that.
   for (const measure of measures) if (measure.room <= CLOSE + 1e-9) catches.push({ short: `${measure.name} close to your limit`, detail: measure.text });
-  return { level: catches.length ? "catch" : "good", catches, over, room };
+  return { level: catches.length ? "catch" : "good", catches, missing: [], over, room };
 }
 
-/** Said only when the plan says what would be used. What is not known then is a catch as well, never fine. */
-function tanks(reserves: PassageReserves | null): Catch[] {
-  if (!reserves) return [];
-  const state = (arrival: Arrival) => {
-    if (!writeArrival(arrival).concern) return arrival.usual ? null : "not known";
-    return arrival.belowNow || (arrival.usual && arrival.usual.margin <= 0) ? "short" : "may be short";
-  };
-  return (["water", "fuel"] as const).flatMap((name) => { const found = state(reserves[name]); return found ? [{ short: `${name} ${found}`, detail: null }] : []; });
-}
-
-export const sameCatches = (a: readonly Catch[], b: readonly Catch[]): boolean => a.map(({ short }) => short).join() === b.map(({ short }) => short).join();
-
-function findWindows(hours: readonly PassageHour[]): PassageWindow[] {
-  const windows: PassageWindow[] = [];
-  for (const hour of hours) {
-    if (hour.level !== "good" && hour.level !== "catch") continue;
-    const last = windows.at(-1);
-    if (last && last.until === hour.departure - HOUR && last.level === hour.level && sameCatches(last.catches, hour.catches)) {
-      last.until = hour.departure;
-      if (hour.room > last.best.room + 1e-9) last.best = hour;
-    } else windows.push({ from: hour.departure, until: hour.departure, level: hour.level, catches: hour.catches, best: hour });
+/** Looked at only when the plan says what would be used. */
+function tanks(reserves: PassageReserves | null): { catches: Catch[]; missing: string[] } {
+  const found: { catches: Catch[]; missing: string[] } = { catches: [], missing: [] };
+  for (const name of ["water", "fuel"] as const) {
+    const arrival: Arrival | undefined = reserves?.[name];
+    if (!arrival) continue;
+    if (writeArrival(arrival).concern) found.catches.push({ short: `${name} ${arrival.belowNow || (arrival.usual && arrival.usual.margin <= 0) ? "short" : "may be short"}`, detail: null });
+    if (!arrival.usual) found.missing.push(`${name === "water" ? "Water" : "Fuel"} on arrival not known`);
   }
-  return windows;
+  return found;
+}
+
+/** What an hour comes to, in a way that can be compared. */
+export const summary = ({ level, catches, missing }: PassageHour): string => [level, ...catches.map(({ short }) => short), ...missing].join(", ");
+
+function findPeriods(hours: readonly PassageHour[]): (PassagePeriod | PassageWindow)[] {
+  const periods: Stretch<"window" | "none" | "unknown">[] = [];
+  for (const hour of hours) {
+    const kind = hour.level === "good" || hour.level === "catch" ? "window" : hour.level;
+    const last = periods.at(-1);
+    if (last?.kind === kind && (kind !== "unknown" || last.hours[0]!.missing.join() === hour.missing.join())) {
+      last.until = hour.departure;
+      last.hours.push(hour);
+    } else periods.push({ kind, from: hour.departure, until: hour.departure, hours: [hour] });
+  }
+  return periods.map((period) => {
+    if (period.kind !== "window") return { ...period, kind: period.kind };
+    const best = period.hours.reduce((first, next) => (compare(next, first) < 0 ? next : first));
+    const index = period.hours.indexOf(best);
+    let [first, last] = [index, index];
+    while (first > 0 && summary(period.hours[first - 1]!) === summary(best)) first -= 1;
+    while (last < period.hours.length - 1 && summary(period.hours[last + 1]!) === summary(best)) last += 1;
+    return { ...period, kind: "window", best, core: { from: period.hours[first]!.departure, until: period.hours[last]!.departure } };
+  });
 }
 
 /** Without a catch first, then the fewest, then furthest from the limits. The earliest when all that is equal. */
-function compare(a: PassageWindow, b: PassageWindow): number {
-  const room = b.best.room - a.best.room;
-  return a.catches.length - b.catches.length || (Math.abs(room) < 1e-9 ? 0 : room) || a.from - b.from;
+function compare(a: PassageHour, b: PassageHour): number {
+  const room = b.room - a.room;
+  return a.catches.length - b.catches.length || (Math.abs(room) < 1e-9 ? 0 : room) || a.departure - b.departure;
 }
 
 /** Mon 09:00–12:00, or with both days when they differ. One time when both are the same. */
 export function span(from: number, until: number, at: (time: number) => string): string {
   const [a, b] = [at(from), at(until)];
   if (from === until) return a;
-  return `${a}–${a.slice(0, 3) === b.slice(0, 3) && until - from < DAY_H * HOUR ? b.slice(4) : b}`;
+  return `${a}–${sameDay(from, until, at) ? b.slice(-5) : b}`;
 }
+export const sameDay = (a: number, b: number, at: (time: number) => string): boolean => at(a).slice(0, -6) === at(b).slice(0, -6) && Math.abs(b - a) < DAY_H * HOUR;
 
-/** Hours of one day as 06:00–11:00, 14:00. */
-export function writeHours(hours: readonly PassageHour[], utcOffsetMinutes: number): string {
+/** Hours in a row as spans, such as Tue 06:00–11:00, Tue 14:00. */
+export function writeHours(hours: readonly PassageHour[], write: (from: number, until: number) => string): string {
   const runs: { from: number; until: number }[] = [];
   for (const { departure } of hours) {
     const last = runs.at(-1);
     if (last?.until === departure - HOUR) last.until = departure;
     else runs.push({ from: departure, until: departure });
   }
-  return runs.map(({ from, until }) => span(from, until, (time) => clock(time, utcOffsetMinutes)).slice(4)).join(", ");
+  return runs.map(({ from, until }) => write(from, until)).join(", ");
 }
 
-/** The worst of each limit broken during a day. */
+/** The worst of each limit broken in a period. */
 export function writeOver(hours: readonly PassageHour[]): string[] {
   const worst = new Map<string, PassageHour["over"][number]>();
   for (const found of hours.flatMap(({ over }) => over)) if (found.worst > (worst.get(found.limit)?.worst ?? -Infinity)) worst.set(found.limit, found);

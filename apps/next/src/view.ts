@@ -4,7 +4,7 @@ import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
 import { INSTRUMENTS, type Evidence, type InstrumentId, type Watch } from "./evidence.js";
-import { clock, compass, duration, position, strength } from "./format.js";
+import { clock, dated, compass, duration, position, strength } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
@@ -15,7 +15,7 @@ import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
 import { changeGoals, goalAt, GoalError, goalLine, isLocked, lastChange, readGoals, sessionOf, withoutGoals, writeGoals, type Change, type Current } from "./goals.js";
 import { helpers } from "./dom.js";
 import type { CardStyle, Command, Link, Report, State } from "./link.js";
-import { span, viewPassage, writeHours, writeOver } from "./passage.js";
+import { sameDay, span, summary, viewPassage, writeHours, writeOver, type PassageHour } from "./passage.js";
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -101,8 +101,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** The suggestion is closed until the crew opens it, and remembers what they last saw in it. */
   let suggestionOpen = false;
   let suggestionSeen: Seen | null = null;
-  /** The day whose windows are listed. The one with the best window until the crew chooses another. */
-  let passageDay: number | null = null;
+  /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
+  let passageAt: number | null = null;
   let openedFrom: number | null = null;
   let settingsFrom: "front" | "weather" = "front";
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -498,12 +498,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     if (!view) return;
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
+    // The same weekday can come twice on a longer timeline.
+    const when = view.days.length > 7 ? (time: number) => dated(time, evidence.utcOffsetMinutes) : at;
     get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
     get("passage-link").setAttribute("aria-pressed", String(view.goal !== null));
     get("passage-name").textContent = view.goal ?? "";
     get("passage-name").hidden = view.goal === null;
     get("passage-basis").textContent = view.vintage ? `${view.vintage.model}, issued ${at(view.vintage.issuedAt)}` : view.mismatch ? "The last forecast is for another route" : "";
-    const suggestion = suggestPassage(view, at, suggestionSeen, suggestionOpen);
+    const suggestion = suggestPassage(view, when, suggestionSeen, suggestionOpen);
     if (suggestionOpen && suggestion) suggestionSeen = suggestion.seen;
     get("suggestion").hidden = !suggestion;
     get("passage").hidden = !suggestionOpen;
@@ -518,78 +520,92 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       part.append(picture(symbol, "action"), make("span", `${name} `, "hidden-text"), make("strong", amount), make("span", note));
       return part;
     };
-    const day = view.days.find(({ start }) => start === passageDay) ?? view.days.find(({ windows }) => view.best && windows.includes(view.best)) ?? view.days[0]!;
-    const named = (start: number) => (start === view.days[0]!.start ? "Today" : at(start).slice(0, 3));
-    const focused = [...get("passage-days").children].findIndex((row) => row === doc.activeElement);
-    get("passage-days").replaceChildren(
-      ...view.days.map(({ start, hours, windows }) => {
-        const row = make("button", "", "day-row");
-        row.setAttribute("type", "button");
-        row.setAttribute("aria-pressed", String(start === day.start));
-        const track = make("span", "", "day-hours");
-        track.setAttribute("aria-hidden", "true");
-        const piece = (from: number, until: number, state: string) => {
-          const part = make("span");
-          part.dataset.state = state;
-          part.style.setProperty("left", `${(((from - start) / DAY) * 100).toFixed(2)}%`);
-          part.style.setProperty("width", `${(((until - from) / DAY) * 100).toFixed(2)}%`);
-          track.append(part);
-        };
-        // Each hour stands for leaving at that full hour. Hours that have passed stay without a track.
-        if (hours.length) piece(hours[0]!.departure, start + DAY, "track");
-        for (const { departure, level } of hours) if (level === "unknown") piece(departure, departure + HOUR, "unknown");
-        for (const { from, until, level } of windows) piece(Math.max(from, start), Math.min(until + HOUR, start + DAY), level);
-        const possible = hours.filter(({ level }) => level === "good" || level === "catch");
-        row.append(make("strong", named(start)), track, make("span", possible.length ? `Possible ${writeHours(possible, evidence.utcOffsetMinutes)}` : hours.length && hours.every(({ level }) => level === "none") ? "Not possible" : "Not known", "hidden-text"));
-        row.addEventListener("click", () => {
-          passageDay = start;
+    const [begin, end] = [view.days[0]!, view.days.at(-1)!];
+    const place = (part: HTMLElement, from: number, until: number, [left, right] = [begin, end]) => {
+      part.style.setProperty("left", `${(((from - left) / (right - left)) * 100).toFixed(2)}%`);
+      part.style.setProperty("width", `${(((Math.min(until, right) - from) / (right - left)) * 100).toFixed(2)}%`);
+      return part;
+    };
+    // As many names as there is room for on a phone.
+    const [count, every] = [view.days.length - 1, view.days.length <= 7 ? 1 : view.days.length <= 11 ? 2 : 3];
+    get("passage-scale").replaceChildren(
+      ...view.days.slice(0, -1).map((start, index) => place(make("span", index % every ? "" : index === 0 ? "Today" : when(start).slice(0, -6)), start, start + (end - begin) / count)),
+    );
+    // Each hour stands for leaving at that full hour.
+    const chosen = view.periods.find(({ from, until }) => passageAt !== null && passageAt >= from && passageAt <= until) ?? view.best ?? view.periods.find(({ kind }) => kind === "unknown") ?? view.periods[0];
+    const focused = [...get("passage-periods").children].findIndex((part) => part === doc.activeElement);
+    get("passage-periods").replaceChildren(
+      ...view.periods.map((period) => {
+        const { kind, from, until, hours } = period;
+        const part = place(make("button", "", "period"), from, until + HOUR);
+        part.setAttribute("type", "button");
+        part.setAttribute("aria-pressed", String(period === chosen));
+        part.dataset.kind = kind;
+        const block = make("span", "", "block");
+        block.setAttribute("aria-hidden", "true");
+        if (kind === "window")
+          for (let first = 0; first < hours.length; ) {
+            let next = first + 1;
+            while (next < hours.length && hours[next]!.level === hours[first]!.level) next += 1;
+            const piece = place(make("span"), hours[first]!.departure, hours[next - 1]!.departure + HOUR, [from, until + HOUR]);
+            piece.dataset.level = hours[first]!.level;
+            block.append(piece);
+            first = next;
+          }
+        part.append(block, make("span", `${{ window: "Possible", none: "Not possible", unknown: "Not known" }[kind]} ${span(from, until, when)}`, "hidden-text"));
+        part.addEventListener("click", () => {
+          passageAt = period.kind === "window" ? period.best.departure : from;
           render();
         });
-        return row;
+        return part;
       }),
     );
-    if (focused >= 0) (get("passage-days").children[focused] as HTMLElement | undefined)?.focus();
+    if (focused >= 0) (get("passage-periods").children[focused] as HTMLElement | undefined)?.focus();
 
-    const opportunities = day.windows.map(({ from, until, level, catches, best }) => {
-      const item = make("li");
-      item.dataset.level = level;
-      const sameDay = at(from).slice(0, 3) === at(until).slice(0, 3);
-      const time = (moment: number) => (sameDay && at(moment).slice(0, 3) === at(from).slice(0, 3) ? at(moment).slice(4) : at(moment));
+    const details: HTMLElement[] = [];
+    const window = chosen?.kind === "window" ? chosen : null;
+    get("passage-way").hidden = !window;
+    if (window) place(get("passage-way"), window.best.departure, window.best.arrival).dataset.beyond = String(window.best.arrival > end);
+    if (chosen) {
+      const { kind, from, until, hours } = chosen;
+      const oneDay = sameDay(from, until, when);
+      const short = (moment: number) => (oneDay && sameDay(from, moment, when) ? when(moment).slice(-5) : when(moment));
+      const times = (keep: (hour: PassageHour) => boolean) => writeHours(hours.filter(keep), (a, b) => (oneDay ? span(a, b, when).slice(when(a).length - 5) : span(a, b, when)));
       const title = make("p", "", "leave");
-      title.append(make("strong", `Leave ${sameDay ? span(from, until, at).slice(4) : span(from, until, at)}`), make("span", `${from === until ? "" : `Best ${time(best.departure)}, `}arrive ${time(best.arrival)}`));
-      const facts = make("div", "", "stocks");
-      const { knownMax } = best.sample;
-      const [wind, waves] = [make("span", "", "stock"), make("span", "", "stock")];
-      wind.append(make("span", "Up to"), make("strong", `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`));
-      if (knownMax.waveM !== null) waves.append(waveMark(knownMax.waveM));
-      waves.append(make("span", "Waves ", "hidden-text"), make("strong", `${knownMax.waveM ?? "?"} m`));
-      facts.append(wind, waves);
-      if (best.reserves) facts.append(stock("water", "Water", best.reserves.water), stock("fuel-icon", "Fuel", best.reserves.fuel));
-      item.append(title);
-      const details = catches.flatMap(({ detail }) => detail ?? []);
-      if (details.length) item.append(make("p", details.join(". "), "catch"));
-      item.append(facts);
-      return item;
-    });
-    get("passage-windows").replaceChildren(...opportunities);
-    const pick = (keep: (hour: (typeof day.hours)[number]) => boolean) => writeHours(day.hours.filter(keep), evidence.utcOffsetMinutes);
-    const [opened, closed, unknown] = [pick(({ change }) => change === "opened"), pick(({ change }) => change === "closed"), pick(({ level }) => level === "unknown")];
-    const over = writeOver(day.hours);
-    list("passage-rest", "p", [
-      ...(over.length ? [`${opportunities.length ? "Other times" : "Not possible"}: ${over.join(". ")}`] : []),
-      ...(view.vintage && unknown ? [`Not known: ${unknown}`] : []),
-      ...(opened || closed ? [[closed && `No longer possible ${closed}`, opened && `Now possible ${opened}`].filter(Boolean).join(". ")] : []),
-      ...(view.vintage ? [] : [view.problem!]),
-    ]);
+      title.append(make("strong", `${{ window: "Leave", none: "Not possible", unknown: "Not known" }[kind]} ${span(from, until, when)}`));
+      if (window) title.append(make("span", `${from === until ? "" : `Best ${short(window.best.departure)}, `}arrive ${short(window.best.arrival)}`));
+      details.push(title);
+      const shown = window?.best ?? hours[0]!;
+      const why = kind === "none" ? writeOver(hours) : kind === "unknown" ? (view.vintage ? shown.missing : [view.problem!]) : shown.catches.flatMap(({ detail }) => detail ?? []);
+      if (why.length) details.push(make("p", why.join(". "), "catch"));
+      // The weather that is known is shown, also when a tank is not.
+      if (kind !== "none" && !shown.sample.unknown.length) {
+        const facts = make("div", "", "stocks");
+        const { knownMax } = shown.sample;
+        const [wind, waves] = [make("span", "", "stock"), make("span", "", "stock")];
+        wind.append(make("span", "Up to"), make("strong", `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`));
+        if (knownMax.waveM !== null) waves.append(waveMark(knownMax.waveM));
+        waves.append(make("span", "Waves ", "hidden-text"), make("strong", `${knownMax.waveM ?? "?"} m`));
+        facts.append(wind, waves);
+        if (shown.reserves) facts.append(stock("water", "Water", shown.reserves.water), stock("fuel-icon", "Fuel", shown.reserves.fuel));
+        details.push(facts);
+      }
+      const others = kind !== "none" && !shown.sample.unknown.length ? [...new Set(hours.filter((hour) => summary(hour) !== summary(shown)).map(summary))] : [];
+      for (const other of others) details.push(make("p", `${times((hour) => summary(hour) === other)}: ${other.replace(/^(good|catch|unknown), /, "")}`, "aside"));
+      const [opened, closed] = [times(({ change }) => change === "opened"), times(({ change }) => change === "closed")];
+      if (opened || closed) details.push(make("p", [closed && `No longer possible ${closed}`, opened && `Now possible ${opened}`].filter(Boolean).join(". "), "aside"));
+    }
+    get("passage-chosen").replaceChildren(...details);
+    get("passage-chosen").dataset.level = window ? window.best.level : (chosen?.kind ?? "unknown");
 
     const { criteria, segments, routeRevision, assumptionsRevision, supplies } = view.plan;
     const { water, fuel } = evidence.resources;
     const [per, hours] = [(value: number | null | undefined) => (value == null ? "not given" : `${value} L a day`), (value: number | null | undefined) => (value == null ? "not given" : `${value} h`)];
-    const shown = view.days.flatMap(({ hours }) => hours)[0]?.reserves ?? null;
+    const shown = view.periods[0]?.hours[0]?.reserves ?? null;
     const have = (arrival: Arrival) => `${arrival.now === null ? "Level not known" : `${litres(arrival.now)} now`}, reserve ${arrival.reserve === null ? "not given" : litres(arrival.reserve)}`;
     list("passage-notes", "li", [
       "An idea to explore, not a plan to go. It compares the forecast with your criteria only. Route, depth, hazards, traffic, the place of arrival, battery use and daylight are not checked, so green does not mean safe.",
-      "The bars show when you could leave, checked at every full hour. Tall green is within everything you asked for. Low amber is possible with a catch: within a tenth of a limit, outside the wind you prefer, or water or fuel that may be short. Empty is over a limit. Striped is not known.",
+      "Each block is a time when you could leave, checked at every full hour as far as the forecast reaches. Tall green is within everything you asked for. Low amber is possible with a catch: within a tenth of a limit, outside the wind you prefer, or water or fuel that may be short. Empty is over a limit. Grey stripes are not known. The line below shows the passage from the best start to arrival.",
       "Best is the start time that stays furthest from your limits. The line above names the window without a catch, when there is one.",
       `Your criteria (${criteria.revision}): wind ${criteria.preferredWindMinKn}–${criteria.preferredWindMaxKn} kn, ${criteria.preferredAngleMinDeg}–${criteria.preferredAngleMaxDeg}° off the bow, gusts up to ${criteria.maxGustKn} kn, waves up to ${criteria.maxWaveM} m and at least ${criteria.minPeriodS} s apart.`,
       `Assumed (route ${routeRevision}, ${assumptionsRevision}): ${segments.map((leg) => `${leg.id} ${leg.durationMinutes} min ${leg.propulsion === "sail" ? "sailing" : "motoring"} ${leg.headingDeg === null ? "on an unknown heading" : `on ${leg.headingDeg}°`} at ${leg.assumedSpeedKn ?? "unknown"} kn`).join(", ")}.`,
@@ -613,7 +629,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         if (!left) return [];
         const line = make("tr");
         line.dataset.first = "true";
-        line.append(make("td", at(best.departure)), ...[left.water.usual, left.water.higher, left.fuel.usual, left.fuel.higher].map((entry) => {
+        line.append(make("td", when(best.departure)), ...[left.water.usual, left.water.higher, left.fuel.usual, left.fuel.higher].map((entry) => {
           const cell = make("td", amount(entry));
           cell.dataset.outside = String(entry !== null && entry.margin <= 0);
           return cell;
@@ -632,7 +648,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           wind.dataset.outside = String(met.limits.some((limit) => /^(Wind|Gust)/.test(limit)));
           const waves = make("td", `${met.waveM ?? "?"} m, ${met.periodS ?? "?"} s at ${angle(met.waveAngleDeg)}`);
           waves.dataset.outside = String(met.limits.some((limit) => /wave/i.test(limit)));
-          line.append(make("td", span(met.from, met.until, at)), make("td", met.segmentId), wind, waves);
+          line.append(make("td", span(met.from, met.until, when)), make("td", met.segmentId), wind, waves);
           return line;
         }),
       ),
@@ -1017,7 +1033,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     whatIf = NO_CHANGE;
     suggestionOpen = false;
     suggestionSeen = null;
-    passageDay = null;
+    passageAt = null;
   };
   function importScenario(text: string): void {
     const result = parseScenario(text);

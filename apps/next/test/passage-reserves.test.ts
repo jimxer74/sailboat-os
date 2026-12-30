@@ -112,7 +112,7 @@ test("a tank already below its reserve is said, also when the arrival is unknown
 test("the tanks change what is said about a start time but not the weather, and neither changes the advice", () => {
   const plain = evidence();
   const dry = evidence((e) => { e.resources.water!.level!.value = 31; });
-  const weather = (from: Evidence) => viewPassage(from, null).days.flatMap(({ hours }) => hours.map(({ level, sample, over, room }) => ({ possible: level === "good" || level === "catch", sample, over, room })));
+  const weather = (from: Evidence) => viewPassage(from, null).periods.flatMap(({ hours }) => hours.map(({ level, sample, over, room }) => ({ possible: level === "good" || level === "catch", sample, over, room })));
   assert.deepEqual(weather(dry), weather(plain));
   const old = evidence(undefined, 15);
   assert.deepEqual([viewPassage(old, null).problem, viewPassage(old, null).windows], ["Forecast expired", []]);

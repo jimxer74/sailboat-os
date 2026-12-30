@@ -274,33 +274,37 @@ ul { padding-left: 1.2rem; }
 .suggestion[aria-expanded="true"] .more { transform: rotate(180deg); }
 #passage .component { border-top: 0; }
 
-/* A passage idea: one row of hours for each day, showing when the yacht could leave. */
+/* A passage idea: the days ahead in one line, with a block for each time when the yacht could leave. */
 #passage .component { display: flex; flex-direction: column; background: var(--sea); }
 #passage .component-head { position: static; order: -1; min-height: 44px; align-content: flex-start; padding: 0.4rem 0 0 0.6rem; }
 #passage .resource { padding-top: 0; }
-.day-scale { display: grid; grid-template-columns: repeat(4, 1fr); margin-left: 3.6rem; font-size: 0.8125rem; line-height: 1.2; color: var(--soft); }
-/* Half the width is left while the pane is open on a phone. */
-@media (max-width: 30rem) {
-  #passage:has(#passage-panel:not([hidden])) .day-scale span:nth-child(even) { visibility: hidden; }
-}
-.day-row { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; font-size: 0.9375rem; }
-.day-row strong { flex: 0 0 3.6rem; font-weight: 400; }
-.day-row[aria-pressed="true"] { background: none; color: var(--ink); }
-.day-row[aria-pressed="true"] strong { font-weight: 650; text-decoration: underline 1.5px; text-underline-offset: 6px; }
-.day-hours { position: relative; flex: 1; height: 1.6rem; }
-.day-hours span { position: absolute; bottom: 0; top: 0; }
-.day-hours [data-state="track"] { background: linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat, var(--raised); }
-.day-hours [data-state="good"] { background: var(--active); }
+.timeline { position: relative; height: 5.1rem; margin-top: 0.2rem; }
+#passage-scale { position: absolute; inset: 0 0 0.7rem; font-size: 0.8125rem; line-height: 1.2; color: var(--soft); }
+#passage-scale span { position: absolute; top: 0; bottom: 0; padding-left: 0.2rem; border-left: 1px solid var(--line); white-space: nowrap; }
+#passage-scale span:empty { top: 1.25rem; }
+#passage-periods { position: absolute; inset: 1.4rem 0 0.95rem; }
+.period { position: absolute; top: 0; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
+.period[aria-pressed="true"] { background: none; color: var(--ink); }
+/* A short block is drawn small and can still be pressed. Where two are close, what is seen comes first. */
+.period[data-kind="window"]::before { content: ""; position: absolute; z-index: 1; top: 0; bottom: 0; left: 50%; width: max(100%, 44px); transform: translateX(-50%); }
+.block { position: absolute; inset: 6px 2px; overflow: hidden; border-radius: 4px; }
+[data-kind="window"] .block { z-index: 2; min-width: 6px; background: var(--raised); box-shadow: 0 0 0 1px var(--soft); }
+[data-kind="unknown"] .block { min-width: 5px; background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
+.period[aria-pressed="true"] .block { box-shadow: 0 0 0 2px var(--ink); }
+.period[data-kind="none"][aria-pressed="true"] .block { box-shadow: 0 0 0 1px var(--soft); }
+.block span { position: absolute; bottom: 0; }
+.block [data-level="good"] { top: 0; background: var(--active); }
 /* Lower as well as amber, so colour is never the only sign. */
-.day-hours [data-state="catch"] { top: 50%; background: var(--warning); }
-.day-hours :is([data-state="good"], [data-state="catch"]) { border-right: 1px solid var(--raised); }
-.day-hours [data-state="unknown"] { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
-#passage-windows { list-style: none; padding: 0; margin: 0.4rem 0 0; display: grid; gap: 0.6rem; font-variant-numeric: tabular-nums; }
-#passage-windows li { border-left: 5px solid var(--warning); padding-left: 0.6rem; }
-#passage-windows [data-level="good"] { border-color: var(--active); }
+.block [data-level="catch"] { top: 50%; background: var(--warning); }
+#passage-way { position: absolute; bottom: 0.45rem; min-width: 4px; height: 2px; background: var(--ink); }
+#passage-way::after { content: ""; position: absolute; right: -3px; top: -2px; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
+#passage-way[data-beyond="true"]::after { display: none; }
+#passage-chosen { border-left: 5px solid var(--line); padding-left: 0.6rem; font-variant-numeric: tabular-nums; }
+#passage-chosen[data-level="good"] { border-color: var(--active); }
+#passage-chosen[data-level="catch"] { border-color: var(--warning); }
 .leave { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
+.aside { font-size: 0.875rem; color: var(--soft); }
 .catch { font-size: 0.875rem; }
-#passage-rest { margin-top: 0.4rem; font-size: 0.875rem; color: var(--soft); }
 .stocks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.15rem 0.6rem; font-size: 0.875rem; }
 .stock { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.3rem; }
 .stock[data-concern="true"] { background: var(--warning); color: #1c2124; padding: 0 0.35rem; }

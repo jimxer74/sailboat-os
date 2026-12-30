@@ -2,6 +2,7 @@ import changing from "../scenarios/changing-anchorage.json?raw";
 import fuel from "../scenarios/fuel-autonomy.json?raw";
 import interrupted from "../scenarios/interrupted-evidence.json?raw";
 import passage from "../scenarios/passage-idea.json?raw";
+import longer from "../scenarios/passage-long.json?raw";
 import reserves from "../scenarios/passage-reserves.json?raw";
 import settled from "../scenarios/settled-anchorage.json?raw";
 import solar from "../scenarios/solar-check.json?raw";
@@ -20,7 +21,7 @@ const openControls = () => window.open(`controls.html#${window.name}`, `controls
 // Supplied scenarios go through the same checks as an imported file.
 mount(
   document,
-  [settled, changing, interrupted, fuel, solar, passage, reserves].map((text) => {
+  [settled, changing, interrupted, fuel, solar, passage, reserves, longer].map((text) => {
     const result = parseScenario(text);
     if (!result.ok) throw new Error(`A supplied scenario is invalid. ${result.errors.join(" ")}`);
     return result.scenario;
