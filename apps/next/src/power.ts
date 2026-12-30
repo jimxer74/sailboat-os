@@ -31,6 +31,7 @@ export type PowerView = {
 };
 
 export function viewPower(evidence: Evidence, staleAfterMs: number): PowerView | null {
+  if (evidence.electricalReplay) return replayPower(evidence.electricalReplay);
   const fitted = evidence.resources.energy?.sources;
   if (!fitted) return null;
   const { now } = evidence;
@@ -66,4 +67,34 @@ export function viewPower(evidence: Evidence, staleAfterMs: number): PowerView |
   else if (Math.max(...times) - Math.min(...times) > SAME_MOMENT_MS) useProblem = "Readings differ in time";
   else if (difference! < -TOLERANCE_W) useProblem = "Readings do not add up";
   return { sources, battery, chargingW, allSources, useW: useProblem === null ? Math.max(0, difference!) : null, useProblem, readAt: times.length ? Math.min(...times) : null };
+}
+
+/** Preserve replay qualification. Only the partial subtotal is computed here. */
+function replayPower(replay: NonNullable<Evidence["electricalReplay"]>): PowerView {
+  const { netBatteryW, grossGenerationW, inferredConsumptionW, instruments } = replay;
+  const times: number[] = [];
+  const sources = replay.sources.map(({ name, kind, reading, problem }) => {
+    if (reading) times.push(reading.observedAt);
+    return { name, kind, watts: reading?.value ?? null, problem: problem === "too-old" ? "Old reading" : problem };
+  });
+  const { houseCurrent, houseVoltage } = instruments;
+  let battery: PowerView["battery"] = null;
+  if (netBatteryW !== null && houseCurrent && houseVoltage) {
+    times.push(houseCurrent.observedAt, houseVoltage.observedAt);
+    battery = {
+      watts: netBatteryW, amps: houseCurrent.value, volts: houseVoltage.value,
+      flow: netBatteryW === 0 ? "idle" : netBatteryW > 0 ? "charging" : "discharging",
+    };
+  }
+  const known = sources.flatMap(s => s.watts === null ? [] : [s.watts]);
+  const chargingW = grossGenerationW ?? (known.length ? known.reduce((a,b) => a + b) : null);
+  const useProblem = inferredConsumptionW !== null ? null :
+    !battery ? "No qualified battery reading" :
+    replay.inconsistentBalance ? "Readings do not add up" :
+    replay.boundary === "unverified" ? "Unverified source coverage" :
+    known.length !== sources.length ? "A source is not known" : "Readings differ in time";
+  return {
+    sources, battery, chargingW, allSources: grossGenerationW !== null,
+    useW: inferredConsumptionW, useProblem, readAt: times.length ? Math.min(...times) : null,
+  };
 }

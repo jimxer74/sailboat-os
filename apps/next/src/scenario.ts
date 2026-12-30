@@ -95,6 +95,7 @@ export type InstrumentState = {
 };
 
 export type Scenario = {
+  electricalReplay?: "five-meter-demo";
   id: string;
   title: string;
   description: string;
@@ -247,7 +248,7 @@ export function parseScenario(text: string): ParseResult {
   const r = new Reader();
   const root = r.object(raw, "scenario", [
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
-    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources",
+    "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources", "electricalReplay",
   ]);
   if (root.format !== FORMAT) r.fail("scenario.format", `must be "${FORMAT}"`);
   if (root.version !== VERSION) r.fail("scenario.version", `must be ${VERSION}`);
@@ -415,7 +416,14 @@ export function parseScenario(text: string): ParseResult {
     if (short) r.fail("resources.energy.sources", `give less than the battery takes at ${new Date(short.at).toISOString().slice(0, 16)}Z`);
   }
 
+  if (root.electricalReplay !== undefined) {
+    if (root.electricalReplay !== "five-meter-demo" || !energy || energy.sources !== null ||
+        end - start !== HOUR || stepMs !== 15 * MINUTE) {
+      r.fail("electricalReplay", "requires five-meter-demo, a one-hour run in 15-minute steps and energy without separate sources");
+    }
+  }
   const scenario: Scenario = {
+    ...(root.electricalReplay === "five-meter-demo" ? { electricalReplay: root.electricalReplay } : {}),
     id,
     title: r.text(root.title, "scenario.title", 80),
     description: r.text(root.description, "scenario.description", 600),

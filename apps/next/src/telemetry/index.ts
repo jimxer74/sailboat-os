@@ -162,6 +162,7 @@ export function electricalReplay(self: string, session: number,
     const netBatteryW = power(houseVoltage,houseCurrent)?.value ?? null
     const { mppt1V,mppt1A,mppt2V,mppt2A,wind,dcDc,shore } = readings
     const inputs = [mppt1V,mppt1A,mppt2V,mppt2A,wind,dcDc,shore]
+    const basis = [[mppt1V,mppt1A], [mppt2V,mppt2A], [wind], [dcDc], [shore]]
     const sources = [
       { name: 'MPPT 1', kind: 'solar', reading: power(mppt1V,mppt1A) },
       { name: 'MPPT 2', kind: 'solar', reading: power(mppt2V,mppt2A) },
@@ -175,7 +176,10 @@ export function electricalReplay(self: string, session: number,
       ? grossGenerationW - netBatteryW : null
     return {
       mode: 'simulation' as const, session, self: id, now, readings, boundary,
-      sources: sources.map(s => ({ ...s, measured: boundary === 'five-meter-fixture' || s.reading !== null })),
+      sources: sources.map((s,i) => ({
+        ...s, measured: boundary === 'five-meter-fixture' || s.reading !== null,
+        problem: s.reading ? null : basis[i]!.find(r => r.value === null)?.reason ?? 'incompatible samples',
+      })),
       instruments: { houseSoc: instrument(houseSoc,100), houseCurrent: instrument(houseCurrent),
         houseVoltage: instrument(houseVoltage) },
       netBatteryW, grossGenerationW,

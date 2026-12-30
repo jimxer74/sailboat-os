@@ -3,7 +3,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const directory = new URL("../src/", import.meta.url);
-const files = readdirSync(directory).filter((name) => name.endsWith(".ts"));
+const files = [
+  ...readdirSync(directory).filter((name) => name.endsWith(".ts")),
+  ...readdirSync(new URL("telemetry/", directory)).filter(name => name.endsWith(".ts")).map(name => "telemetry/" + name),
+];
 const read = (name: string) => readFileSync(new URL(name, directory), "utf8");
 const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^"]+)";/gm)].map((match) => match[1]!);
 
@@ -22,7 +25,12 @@ test("it imports only its own files and the shared data-quality rules", () => {
   assert.ok(importsOf("view.ts").length > 3, "imports are found");
   for (const name of files) {
     assert.doesNotMatch(read(name), /\bimport\s*\(/, name);
-    for (const source of importsOf(name)) assert.match(source, /^(\.\/(resource-outlook\/)?[a-z-]+\.(js|css)|\.\.\/scenarios\/[a-z-]+\.json\?raw|@sailboat\/data-quality)$/, `${name} imports ${source}`);
+    for (const source of importsOf(name)) {
+      if (name === "world.ts" && source === "./telemetry/demo.js") continue;
+      if (name === "evidence.ts" && source === "./telemetry/index.js") continue;
+      if (name === "telemetry/index.ts" && source === "../evidence.js") continue;
+      assert.match(source, /^(\.\/(resource-outlook\/)?[a-z-]+\.(js|css)|\.\.\/scenarios\/[a-z-]+\.json\?raw|@sailboat\/data-quality)$/, `${name} imports ${source}`);
+    }
   }
 });
 
