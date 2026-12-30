@@ -65,6 +65,13 @@ test("a route that is gone is said to be gone, and never replaced", () => {
   assert.equal(stepRoute(other, choice, 1, null), null);
 });
 
+test("a departure that has passed has no result left, though the forecast can still be used", () => {
+  const { routes } = at(5, (file) => (file.routePlanning.forecasts[1].expiresAt = "2027-06-14T12:00Z"));
+  const [past, , later] = routes.samples.map((sample) => lookAtRoute(routes, choiceOf(routes, sample), when));
+  assert.deepEqual([past!.problem, past!.hour, past!.trace], ["This time has passed", null, null]);
+  assert.notEqual(later!.problem, "This time has passed");
+});
+
 test("moving a time keeps the route, and passes over the one beside it", () => {
   const { routes } = at(2);
   const [early, , late] = routes.samples.map((sample) => choiceOf(routes, sample));

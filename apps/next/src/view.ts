@@ -20,7 +20,9 @@ import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.js";
 import { drawBoat } from "./sailing.js";
-import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type RouteProjection } from "./routes.js";
+import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
+import { chartOf, rememberStudy, type ChartRoute, type StudyRoutes } from "./study.js";
+import { drawChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { distribute, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
@@ -112,11 +114,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let routePair: [RouteChoice | null, RouteChoice | null] = [null, null];
   const routesOf = rememberRoutes();
   /** The routes on the page now, or null when it shows the passage idea. */
-  let routes: RouteProjection | null = null;
+  let routes: Routes | null = null;
+  /** Routes on a real coastline take a moment, and the page is drawn again when they come. */
+  const study = rememberStudy(() => render());
   let planKind: "idea" | "routes" = "idea";
   /** Which of the two is looked along, from when, and how far along it. Only what is looked at, like the comparison. */
   let inspected: 0 | 1 | null = null;
   let inspectedStart = 0;
+  let inspectedKind: "idea" | "routes" | "none" = "none";
   let inspectedMs = 0;
   let moveInspection: (time: number) => void = () => {};
   let inspectedFrom = 0;
@@ -798,13 +803,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
-  type Along = { title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean };
-  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives }: Along, when: (time: number) => string): void {
+  type Along = { title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null };
+  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
     choices("inspect-which", labels.flatMap((label, value) => (label === null ? [] : [{ value: String(value), label }])), String(side));
     get("inspect-problem").textContent = problem ?? "";
     get("inspect-problem").hidden = !problem;
     get("inspect-body").hidden = !moments.length;
+    get("inspect-body").removeAttribute("aria-busy");
+    const drawnChart = chart && moments.length ? drawChart(doc, chart, `${title} on the coastline, north up`) : null;
+    get("inspect-chart").hidden = !drawnChart;
+    get("inspect-chart").replaceChildren(...(drawnChart ? [drawnChart.element] : []));
     moveInspection = () => {};
     inspectedStart = departure;
     if (!moments.length) return stopSailing();
@@ -893,6 +902,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         cursor.style.setProperty("left", part(now));
       });
       boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn });
+      drawnChart?.set(now, moment);
       // Her stern is at the left end when she leaves and her bow at the right end when she arrives.
       boat.element.style.setProperty("left", part(now));
       boat.element.style.setProperty("transform", `translateX(-${part(now)})`);
@@ -913,27 +923,31 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** Calculated routes in the same table and along the same time line as a passage idea. */
-  function renderRoutes(evidence: Evidence, found: RouteProjection): void {
+  function renderRoutes(evidence: Evidence, found: Routes, working: boolean): void {
     const { samples, vintage, criteria, model, routeRevision, search, unassessed } = found;
     const times = [...new Set(samples.map(({ departure }) => departure))].sort((a, b) => a - b);
     const when = (time: number) => (times.length && times.at(-1)! - times[0]! >= 6 * DAY ? dated : clock)(time, evidence.utcOffsetMinutes);
-    const options = routePair.map((choice) => choice && lookAtRoute(found, choice, when));
-    const basis = vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
+    const options = routePair.map((choice): RouteOption | null => {
+      const option = choice && lookAtRoute(found, choice, when);
+      // The earlier figures are not for this time, so only the names stay until the new ones come.
+      return option && working ? { ...option, hour: null, problem: "Working it out", over: [], distanceNm: null, trace: null } : option;
+    });
+    const basis = working ? "" : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
     get("compare").hidden = inspected !== null;
     get("inspect").hidden = inspected === null;
     get("compare-title").textContent = "Compare routes";
     // A compared route says itself what is wrong with the forecast.
-    const state = writeRoutesState(found, options.every((option) => !option));
+    const state = working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
     get("routes-state").hidden = !state.length;
     get("routes-basis").textContent = basis;
     get("routes-basis").hidden = !basis;
     get("compare-table").hidden = !samples.length && options.every((option) => !option);
     list("routes-info", "li", [
-      "Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended.",
+      ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
       `Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`,
       "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
-      ...(search.excluded.length ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
+      ...(search.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
       "A route cannot be prepared for yet.",
     ]);
@@ -987,9 +1001,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     if (inspected === null) return;
     const option = options[inspected]!;
+    if (working) {
+      // Kept in its place but not to be seen, so the page does not jump and the focus stays.
+      stopSailing();
+      moveInspection = () => {};
+      get("inspect-chart").replaceChildren();
+      return get("inspect-body").setAttribute("aria-busy", "true");
+    }
     renderInspection(evidence, {
       title: option.route, labels: options.map((each) => each && `${each.route} ${when(each.departure)}`), side: inspected, departure: option.departure, problem: option.problem, criteria,
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
+      chart: "study" in found ? chartOf(found as StudyRoutes, option.id, routePair[1 - inspected]?.id ?? null) : null,
       basis: `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
     }, when);
   }
@@ -1000,12 +1022,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const departure = viewDeparture(evidence, view);
     const planning = page === "plan";
     get("planning").hidden = !planning;
+    if (inspected === null) get("inspect-chart").replaceChildren();
     get("no-passage").hidden = view !== null;
     get("passage").hidden = !view;
     if (!view) {
       const context = evidence.physicalContext.value;
       get("suggestion").hidden = get("compare").hidden = get("departure").hidden = get("inspect").hidden = true;
-      get("no-passage").textContent = !evidence.passage?.plans.length && !evidence.routePlanning ? "There is no passage idea yet. Some of the simulated scenarios have one." : context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to work out the passage idea." : "The yacht is reported under way. A passage idea is worked out only from where she lies.";
+      get("no-passage").textContent = !evidence.passage?.plans.length && !evidence.routePlanning && !evidence.geographicStudy ? "There is no passage idea yet. Some of the simulated scenarios have one." : context === "unknown" ? "It is not known how the yacht lies. Report it on Stay to work out the passage idea." : "The yacht is reported under way. A passage idea is worked out only from where she lies.";
     }
     // The only thing to manage is the link to an active goal.
     get("passage-toggle").hidden = goal?.revision.status !== "active";
@@ -1016,11 +1039,32 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const at = (time: number) => clock(time, evidence.utcOffsetMinutes);
     // The same weekday can come twice on a longer timeline.
     const when = view && view.days.length > 7 ? (time: number) => dated(time, evidence.utcOffsetMinutes) : at;
-    const calculated = planning && isStationary(evidence.physicalContext.value) ? routesOf(evidence, resourceRules(evidence)) : null;
+    const looking = planning && isStationary(evidence.physicalContext.value);
+    const studied = looking ? study.read(evidence, resourceRules(evidence)) : null;
+    if (!studied) study.pause();
+    const calculated = studied ? studied.routes : looking ? routesOf(evidence, resourceRules(evidence)) : null;
     get("plan-kind").hidden = !view || !calculated || inspected !== null;
     choices("plan-kind", [{ value: "idea", label: "Passage idea" }, { value: "routes", label: "Routes" }], planKind);
     routes = calculated && (!view || planKind === "routes") ? calculated : null;
+    const kind = routes || studied ? "routes" : view ? "idea" : "none";
+    if (planning && kind !== inspectedKind) {
+      // What was looked along is of the other kind, or not there any more.
+      if (inspected !== null) stopSailing();
+      inspected = null;
+      inspectedKind = kind;
+    }
     for (const id of ["compare-route-0", "compare-route-1", "routes-info-toggle", "routes-basis", "routes-state"]) get(id).hidden = !routes;
+    if (!routes && studied) {
+      // Nothing to choose from yet.
+      if (inspected !== null) stopSailing();
+      inspected = null;
+      get("compare").hidden = get("routes-state").hidden = false;
+      get("compare-title").textContent = "Compare routes";
+      get("routes-state").textContent = studied.state === "failed" ? "The routes could not be worked out" : "Working out the routes";
+      get("compare-table").hidden = get("inspect").hidden = get("compare-unit").hidden = true;
+      get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
+      return;
+    }
     if (!routes) {
       get("routes-info").hidden = true;
       get("routes-info-toggle").setAttribute("aria-expanded", "false");
@@ -1029,7 +1073,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     if (routes) {
       get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
-      return renderRoutes(evidence, routes);
+      return renderRoutes(evidence, routes, studied?.state === "working");
     }
     if (!view) return;
     renderDeparture(departure, when);
@@ -1590,6 +1634,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     whatIf = NO_CHANGE;
     pair = pairLatest = inspected = null;
     routePair = [null, null];
+    study.forget();
     planKind = "idea";
     suggestionSeen = null;
     passageAt = null;
@@ -1630,6 +1675,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // What was looked at later is not known yet at the start.
       suggestionSeen = passageAt = pair = pairLatest = inspected = null;
       routePair = [null, null];
+      study.forget();
       run = rewind(run);
       play(() => run.now >= stopAt);
     } else if (command.kind === "scenario") load(command.index);
