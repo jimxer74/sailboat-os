@@ -1,5 +1,44 @@
 # PLAN-04A · Offline Ionian geometry experiment
 
+## PLAN-04B · Scenario projection
+
+Use SIM → Import with [ionian-study.json](../../scenarios/ionian-study.json). Step from 05:00 UTC in 15-minute increments. At 05:15 the study is entered without weather. At 05:30 the north-wind snapshot yields three alternatives around a blocked direct edge. At 05:45 the synthetic east wind changes the shortest option from 136 minutes sailing to 110 minutes motoring. At 06:00 estimates expire even though the earlier issue is still valid. The simulation UI handles import and playback only. Run `node --import tsx --test apps/next/test/passage-geography-projection.test.ts` to check the calculated results before the Plan display integration.
+
+The optional `geographicStudy` is exclusive with both fixed passage and fictional graph input. It has one entered set of geometry, margin, model, criteria and supply assumptions. Change their revisions with changes to those inputs. The ordered synthetic forecasts use explicit issue, receipt and expiry times. Each interval's segmentId is the canonical JSON string of two ordered longitude/latitude pairs from candidates. Only exact generated edge matches supply weather. No nearest-edge matching. The simulator's fictional anchorage has no role in the study coordinates.
+
+### Plan and Inspect handoff
+
+Use the existing Evidence and ResourceRules. Keep the synchronous fictional result separate. Accept `RouteProjection | StudyProjection` for shared comparison fields and narrow on method before mapping. Use short display labels for geographic paths because their edge IDs encode coordinates. Keep explicit choices by sample ID within the scenario, re-resolve them after revision, and clear the displayed overlay when invalidating a request.
+
+```ts
+import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
+
+let pending: AbortController | undefined;
+function invalidate() {
+  pending?.abort();
+  pending = undefined;
+  // Stop playback and clear the displayed geometry here.
+}
+async function refresh(evidence: Evidence, rules: ResourceRules, selected: string) {
+  invalidate();
+  const request = pending = new AbortController();
+  try {
+    const view: StudyProjection | null = await projectStudy(evidence, rules, request);
+    if (pending !== request) return;
+    const overlay = view && studyOverlay(view, selected);
+    // Render currentTanks and assessment reasons even when overlay is null.
+  } catch (error) {
+    if (!request.signal.aborted) throw error;
+  }
+}
+```
+
+Invalidate on rewind, reset, scenario/clock or selection changes and exit, including when a new request has the same clock time. Abort discards superseded work around the shared verified asset load. It cannot interrupt synchronous calculation. Scrubbing can reuse one completed view. The optional asset override accepts null only for missing-asset tests.
+
+An overlay has at most two original edges and 24 timed steps. Its coordinates use OGC:CRS84 (WGS84 longitude then latitude in degrees). Use startWgs84 and endWgs84 for each step. Local metre fields remain on the full comparison only. An absent, incomplete or expired estimate has no overlay. Keep partial traces, search truncation, missing weather fields, synthetic basis, geographic coverage and ODbL attribution visible. Position is modeled only. Neither display geometry nor this test establishes navigational clearance.
+
+Windows Node 24.12.0 with tsx, six-sample projection from entered Evidence including reserves, first call 513 ms with lazy verification. After ten warmups, 100 calls measured 30.4 ms median and 46.5 ms p95. No rendering included. Plain HTTP over a phone LAN can lack Web Crypto, leaving coastline verification unavailable. No digest bypass or persistent cache. A failed cached verification requires a fresh page after the environment is corrected. Phone performance, verified real forecast issue times and actual weather coverage remain unqualified.
+
 Development only. **No navigation clearance.** This uses real coastline geometry and invented weather, polar and current. An allowed edge means only that this model found no intersection with the buffered extract. It says nothing about depth, shoals, obstructions, exclusion zones, traffic, approaches, vessel performance or actual safety. No manoeuvre delays or comfort model. No UI, operational ETA, route export or activation.
 
 ## Reproduce from the repository root

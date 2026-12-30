@@ -187,6 +187,7 @@ export type Scenario = {
   fuel: FuelInputs | null;
   passage: PassageIdea | null;
   routePlanning?: ReturnType<typeof readRoutePlanning>;
+  geographicStudy?: ReturnType<typeof readGeographicStudy>;
 };
 
 /** What the crew had in mind from `enteredAt` on: the legs, what they would like, and the start times to check. */
@@ -318,6 +319,7 @@ export function parseScenario(text: string): ParseResult {
 
   const r = new Reader();
   const root = r.object(raw, "scenario", [
+    "geographicStudy",
     "format", "version", "id", "title", "description", "author", "fictional", "assumptions", "seed", "start",
     "durationHours", "stepMinutes", "utcOffsetMinutes", "place", "initial", "truth", "battery", "instruments", "anchorWatch", "traffic", "sensor", "models", "forecasts", "resources", "electricalReplay", "passage", "routePlanning",
   ]);
@@ -481,6 +483,8 @@ export function parseScenario(text: string): ParseResult {
   const water = resources.water === undefined || resources.water === null ? null : readWater(r, resources.water, start);
   const fuel = resources.fuel === undefined || resources.fuel === null ? null : readFuel(r, resources.fuel, start);
   const passage = root.passage === undefined || root.passage === null ? null : readPassage(r, root.passage, start);
+  if (root.geographicStudy !== undefined && (root.routePlanning !== undefined || passage))
+    r.fail("geographicStudy","cannot be combined with passage or routePlanning");
   if (water && !r.errors.length && litresAt({ start, water }, end) < 0) r.fail("resources.water.use", "would take more than the tank holds");
 
   if (energy?.sources?.every((source) => source.watts) && !r.errors.length) {
@@ -525,6 +529,7 @@ export function parseScenario(text: string): ParseResult {
     fuel,
     passage,
     ...(root.routePlanning === undefined ? {} : { routePlanning: readRoutePlanning(r, root.routePlanning) }),
+    ...(root.geographicStudy === undefined ? {} : { geographicStudy: readGeographicStudy(r,root.geographicStudy) }),
   };
   return r.errors.length ? { ok: false, errors: r.errors } : { ok: true, scenario };
 }
@@ -679,7 +684,7 @@ function readCriteria(r: Reader, plan: Fields, path: string): Criteria {
   return criteria;
 }
 
-function readField(r: Reader, forecast: Fields, path: string, legs: Set<string>, maxRows: number) {
+function readField(r: Reader, forecast: Fields, path: string, legs: Set<string> | null, maxRows: number) {
   const [issuedAt, receivedAt, expiresAt] = [r.time(forecast.issuedAt, `${path}.issuedAt`), r.time(forecast.receivedAt, `${path}.receivedAt`), r.time(forecast.expiresAt, `${path}.expiresAt`)];
   if (receivedAt < issuedAt) r.fail(`${path}.receivedAt`, "must not be before issuedAt");
   if (expiresAt <= receivedAt) r.fail(`${path}.expiresAt`, "must be after receivedAt");
@@ -687,7 +692,7 @@ function readField(r: Reader, forecast: Fields, path: string, legs: Set<string>,
     const at = `${path}.intervals[${rowIndex}]`;
     const values = r.object(row, at, ["segmentId", "from", "until", "windKn", "windFromDeg", "gustKn", "waveM", "waveFromDeg", "periodS"]);
     const interval = {
-      segmentId: r.text(values.segmentId, `${at}.segmentId`, 40),
+      segmentId: r.text(values.segmentId, `${at}.segmentId`, legs ? 40 : 100),
       from: r.time(values.from, `${at}.from`),
       until: r.time(values.until, `${at}.until`),
       windKn: r.optionalNumber(values.windKn, `${at}.windKn`, 0, 200),
@@ -698,7 +703,7 @@ function readField(r: Reader, forecast: Fields, path: string, legs: Set<string>,
       periodS: r.optionalNumber(values.periodS, `${at}.periodS`, 0.1, 60),
     };
     if (interval.until <= interval.from) r.fail(`${at}.until`, "must be after from");
-    if (interval.segmentId && !legs.has(interval.segmentId)) r.fail(`${at}.segmentId`, "is not a segment of any plan");
+    if (legs && interval.segmentId && !legs.has(interval.segmentId)) r.fail(`${at}.segmentId`, "is not a segment of any plan");
     return interval;
   });
   return {
@@ -721,16 +726,6 @@ function readPassageWater(r: Reader, fields: Fields, path: string) {
 /** A single fictional graph and model entry, separate from fixed-duration ideas. */
 function readRoutePlanning(r: Reader, value: unknown) {
   const root = r.object(value, "routePlanning", ["enteredAt","corridor","model","criteria","departures","forecasts","supplies"]);
-  const time = (v: unknown, path: string) => {
-    const at = r.time(v,path);
-    if (at < 0 || at % MINUTE) r.fail(path,"must be a whole UTC minute since 1970");
-    return at;
-  };
-  const enteredAt = time(root.enteredAt,"routePlanning.enteredAt");
-  const departures = r.list(root.departures,"routePlanning.departures",1,48)
-    .map((v,i) => time(v,`routePlanning.departures[${i}]`));
-  r.ascending(departures,"routePlanning.departures");
-
   const point = (v: unknown, path: string): Place => {
     const pair = r.list(v,path,2,2);
     return [r.number(pair[0],path+"[0]",-1e6,1e6), r.number(pair[1],path+"[1]",-1e6,1e6)];
@@ -751,8 +746,62 @@ function readRoutePlanning(r: Reader, value: unknown) {
   if (ids.size !== edges.length) r.fail(cp+".edges","must have different ids");
   const corridor = { kind: r.choice(c.kind,cp+".kind",["fictional"] as const),
     revision: r.text(c.revision,cp+".revision",40), origin, destination, edges };
+  return { corridor, ...readPlanningInputs(r,root,"routePlanning",ids) };
+}
 
-  const mp = "routePlanning.model";
+// Keep the synchronous reader independent of the lazy analytical coastline.
+// The study module rechecks the envelope and verifies the actual asset.
+function readGeographicStudy(r: Reader, value: unknown) {
+  const name = "geographicStudy";
+  const root = r.object(value,name,["enteredAt","geography","weatherBasis","model","criteria","departures","forecasts","supplies"]);
+  const path = name+".geography";
+  const g = r.object(root.geography,path,["revision","dataset","crs","origin","destination","bounds","marginM"]);
+  const box = r.list(g.bounds,path+".bounds",4,4);
+  const bounds = [
+    r.number(box[0],path+".west",20.02,20.34), r.number(box[1],path+".south",39.10,39.36),
+    r.number(box[2],path+".east",20.02,20.34), r.number(box[3],path+".north",39.10,39.36),
+  ] as const;
+  const [west,south,east,north] = bounds;
+  if (west >= east || south >= north) r.fail(path+".bounds","must be a nonempty west, south, east, north box");
+  const point = (key: "origin" | "destination") => {
+    const pair = r.list(g[key],path+"."+key,2,2);
+    return [r.number(pair[0],path+"."+key+"[0]",west,east),r.number(pair[1],path+"."+key+"[1]",south,north)] as const;
+  };
+  const origin = point("origin"), destination = point("destination");
+  // Conservative lower bounds on metres per degree throughout this box.
+  if (Math.hypot((origin[0]-destination[0])*86000,(origin[1]-destination[1])*111000) < 100)
+    r.fail(path,"endpoints must be at least 100 metres apart");
+  const geography = {
+    origin, destination, bounds, marginM: r.number(g.marginM,path+".marginM",0,2000),
+    revision: r.text(g.revision,path+".revision",40),
+    crs: r.choice(g.crs,path+".crs",["OGC:CRS84"] as const),
+    dataset: r.choice(g.dataset,path+".dataset",["osm-ionian-2026-12-13-1500-1e5"] as const),
+  };
+  const inputs = readPlanningInputs(r,root,name,null);
+  for (const f of inputs.forecasts) for (const row of f.intervals) {
+    // PLAN-04A binds weather to the exact ordered pair, never a lane index.
+    let pair: unknown;
+    try { pair = JSON.parse(row.segmentId); } catch { pair = null; }
+    if (!Array.isArray(pair) || pair.length !== 2 || JSON.stringify(pair) !== row.segmentId ||
+        !pair.every(p => Array.isArray(p) && p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
+          p[0] >= west && p[0] <= east && p[1] >= south && p[1] <= north))
+      r.fail(name+".forecasts","expected a canonical directed edge in the study box");
+  }
+  return { ...inputs, geography, weatherBasis: r.choice(root.weatherBasis,name+".weatherBasis",["synthetic-whole-edge"] as const) };
+}
+
+function readPlanningInputs(r: Reader, root: Fields, name: string, ids: Set<string> | null) {
+  const time = (v: unknown, path: string) => {
+    const at = r.time(v,path);
+    if (at < 0 || at % MINUTE) r.fail(path,"must be a whole UTC minute since 1970");
+    return at;
+  };
+  const enteredAt = time(root.enteredAt,name+".enteredAt");
+  const departures = r.list(root.departures,name+".departures",1,48)
+    .map((v,i) => time(v,`${name}.departures[${i}]`));
+  r.ascending(departures,name+".departures");
+
+  const mp = name+".model";
   const m = r.object(root.model,mp,["revision","polar","propulsion","current"]);
   const mode = r.object(m.propulsion,mp+".propulsion",["kind","motorKn"]);
   const kind = r.choice(mode.kind,mp+".propulsion.kind",["sail-only","motor-fallback"] as const);
@@ -765,19 +814,20 @@ function readRoutePlanning(r: Reader, value: unknown) {
   const model = { revision: r.text(m.revision,mp+".revision",40), propulsion, current,
     polar: m.polar === null ? null : readRoutePolar(r,m.polar,mp+".polar") };
 
-  const forecasts = r.list(root.forecasts,"routePlanning.forecasts",0,20).map((v,i) => {
-    const path = `routePlanning.forecasts[${i}]`;
+  const forecasts = r.list(root.forecasts,name+".forecasts",0,20).map((v,i) => {
+    const path = `${name}.forecasts[${i}]`;
     const f = r.object(v,path,["revision","source","model","routeRevision","issuedAt","receivedAt","expiresAt","intervals"]);
+    if (name === "geographicStudy" && f.source !== "synthetic") r.fail(path+".source","must be synthetic");
     const field = readField(r,f,path,ids,256);
     if (field.issuedAt < 0 || field.intervals.some(row => row.from < 0 || row.from % MINUTE || row.until % MINUTE))
       r.fail(path,"use nonnegative times and whole minutes for forecast intervals");
     return { ...field, revision: r.text(f.revision,path+".revision",40) };
   });
-  r.ascending(forecasts.map(f => f.issuedAt),"routePlanning.forecasts.issuedAt");
+  r.ascending(forecasts.map(f => f.issuedAt),name+".forecasts.issuedAt");
   if (new Set(forecasts.map(f => f.revision)).size !== forecasts.length)
-    r.fail("routePlanning.forecasts","must have distinct revisions");
+    r.fail(name+".forecasts","must have distinct revisions");
 
-  const sp = "routePlanning.supplies";
+  const sp = name+".supplies";
   const use = root.supplies === undefined ? null : r.object(root.supplies,sp,["expiresAt","water","fuel"]);
   const fuel = use && use.fuel !== null ? r.object(use.fuel,sp+".fuel",["engineHours","engineOffLPerDay"]) : null;
   const supplies = use && {
@@ -789,7 +839,7 @@ function readRoutePlanning(r: Reader, value: unknown) {
     },
   };
   if (supplies && supplies.expiresAt <= enteredAt) r.fail(sp+".expiresAt","must follow entry");
-  return { enteredAt, corridor, model, departures, forecasts, supplies, criteria: readCriteria(r,root,"routePlanning") };
+  return { enteredAt, model, departures, forecasts, supplies, criteria: readCriteria(r,root,name) };
 }
 
 function readRoutePolar(r: Reader, value: unknown, path: string) {

@@ -224,6 +224,12 @@ export function evidenceAt(scenario: Scenario, reports: Report[], now: number): 
     instruments,
     models: scenario.models,
     forecasts: scenario.forecasts.filter((forecast) => forecast.receivedAt <= now),
+    ...(scenario.geographicStudy && scenario.geographicStudy.enteredAt <= now && {
+      geographicStudy: {
+        ...scenario.geographicStudy,
+        forecasts: scenario.geographicStudy.forecasts.filter(f => f.receivedAt <= now),
+      },
+    }),
     ...(scenario.routePlanning && scenario.routePlanning.enteredAt <= now && {
       routePlanning: {
         ...scenario.routePlanning,

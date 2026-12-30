@@ -1,0 +1,295 @@
+{
+  "format": "sailboatos-scenario",
+  "version": 1,
+  "id": "ionian-study",
+  "title": "Ionian coastline study with synthetic weather",
+  "description": "A simulation study enters at 05:15 UTC. Synthetic forecasts arrive at 05:30 and 05:45. The second expires at 06:00. No navigation clearance.",
+  "author": "Codex",
+  "fictional": true,
+  "assumptions": [
+    "Analytical OSM coastline with a 150 m experimental margin. Synthetic weather, no real position or navigation. Depth, shoals, traffic and approach are unassessed.",
+    "Fictional polar, zero current and a six-knot motor. Engine runs only for modeled motoring. No replenishment.",
+    "© OpenStreetMap contributors · modified land extract · ODbL 1.0 · https://www.openstreetmap.org/copyright"
+  ],
+  "seed": 100,
+  "start": "2027-06-14T05:00Z",
+  "durationHours": 2,
+  "stepMinutes": 15,
+  "utcOffsetMinutes": 0,
+  "place": {
+    "name": "Fictional inlet",
+    "position": {
+      "latDeg": 38.2,
+      "lonDeg": 20.5
+    },
+    "shelteredFrom": null,
+    "map": null
+  },
+  "initial": {
+    "physicalContext": "at-anchor",
+    "intention": {
+      "kind": "stay"
+    }
+  },
+  "truth": {
+    "wind": [
+      {
+        "at": "2027-06-14T05:00Z",
+        "directionDeg": 290,
+        "speedKn": 10,
+        "gustKn": 14
+      },
+      {
+        "at": "2027-06-14T07:00Z",
+        "directionDeg": 290,
+        "speedKn": 10,
+        "gustKn": 14
+      }
+    ]
+  },
+  "battery": {
+    "capacityAh": 400,
+    "startSocPct": 70
+  },
+  "instruments": [
+    {
+      "at": "2027-06-14T05:00Z",
+      "depthM": 9,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 25,
+      "houseCurrentA": 5,
+      "houseVoltageV": 12,
+      "starterVoltageV": 12
+    },
+    {
+      "at": "2027-06-14T07:00Z",
+      "depthM": 9,
+      "headingDeg": 290,
+      "sogKn": 0,
+      "fromAnchorM": 25,
+      "houseCurrentA": 5,
+      "houseVoltageV": 12,
+      "starterVoltageV": 12
+    }
+  ],
+  "anchorWatch": null,
+  "traffic": [],
+  "sensor": {
+    "everyMinutes": 5,
+    "speedNoiseKn": 0,
+    "directionNoiseDeg": 0,
+    "faults": []
+  },
+  "models": [
+    "Fictional"
+  ],
+  "forecasts": [],
+  "resources": {
+    "water": {
+      "enteredAt": "2027-06-14T01:00Z",
+      "expiresAt": "2027-06-23T21:00Z",
+      "tankL": 200,
+      "reserveL": 30,
+      "usualLPerDay": 24,
+      "higherLPerDay": 40,
+      "startL": 105,
+      "use": [
+        {
+          "at": "2027-06-14T05:00Z",
+          "litresPerDay": 24
+        }
+      ]
+    },
+    "fuel": {
+      "enteredAt": "2027-06-14T01:00Z",
+      "expiresAt": "2027-06-23T21:00Z",
+      "capacityL": 120,
+      "reserveL": 15,
+      "engine": {
+        "operatingPoint": "cruising in calm water",
+        "usualLPerH": 2.5,
+        "higherLPerH": 3.5
+      },
+      "otherLPerH": 0,
+      "reports": [
+        {
+          "at": "2027-06-14T01:00Z",
+          "expiresAt": "2027-06-14T23:00Z",
+          "litres": 30
+        }
+      ]
+    }
+  },
+  "geographicStudy": {
+    "enteredAt": "2027-06-14T05:15Z",
+    "departures": [
+      "2027-06-14T08:00Z",
+      "2027-06-14T10:00Z"
+    ],
+    "model": {
+      "revision": "bench-1",
+      "current": {
+        "speedKn": 0,
+        "towardDeg": 0
+      },
+      "propulsion": {
+        "kind": "motor-fallback",
+        "motorKn": 6
+      },
+      "polar": {
+        "winds": [
+          8,
+          12
+        ],
+        "rows": [
+          {
+            "angle": 45,
+            "speeds": [
+              4,
+              6
+            ]
+          },
+          {
+            "angle": 90,
+            "speeds": [
+              4,
+              6
+            ]
+          },
+          {
+            "angle": 180,
+            "speeds": [
+              3,
+              5
+            ]
+          }
+        ]
+      }
+    },
+    "criteria": {
+      "revision": "crew-1",
+      "preferredWindMinKn": 5,
+      "preferredWindMaxKn": 16,
+      "preferredAngleMinDeg": 45,
+      "preferredAngleMaxDeg": 150,
+      "maxGustKn": 20,
+      "maxWaveM": 2,
+      "minPeriodS": 5
+    },
+    "supplies": {
+      "expiresAt": "2027-06-14T15:00Z",
+      "water": {
+        "usualLPerDay": 48,
+        "higherLPerDay": 60
+      },
+      "fuel": {
+        "engineHours": "modeled-motoring-only",
+        "engineOffLPerDay": 0
+      }
+    },
+    "forecasts": [
+      {
+        "revision": "north",
+        "source": "synthetic",
+        "model": "uniform per directed edge",
+        "routeRevision": "ionian-probe-1",
+        "issuedAt": "2027-06-14T05:25Z",
+        "receivedAt": "2027-06-14T05:30Z",
+        "expiresAt": "2027-06-14T07:00Z",
+        "intervals": [
+          { "segmentId": "[[20.075,39.2],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.18648890555106]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.18648890555106],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.21351109444895]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.21351109444895],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.17297781110211]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.17297781110211],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.2270221888979]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.2270221888979],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.159466716653164]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.159466716653164],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.24053328334684]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.24053328334684],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.14595562220421]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.14595562220421],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.25404437779579]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.25404437779579],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.13244452775527]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.13244452775527],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.26755547224474]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.26755547224474],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.11893343330632]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.11893343330632],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.28106656669369]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.28106656669369],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.29457766114263]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.29457766114263],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.308088755591584]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.308088755591584],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 0, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 }
+        ]
+      },
+      {
+        "revision": "east",
+        "source": "synthetic",
+        "model": "uniform per directed edge",
+        "routeRevision": "ionian-probe-1",
+        "issuedAt": "2027-06-14T05:40Z",
+        "receivedAt": "2027-06-14T05:45Z",
+        "expiresAt": "2027-06-14T06:00Z",
+        "intervals": [
+          { "segmentId": "[[20.075,39.2],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.18648890555106]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.18648890555106],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.21351109444895]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.21351109444895],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.17297781110211]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.17297781110211],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.2270221888979]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.2270221888979],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.159466716653164]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.159466716653164],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.24053328334684]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.24053328334684],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.14595562220421]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.14595562220421],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.25404437779579]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.25404437779579],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.13244452775527]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.13244452775527],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.26755547224474]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.26755547224474],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.11893343330632]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.11893343330632],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 23, "waveM": 1.5, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.28106656669369]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.28106656669369],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.29457766114263]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.29457766114263],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.075,39.2],[20.18,39.308088755591584]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 },
+          { "segmentId": "[[20.18,39.308088755591584],[20.285,39.2]]", "from": "2027-06-14T06:00Z", "until": "2027-06-14T20:00Z", "windKn": 10, "windFromDeg": 90, "gustKn": 15, "waveM": 1, "waveFromDeg": 90, "periodS": 7 }
+        ]
+      }
+    ],
+    "geography": {
+      "origin": [
+        20.075,
+        39.2
+      ],
+      "destination": [
+        20.285,
+        39.2
+      ],
+      "bounds": [
+        20.04,
+        39.11,
+        20.31,
+        39.31
+      ],
+      "marginM": 150,
+      "dataset": "osm-ionian-2026-12-13-1500-1e5",
+      "revision": "ionian-probe-1",
+      "crs": "OGC:CRS84"
+    },
+    "weatherBasis": "synthetic-whole-edge"
+  }
+}
