@@ -74,6 +74,7 @@
           <button type="button" id="suggestion-toggle" class="suggestion"><svg class="action" aria-hidden="true"><use href="#context-underway" /></svg><span id="suggestion-text"></span><span id="suggestion-mark" class="status" data-status="idle"></span><svg class="action more" aria-hidden="true"><use href="#open-row" /></svg></button>
         </div>
         <div id="planning" hidden>
+          <div class="views" id="plan-kind" role="group" aria-label="What to plan with" hidden></div>
           <p id="no-passage" class="note"></p>
           <section id="passage" aria-labelledby="passage-title">
             <div class="component">
@@ -110,12 +111,15 @@
             </div>
           </section>
           <section id="compare" aria-labelledby="compare-title">
-            <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div></div>
-            <table class="compare">
-              <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
+            <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+            <p id="routes-state" class="note" hidden></p>
+            <table class="compare" id="compare-table">
+              <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><select id="compare-route-0" aria-label="First route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><select id="compare-route-1" aria-label="Second route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
               <tbody id="compare-rows"></tbody>
               <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-inspect-0" class="choose">Inspect</button><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-inspect-1" class="choose">Inspect</button><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>
+            <p id="routes-basis" class="note" hidden></p>
+            <ul id="routes-info" class="note" hidden></ul>
           </section>
           <section id="inspect" aria-labelledby="inspect-title" hidden>
             <div class="inspect-head"><button type="button" id="inspect-close" class="icon-button" aria-label="Back to Compare" title="Back to Compare"><svg aria-hidden="true"><use href="#back" /></svg></button><h2 id="inspect-title" tabindex="-1"></h2><div class="views" id="inspect-which" role="group" aria-label="Start time"></div></div>
