@@ -19,6 +19,7 @@ import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type Pas
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Option, type Pair } from "./comparison.js";
+import { drawBoat } from "./sailing.js";
 import { boundaryFrom, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { distribute, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
@@ -111,6 +112,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let inspectedMs = 0;
   let moveInspection: (time: number) => void = () => {};
   let inspectedFrom = 0;
+  /** The boat sails along by herself only while this is set. */
+  let sailing: number | null = null;
   /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
@@ -748,6 +751,35 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     });
   }
 
+  function stopSailing(): void {
+    if (sailing !== null) doc.defaultView?.cancelAnimationFrame?.(sailing);
+    sailing = null;
+    get("inspect-play").setAttribute("aria-pressed", "false");
+    get("inspect-play").setAttribute("aria-label", "Play");
+    get("inspect-play").querySelector("use")!.setAttribute("href", "#start");
+  }
+  /** The whole passage in ten seconds, from where the line is. From the start again when it is at the end. */
+  function startSailing(): void {
+    const view = doc.defaultView;
+    const total = Number(get("inspect-lanes").getAttribute("aria-valuemax")) * 60_000;
+    if (!view?.requestAnimationFrame || inspected === null) return;
+    if (inspectedMs >= total) moveInspection(inspected);
+    get("inspect-play").setAttribute("aria-pressed", "true");
+    get("inspect-play").setAttribute("aria-label", "Pause");
+    get("inspect-play").querySelector("use")!.setAttribute("href", "#pause");
+    let last: number | null = null;
+    let along = inspectedMs;
+    const sail = (time: number) => {
+      if (inspected === null || get("inspect-body").hidden || page !== "plan") return stopSailing();
+      along += last === null ? 0 : ((time - last) / 10_000) * total;
+      last = time;
+      moveInspection(inspected + Math.min(total, along));
+      if (along >= total) return stopSailing();
+      sailing = view.requestAnimationFrame(sail);
+    };
+    sailing = view.requestAnimationFrame(sail);
+  }
+
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
   function renderInspection(evidence: Evidence, view: PassageView, departure: number, when: (time: number) => string): void {
     const { hour, problem } = lookAt(view, departure, evidence.now);
@@ -760,7 +792,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!hour) return;
     const { arrival } = hour;
     const { criteria, routeRevision, assumptionsRevision } = view.plan;
-    const moments = lookAlong(hour, view.plan);
+    const { issuedAt, receivedAt, model } = view.vintage!;
+    const moments = lookAlong(hour, view.plan, evidence.passage?.forecasts.find((forecast) => forecast.issuedAt === issuedAt && forecast.receivedAt === receivedAt && forecast.model === model)?.intervals);
+    const boat = drawBoat(doc, "yacht");
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
       const element = make("span", "", "stretch");
@@ -772,6 +806,16 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     };
     const short = (name: string) => (name.startsWith("Motor") ? "Motor" : name.split(",")[0]!);
     const named = (nameOf: (moment: Moment) => string | null, kindOf: (name: string) => string) => runs(moments, nameOf).map(({ from, until, name }) => block(from, until, name === null ? "unknown" : kindOf(name), name === null ? "" : short(name)));
+    /** A small boat for each part that is sailed the same way, in the order they come. */
+    const legs = runs(moments, ({ sail, windFromBowDeg }) => (sail === null ? null : `${sail}|${windFromBowDeg !== null && windFromBowDeg < 0 ? -1 : 1}`)).map(({ from, until, name }) => {
+      if (name === null) return block(from, until, "unknown");
+      const [sail, side] = name.split("|") as [string, string];
+      const leg = block(from, until, "leg", short(sail));
+      const small = drawBoat(doc, "yacht small");
+      small.set(sail, { deg: Number(side), kn: null });
+      leg.prepend(small.element);
+      return leg;
+    });
     /** As high as the value, on one scale for the whole passage, with a dashed line at the crew's limit. */
     const levels = (valueOf: (moment: Moment) => number | null, peakOf: (moment: Moment) => number | null, limit: number, colour: (value: number) => string) => {
       const top = Math.max(limit, ...moments.flatMap((moment) => [valueOf(moment) ?? 0, peakOf(moment) ?? 0])) * 1.08 || 1;
@@ -795,7 +839,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const angle = (name: string | null, deg: number | null) => (name === null ? "--" : name.startsWith("Motor") || deg === null ? name : `${short(name)}, ${Math.round(deg)}°`);
     const some = (value: number | null, unit: string) => (value === null ? "--" : `${value} ${unit}`);
     const lanes: { name: string; tall?: boolean; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
-      { name: "Sail / Motor", blocks: named(({ sail }) => sail, (name) => short(name).toLowerCase()), at: ({ sail, windAngleDeg }) => angle(sail, windAngleDeg) },
+      { name: "Sail / Motor", blocks: legs, at: ({ sail, windAngleDeg }) => angle(sail, windAngleDeg) },
       { name: `Wind (gusts), limit ${criteria.maxGustKn}`, tall: true, blocks: levels(({ windKn }) => windKn, ({ gustKn }) => gustKn, criteria.maxGustKn, windColour), at: ({ windKn, gustKn }) => (windKn === null && gustKn === null ? "--" : `${strength({ speedKn: windKn, gustKn })} kn`) },
       { name: `Waves, limit ${criteria.maxWaveM}`, tall: true, blocks: levels(({ waveM }) => waveM, () => null, criteria.maxWaveM, waveColour), at: ({ waveM }) => some(waveM, "m") },
       { name: "Waves from", blocks: named(({ waveSide }) => waveSide, () => "direction"), at: ({ waveSide, waveAngleDeg }) => angle(waveSide, waveAngleDeg) },
@@ -808,12 +852,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       mark.style.setProperty("left", part(at));
       return mark;
     }));
+    const water = make("div", "", "water");
+    water.append(boat.element);
     const drawn = lanes.map(({ name, tall, blocks }) => {
       const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", tall ? "ribbon tall" : "ribbon"), make("span", "", "cursor")];
       strip.append(...blocks, cursor);
       const head = make("div", "", "along-head");
       head.append(make("span", name), value);
-      lane.append(head, strip);
+      lane.append(head, ...(blocks === legs ? [water] : []), strip);
       return { lane, value, cursor };
     });
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
@@ -831,6 +877,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         value.textContent = lanes[index]!.at(moment);
         cursor.style.setProperty("left", part(now));
       });
+      boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn });
+      // Her stern is at the left end when she leaves and her bow at the right end when she arrives.
+      boat.element.style.setProperty("left", part(now));
+      boat.element.style.setProperty("transform", `translateX(-${part(now)})`);
       get("inspect-gaps").textContent = moment.gaps.join(". ");
       get("inspect-gaps").hidden = !moment.gaps.length;
       get("inspect-lanes").setAttribute("aria-valuenow", String(minutes));
@@ -838,7 +888,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
         const next = boundaryFrom(moments, now, by);
         get<HTMLButtonElement>(`inspect-${name}`).disabled = next === null;
-        get(`inspect-${name}`).onclick = () => next !== null && moveInspection(next);
+        get(`inspect-${name}`).onclick = () => {
+          stopSailing();
+          if (next !== null) moveInspection(next);
+        };
       }
     };
     moveInspection(departure + inspectedMs);
@@ -1616,12 +1669,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     energyDisplay = { ...energyDisplay, ...change };
     saveEnergy(energyDisplay);
   };
+  get("inspect-play").addEventListener("click", () => (sailing === null ? startSailing() : stopSailing()));
   onChoice("inspect-which", (value) => {
+    stopSailing();
     // As far along the other one, so that the same part of both can be looked at.
     inspected = Number(value);
     render();
   });
   get("inspect-close").addEventListener("click", () => {
+    stopSailing();
     const side = pair && inspected === pair[1] ? 1 : 0;
     inspected = null;
     render();
@@ -1638,6 +1694,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       moveInspection(inspected + Math.round(((event.clientX - left) / width) * total / 300_000) * 300_000);
     };
     lanes.addEventListener("pointerdown", (event) => {
+      stopSailing();
       lanes.setPointerCapture(event.pointerId);
       point(event);
     });
@@ -1648,6 +1705,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const by = ({ ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -6, PageUp: 6, Home: -Infinity, End: Infinity } as Record<string, number>)[event.key];
       if (by === undefined || inspected === null) return;
       event.preventDefault();
+      stopSailing();
       moveInspection(inspected + inspectedMs + by * 3_600_000);
     });
   }

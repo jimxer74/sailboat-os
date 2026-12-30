@@ -98,6 +98,7 @@ Plan is for exploring the next passage. It opens from the menu or from the line 
   - Not worked out: apparent wind, currents, tacks and gybes, comfort, and wave steepness. Which rows are open is not kept after a reload.
 - **Inspect shows one of the two along its time** (`src/inspect.ts`), in place of the comparison until the crew goes back: sail or motor, wind and gusts, waves, where they come from and their period, and where a limit is broken. Drag or tap to move the line, use the arrow keys, or ‹ and › for the change before and after. Each lane says its value at the line.
   - It is the same stretches, names and colours as the rows of the comparison. A stretch has one value for all of its time, and a boundary belongs to the stretch it starts. Nothing is worked out in between.
+  - A yacht from above shows the point of sail (`src/sailing.ts`): sails in close, half out on a beam reach, wing on wing downwind and down under engine, with the true wind as an arrow. The small ones show the order, and the larger one is at the line. Play sails the whole passage in ten seconds, and only when pressed. It is a picture of the word beside it. It is not a sail plan, because the app does not know the sails, and where nothing is known there is no yacht.
   - A bar is as high as the value and a dashed line is the crew's limit. What is not known is striped, and a limit known to be broken shows all the same.
   - A new forecast changes the lanes and never the start time. An expired one leaves none.
   - It is not a map and not where the yacht will be. The figures are for the planned legs and times.
@@ -127,6 +128,7 @@ Choose under a compared time says that the crew prepares for it. Preparation the
 | `src/comparison.ts` | The two start times beside each other on Plan: which to begin with, how to move them, and what each comes to now. |
 | `src/distribution.ts` | How the hours of a compared passage are spread over points of sail, wind and waves. |
 | `src/inspect.ts` | One compared passage along its time: the stretches, the one at a moment, and the marks of the time line. |
+| `src/sailing.ts` | The yacht from above with her sails set for a point of sail. |
 | `src/departure.ts` | The start time the crew chose to prepare for: what it was chosen on, whether it needs a review and why, and what is left to settle. |
 | `src/suggestion.ts` | The line for the passage idea: what it says, when it is there, and whether it is new or changed. A day that gets better or worse, or three hours in a row that change, are news. |
 | `src/passage-reserves.ts` | The water and fuel left on arrival for each start time, from the tank calculation in `src/resource-outlook/`. |
