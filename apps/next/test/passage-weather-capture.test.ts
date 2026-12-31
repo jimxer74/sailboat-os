@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { Readable } from "node:stream";
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { singleRunCapture, type VerificationStore } from "../server/weather/capture.js";
+import { singleRunCapture, verificationFile, type VerificationStore } from "../server/weather/capture.js";
 import type { RunReceipt } from "../src/passage-weather/single-run.js";
 import { weatherService } from "../../../scripts/weather-service.mjs";
 import { weatherBudget } from "../../../scripts/weather-budget.mjs";
@@ -168,8 +168,26 @@ test("abort before dispatch costs nothing, cancellation and timeout after dispat
   assert.equal(another.history().length,1);
 });
 
+test("the verification slot is bounded and refuses replacement before any new debit", async () => {
+  const { owner,dir } = setup();
+  const store = verificationFile(dir);
+  assert.equal(store.occupied(),false);
+  assert.deepEqual(readdirSync(dir),[]);
+  const row:RunReceipt = { basis:"synthetic-contract",request:"test",raw,receivedAt:run,retrievedAt:run,sha256:"test" };
+  await assert.rejects(store.writeOnce({ ...row,raw:"x".repeat(1100000) }));
+  assert.equal(store.occupied(),false);
+  await store.writeOnce(row);
+  await assert.rejects(verificationFile(dir).writeOnce({ ...row,raw:"changed" }));
+  assert.deepEqual(JSON.parse(readFileSync(join(dir,"voyage-weather","single-run-v1.json"),"utf8")),{ version:1,receipt:row });
+  assert.equal(singleRunCapture({ ...owner,policy:{ ...owner.policy,store } }).quote().reason,"storage-unavailable");
+  assert.deepEqual(readdirSync(dir),["voyage-weather"]);
+});
+
 test("shared service restricts both actions to loopback and preserves legacy budget semantics", async () => {
   const { owner,dir,calls } = setup();
+  const cache = join(dir,"voyage-weather","playback-v1");
+  mkdirSync(cache,{ recursive:true });
+  writeFileSync(join(cache,"untouched.json"),"untouched");
   const handler = weatherService({ enabled:true,dataDir:dir,port:() => 4180,
     transport:owner.transport,now:owner.now,online:owner.online,singleRunPolicy:owner.policy });
   const post = (name:string,body:unknown,host = "127.0.0.1",service = handler) => new Promise<any>(resolve => {
@@ -196,6 +214,13 @@ test("shared service restricts both actions to loopback and preserves legacy bud
   assert.equal(quote.budget.allowances[0].remaining,before.budget.allowances[0].remaining);
   const result = await post("single-run-capture",action(quote));
   assert.equal(result.cells.length,2);
+  const saved = JSON.parse(readFileSync(join(dir,"voyage-weather","single-run-v1.json"),"utf8"));
+  assert.equal(saved.version,1);
+  assert.equal(saved.receipt.sha256,result.sha256);
+  assert.equal(saved.receipt.raw,raw);
+  assert.deepEqual(readdirSync(cache),["untouched.json"]);
+  assert.equal(readFileSync(join(cache,"untouched.json"),"utf8"),"untouched");
+  assert.deepEqual(readdirSync(join(dir,"voyage-weather")).sort(),["playback-v1","single-run-v1.json"]);
   assert.equal(calls.length,1);
   assert.equal((await post("budget",{ units:2 })).budget.allowances[0].remaining,before.budget.allowances[0].remaining-2);
 });

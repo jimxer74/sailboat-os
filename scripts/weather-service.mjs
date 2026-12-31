@@ -127,8 +127,9 @@ export function weatherService({
         const controller = new AbortController();
         response.once("close", () => controller.abort());
         verification ??= import("tsx/esm/api").then(({ tsImport }) =>
-          tsImport("../apps/next/server/weather/capture.ts", import.meta.url)).then(({ singleRunCapture }) =>
-          singleRunCapture({ ledger, transport, now, online: connected, policy: singleRunPolicy }));
+          tsImport("../apps/next/server/weather/capture.ts", import.meta.url)).then(({ singleRunCapture, verificationFile }) =>
+          singleRunCapture({ ledger, transport, now, online: connected,
+            policy: singleRunPolicy && { ...singleRunPolicy, store: verificationFile(dataDir) } }));
         const trial = await verification;
         if (response.destroyed) return;
         return send(200, action === "single-run-quote" ? trial.quote() : await trial.capture(input, controller.signal));

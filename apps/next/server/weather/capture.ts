@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { closeSync, fsyncSync, linkSync, lstatSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { inspectWindRun, windRequest, type RunReceipt } from "../../src/passage-weather/single-run.js";
 import type { Budget } from "../../../web/src/voyage-weather-contract.js";
 
@@ -21,14 +23,39 @@ export type VerificationStore = {
   occupied():boolean;
   writeOnce(receipt:Readonly<RunReceipt>):Promise<void>;
 };
-export type CapturePolicy = { enabled:boolean; noncommercial:boolean; basis:RunReceipt["basis"]; store:VerificationStore };
+/** One non-evicting receipt beside playback-v1. Never create anything on quote.
+ * A hard link publishes the flushed bytes atomically and refuses any existing
+ * destination, including another writer's receipt. No overwrite fallback. */
+export function verificationFile(dataDir:string):VerificationStore {
+  const dir = join(dataDir,"voyage-weather");
+  const file = join(dir,"single-run-v1.json");
+  function occupied() {
+    const parent = lstatSync(dir,{ throwIfNoEntry:false });
+    return !!parent && (!parent.isDirectory() || !!lstatSync(file,{ throwIfNoEntry:false }));
+  }
+  return { occupied, async writeOnce(receipt) {
+    const bytes = Buffer.from(JSON.stringify({ version:1,receipt }));
+    // Escaping a JSON response string can double its size inside the envelope.
+    if (bytes.length > 2*maxBytes+4096 || occupied()) throw Error("Verification slot unavailable");
+    mkdirSync(dir,{ recursive:true });
+    if (occupied()) throw Error("Verification slot unavailable");
+    const temp = join(dir,"."+randomUUID()+".tmp");
+    const fd = openSync(temp,"wx",0o600);
+    try {
+      try { writeFileSync(fd,bytes); fsyncSync(fd); }
+      finally { closeSync(fd); }
+      linkSync(temp,file);
+    } finally { unlinkSync(temp); }
+  } };
+}
+export type CapturePolicy = { enabled:boolean; noncommercial:boolean; basis:RunReceipt["basis"] };
 type Owner = {
   ledger:Ledger;
   transport:typeof fetch;
   now:()=>number;
   online:()=>boolean;
   // Trusted service configuration only. No request parameter enables this.
-  policy?: CapturePolicy;
+  policy?: CapturePolicy & { store:VerificationStore };
 };
 
 async function read(response:Response, signal:AbortSignal) {
