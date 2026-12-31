@@ -113,11 +113,14 @@ function open(change?: (file: Raw) => void) {
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
+  // Plan opens on the map. The tab of the routes comes with them.
+  const toRoutes = () => { const tab = get("plan-kind").querySelector('[data-value="routes"]'); if (tab?.getAttribute("aria-pressed") === "false") fire(tab, "click"); };
+  toRoutes();
   const app = {
     get, send,
     press: (id: string) => fire(get(id), "click"),
     settle: () => until(() => get("inspect-body").getAttribute("aria-busy") !== "true" && !/Working/.test(get("routes-state").textContent! + get("compare-rows").textContent)),
-    steps: async (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); await app.settle(); },
+    steps: async (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); toRoutes(); await app.settle(); },
     choose: (side: number, entry: number) => {
       const select = get(`compare-route-${side}`);
       const option = select.querySelectorAll("optgroup option")[entry] as HTMLOptionElement;
@@ -194,5 +197,6 @@ test("a start on land is said, and leaving or changing scenario leaves nothing b
   app.send({ kind: "step" });
   app.send({ kind: "scenario", index: 1 });
   await new Promise((resolve) => setTimeout(resolve, 150));
+  { const tab = app.get("plan-kind").querySelector('[data-value="idea"]')!; const event = tab.ownerDocument.createEvent("Event"); event.initEvent("click", true, true); tab.dispatchEvent(event); }
   assert.deepEqual([app.get("compare-title").textContent, app.get("inspect-chart").children.length, app.get("compare-route-0").hidden], ["Compare", 0, true]);
 });

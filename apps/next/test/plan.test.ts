@@ -24,10 +24,12 @@ function open() {
   const get = (id: string) => document.getElementById(id)!;
   const text = (id: string) => get(id).textContent ?? "";
   const click = (element: Element) => { const event = document.createEvent("Event"); event.initEvent("click", true, true); element.dispatchEvent(event); };
+  const idea = () => { const tab = get("plan-kind").querySelector('[data-value="idea"]'); if (tab && !get("planning").hidden) click(tab); };
   return {
     get, text, click,
-    press: (id: string) => click(get(id)),
-    pick: (index: number) => send({ kind: "scenario", index }),
+    // These are about the passage idea, which has a tab of its own beside the map.
+    press: (id: string) => { click(get(id)); if (id === "page-plan") idea(); },
+    pick: (index: number) => { send({ kind: "scenario", index }); idea(); },
     send: (command: Command) => send(command),
     steps: (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); },
     run: () => state!.run,

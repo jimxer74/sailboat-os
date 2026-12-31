@@ -80,6 +80,7 @@ function open(change: (scenario: Scenario) => void = () => {}) {
   const get = (id: string) => document.getElementById(id)!;
   const press = (id: string) => click(get(id));
   press("page-plan");
+  click(get("plan-kind").querySelector('[data-value="idea"]')!);
   return {
     get, press, send,
     run: () => state!.run,

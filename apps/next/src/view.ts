@@ -22,6 +22,7 @@ import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { FIELDS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type End, type Field, type Read, type Texts, type Weather } from "./explore.js";
+import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
 import { drawArea, drawChart, type AreaChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
@@ -122,7 +123,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let routes: Routes | null = null;
   /** Routes on a real coastline take a moment, and the page is drawn again when they come. */
   const study = rememberStudy(() => render());
-  let planKind: PlanKind = "idea";
+  let planKind: PlanKind = "explore";
   /** What is tried out on Plan. It is only on this page: never reported, and gone with the scenario. */
   const explored = rememberDraft(() => {
     // A choice belongs to the places and limits it was calculated for.
@@ -137,10 +138,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let asked = false;
   let calculatedOnce = false;
   let weatherKind: Weather = "practice";
-  let picking: End = "start";
+  /** The end that the next tap on the map sets. Usually none, so looking around the map changes nothing. */
+  let picking: End | null = null;
   /** Null until the crew moves them, so they follow the time. */
   let leaving: { from: number; until: number } | null = null;
   let land: Land | null | "asked" | "not asked" = "not asked";
+  /** The moving map, or the still coastline when this browser cannot show it. */
+  let planMap: PlanMap | null = null;
+  let mapState: "not asked" | "asked" | "moving" | "still" = "not asked";
+  let inView: InView | null = null;
+  let mapFull = false;
+  let fullFrom = 0;
   let areaChart: AreaChart | null = null;
   /** Which of the two is looked along, from when, and how far along it. Only what is looked at, like the comparison. */
   let inspected: 0 | 1 | null = null;
@@ -203,6 +211,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderResources(evidence);
     renderWeather(evidence, result);
     showArrangement(LAYOUT_OF[page]);
+    placeFull();
+    renderAttention();
     publish();
   }
 
@@ -1058,7 +1068,76 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     leaving = null;
     calculatedOnce = false;
     weatherKind = "practice";
-    picking = "start";
+    picking = null;
+  }
+  const endMark = (end: End) => {
+    const element = make("div", "", "map-end");
+    element.dataset.end = end;
+    element.append(make("span", FIELDS[end]));
+    return element;
+  };
+  const endMarks = { start: endMark("start"), destination: endMark("destination") };
+  const yachtMark = make("div", "", "map-yacht");
+  yachtMark.setAttribute("role", "img");
+  yachtMark.setAttribute("aria-label", "The yacht");
+  /** What the map is drawn from where one looks, and that it is not for navigation. Always on the map. */
+  function writeCredit(): void {
+    const middle = land === "asked" || !inView ? "coast" : inView.middle;
+    const parts = mapState !== "moving" ? [] : [
+      ...(land === null ? ["The detailed coastline could not be checked"] : []),
+      ...(middle === "outline" ? ["Rough world outline, 1:110m"] : middle === "unknown" ? ["Coastline not known here"] : []),
+      ...(inView?.coast ? ["© OpenStreetMap contributors"] : []),
+    ];
+    get("explore-credit").textContent = [...parts, "Not for navigation"].join(" · ");
+    get<HTMLButtonElement>("map-in").disabled = inView?.nearest ?? false;
+    get<HTMLButtonElement>("map-out").disabled = inView?.farthest ?? false;
+  }
+  /** Without the detailed coastline the map starts from farther away, where the world outline still means something. */
+  function showCoast(): void {
+    if (land === null) planMap?.fit([[area[0], area[1]], [area[2], area[3]]]);
+    else if (typeof land !== "string") planMap?.setCoast(land.map((ring) => ring.map(geographic)));
+  }
+  /** Only after Start or Destination is pressed, and only where the coastline is known. */
+  function setPlace(place: readonly [number, number]): void {
+    if (!picking || !isCovered([place[0], place[1]])) return;
+    changeDraft();
+    exploreInput(picking).value = writePlace([place[0], place[1]]);
+    picking = null;
+    render();
+  }
+  const placeFull = () => {
+    if (mapFull) for (const [name, part] of [["--above", ".top"], ["--below", ".menu"]] as const) get("explore").style.setProperty(name, `${doc.querySelector(part)!.getBoundingClientRect().height}px`);
+  };
+  /** The same map in the same element, so its place, zoom and marks stay as they are. The browser's Back also ends it. */
+  function setFull(next: boolean, back = true): void {
+    if (mapFull === next) return;
+    const win = doc.defaultView;
+    if (next) {
+      fullFrom = win?.scrollY ?? 0;
+      // The page puts its own place back, because another page may have been opened from the full map.
+      if (win?.history) win.history.scrollRestoration = "manual";
+      win?.history?.pushState?.("map", "");
+    }
+    mapFull = next;
+    get("explore").dataset.full = String(next);
+    placeFull();
+    const button = get("explore-full");
+    button.setAttribute("aria-pressed", String(next));
+    button.title = next ? "Back to the page" : "Fill the screen";
+    button.setAttribute("aria-label", next ? "Back to the page from the full map" : "Fill the screen with the map");
+    get("explore-full-icon").setAttribute("href", next ? "#restore" : "#expand");
+    renderAttention();
+    if (next) return;
+    win?.scrollTo?.(0, fullFrom);
+    if (back) win?.history?.back?.();
+  }
+  /** The message of the page stays in sight on the full map, when it is a warning or an alert. */
+  function renderAttention(): void {
+    const { level = "" } = get("outlook").dataset;
+    const button = get("explore-attention");
+    button.hidden = !mapFull || !(level === "warning" || level === "alert");
+    button.dataset.level = level;
+    if (!button.hidden) button.replaceChildren(picture(`level-${level}`, "level"), make("span", get("headline").textContent!));
   }
   function renderExplore(evidence: Evidence): void {
     const start = practiceStart(run.scenario.start);
@@ -1067,15 +1146,39 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       land = "asked";
       void readLand().then((found) => {
         land = found;
-        if (found) {
-          areaChart = drawArea(doc, found, boxOf(area), "The known coastline, north up");
-          get("explore-map").replaceChildren(areaChart.element);
-        }
+        showCoast();
         render();
       });
     }
-    get("explore-map").hidden = land === "asked";
-    if (land === null) get("explore-map").textContent = "The coastline could not be checked, so there is no map.";
+    if (mapState === "not asked") {
+      mapState = "asked";
+      const still = () => {
+        planMap = null;
+        mapState = "still";
+        setFull(false);
+        render();
+      };
+      const viewed = (view: InView) => {
+        inView = view;
+        writeCredit();
+      };
+      void openPlanMap(get("explore-map"), area, { picked: setPlace, viewed, failed: still }).then((map) => {
+        if (!map) return still();
+        planMap = map;
+        mapState = "moving";
+        showCoast();
+        render();
+      });
+    }
+    get("explore-frame").dataset.still = String(mapState === "still");
+    get("explore-tools").hidden = get("explore-full").hidden = mapState !== "moving";
+    if (mapState === "still" && !areaChart && land !== "asked") {
+      if (land) {
+        areaChart = drawArea(doc, land, boxOf(area), "The known coastline, north up");
+        get("explore-map").replaceChildren(areaChart.element);
+      } else get("explore-map").textContent = "This browser cannot show the map.";
+    }
+    writeCredit();
     const practice = weatherKind === "practice";
     choices("explore-mode", [{ value: "practice", label: "Practice weather" }, { value: "real", label: "Real forecast" }], weatherKind);
     get("explore-weather").textContent = practice ? `Practice weather until ${when(practiceUntil(start))}` : "No real forecast can be used yet";
@@ -1084,10 +1187,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const texts = exploreTexts();
     const ends = (["start", "destination"] as const).map((end) => {
       get(`explore-pick-${end}`).setAttribute("aria-pressed", String(picking === end));
-      const place = readPlace(texts[end]);
-      return { name: FIELDS[end], place: place && isCovered(place) ? project(place) : null, chosen: picking === end };
+      return { end, name: FIELDS[end], place: readPlace(texts[end]), chosen: picking === end };
     });
-    areaChart?.set(ends);
+    areaChart?.set(ends.map(({ place, ...end }) => ({ ...end, place: place && isCovered(place) ? project(place) : null })));
+    const fix = currentPosition(evidence, RULES.readingStaleMs);
+    get("map-yacht").hidden = !fix;
+    if (!yachtMark.firstChild) yachtMark.append(picture("context-underway", "action"));
+    planMap?.set([
+      ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
+      ...ends.flatMap(({ end, place, chosen }) => {
+        endMarks[end].dataset.chosen = String(chosen);
+        return place ? [{ id: end, element: endMarks[end], place }] : [];
+      }),
+    ], picking !== null);
     const { from, until } = leaving ?? timesFor(start, evidence.now);
     get("explore-from").textContent = when(from);
     get("explore-until").textContent = when(until);
@@ -1128,14 +1240,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!studied) study.pause();
     const calculated = studied ? studied.routes : looking ? routesOf(evidence, resourceRules(evidence)) : null;
     const kinds: { value: PlanKind; label: string }[] = [
+      ...(looking ? [{ value: "explore" as const, label: "Map" }] : []),
       ...(view ? [{ value: "idea" as const, label: "Passage idea" }] : []),
       ...(calculated || studied ? [{ value: "routes" as const, label: "Routes" }] : []),
-      ...(looking ? [{ value: "explore" as const, label: "Explore" }] : []),
     ];
     const kind = (kinds.find(({ value }) => value === planKind) ?? kinds[0])?.value ?? "none";
     get("plan-kind").hidden = kinds.length < 2 || inspected !== null;
     choices("plan-kind", kinds, kind);
     get("explore").hidden = kind !== "explore" || inspected !== null;
+    if (!planning || get("explore").hidden) setFull(false);
     if (kind === "explore") renderExplore(evidence);
     const tried = kind === "explore" && applied ? explored.read(evidence, resourceRules(evidence), applied) : null;
     if (!tried) explored.pause();
@@ -1735,7 +1848,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     routePairs = noRoutes();
     study.forget();
     resetDraft();
-    planKind = "idea";
+    planKind = "explore";
     suggestionSeen = null;
     passageAt = null;
   };
@@ -1758,6 +1871,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (page === next) return;
     page = next;
     render();
+    fullFrom = 0;
     doc.defaultView?.scrollTo?.(0, 0);
   }
   /** What the simulation controls ask for. Every command is answered with the new state. */
@@ -1864,6 +1978,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("energy-toggle", "energy-panel");
   opens("water-toggle", "water-panel");
   get("suggestion-toggle").addEventListener("click", () => {
+    planKind = "idea";
     showPage("plan");
     get("passage-title").focus({ preventScroll: true });
   });
@@ -1935,23 +2050,48 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       render();
     });
   for (const end of ["start", "destination"] as const) {
-    const pick = () => {
-      picking = end;
+    get(`explore-pick-${end}`).addEventListener("click", () => {
+      picking = picking === end ? null : end;
       render();
-    };
-    get(`explore-pick-${end}`).addEventListener("click", pick);
-    exploreInput(end).addEventListener("focus", pick);
+    });
   }
   get("explore-map").addEventListener("click", (event) => {
     const { left, top, width, height } = get("explore-map").getBoundingClientRect();
-    if (!areaChart || !width || !height) return;
-    const place = geographic(areaChart.placeOf((event.clientX - left) / width, (event.clientY - top) / height));
-    // Beyond the known coastline there is nothing to choose.
-    if (!isCovered(place)) return;
-    changeDraft();
-    exploreInput(picking).value = writePlace(place);
-    render();
+    // The moving map tells it by itself.
+    if (mapState !== "still" || !areaChart || !width || !height) return;
+    setPlace(geographic(areaChart.placeOf((event.clientX - left) / width, (event.clientY - top) / height)));
   });
+  get("map-in").addEventListener("click", () => planMap?.zoom(1));
+  get("map-out").addEventListener("click", () => planMap?.zoom(-1));
+  get("map-fit").addEventListener("click", () => {
+    const texts = exploreTexts();
+    const places = [readPlace(texts.start), readPlace(texts.destination)].filter((place) => place !== null);
+    planMap?.fit(places.length ? places : [[area[0], area[1]], [area[2], area[3]]]);
+  });
+  get("map-yacht").addEventListener("click", () => {
+    const fix = currentPosition(evidenceOf(run), RULES.readingStaleMs);
+    if (fix) planMap?.fit([[fix.lonDeg, fix.latDeg]]);
+  });
+  get("explore-full").addEventListener("click", () => setFull(!mapFull));
+  get("explore-attention").addEventListener("click", () => {
+    setFull(false);
+    fullFrom = 0;
+    doc.defaultView?.scrollTo?.(0, 0);
+    get("headline").focus({ preventScroll: true });
+  });
+  doc.addEventListener("keydown", (event) => {
+    if (!mapFull || event.key !== "Escape") return;
+    setFull(false);
+    get("explore-full").focus({ preventScroll: true });
+  });
+  doc.defaultView?.addEventListener?.("popstate", () => {
+    if (mapFull) {
+      setFull(false, false);
+      get("explore-full").focus({ preventScroll: true });
+    } else doc.defaultView?.scrollTo?.(0, fullFrom);
+    doc.defaultView!.history.scrollRestoration = "auto";
+  });
+  doc.defaultView?.addEventListener?.("resize", placeFull);
   for (const [id, key, by] of [["from-less", "from", -1], ["from-more", "from", 1], ["until-less", "until", -1], ["until-more", "until", 1]] as const)
     get(`explore-${id}`).addEventListener("click", () => {
       const now = leaving ?? timesFor(practiceStart(run.scenario.start), run.now);

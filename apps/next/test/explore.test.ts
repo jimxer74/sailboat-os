@@ -190,6 +190,8 @@ test("a tap on the map sets the chosen end, and one beyond the coastline does no
   const app = open("settled-anchorage");
   await until(() => app.get("explore-map").querySelector("svg") !== null);
   const before = [app.value("start"), app.value("destination")];
+  app.tap(50, 50);
+  assert.deepEqual([app.value("start"), app.value("destination")], before, "looking around the map changes nothing");
   app.press("explore-pick-destination");
   app.tap(50, 50);
   assert.equal(app.value("start"), before[0]);
@@ -197,6 +199,9 @@ test("a tap on the map sets the chosen end, and one beyond the coastline does no
   assert.ok(Math.abs(lon - 20.18) < 0.001 && Math.abs(lat - 39.23) < 0.001);
   assert.equal(app.get("explore-map").querySelectorAll(".end-mark").length, 2);
   const kept = app.value("destination");
+  app.tap(20, 20);
+  assert.equal(app.value("destination"), kept, "one press is for one tap");
+  app.press("explore-pick-destination");
   app.tap(0, 0);
   assert.equal(app.value("destination"), kept);
 });
@@ -206,9 +211,11 @@ test("it stands beside a passage idea and a study, and a step works it out again
   app.send({ kind: "step" });
   app.send({ kind: "step" });
   await app.settle();
-  assert.deepEqual([...app.get("plan-kind").children].map(({ textContent }) => textContent), ["Routes", "Explore"]);
+  assert.deepEqual([...app.get("plan-kind").children].map(({ textContent }) => textContent), ["Map", "Routes"]);
+  app.tab("Routes");
+  await app.settle();
   app.choose(0, 0);
-  app.tab("Explore");
+  app.tab("Map");
   await app.calculate();
   assert.equal(app.get("compare-rows").children.length, 0, "the choices of the study are its own");
   app.choose(0, 5);
@@ -219,9 +226,32 @@ test("it stands beside a passage idea and a study, and a step works it out again
   await app.settle();
   assert.match(app.row("Distance")![0]!, /NM/);
   app.send({ kind: "scenario", index: 1 });
-  assert.equal(app.get("explore").hidden, true);
-  app.tab("Explore");
+  assert.equal(app.get("explore").hidden, false, "Plan starts on the map");
   assert.deepEqual([app.get("explore").hidden, app.get("compare").hidden, app.get("passage").hidden], [false, true, true]);
   app.send({ kind: "context", value: "underway" });
   assert.deepEqual([app.get("explore").hidden, app.get("no-passage").hidden], [true, false]);
+});
+
+test("the full map stays through time and a warning, and ends with Escape, its button or another page", () => {
+  const app = open("settled-anchorage");
+  const full = () => app.get("explore").dataset.full === "true";
+  app.press("explore-full");
+  assert.deepEqual([full(), app.get("explore-attention").hidden, app.text("explore-attention")], [true, false, app.text("headline")], "the warning is still in sight");
+  app.send({ kind: "step" });
+  app.type("start", "39.23 20.03");
+  app.press("page-plan");
+  assert.equal(full(), true);
+  const key = app.get("explore").ownerDocument.createEvent("Event");
+  key.initEvent("keydown", true, true);
+  app.get("explore").dispatchEvent(Object.assign(key, { key: "Escape" }));
+  assert.deepEqual([full(), app.get("explore-attention").hidden], [false, true]);
+  app.press("explore-full");
+  app.press("explore-full");
+  assert.equal(full(), false);
+  app.press("explore-full");
+  app.press("explore-attention");
+  assert.equal(full(), false, "pressing the warning leads to it");
+  app.press("explore-full");
+  app.press("page-stay");
+  assert.equal(full(), false);
 });

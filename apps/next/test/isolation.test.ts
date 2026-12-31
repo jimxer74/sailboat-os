@@ -40,6 +40,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "passage.ts" && source === "./weather-window/compare.js") continue;
       if (name === "routes.ts" && source === "./passage-planning/projection.js") continue;
       if (name === "study.ts" && ["./passage-geography/projection.js", "./passage-geography/coast.js"].includes(source)) continue;
+      if (name === "view.ts" && source === "./map/embed.js") continue;
       if (name === "explore.ts" && source === "./passage-draft/index.js") continue;
       if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
       if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
