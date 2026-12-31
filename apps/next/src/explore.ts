@@ -1,15 +1,15 @@
 /**
- * What the crew tries out on Plan: two places, some departure times and their limits, in practice weather.
+ * What the crew tries out on Plan: places on the way and their limits.
  *
  * It only reads what was typed and hands it to passage-draft, which works out the routes. Nothing here is reported, so
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
  */
 import { exactly, position } from "./format.js";
-import { area, draftSession, practiceCoverage, practiceDraft, waypointSession, type Draft } from "./passage-draft/index.js";
+import { area, practiceCoverage, practiceDraft, type waypointSession, type Draft } from "./passage-draft/index.js";
 import { breaches, writeProblem } from "./routes.js";
-import { project, rememberStudy } from "./study.js";
+import { project } from "./study.js";
 
-const [MINUTE, HOUR] = [60_000, 3_600_000];
+const MINUTE = 60_000;
 export type Place = Draft["origin"];
 /** A route is drawn with at most this many points. */
 export const MAX_POINTS = 8;
@@ -42,20 +42,6 @@ export function textsOf(start: number): Texts {
   };
 }
 
-/** From two hours into the practice weather, or the next hour when that has passed, and ten hours on. */
-export function timesFor(start: number, now: number): { from: number; until: number } {
-  const from = Math.max(start + 2 * HOUR, start + Math.ceil((now - start) / HOUR) * HOUR);
-  return { from, until: from + 10 * HOUR };
-}
-
-/** At most ten times, evenly apart, and always the last one. */
-export function departuresOf(from: number, until: number): number[] {
-  const every = ([1, 2, 3, 6].find((hours) => (until - from) / (hours * HOUR) <= 8) ?? 12) * HOUR;
-  const times = [];
-  for (let at = from; at < until; at += every) times.push(at);
-  return [...times, until];
-}
-
 /** Degrees and minutes with N, S, E and W, or plain degrees with the latitude first. Null when it is neither. */
 export function readPlace(text: string): Place | null {
   const parts = text.trim().split(/\s+/);
@@ -78,7 +64,7 @@ export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <
 
 export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };
 /** The first thing that is wrong, or the draft. Nothing is filled in for what is missing. */
-export function readDraft(start: number, points: readonly Place[], texts: Texts, from: number, until: number): Read {
+export function readDraft(start: number, points: readonly Place[], texts: Texts): Read {
   const wrong = (field: Field | null, text: string): Read => ({ draft: null, problem: { field, text } });
   const [origin, destination] = [points[0]!, points.at(-1)!];
   for (const [index, place] of points.entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
@@ -100,7 +86,7 @@ export function readDraft(start: number, points: readonly Place[], texts: Texts,
   return {
     problem: null,
     draft: {
-      ...practiceDraft(start), origin, destination, marginM: value("margin"), departures: departuresOf(from, until),
+      ...practiceDraft(start), origin, destination, marginM: value("margin"),
       criteria: { preferredWindMinKn: value("wind-min"), preferredWindMaxKn: value("wind-max"), preferredAngleMinDeg: value("angle-min"), preferredAngleMaxDeg: value("angle-max"), maxGustKn: value("gust"), maxWaveM: value("wave"), minPeriodS: value("period") },
       current: values.current === null ? null : { speedKn: value("current"), towardDeg: value("toward") },
       propulsion: values.motor === null ? { kind: "sail-only" } : { kind: "motor-fallback", motorKn: value("motor") },
@@ -114,68 +100,29 @@ export function practiceNotes(start: number, when: (time: number) => string): st
     `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
+    "Under the map each line is one departure. A tall line is within your limits and your latest arrival, a short one is not, and a dotted one could not be worked out. Between the lines nothing is known. Time to spare is on paper: it is not a margin for bad weather.",
+    "Departures are looked at from the next full hour, unless you set an earliest departure.",
+    "Watch for opportunities is not available yet. It needs a service that runs on board when this page is closed.",
     "Water and fuel are worked out, and routes compared, only between two points.",
     "Nothing here is reported, and it changes no warning, alarm or plan.",
   ];
 }
 /**
- * No real forecast can be used yet. What was found is in server/weather and passage-weather: a saved forecast is never
- * eligible for a route, whatever it covers. So there is nothing to read here, and nothing is asked for.
+ * There is no weather that a route can be worked out in yet: a saved forecast is never eligible for one, whatever it
+ * covers (server/weather and passage-weather). So the page shows the way and nothing that would need weather. The
+ * practice weather is for tests only, and mount has to be asked for it.
  */
-export type Weather = "practice" | "real";
-export const REAL_WEATHER = [
-  "The saved forecasts do not say which model run they are from, and they are for single points and not for whole legs. A route worked out from them could look better than it is.",
-  "Nothing is downloaded from here, and practice weather is never shown as a real forecast.",
+export const NO_WEATHER = [
+  "Press and hold on the map to set where you start, again for where you go, and again for each point after that. Tap a point to move it with the next hold, or to remove it.",
+  "Tap the first point for the earliest and latest departure, and the last one for the latest arrival. None of them is needed.",
+  "The way goes round the land and its distance is measured along it. It keeps at least 150 m from land. Places are used as they are given. Beyond the grey edge the coastline is not known.",
+  "There is no weather for routes yet, so no departures are worked out, and how long it takes, your limits and the tanks are not looked at.",
+  "Your times are kept while this page is open. Watch for opportunities needs a service that runs on board when it is closed.",
+  "Nothing here is reported, and it changes no warning, alarm or plan.",
 ];
 export const practiceUntil = (start: number): number => practiceCoverage(start).until;
 
-/** As for a study in the scenario, worked out from the draft instead. */
-export function rememberDraft(done: () => void) {
-  const session = draftSession();
-  return rememberStudy(done, (evidence, rules, options, draft) => {
-    options?.signal?.addEventListener("abort", session.cancel);
-    return session.calculate(evidence, rules, draft as Draft);
-  });
-}
-
-type Ordered = Awaited<ReturnType<ReturnType<typeof waypointSession>["calculate"]>>;
-type OrderedEntry = { key: string; route: string; state: "working" | "ready" | "failed"; result: Ordered | null };
-/** The one way through three points or more. As time goes on the way stays, and only the times are worked out again. */
-export function rememberOrdered(done: () => void) {
-  const session = waypointSession();
-  let last: OrderedEntry | null = null;
-  return {
-    read(points: readonly Place[], draft: Draft, now: number): OrderedEntry {
-      const route = JSON.stringify([points, draft.marginM]);
-      const key = JSON.stringify([route, draft, now]);
-      if (last?.key === key) return last;
-      const kept = last?.route === route ? last.result : null;
-      const entry: OrderedEntry = { key, route, state: "working", result: kept && { ...kept, comparison: null, reason: "geometry-only" } };
-      last = entry;
-      const end = (more: Partial<OrderedEntry>) => {
-        if (last !== entry) return;
-        Object.assign(entry, more);
-        done();
-      };
-      session.calculate(points, draft.marginM, { now, draft }).catch((error: unknown) => {
-        // A route that ends where it starts has no timing yet. The way itself is still known.
-        if (last !== entry || !(error instanceof RangeError)) throw error;
-        return session.calculate(points, draft.marginM);
-      }).then((result) => end({ state: "ready", result }), () => end({ state: "failed", result: null }));
-      return entry;
-    },
-    pause(): void {
-      if (last?.state !== "working") return;
-      session.cancel();
-      last = null;
-    },
-    forget(): void {
-      session.cancel();
-      last = null;
-    },
-  };
-}
-
+export type Ordered = Awaited<ReturnType<ReturnType<typeof waypointSession>["calculate"]>>;
 /** Why there is no whole route, by the numbers on the map. Not known is never said to be blocked. */
 export function troubleOfOrdered({ geometry }: Ordered): string | null {
   if (geometry.route) return null;

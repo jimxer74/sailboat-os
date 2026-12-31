@@ -146,6 +146,11 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
       const { lng, lat } = map.unproject([x, y]).wrap();
       return [lng, lat];
     },
+    reveal(place, covered) {
+      const { y } = map.project([...place]);
+      const by = y - Math.max(16, Math.min(y, host.clientHeight - covered));
+      if (by) map.panBy([0, by], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 });
+    },
     fit(places: readonly Place[]) {
       const range = (axis: 0 | 1) => [Math.min(...places.map((place) => place[axis])), Math.max(...places.map((place) => place[axis]))] as const;
       const [[left, right], [bottom, top]] = [range(0), range(1)];
