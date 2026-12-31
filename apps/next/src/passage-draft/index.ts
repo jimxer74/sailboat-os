@@ -1,6 +1,7 @@
 import type { Evidence } from "../evidence.js";
 import type { ResourceRules } from "../resources.js";
-import { candidates, dataset, type Position } from "../passage-geography/index.js";
+import { candidates, dataset, orderedRoute, project, type Position } from "../passage-geography/index.js";
+import { comparePaths } from "../passage-planning/index.js";
 import { area } from "../passage-geography/coast.js";
 import { projectStudy } from "../passage-geography/projection.js";
 import { example } from "../passage-planning/example.js";
@@ -78,12 +79,12 @@ function settings(d: Draft) {
   };
 }
 
-function practiceField(g: Entry["geography"], start: number): Entry["forecasts"][number] {
+function practiceField(routeRevision: string, edges: ReturnType<typeof candidates>, start: number): Entry["forecasts"][number] {
   const { turn,until } = practiceCoverage(start);
   return { kind: "simulated-forecast", source: "synthetic", model: "Practice 1 · whole edge",
-    revision: "practice-1-"+start, routeRevision: g.revision,
+    revision: "practice-1-"+start, routeRevision,
     issuedAt: start, receivedAt: start, expiresAt: until,
-    intervals: candidates(g).flatMap(({id,from,to}) => {
+    intervals: edges.flatMap(({id,from,to}) => {
       const south = Math.min(from[1],to[1]) < 39.19;
       const common = { segmentId: id, windKn: 10, gustKn: south ? 23 : 15,
         waveM: south ? 1.5 : 1, waveFromDeg: 90, periodS: 7 };
@@ -121,7 +122,7 @@ function hypothetical(evidence: Evidence, d: Draft): Entry {
     crs: "OGC:CRS84", revision: key([...coordinates,start]) };
   const polar = example().model.polar!;
   return { enteredAt: start, geography, weatherBasis: "synthetic-whole-edge", supplies,
-    departures: [...departures], forecasts: [practiceField(geography,start)],
+    departures: [...departures], forecasts: [practiceField(geography.revision,candidates(geography),start)],
     criteria: { ...criteria,revision: edits.criteria },
     model: { current,propulsion,revision: edits.model,
       polar: { winds: [...polar.winds], rows: polar.rows.map(r => ({ angle:r.angle,speeds:[...r.speeds] })) } } };
@@ -139,5 +140,42 @@ export function draftSession() {
     const result = await projectStudy({ ...evidence,geographicStudy },rules,{ signal });
     signal.throwIfAborted();
     return result;
+  } };
+}
+
+/** Points supply both endpoints. Omit timing to calculate geometry without weather. */
+export function waypointSession() {
+  let pending: AbortController | undefined;
+  const cancel = () => pending?.abort();
+  return { cancel, async calculate(points: readonly Position[], marginM: number,
+      timing?: { now:number; draft:Draft }) {
+    cancel();
+    const { signal } = pending = new AbortController();
+    const practice = timing?.draft.basis.kind === "synthetic-practice" ? structuredClone(timing) : null;
+    const geometry = await orderedRoute(points,marginM,{ signal });
+    signal.throwIfAborted();
+    const { route } = geometry;
+    if (!route) return { geometry,comparison:null,reason:"no-route" };
+    if (!practice || practice.draft.basis.kind !== "synthetic-practice")
+      return { geometry,comparison:null,reason:"geometry-only" };
+    if (route.edges.length > 12) return { geometry,comparison:null,reason:"edge-bound" };
+    const { now,draft } = practice;
+    const start = practice.draft.basis.start;
+    const revisions = settings(draft);
+    if (now < start) return { geometry,comparison:null,reason:"practice-not-started" };
+    // Occurrence IDs distinguish repeated traversals of a directed edge.
+    const identity = JSON.stringify([geometry.revision,route.edges.map(e => e.id),start]);
+    const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(identity));
+    signal.throwIfAborted();
+    const revision = "ordered-"+Array.from(new Uint8Array(digest),n => n.toString(16).padStart(2,"0")).join("");
+    const edges = route.edges.map((edge,i) => ({ ...edge,id:String(i) }));
+    const comparison = comparePaths({ now,departures:draft.departures,
+      criteria:{ ...draft.criteria,revision:revisions.criteria },
+      model:{ revision:revisions.model,polar:example().model.polar,current:draft.current,propulsion:draft.propulsion },
+      forecast:practiceField(revision,edges,start),
+      corridor:{ kind:"fictional", revision, origin:project(edges[0]!.from),destination:project(edges.at(-1)!.to),
+        edges:edges.map(e => ({ ...e,from:project(e.from),to:project(e.to) })),
+        paths:[{ id:"ordered",edges:edges.map(e => e.id) }] } });
+    return { geometry,comparison,reason:null };
   } };
 }

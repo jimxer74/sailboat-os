@@ -1,4 +1,6 @@
 import { searchPaths, type SearchInput } from "../passage-planning/index.js";
+import { discover } from "../passage-planning/search.js";
+import { distanceM } from "../angle.js";
 import { area, credit, dataset, geographic, intersects, loadCoast, project, within,
   type Bounds, type Position } from "./coast.js";
 
@@ -63,6 +65,17 @@ export async function explore(input: Study, asset?: string | null, signal?: Abor
   const compatible = g.dataset === dataset;
   const coast = compatible ? await loadCoast(asset) : null;
   signal?.throwIfAborted();
+  const { corridor, ...geometry } = assess(g,raw,coast);
+  const comparison = searchPaths({ corridor, forecast, model, criteria, now, departures });
+  return {
+    kind: "offline-geography-experiment" as const, geography: g, ...geometry,
+    weather: "Synthetic only, constant over each named WGS84 edge and validity interval",
+    ...comparison,
+    unassessed: [...comparison.unassessed, "Shoals, obstructions, exclusion zones, approaches and vessel calibration"],
+  };
+}
+
+function assess(g: Geography, raw: ReturnType<typeof candidates>, coast: Coast) {
   // Conservative rounding allowance plus projection scale guard.
   const pad = 2 + g.marginM * 1.005;
   const edges = raw.map(edge => ({ ...edge, eligibility: qualify(edge.from,edge.to,coast,pad) }));
@@ -70,17 +83,75 @@ export async function explore(input: Study, asset?: string | null, signal?: Abor
     kind: "fictional", revision: g.revision, origin: project(g.origin), destination: project(g.destination),
     edges: edges.map(e => ({ ...e, from: project(e.from), to: project(e.to) })),
   };
-  const comparison = searchPaths({ corridor, forecast, model, criteria, now, departures });
   const endpoints = { origin: qualify(g.origin,g.origin,coast,pad), destination: qualify(g.destination,g.destination,coast,pad) };
   return {
-    kind: "offline-geography-experiment" as const, geography: g, edges, endpoints,
+    corridor, edges, endpoints,
     coverage: { dataset, credit, area, effectiveMarginM: pad, rings: coast?.length ?? null,
-      issue: !compatible ? "unsupported-dataset" : !coast ? "unverified-asset" :
+      issue: g.dataset !== dataset ? "unsupported-dataset" : !coast ? "unverified-asset" :
         edges.some(e => e.eligibility === "unknown") ? "incomplete-margin-coverage" : null },
-    weather: "Synthetic only, constant over each named WGS84 edge and validity interval",
-    ...comparison,
-    unassessed: [...comparison.unassessed, "Shoals, obstructions, exclusion zones, approaches and vessel calibration"],
   };
 }
 
 export { dataset, geographic, project, type Bounds, type Position };
+
+export const maxRoutePoints = 8;
+
+function orderedLeg(origin: Position, destination: Position, marginM: number, coast: Coast) {
+  const pad = 2 + marginM * 1.005;
+  const endpoints = { origin: qualify(origin,origin,coast,pad), destination: qualify(destination,destination,coast,pad) };
+  if (!within(origin,area) || !within(destination,area))
+    return { status:"outside-area" as const, endpoints, path:null };
+  if (distanceM(project(origin),project(destination)) < 100)
+    return { status:"too-close" as const, endpoints, path:null };
+  const g = { origin,destination,marginM,dataset,bounds:area,revision:"ordered-leg" };
+  const { corridor,edges,coverage } = assess(g,candidates(g),coast);
+  const search = discover(corridor);
+  const byId = new Map(edges.map(e => [e.id,e]));
+  const choices = search.paths.map(candidate => {
+    const path = candidate.edges.map(id => byId.get(id)!);
+    const metres = path.reduce((m,e) => m + distanceM(project(e.from),project(e.to)),0);
+    return { path,metres };
+  });
+  const best = choices.sort((a,b) => a.metres-b.metres)[0];
+  const outcome = { endpoints,coverage,direct:edges[0]!.eligibility, assessed:choices.length,
+    truncated:search.truncated };
+  if (best) return { ...outcome,status:"connected" as const,...best };
+  const status = endpoints.origin === "blocked" || endpoints.destination === "blocked" ? "blocked-endpoint" :
+    coverage.issue ? "unknown-coverage" : "no-eligible-path";
+  return { ...outcome,status,path:null };
+}
+
+/** Shortest assessed path per leg. No optimality or navigational clearance.
+ * Only route is a complete line. Individual leg paths are diagnostics. */
+export async function orderedRoute(input: readonly Position[], marginM: number,
+    options: { signal?:AbortSignal; asset?:string|null } = {}) {
+  const { signal,asset } = options;
+  signal?.throwIfAborted();
+  if (!Array.isArray(input) || input.length > maxRoutePoints ||
+      !Number.isFinite(marginM) || marginM < 0 || marginM > 2000)
+    throw RangeError("Expected at most eight points and a 0–2000 m margin");
+  const points = Array.from(input,(p): Position => {
+    if (!Array.isArray(p) || p.length !== 2 || !within([p[0],p[1]],[-180,-90,180,90]))
+      throw RangeError("Expected WGS84 longitude, latitude");
+    return [p[0],p[1]];
+  });
+  const revision = JSON.stringify(["ordered-v1",dataset,marginM,points]);
+  const coast = points.length ? await loadCoast(asset) : null;
+  signal?.throwIfAborted();
+  const legs: ReturnType<typeof orderedLeg>[] = [];
+  for (let i=1; i<points.length; i++) {
+    // Let pending pointer edits invalidate the rest of a long search.
+    if (i > 1 && signal) await new Promise<void>(resolve => setTimeout(resolve,0));
+    signal?.throwIfAborted();
+    legs.push(orderedLeg(points[i-1]!,points[i]!,marginM,coast));
+  }
+  const route = legs.length && legs.every(leg => leg.path !== null)
+    ? { edges:legs.flatMap(leg => leg.path), distanceNm:legs.reduce((m,leg) => m + leg.metres,0)/1852 }
+    : null;
+  return { revision,points,marginM,legs,route,area,credit,dataset,
+    eligibility:points.map(p => qualify(p,p,coast,2+marginM*1.005)),
+    status: !legs.length ? "incomplete" as const : route ? "connected" as const : "failed" as const,
+    method:"shortest-assessed-per-leg" as const, optimal:false as const };
+}
+
+export type OrderedRoute = Awaited<ReturnType<typeof orderedRoute>>;
