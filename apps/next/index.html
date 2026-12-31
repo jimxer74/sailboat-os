@@ -37,6 +37,8 @@
       <symbol id="remove" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500" /></symbol>
       <symbol id="from-yacht" viewBox="0 0 24 24"><path d="M12 2C16 8 16.500 15 15 21.500H9C7.500 15 8 8 12 2ZM12 9v8" /></symbol>
       <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9.500 12h5" /></symbol>
+      <symbol id="map" viewBox="0 0 24 24"><path d="M3.5 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500L3.500 20zM9 4v13.500M15 6.500V20" /></symbol>
+      <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></symbol>
       <symbol id="locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" /><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5" /></symbol>
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
       <symbol id="battery" viewBox="0 0 24 24"><path d="M3 8h15v9H3zM21 11v3M6.5 11v3M10 11v3" /></symbol>
@@ -52,12 +54,19 @@
       <symbol id="stop" viewBox="0 0 24 24"><path d="M6 6h12v12H6z" /></symbol>
       <symbol id="context-at-anchor" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2" /><path d="M12 6.5V21M8 10h8M4 14c0 4.5 3.5 7 8 7s8-2.5 8-7M4 14l-1.5 2.5M4 14l2.5 1.5M20 14l1.5 2.5M20 14l-2.5 1.5" /></symbol>
       <symbol id="context-moored" viewBox="0 0 24 24"><path d="M3 21h18M8 21V9M16 21V9M5.5 9h13V5h-13zM8 13c3 3 5 3 8 0M8 16.5c3 3 5 3 8 0" /></symbol>
-      <symbol id="context-departure" viewBox="0 0 24 24"><path d="M3 3v18M8 12h12M15 7l5 5-5 5" /></symbol>
       <symbol id="context-underway" viewBox="0 0 24 24"><path d="M12 2C16 8 16.500 15 15 21.500H9C7.500 15 8 8 12 2ZM12 9.500Q18 11 19.500 17" /></symbol>
 
     </svg>
     <header class="top">
       <div class="readings">
+        <button type="button" id="open-pages" aria-expanded="false" aria-controls="menu"><svg aria-hidden="true"><use id="page-icon" href="#context-at-anchor" /></svg><svg class="fold" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" /></svg></button>
+        <nav class="menu" id="menu" aria-label="Pages">
+          <div class="pages" id="pages">
+            <button type="button" id="page-stay" data-page="stay" aria-pressed="false"><svg aria-hidden="true"><use id="stay-icon" href="#context-at-anchor" /></svg>Stay</button>
+            <button type="button" id="page-plan" data-page="plan" aria-pressed="false"><svg aria-hidden="true"><use href="#map" /></svg>Plan</button>
+            <button type="button" id="page-sail" data-page="sail" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Sail</button>
+          </div>
+        </nav>
         <button type="button" id="open-controls" class="sim-open" aria-label="Simulation. Open its controls" title="Simulation controls"><strong class="sim-mark">SIM</strong></button>
         <dl id="readings" aria-label="Yacht readings"></dl>
         <button type="button" id="open-settings" class="icon-button" aria-expanded="false" aria-controls="settings" aria-label="Settings" title="Settings"><svg aria-hidden="true"><use href="#manage" /></svg><span id="settings-count" class="count" aria-hidden="true" hidden></span></button>
@@ -121,7 +130,7 @@
             </div>
           </section>
           <section id="explore" aria-labelledby="explore-title" hidden>
-            <div class="compare-head"><h2 id="explore-title">Map</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about the map and the practice weather" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button><button type="button" id="explore-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen" hidden><svg aria-hidden="true"><use id="explore-full-icon" href="#expand" /></svg></button></div>
+            <div class="compare-head"><h2 id="explore-title">Map</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about the map" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button><button type="button" id="explore-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen" hidden><svg aria-hidden="true"><use id="explore-full-icon" href="#expand" /></svg></button></div>
             <button type="button" id="explore-attention" class="outlook" hidden></button>
             <ul id="explore-info" class="note" hidden></ul>
             <div id="explore-frame">
@@ -140,30 +149,21 @@
               </div>
               <span id="explore-centre" aria-hidden="true"></span>
               <span id="explore-ring" aria-hidden="true" hidden><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" /><circle cx="20" cy="20" r="17" pathLength="100" /></svg></span>
-              <div id="explore-point" hidden><b id="explore-point-name"></b><input type="text" id="explore-point-at" aria-label="Latitude and longitude of the point" autocomplete="off" /><button type="button" id="explore-point-remove" class="icon-button" aria-label="Remove this point" title="Remove this point"><svg aria-hidden="true"><use href="#remove" /></svg></button></div>
+              <div id="explore-point" hidden><b id="explore-point-name"></b><span id="explore-point-at"></span><button type="button" id="explore-point-remove" class="icon-button" aria-label="Remove this point" title="Remove this point"><svg aria-hidden="true"><use href="#remove" /></svg></button>
+                <div class="try-time" id="time-earliest-row" hidden><label for="time-earliest">Earliest departure</label><input type="datetime-local" id="time-earliest" aria-describedby="time-earliest-note" /><button type="button" id="time-earliest-clear" class="icon-button" aria-label="Clear the earliest departure" title="Clear"><svg aria-hidden="true"><use href="#remove" /></svg></button><p id="time-earliest-note" class="note" role="status"></p></div>
+                <div class="try-time" id="time-latest-row" hidden><label for="time-latest">Latest departure</label><input type="datetime-local" id="time-latest" aria-describedby="time-latest-note" /><button type="button" id="time-latest-clear" class="icon-button" aria-label="Clear the latest departure" title="Clear"><svg aria-hidden="true"><use href="#remove" /></svg></button><p id="time-latest-note" class="note" role="status"></p></div>
+                <div class="try-time" id="time-arrival-row" hidden><label for="time-arrival">Latest arrival</label><input type="datetime-local" id="time-arrival" aria-describedby="time-arrival-note" /><button type="button" id="time-arrival-clear" class="icon-button" aria-label="Clear the latest arrival" title="Clear"><svg aria-hidden="true"><use href="#remove" /></svg></button><p id="time-arrival-note" class="note" role="status"></p></div>
+              </div>
+              <div id="explore-say"><p id="explore-state" role="status"></p><p id="explore-no-weather" hidden>No weather for departures yet</p></div>
               <p id="explore-credit"></p>
             </div>
-            <p id="explore-state" role="status"></p>
-            <form id="explore-form" novalidate>
-              <details id="explore-more"><summary id="explore-summary"></summary>
-              <div class="try-time"><span>Leave from</span><output id="explore-from"></output><span class="nudge"><button type="button" id="explore-from-less" aria-label="Leave from an hour earlier">−</button><button type="button" id="explore-from-more" aria-label="Leave from an hour later">+</button></span></div>
-              <div class="try-time"><span>until</span><output id="explore-until"></output><span class="nudge"><button type="button" id="explore-until-less" aria-label="Leave until an hour earlier">−</button><button type="button" id="explore-until-more" aria-label="Leave until an hour later">+</button></span></div>
-              <div class="explore-grid">
-                <label class="field"><span>Gusts at most, kn</span><input type="text" id="explore-gust" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Waves at most, m</span><input type="text" id="explore-wave" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Waves apart at least, s</span><input type="text" id="explore-period" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Distance from land, m</span><input type="text" id="explore-margin" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind liked from, kn</span><input type="text" id="explore-wind-min" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind liked to, kn</span><input type="text" id="explore-wind-max" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind angle liked from, °</span><input type="text" id="explore-angle-min" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind angle liked to, °</span><input type="text" id="explore-angle-max" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Current, kn</span><input type="text" id="explore-current" inputmode="decimal" autocomplete="off" placeholder="Not known" /></label>
-                <label class="field"><span>Current towards, °</span><input type="text" id="explore-toward" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Motor speed, kn</span><input type="text" id="explore-motor" inputmode="decimal" autocomplete="off" placeholder="Sail only" /></label>
-              </div><div class="acts"><button type="button" id="explore-reset" class="choose">Reset times and limits</button></div></details>
-              <p id="explore-error" role="alert"></p>
-            </form>
-            <div class="views" id="explore-mode" role="group" aria-label="Weather to calculate with"></div>
+            <div id="explore-form">
+              <div id="timeline" hidden>
+                <div id="timeline-strip" role="slider" tabindex="0" aria-label="Departure" aria-valuemin="0"></div>
+                <p id="timeline-picked"></p>
+                <p id="timeline-search" class="note"></p>
+              </div>
+            </div>
           </section>
           <section id="compare" aria-labelledby="compare-title">
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
@@ -391,13 +391,6 @@
         </section>
       </main>
     </div>
-    <nav class="menu" aria-label="Context">
-      <div class="pages" id="pages" role="group" aria-label="Pages">
-        <button type="button" id="page-stay" data-page="stay" aria-pressed="false"><svg aria-hidden="true"><use id="stay-icon" href="#context-at-anchor" /></svg>Stay</button>
-        <button type="button" id="page-plan" data-page="plan" aria-pressed="false"><svg aria-hidden="true"><use href="#context-departure" /></svg>Plan</button>
-        <button type="button" id="page-sail" data-page="sail" aria-pressed="false"><svg aria-hidden="true"><use href="#context-underway" /></svg>Sail</button>
-      </div>
-    </nav>
     <footer>Prototype. Not for navigation.</footer>
     <script type="module" src="/src/main.ts"></script>
   </body>

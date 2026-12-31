@@ -13,6 +13,8 @@ export type PlanMap = {
   setRoute: (route: readonly Place[] | null, other: readonly Place[] | null) => void;
   /** The place under a point of the picture, from its top left. */
   placeAt: (x: number, y: number) => Place;
+  /** Moves the map up or down, as far as is needed to see the place above so many pixels at the bottom. */
+  reveal: (place: Place, covered: number) => void;
   fit: (places: readonly Place[]) => void;
   zoom: (by: number) => void;
   camera: () => { centre: [number, number]; zoom: number };
