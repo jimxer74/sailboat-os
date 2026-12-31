@@ -1,5 +1,16 @@
 # Offline planning weather inspection
 
+## #184 · One historical ICON Global verification
+
+**Disabled in the installed app.** No production policy or receipt writer is configured. To exercise the full owner action with fake transport, run `node --import tsx --test apps/next/test/passage-weather-capture.test.ts` at the repository root. Tests use temporary directories and in-process requests.
+
+The [Single Runs API](https://open-meteo.com/en/docs/single-runs-api) takes the [forecast parameters](https://open-meteo.com/en/docs) plus initialization time. The [pricing table](https://open-meteo.com/en/pricing) lists open access subject to [noncommercial use and attribution](https://open-meteo.com/en/terms). Confirm eligibility before enabling. Availability of this specific historical run remains unverified. No paid fallback.
+
+- Exact quote via owner-loopback POST `/voyage-weather/single-run-quote` with JSON `{}`, same origin and `X-Voyage-Weather: 1`. The server fixes the 15 December 2026 00:00 UTC cycle, positions 20.03° E and 20.06° E at 39.23° N, 10 m wind speed, direction and gusts. Inspect leads 78–81 from the returned run. Estimate two location units for one request. The quote reads the shared budget without a debit. Disabled quotes return no token.
+- Only after separate owner approval of the exact request and cost, an enabled owner would submit one POST to `/voyage-weather/single-run-capture` with the same headers, the quote's `token`, `request`, `initializedAt` and `units`, plus `consent: true` and `noncommercial: true`. The latest token expires after 60 seconds. No URL choice, retry or refresh. The service rechecks admission, reserves before transport, retains failed debits and honors provider backoff. Limit 15 seconds and 512 KiB decoded bytes. Only a compact diagnostic is returned.
+- Storage decision pending. A playback-v1 insertion could evict a usable forecast. Proposed contract is one exclusive, write-once `voyage-weather/single-run-v1.json` outside playback-v1, containing the [#180 receipt and SHA-256 binding](../../src/passage-weather/README.md). No independent cache or second ledger writer. The service must refuse an occupied or inaccessible slot. The fixed reservation ID also prevents repeat spending while retained by the ledger.
+- Historical verification cannot establish publication, marine run provenance, whole-edge coverage or actual routing eligibility. Open-Meteo / DWD ICON, CC BY 4.0.
+
 From the full Windows repository root with dependencies installed and an existing playback archive, run
 
 ```powershell
