@@ -4,10 +4,15 @@ export type Bounds = readonly [west: number, south: number, east: number, north:
 export type Mark = { id: string; element: HTMLElement; place: Place };
 /** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
 export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };
-export type Hooks = { picked: (place: Place) => void; viewed: (view: InView) => void; failed: () => void };
+/** `tapped` is a tap on the map itself, and `moved` is told as soon as the map begins to move. */
+export type Hooks = { tapped: () => void; moved: () => void; viewed: (view: InView) => void; failed: () => void };
 export type PlanMap = {
   setCoast: (rings: readonly (readonly Place[])[]) => void;
-  set: (marks: Mark[], choosing: boolean) => void;
+  set: (marks: Mark[]) => void;
+  /** The way that is shown, and another one beside it. */
+  setRoute: (route: readonly Place[] | null, other: readonly Place[] | null) => void;
+  /** The place under a point of the picture, from its top left. */
+  placeAt: (x: number, y: number) => Place;
   fit: (places: readonly Place[]) => void;
   zoom: (by: number) => void;
   camera: () => { centre: [number, number]; zoom: number };

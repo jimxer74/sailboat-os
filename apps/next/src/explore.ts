@@ -4,17 +4,19 @@
  * It only reads what was typed and hands it to passage-draft, which works out the routes. Nothing here is reported, so
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
  */
-import { position } from "./format.js";
-import { area, draftSession, practiceCoverage, practiceDraft, type Draft } from "./passage-draft/index.js";
-import { rememberStudy } from "./study.js";
+import { exactly, position } from "./format.js";
+import { area, draftSession, practiceCoverage, practiceDraft, waypointSession, type Draft } from "./passage-draft/index.js";
+import { breaches, writeProblem } from "./routes.js";
+import { project, rememberStudy } from "./study.js";
 
 const [MINUTE, HOUR] = [60_000, 3_600_000];
-export type End = "start" | "destination";
-type Place = Draft["origin"];
+export type Place = Draft["origin"];
+/** A route is drawn with at most this many points. */
+export const MAX_POINTS = 8;
+const CLOSEST_M = 100;
 
 /** Kept as they were typed, so a half written figure is never changed under the finger. */
 export const FIELDS = {
-  start: "Start", destination: "Destination",
   gust: "Gusts at most", wave: "Waves at most", period: "Waves apart at least",
   "wind-min": "Wind liked from", "wind-max": "Wind liked to", "angle-min": "Wind angle liked from", "angle-max": "Wind angle liked to",
   margin: "Distance from land", current: "Current", toward: "Current towards", motor: "Motor speed",
@@ -32,9 +34,8 @@ export const practiceStart = (scenarioStart: number): number => Math.floor(scena
 export const writePlace = ([lon, lat]: Place): string => position(lat, lon);
 
 export function textsOf(start: number): Texts {
-  const { origin, destination, marginM, criteria, current, propulsion } = practiceDraft(start);
+  const { marginM, criteria, current, propulsion } = practiceDraft(start);
   return {
-    start: writePlace(origin), destination: writePlace(destination),
     gust: `${criteria.maxGustKn}`, wave: `${criteria.maxWaveM}`, period: `${criteria.minPeriodS}`,
     "wind-min": `${criteria.preferredWindMinKn}`, "wind-max": `${criteria.preferredWindMaxKn}`, "angle-min": `${criteria.preferredAngleMinDeg}`, "angle-max": `${criteria.preferredAngleMaxDeg}`,
     margin: `${marginM}`, current: current ? `${current.speedKn}` : "", toward: `${current?.towardDeg ?? 0}`, motor: propulsion.kind === "motor-fallback" ? `${propulsion.motorKn}` : "",
@@ -75,18 +76,16 @@ export function readPlace(text: string): Place | null {
 
 export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <= area[2] && lat >= area[1] && lat <= area[3];
 
-export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field; text: string } };
+export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };
 /** The first thing that is wrong, or the draft. Nothing is filled in for what is missing. */
-export function readDraft(start: number, texts: Texts, from: number, until: number): Read {
-  const wrong = (field: Field, text: string): Read => ({ draft: null, problem: { field, text } });
-  const ends = {} as Record<End, Place>;
-  for (const end of ["start", "destination"] as const) {
-    const place = readPlace(texts[end]);
-    if (!place) return wrong(end, `${FIELDS[end]}: write it like ${writePlace(practiceDraft(start).origin)}`);
-    if (!isCovered(place)) return wrong(end, `${FIELDS[end]} is outside the known coastline`);
-    ends[end] = place;
+export function readDraft(start: number, points: readonly Place[], texts: Texts, from: number, until: number): Read {
+  const wrong = (field: Field | null, text: string): Read => ({ draft: null, problem: { field, text } });
+  const [origin, destination] = [points[0]!, points.at(-1)!];
+  for (const [index, place] of points.entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
+  for (const [index, place] of points.slice(1).entries()) {
+    const [a, b] = [project(points[index]!), project(place)];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < CLOSEST_M) return wrong(null, `Points ${index + 1} and ${index + 2} are less than ${CLOSEST_M} m apart`);
   }
-  if (ends.start.every((value, axis) => value === ends.destination[axis])) return wrong("destination", "Start and destination are the same place");
   const values: Partial<Record<Field, number | null>> = {};
   for (const [field, range] of Object.entries(RANGES) as [Field, Range][]) {
     const text = texts[field].trim().replace(",", ".");
@@ -101,7 +100,7 @@ export function readDraft(start: number, texts: Texts, from: number, until: numb
   return {
     problem: null,
     draft: {
-      ...practiceDraft(start), origin: ends.start, destination: ends.destination, marginM: value("margin"), departures: departuresOf(from, until),
+      ...practiceDraft(start), origin, destination, marginM: value("margin"), departures: departuresOf(from, until),
       criteria: { preferredWindMinKn: value("wind-min"), preferredWindMaxKn: value("wind-max"), preferredAngleMinDeg: value("angle-min"), preferredAngleMaxDeg: value("angle-max"), maxGustKn: value("gust"), maxWaveM: value("wave"), minPeriodS: value("period") },
       current: values.current === null ? null : { speedKn: value("current"), towardDeg: value("toward") },
       propulsion: values.motor === null ? { kind: "sail-only" } : { kind: "motor-fallback", motorKn: value("motor") },
@@ -115,6 +114,7 @@ export function practiceNotes(start: number, when: (time: number) => string): st
     `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
+    "Water and fuel are worked out, and routes compared, only between two points.",
     "Nothing here is reported, and it changes no warning, alarm or plan.",
   ];
 }
@@ -136,4 +136,80 @@ export function rememberDraft(done: () => void) {
     options?.signal?.addEventListener("abort", session.cancel);
     return session.calculate(evidence, rules, draft as Draft);
   });
+}
+
+type Ordered = Awaited<ReturnType<ReturnType<typeof waypointSession>["calculate"]>>;
+type OrderedEntry = { key: string; route: string; state: "working" | "ready" | "failed"; result: Ordered | null };
+/** The one way through three points or more. As time goes on the way stays, and only the times are worked out again. */
+export function rememberOrdered(done: () => void) {
+  const session = waypointSession();
+  let last: OrderedEntry | null = null;
+  return {
+    read(points: readonly Place[], draft: Draft, now: number): OrderedEntry {
+      const route = JSON.stringify([points, draft.marginM]);
+      const key = JSON.stringify([route, draft, now]);
+      if (last?.key === key) return last;
+      const kept = last?.route === route ? last.result : null;
+      const entry: OrderedEntry = { key, route, state: "working", result: kept && { ...kept, comparison: null, reason: "geometry-only" } };
+      last = entry;
+      const end = (more: Partial<OrderedEntry>) => {
+        if (last !== entry) return;
+        Object.assign(entry, more);
+        done();
+      };
+      session.calculate(points, draft.marginM, { now, draft }).catch((error: unknown) => {
+        // A route that ends where it starts has no timing yet. The way itself is still known.
+        if (last !== entry || !(error instanceof RangeError)) throw error;
+        return session.calculate(points, draft.marginM);
+      }).then((result) => end({ state: "ready", result }), () => end({ state: "failed", result: null }));
+      return entry;
+    },
+    pause(): void {
+      if (last?.state !== "working") return;
+      session.cancel();
+      last = null;
+    },
+    forget(): void {
+      session.cancel();
+      last = null;
+    },
+  };
+}
+
+/** Why there is no whole route, by the numbers on the map. Not known is never said to be blocked. */
+export function troubleOfOrdered({ geometry }: Ordered): string | null {
+  if (geometry.route) return null;
+  if (geometry.legs.some((leg) => "coverage" in leg && leg.coverage.issue === "unverified-asset")) return "The coastline could not be checked, so no route is worked out";
+  for (const [state, text] of [["blocked", "is on land or too close to it"], ["unknown", "is too near the edge of the known coastline"]] as const) {
+    const index = geometry.eligibility.indexOf(state);
+    if (index >= 0) return `Point ${index + 1} ${text}`;
+  }
+  const index = geometry.legs.findIndex(({ path }) => path === null);
+  return geometry.legs[index]?.status === "unknown-coverage" ? `The coastline from ${index + 1} to ${index + 2} is not known well enough` : `No way clear of land was found from ${index + 1} to ${index + 2}`;
+}
+
+/**
+ * How long it takes in practice weather, every limit it breaks at any of the times, and the times that gave nothing.
+ * There is no comparison to look these up in, so none of them is left out.
+ */
+export function timesOfOrdered({ comparison, geometry, reason }: Ordered): string[] {
+  if (!comparison) {
+    const [first, last] = [geometry.points[0], geometry.points.at(-1)];
+    const why = reason === "edge-bound" ? ": too many turns" : first && last && first[0] === last[0] && first[1] === last[1] ? ": it ends where it starts" : "";
+    return [`time not worked out${why}`];
+  }
+  const { samples, criteria } = comparison;
+  const done = samples.filter(({ estimate }) => estimate);
+  const missing = samples.filter(({ estimate }) => !estimate);
+  const why = [...new Set(missing.map(({ failure }) => writeProblem(failure?.reason ?? "").toLowerCase()))].join(", ");
+  const spans = done.map(({ estimate, departure }) => estimate!.arrival - departure);
+  const [least, most] = [exactly(Math.min(...spans)), exactly(Math.max(...spans))];
+  // A route that stopped on the way broke what it broke before that.
+  const broken = samples.filter((sample) => breaches(sample, criteria).length);
+  const worst = breaches({ steps: broken.flatMap(({ steps }) => steps), limits: [...new Set(broken.flatMap(({ limits }) => limits))] }, criteria);
+  return [
+    ...(done.length ? [least === most ? least : `${least} to ${most}`] : [`time not worked out: ${why}`]),
+    ...(worst.length ? [`${worst.join(", ")}${broken.length < samples.length ? `, at ${broken.length} of ${samples.length} departures` : ""}`] : []),
+    ...(done.length && missing.length ? [`no time for ${missing.length} of ${samples.length} departures: ${why}`] : []),
+  ];
 }

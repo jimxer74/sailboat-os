@@ -26,7 +26,7 @@ test("viewer entry and local assets are bounded and the overview matches its pin
   assert.equal(createHash("sha256").update(land).digest("hex"), "993a13809a6408a04561104fbb5bb84dee2cdf7c4eff7517f038d58a9dfe16b7");
   assert.equal(JSON.parse(land).length, 127);
   const imports = new Set(["maplibre-gl","maplibre-gl/dist/maplibre-gl-worker.mjs?url",
-    "maplibre-gl/dist/maplibre-gl.css","pmtiles","./land.json","./viewer.js","./archive.js","./map.css","./shared.js","./renderer.js","./plan-map.js","./clip.js","./embed.js"]);
+    "maplibre-gl/dist/maplibre-gl.css","pmtiles","./land.json","./viewer.js","./archive.js","./map.css","./shared.js","./renderer.js","./plan-map.js","./clip.js","./embed.js","../hold.js"]);
   assert.equal(coveragePath, "/map-source/v1/coverage");
   assert.equal(bytesPath, "/map-source/v1/ionian/" + digest);
   for (const file of ["map.html","src/map/viewer.ts","src/map/main.ts","src/map/archive.ts","src/map/map.css","src/map/shared.ts","src/map/renderer.ts","src/map/plan-map.ts","src/map/clip.ts","src/map/embed.ts"]) {

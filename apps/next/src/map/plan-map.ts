@@ -4,6 +4,7 @@
  */
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Marker, type GeoJSONSource } from "maplibre-gl";
+import { HOLD_MOVE_PX } from "../hold.js";
 import { clip } from "./clip.js";
 import type { Bounds, Hooks, Mark, PlanMap, Place } from "./embed.js";
 import land from "./land.json";
@@ -15,7 +16,7 @@ const ROUGH_ZOOM = 9;
 /** From here the detailed coastline is large enough to see. */
 const FAR_ZOOM = 7;
 
-export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, failed }: Hooks): PlanMap {
+export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, viewed, failed }: Hooks): PlanMap {
   const probe = document.createElement("span");
   probe.hidden = true;
   host.after(probe);
@@ -27,14 +28,17 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
   const [west, south, east, north] = area;
   const box = [[west, south], [east, south], [east, north], [west, north], [west, south]];
   const shape = (coordinates: number[][][][]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiPolygon" as const, coordinates } });
+  const line = (places: readonly Place[] | null) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: (places ?? []).map(([x, y]) => [x, y]) } });
   const map = createMap({
-    container: host, bounds: [west, south, east, north], fitBoundsOptions: { padding: 24 }, minZoom: 1.5, maxZoom: 15, renderWorldCopies: true, doubleClickZoom: false,
+    container: host, bounds: [west, south, east, north], fitBoundsOptions: { padding: 24 }, minZoom: 1.5, maxZoom: 15, renderWorldCopies: true, doubleClickZoom: false, clickTolerance: HOLD_MOVE_PX,
     style: {
       version: 8,
       sources: {
         world: { type: "geojson", data: shape(land as number[][][][]), maxzoom: 5 },
         known: { type: "geojson", data: shape([]) },
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
+        route: { type: "geojson", data: line(null) },
+        other: { type: "geojson", data: line(null) },
       },
       layers: [
         { id: "beyond", type: "background" },
@@ -42,6 +46,9 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
         { id: "known", type: "fill", source: "known", minzoom: FAR_ZOOM },
         { id: "coast", type: "fill", source: "coast", minzoom: FAR_ZOOM },
         { id: "edge", type: "line", source: "known", minzoom: FAR_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
+        { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
+        { id: "casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 6 } },
+        { id: "route", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 3 } },
       ],
     },
   }, "nautical");
@@ -75,6 +82,9 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
     map.setPaintProperty("coast", "fill-color", grey("land"));
     map.setPaintProperty("coast", "fill-outline-color", grey("soft"));
     map.setPaintProperty("edge", "line-color", grey("soft"));
+    map.setPaintProperty("other", "line-color", grey("soft"));
+    map.setPaintProperty("casing", "line-color", grey("sea"));
+    map.setPaintProperty("route", "line-color", grey("ink"));
   };
   const dark = matchMedia("(prefers-color-scheme: dark)");
   dark.addEventListener("change", paint);
@@ -96,11 +106,9 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
   map.on("resize", look);
   map.on("error", fail);
   map.on("webglcontextlost", fail);
-  // MapLibre gives a click only when the finger or mouse has not moved, so dragging and pinching never choose a place.
-  map.on("click", ({ lngLat }) => {
-    const { lng, lat } = lngLat.wrap();
-    picked([lng, lat]);
-  });
+  map.on("movestart", moved);
+  // Only when the finger or the mouse has not moved, so not after dragging or pinching.
+  map.on("click", tapped);
 
   const markers = new Map<string, Marker>();
   return {
@@ -113,8 +121,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
         look();
       });
     },
-    set(marks: Mark[], choosing) {
-      canvas.style.cursor = choosing ? "crosshair" : "";
+    set(marks: Mark[]) {
       for (const [id, marker] of markers) if (!marks.some((mark) => mark.id === id)) {
         marker.remove();
         markers.delete(id);
@@ -127,6 +134,17 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { picked, viewed, 
           markers.set(id, new Marker({ element }).setLngLat([...place]).addTo(map));
         }
       }
+    },
+    setRoute(route, other) {
+      void loaded.then(() => {
+        if (gone) return;
+        map.getSource<GeoJSONSource>("route")!.setData(line(route));
+        map.getSource<GeoJSONSource>("other")!.setData(line(other));
+      });
+    },
+    placeAt(x, y) {
+      const { lng, lat } = map.unproject([x, y]).wrap();
+      return [lng, lat];
     },
     fit(places: readonly Place[]) {
       const range = (axis: 0 | 1) => [Math.min(...places.map((place) => place[axis])), Math.max(...places.map((place) => place[axis]))] as const;

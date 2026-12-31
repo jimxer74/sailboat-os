@@ -372,17 +372,37 @@ ul { padding-left: 1.2rem; }
 #explore-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 #explore-map .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
 #explore-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
-#explore-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; text-align: right; }
-@media (max-height: 34rem) { [data-full="true"] #explore-tools { grid-auto-flow: column; } }
+#explore-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; text-align: right; pointer-events: none; }
+@media (max-height: 34rem) { [data-full="true"] :is(#explore-tools, #explore-edit) { grid-auto-flow: column; } }
 /* Without the moving map there is the coastline itself, to tap on. */
 #explore-frame[data-still="true"] { height: auto; max-width: 30rem; margin-inline: auto; }
-#explore-frame[data-still="true"] #explore-map { position: static; cursor: crosshair; touch-action: manipulation; }
+#explore-frame[data-still="true"] #explore-map { position: static; touch-action: pan-y; }
 #explore-frame[data-still="true"] #explore-credit { position: static; max-width: none; }
 #explore-map .scene { display: block; width: 100%; }
-.map-end { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--sea); pointer-events: none; }
-.map-end[data-chosen="true"] { background: var(--ink); }
-.map-end span { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 0 0.25rem; background: var(--raised); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
-.map-end[data-end="destination"] span { top: calc(100% + 3px); bottom: auto; }
+/* A numbered point. The part that can be pressed is larger than what is seen. */
+.map-end { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
+.map-end span { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 50%; background: var(--raised); font-size: 0.8125rem; font-weight: 650; line-height: 1; }
+.map-end[data-chosen="true"] span { background: var(--ink); color: var(--paper); }
+.map-end[data-state="blocked"] span, .map-end[data-state="unknown"] span { border-style: dashed; }
+#explore-map { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#explore-edit { position: absolute; top: 0.4rem; left: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
+#explore-ring { position: absolute; z-index: 1; width: 64px; height: 64px; transform: translate(-50%, -50%); pointer-events: none; }
+/* Wide enough to be seen round a finger. */
+#explore-ring[data-touch="true"] { width: 104px; height: 104px; }
+#explore-ring circle { fill: none; stroke: var(--raised); stroke-width: 5; }
+#explore-ring circle + circle { stroke: var(--ink); stroke-width: 3; stroke-dasharray: 100; stroke-dashoffset: 100; transform: rotate(-90deg); transform-origin: center; animation: hold var(--hold, 950ms) linear forwards; }
+@keyframes hold { to { stroke-dashoffset: 0; } }
+/* Where the button and the Enter key put a point. */
+#explore-centre { position: absolute; z-index: 1; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); pointer-events: none; visibility: hidden; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
+#explore-frame:has(#explore-add:hover, #explore-add:focus-visible, .maplibregl-canvas:focus-visible) #explore-centre { visibility: visible; }
+#explore-state { min-height: 1.5rem; margin: 0 0 0.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* On the map, so that the map keeps its size when a point is opened. */
+/* Room for two lines, so that the full map seldom changes its size under a finger. More is never cut off. */
+[data-full="true"] #explore-state { flex: none; min-height: 3rem; margin: 0; }
+@media (max-width: 23rem) { [data-full="true"] #explore-state { min-height: 4.5rem; } }
+@media (min-width: 40rem) { [data-full="true"] #explore-state { min-height: 1.5rem; } }
+#explore-point { position: absolute; bottom: 2.6rem; left: 0.4rem; z-index: 1; display: grid; grid-template-columns: 1rem minmax(0, 13rem) 44px; gap: 0.4rem; align-items: center; max-width: calc(100% - 4.5rem); padding-left: 0.6rem; border: 1px solid var(--line); background: var(--raised); }
+#explore-more .try-time { margin-top: 0.4rem; }
 .map-yacht { width: 44px; height: 44px; pointer-events: none; }
 .map-yacht svg { display: block; width: 100%; height: 100%; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
@@ -391,8 +411,7 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: flex; flex-direction: column; padding-bottom: 0.4rem; border: 0; }
 [data-full="true"] #explore-frame { flex: 1; height: auto; min-height: 0; margin-bottom: 0.4rem; }
 [data-full="true"] #explore-info { flex: none; max-height: 40%; overflow-y: auto; }
-[data-full="true"] #explore-form { width: 100%; max-width: 60rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
-[data-full="true"] #explore-form > :not(.try-place), [data-full="true"] #explore-mode { display: none; }
+[data-full="true"] #explore-form, [data-full="true"] #explore-mode { display: none; }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }
 .end-mark .metric[data-side="start"] { text-anchor: start; }
@@ -400,14 +419,11 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #explore-mode { max-width: 30rem; margin: 0 auto -0.3rem; }
 .acts[hidden] { display: none; }
 #explore-form { display: grid; gap: 0.4rem; max-width: 30rem; margin: 0 auto; }
-.try-place { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 0.4rem; }
-.try-place button { padding: 0 0.4rem; font-size: 0.875rem; }
-.try-place button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
 .try-time { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: center; }
 .try-time > span:first-child { font-size: 0.875rem; color: var(--soft); }
 .try-time output { font-weight: 600; font-variant-numeric: tabular-nums; }
 .try-time .nudge { margin: 0; }
-@media (max-width: 359px) { .try-place { grid-template-columns: minmax(0, 1fr); } .try-time { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } }
+@media (max-width: 359px) { .try-time { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } }
 #explore-title { flex: none; }
 #explore-weather { flex: 1; padding: 0 0.6rem; text-align: right; }
 #explore-summary { font-size: 0.875rem; font-weight: 400; }
