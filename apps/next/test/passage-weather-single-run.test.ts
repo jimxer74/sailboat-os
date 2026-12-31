@@ -44,6 +44,9 @@ test("single run UTC identity, cadence and preceding gust bounds stay diagnostic
   const rows = result.cells[0]!.samples;
   assert.deepEqual(rows.map(r => r.spacing),["hourly","interpolated","interpolated","three-hourly"]);
   assert.deepEqual(rows[0]!.precedingGust,{ from:demand.first-hour,until:demand.first,maxKn:15 });
+  assert.deepEqual(rows.slice(1).map(r => r.reportedGustKn),[14,15,16]);
+  assert.ok(rows.slice(1).every(r => r.precedingGust === null));
+  assert.equal(result.gustGap,true);
   assert.equal(rows[1]!.fromDeg,0);
   assert.equal(rows[0]!.speedKn,10);
   for (const reason of ["synthetic-only","waves-missing","currents-missing","gust-unqualified",

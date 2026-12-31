@@ -82,12 +82,15 @@ function readCell(input:unknown, index:number, demand:RunDemand, reasons:Set<str
     const speedKn = value(0,200), fromDeg = value(1,360), gustKn = value(2,250);
     if (at < demand.first || at > demand.last) continue;
     if (speedKn === null || fromDeg === null) reasons.add("wind-gap");
-    if (gustKn === null || lead === 0) reasons.add("gust-gap");
+    // Keep the reported number for diagnostics. Beyond the hourly source
+    // cadence the maximum's actual support cannot be established.
+    const hourlyGust = gustKn !== null && lead > 0 && lead <= 78;
+    if (!hourlyGust) reasons.add("gust-gap");
     if (lead > 78) reasons.add("three-hour-source");
     // Cadence inferred from the model documentation, not per-value provenance.
     const spacing = lead <= 78 ? "hourly" as const : lead % 3 ? "interpolated" as const : "three-hourly" as const;
-    samples.push({ at,spacing,speedKn,fromDeg,
-      precedingGust:gustKn === null || lead === 0 ? null : { from:at-hour,until:at,maxKn:gustKn } });
+    samples.push({ at,spacing,speedKn,fromDeg,reportedGustKn:gustKn,
+      precedingGust:hourlyGust ? { from:at-hour,until:at,maxKn:gustKn } : null });
   }
   if (samples.length !== 1+(demand.last-demand.first)/hour) {
     reasons.add("temporal-gap");
