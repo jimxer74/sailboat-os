@@ -117,6 +117,20 @@ test("coverage ending mid-passage gives unknown arrival and never invents reserv
   }
 });
 
+test("received entered weather cannot time ordered waypoints, geometry remains available", async () => {
+  const session = timingSession();
+  assert.equal((await session.calculate(input)).search.vintage!.revision,"north");
+  const { origin,destination } = input.draft;
+  const view = await session.calculate({ ...input,points:[origin,destination,origin] });
+  assert.equal(view.ordered!.reason,"geometry-only");
+  assert.ok(view.ordered!.geometry.route);
+  assert.equal(view.issue,"timing-unsupported");
+  assert.equal(view.search.status,"unsupported");
+  assert.equal(view.search.unavailable,"unsupported-ordered");
+  assert.equal(view.evaluated,null);
+  assert.deepEqual(view.candidates,[]);
+});
+
 test("practice uses continuous ordered timing, cancels obsolete edits and keeps unsupported geometry", async () => {
   const session = timingSession();
   const draft = practiceDraft(now);

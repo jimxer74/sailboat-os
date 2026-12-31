@@ -19,18 +19,20 @@ export type TimingInput = {
 
 // Departure coverage is a union over potential first edges, never an assertion
 // that all paths or the rest of a passage have complete encounter data.
-function field({ evidence,draft,points }: TimingInput): Forecast | null {
+function field({ evidence,draft,points }: TimingInput): Forecast | null | "unsupported-ordered" {
   if (draft.basis.kind === "synthetic-practice") {
     const { start,until } = practiceCoverage(draft.basis.start);
     return { revision:"practice-1-"+start,issuedAt:start,receivedAt:start,expiresAt:until,
       intervals:[{ from:start,until }] };
   }
   const plan = evidence.geographicStudy;
-  if (points || !plan || plan.enteredAt > evidence.now) return null;
+  if (points) return "unsupported-ordered";
+  if (!plan || plan.enteredAt > evidence.now) return null;
   const g = plan.geography;
   const same = (a:Position,b:Position) => a[0] === b[0] && a[1] === b[1];
   if (!same(g.origin,draft.origin) || !same(g.destination,draft.destination) || g.marginM !== draft.marginM)
     return null;
+  // Match projectStudy. Scenario forecasts are ordered by issue, not receipt.
   const latest = plan.forecasts.filter(f => f.receivedAt <= evidence.now).at(-1);
   if (!latest || latest.routeRevision !== g.revision) return null;
   const first = new Set(candidates(g).filter(e => same(e.from,g.origin)).map(e => e.id));
@@ -55,7 +57,8 @@ function project(search:ReturnType<typeof schedule>, study:StudyProjection|null,
   const candidates = study ? study.samples.map(s => candidate(s,s.id,deadline)) :
     comparison ? comparison.samples.map(s => candidate(s,JSON.stringify([comparison.routeRevision,
       comparison.model.revision,comparison.criteria.revision,s.pathId,s.departure]),deadline)) : [];
-  const issue = ordered?.reason ?? (study && !study.samples.length ? "no-eligible-path" : null);
+  const issue = search.status === "unsupported" ? "timing-unsupported" :
+    ordered?.reason ?? (study && !study.samples.length ? "no-eligible-path" : null);
   return { search,study,ordered,issue,candidates,evaluated:candidates.length ? search.searched : null,
     pathSearchTruncated:study ? !!study.search.truncated.length :
       !!ordered?.geometry.legs.some(l => "truncated" in l && l.truncated.length > 0),

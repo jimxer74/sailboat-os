@@ -54,7 +54,7 @@ function grid(ranges: Interval[]) {
 }
 
 /** Expiry gates the assessment, validity gates encounters. No wall clock. */
-export function schedule(now:number, forecast:Forecast|null, input:Constraints = flexible) {
+export function schedule(now:number, forecast:Forecast|null|"unsupported-ordered", input:Constraints = flexible) {
   if (!instant(now) || now > maxTime) throw RangeError("Invalid assessment clock");
   const { earliestDeparture:earliest,latestDeparture:latest,latestArrival:deadline } = input;
   for (const t of [earliest,latest,deadline])
@@ -69,21 +69,23 @@ export function schedule(now:number, forecast:Forecast|null, input:Constraints =
   const expired = from > last;
   const base = { now,constraints:{ ...input },from,last:latest === null && deadline === null ? null : last,
     earliestPast:earliest !== null && earliest < now,gridMinutes:60,sampleLimit };
-  if (forecast && (![forecast.issuedAt,forecast.receivedAt,forecast.expiresAt].every(instant) ||
+  const unsupported = forecast === "unsupported-ordered";
+  if (forecast && !unsupported && (![forecast.issuedAt,forecast.receivedAt,forecast.expiresAt].every(instant) ||
       forecast.issuedAt > forecast.receivedAt || forecast.receivedAt >= forecast.expiresAt))
     throw RangeError("Invalid forecast vintage");
-  const received = forecast && forecast.receivedAt <= now ? forecast : null;
+  const received = forecast && !unsupported && forecast.receivedAt <= now ? forecast : null;
   const valid = received ? coverage(received.intervals) : [];
   const vintage = received && { revision:received.revision,issuedAt:received.issuedAt,
     receivedAt:received.receivedAt,expiresAt:received.expiresAt,valid };
-  const unavailable = !received ? "missing" : now >= received.expiresAt ? "expired" :
+  const unavailable = unsupported ? "unsupported-ordered" : !received ? "missing" : now >= received.expiresAt ? "expired" :
     !valid.length ? "no-intervals" : null;
   const ranges = unavailable ? [] : valid.map(r => ({
     from:Math.max(from,r.from),until:Math.min(last+minute,r.until),
   })).filter(r => r.from < r.until);
   const samples = grid(ranges);
   const { departures } = samples;
-  const status = expired ? "no-eligible-times" as const : unavailable ? "no-data" as const :
+  const status = expired ? "no-eligible-times" as const : unsupported ? "unsupported" as const :
+    unavailable ? "no-data" as const :
     !departures.length ? "outside-coverage" as const : "sampled" as const;
   const gaps: Interval[] = [];
   let cursor = from;
