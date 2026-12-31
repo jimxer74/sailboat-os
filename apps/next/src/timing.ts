@@ -10,7 +10,7 @@ import { clock, day, exactly, readLocal } from "./format.js";
 import { waypointSession, type Draft } from "./passage-draft/index.js";
 import { timingSession, type Constraints, type TimingView } from "./passage-timing/index.js";
 import type { ResourceRules } from "./resources.js";
-import { breaches, writeProblem, type Routes } from "./routes.js";
+import { breaches, choiceOf, lookAtRoute, writeProblem, type Routes } from "./routes.js";
 import { openWays, readLand, studyRoutesOf, type StudyRoutes } from "./study.js";
 
 export const TIMES = { earliest: "Earliest departure", latest: "Latest departure", arrival: "Latest arrival" } as const;
@@ -142,13 +142,32 @@ export function rememberTiming(done: () => void) {
 export const criteriaOf = ({ study, ordered }: TimingView): Routes["criteria"] | null => study?.criteria ?? ordered?.comparison?.criteria ?? null;
 type Candidate = TimingView["candidates"][number];
 /** Outside is outside what the crew asked for, their limits or their arrival. Wind that they only like less is not. It says nothing about safety. */
-export type DepartureMark = { id: string; departure: number; arrival: number | null; kind: "within" | "outside" | "unknown"; candidate: Candidate };
-export function marksOf(view: TimingView, pathId: string): DepartureMark[] {
+export type DepartureMark = { id: string; departure: number; arrival: number | null; kind: "within" | "outside" | "unknown"; candidate: Candidate; judged: Verdict };
+/** As in Compare, with the tanks. The kind above is only about the weather and the arrival. */
+export type Verdict = { level: "good" | "catch" | "none" | "unknown"; notes: readonly string[] };
+const NOT_JUDGED: Verdict = { level: "unknown", notes: [] };
+/** Every way at every departure. */
+export function marksOf(view: TimingView, routes: StudyRoutes | null = null): DepartureMark[] {
   const criteria = criteriaOf(view);
-  return view.candidates.filter((each) => each.pathId === pathId).map((candidate) => {
+  return view.candidates.map((candidate) => {
     const { id, departure, arrival, sample, unknown, deadlineState } = candidate;
-    return { id, departure, arrival, candidate, kind: (criteria && breaches(sample, criteria).length) || deadlineState === "missed" ? "outside" : arrival === null || unknown.length ? "unknown" : "within" };
+    const sampled = routes?.samples.find((each) => each.id === id);
+    const hour = routes && sampled ? lookAtRoute(routes, choiceOf(routes, sampled), String).hour : null;
+    const judged = hour ? { level: hour.level, notes: [...hour.catches.flatMap(({ detail }) => detail ?? []), ...hour.missing] } : NOT_JUDGED;
+    return { id, departure, arrival, candidate, judged, kind: (criteria && breaches(sample, criteria).length) || deadlineState === "missed" ? "outside" : arrival === null || unknown.length ? "unknown" : "within" };
   });
+}
+
+const ORDER = ["within", "unknown", "outside"] as const;
+/** One for each departure: the one that is chosen, or else the way that keeps to the limits and arrives first. */
+export function onePerDeparture(marks: readonly DepartureMark[], chosenId: string | null): DepartureMark[] {
+  const rank = (mark: DepartureMark) => (mark.id === chosenId ? -1 : ORDER.indexOf(mark.kind));
+  const best = new Map<number, DepartureMark>();
+  for (const mark of marks) {
+    const other = best.get(mark.departure);
+    if (!other || rank(mark) < rank(other) || (rank(mark) === rank(other) && (mark.arrival ?? Infinity) < (other.arrival ?? Infinity))) best.set(mark.departure, mark);
+  }
+  return [...best.values()].sort((a, b) => a.departure - b.departure);
 }
 
 /** One departure in a line: when, how long, how it stands to the latest arrival, and the limits it breaks. */
@@ -168,8 +187,11 @@ export function writeMark({ departure, arrival, candidate }: DepartureMark, crit
 export function writeSearch(view: TimingView, marks: DepartureMark[]): string {
   const { search } = view;
   const total = marks.length + search.omitted;
+  const inside = marks.filter(({ kind }) => kind === "within");
   return [
     marks.length === 1 ? "1 departure worked out" : search.truncated ? `${marks.length} of ${total} hourly departures worked out` : `${marks.length} departures worked out, an hour apart at most`,
+    `${inside.length} within your ${inside.every(({ judged }) => judged.level !== "unknown") ? "" : "weather "}limits`,
+    ...(marks.some(({ kind }) => kind === "unknown") ? [`${marks.filter(({ kind }) => kind === "unknown").length} not wholly known`] : []),
     ...(search.constraints.latestArrival === null ? [] : [`${marks.filter(({ candidate }) => candidate.deadlineState === "met").length} arrive in time`]),
     ...(view.pathSearchTruncated ? ["not every way was looked at"] : []),
   ].join(" · ");

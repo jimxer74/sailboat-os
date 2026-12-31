@@ -88,7 +88,7 @@ export function breaches({ steps, limits }: Pick<Sample, "steps" | "limits">, cr
   ];
 }
 
-function traceOfRoute({ departure, steps }: Sample): Trace | null {
+export function traceOfRoute({ departure, steps }: Pick<Sample, "departure" | "steps">): Trace | null {
   if (!steps.length) return null;
   const stepOf = (from: number) => steps.find((step) => step.from === from)!;
   return {
