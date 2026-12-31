@@ -6,15 +6,16 @@
  */
 import { position } from "./format.js";
 import { area, draftSession, practiceCoverage, practiceDraft, type Draft } from "./passage-draft/index.js";
-import { rememberStudy } from "./study.js";
+import { project, rememberStudy } from "./study.js";
 
 const [MINUTE, HOUR] = [60_000, 3_600_000];
-export type End = "start" | "destination";
-type Place = Draft["origin"];
+export type Place = Draft["origin"];
+/** A route is drawn with at most this many points. */
+export const MAX_POINTS = 8;
+const CLOSEST_M = 100;
 
 /** Kept as they were typed, so a half written figure is never changed under the finger. */
 export const FIELDS = {
-  start: "Start", destination: "Destination",
   gust: "Gusts at most", wave: "Waves at most", period: "Waves apart at least",
   "wind-min": "Wind liked from", "wind-max": "Wind liked to", "angle-min": "Wind angle liked from", "angle-max": "Wind angle liked to",
   margin: "Distance from land", current: "Current", toward: "Current towards", motor: "Motor speed",
@@ -32,9 +33,8 @@ export const practiceStart = (scenarioStart: number): number => Math.floor(scena
 export const writePlace = ([lon, lat]: Place): string => position(lat, lon);
 
 export function textsOf(start: number): Texts {
-  const { origin, destination, marginM, criteria, current, propulsion } = practiceDraft(start);
+  const { marginM, criteria, current, propulsion } = practiceDraft(start);
   return {
-    start: writePlace(origin), destination: writePlace(destination),
     gust: `${criteria.maxGustKn}`, wave: `${criteria.maxWaveM}`, period: `${criteria.minPeriodS}`,
     "wind-min": `${criteria.preferredWindMinKn}`, "wind-max": `${criteria.preferredWindMaxKn}`, "angle-min": `${criteria.preferredAngleMinDeg}`, "angle-max": `${criteria.preferredAngleMaxDeg}`,
     margin: `${marginM}`, current: current ? `${current.speedKn}` : "", toward: `${current?.towardDeg ?? 0}`, motor: propulsion.kind === "motor-fallback" ? `${propulsion.motorKn}` : "",
@@ -75,18 +75,13 @@ export function readPlace(text: string): Place | null {
 
 export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <= area[2] && lat >= area[1] && lat <= area[3];
 
-export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field; text: string } };
+export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };
 /** The first thing that is wrong, or the draft. Nothing is filled in for what is missing. */
-export function readDraft(start: number, texts: Texts, from: number, until: number): Read {
-  const wrong = (field: Field, text: string): Read => ({ draft: null, problem: { field, text } });
-  const ends = {} as Record<End, Place>;
-  for (const end of ["start", "destination"] as const) {
-    const place = readPlace(texts[end]);
-    if (!place) return wrong(end, `${FIELDS[end]}: write it like ${writePlace(practiceDraft(start).origin)}`);
-    if (!isCovered(place)) return wrong(end, `${FIELDS[end]} is outside the known coastline`);
-    ends[end] = place;
-  }
-  if (ends.start.every((value, axis) => value === ends.destination[axis])) return wrong("destination", "Start and destination are the same place");
+export function readDraft(start: number, [origin, destination]: readonly [Place, Place], texts: Texts, from: number, until: number): Read {
+  const wrong = (field: Field | null, text: string): Read => ({ draft: null, problem: { field, text } });
+  for (const [index, place] of [origin, destination].entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
+  const [a, b] = [project(origin), project(destination)];
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < CLOSEST_M) return wrong(null, `Points 1 and 2 are less than ${CLOSEST_M} m apart`);
   const values: Partial<Record<Field, number | null>> = {};
   for (const [field, range] of Object.entries(RANGES) as [Field, Range][]) {
     const text = texts[field].trim().replace(",", ".");
@@ -101,7 +96,7 @@ export function readDraft(start: number, texts: Texts, from: number, until: numb
   return {
     problem: null,
     draft: {
-      ...practiceDraft(start), origin: ends.start, destination: ends.destination, marginM: value("margin"), departures: departuresOf(from, until),
+      ...practiceDraft(start), origin, destination, marginM: value("margin"), departures: departuresOf(from, until),
       criteria: { preferredWindMinKn: value("wind-min"), preferredWindMaxKn: value("wind-max"), preferredAngleMinDeg: value("angle-min"), preferredAngleMaxDeg: value("angle-max"), maxGustKn: value("gust"), maxWaveM: value("wave"), minPeriodS: value("period") },
       current: values.current === null ? null : { speedKn: value("current"), towardDeg: value("toward") },
       propulsion: values.motor === null ? { kind: "sail-only" } : { kind: "motor-fallback", motorKn: value("motor") },

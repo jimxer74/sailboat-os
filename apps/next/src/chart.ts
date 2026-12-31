@@ -36,7 +36,7 @@ function drawLand(land: ChartRoute["land"], at: (place: Place) => [number, numbe
 export type AreaChart = {
   element: SVGElement;
   /** A place that is not known is not drawn. */
-  set: (ends: { name: string; place: Place | null; chosen: boolean }[]) => void;
+  set: (ends: { name: string; place: Place | null; chosen: boolean }[], route?: readonly Place[] | null, other?: readonly Place[] | null) => void;
   /** The place at a part of the width and of the height, from the top left. */
   placeOf: (across: number, down: number) => Place;
 };
@@ -66,8 +66,9 @@ export function drawArea(doc: Document, land: ChartRoute["land"], known: readonl
   const marks = add(svg, "g", {});
   return {
     element: svg,
-    set: (ends) => {
+    set: (ends, route = null, other = null) => {
       marks.replaceChildren();
+      for (const [places, name] of [[other, "route other-route"], [route, "route"]] as const) if (places) add(marks, "path", { class: name, d: `M${places.map((place) => at(place).map((value) => value.toFixed(1)).join(" ")).join("L")}` });
       ends.forEach(({ name, place, chosen }, index) => {
         if (!place) return;
         const [left, top] = at(place);

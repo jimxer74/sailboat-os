@@ -7,7 +7,7 @@
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
 import { compass } from "./format.js";
-import { loadCoast, project, type Bounds } from "./passage-geography/coast.js";
+import { loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
 export { area, geographic, project } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
 import type { ResourceRules } from "./resources.js";
@@ -106,6 +106,16 @@ export function rememberStudy(done: () => void, work: (...given: [...Parameters<
       last = null;
     },
   };
+}
+
+/** The ways that keep clear of the land, shortest first, whatever the weather. */
+export function openWays({ study }: StudyRoutes): { id: string; places: readonly Position[]; nm: number }[] {
+  const ways = new Map(study.samples.filter(({ path }) => path.every(({ eligibility }) => eligibility === "allowed")).map(({ pathId, path }) => {
+    const places = placesOf(path);
+    const metres = places.slice(1).reduce((sum, [x, y], index) => sum + Math.hypot(x - places[index]![0], y - places[index]![1]), 0);
+    return [pathId, { id: pathId, places: [path[0]!.from, ...path.map(({ to }) => to)], nm: metres / NM }] as const;
+  }));
+  return [...ways.values()].sort((a, b) => a.nm - b.nm);
 }
 
 /** Null when the route has no arrival now, and the chart is then taken away. */
