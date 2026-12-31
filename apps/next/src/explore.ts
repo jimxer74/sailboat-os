@@ -188,15 +188,28 @@ export function troubleOfOrdered({ geometry }: Ordered): string | null {
   return geometry.legs[index]?.status === "unknown-coverage" ? `The coastline from ${index + 1} to ${index + 2} is not known well enough` : `No way clear of land was found from ${index + 1} to ${index + 2}`;
 }
 
-/** How long it takes in practice weather, and the limits it breaks. Without a time it says so. */
-export function timesOfOrdered({ comparison }: Ordered): string[] {
-  if (!comparison) return ["time not worked out"];
-  const done = comparison.samples.filter(({ estimate }) => estimate);
-  const first = comparison.samples[0]?.failure;
-  if (!done.length) return [`time not worked out: ${writeProblem(first?.reason ?? "").toLowerCase()}`];
+/**
+ * How long it takes in practice weather, every limit it breaks at any of the times, and the times that gave nothing.
+ * There is no comparison to look these up in, so none of them is left out.
+ */
+export function timesOfOrdered({ comparison, geometry, reason }: Ordered): string[] {
+  if (!comparison) {
+    const [first, last] = [geometry.points[0], geometry.points.at(-1)];
+    const why = reason === "edge-bound" ? ": too many turns" : first && last && first[0] === last[0] && first[1] === last[1] ? ": it ends where it starts" : "";
+    return [`time not worked out${why}`];
+  }
+  const { samples, criteria } = comparison;
+  const done = samples.filter(({ estimate }) => estimate);
+  const missing = samples.filter(({ estimate }) => !estimate);
+  const why = [...new Set(missing.map(({ failure }) => writeProblem(failure?.reason ?? "").toLowerCase()))].join(", ");
   const spans = done.map(({ estimate, departure }) => estimate!.arrival - departure);
   const [least, most] = [exactly(Math.min(...spans)), exactly(Math.max(...spans))];
-  const over = done.map((sample) => breaches(sample, comparison.criteria)).filter((broken) => broken.length);
-  return [least === most ? least : `${least} to ${most}`,
-    ...(over.length === 0 ? [] : over.length === done.length ? over[0]! : [`past your limits at ${over.length} of ${done.length} times`])];
+  // A route that stopped on the way broke what it broke before that.
+  const broken = samples.filter((sample) => breaches(sample, criteria).length);
+  const worst = breaches({ steps: broken.flatMap(({ steps }) => steps), limits: [...new Set(broken.flatMap(({ limits }) => limits))] }, criteria);
+  return [
+    ...(done.length ? [least === most ? least : `${least} to ${most}`] : [`time not worked out: ${why}`]),
+    ...(worst.length ? [`${worst.join(", ")}${broken.length < samples.length ? `, at ${broken.length} of ${samples.length} departures` : ""}`] : []),
+    ...(done.length && missing.length ? [`no time for ${missing.length} of ${samples.length} departures: ${why}`] : []),
+  ];
 }

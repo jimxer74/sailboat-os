@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { departuresOf, readDraft, readPlace, textsOf, timesFor, writePlace } from "../src/explore.js";
+import { departuresOf, readDraft, readPlace, textsOf, timesFor, writePlace, timesOfOrdered } from "../src/explore.js";
 import type { Command, Report } from "../src/link.js";
 import { draftSession, waypointSession, practiceDraft } from "../src/passage-draft/index.js";
 import { exactly } from "../src/format.js";
@@ -220,17 +220,42 @@ test("where a longer route fails it is said by number, and no part of it is draw
   assert.equal(app.line(), null);
 });
 
+test("every limit that a longer route breaks at any time is said, with the worst figure", async () => {
+  const now = START;
+  const draft = { ...practiceDraft(now), departures: [2, 4, 6].map((hours) => now + hours * HOUR) };
+  const found = await waypointSession().calculate([[20.03, 39.23], [20.06, 39.23], [20.09, 39.23]], 150, { now, draft });
+  const change = (...changes: { gustKn?: number; waveM?: number; limits: string[]; stop?: boolean }[]) => ({ ...found, comparison: { ...found.comparison!, samples: found.comparison!.samples.map((sample, index) => {
+    const { stop, ...values } = changes[index]!;
+    return { ...sample, limits: values.limits, steps: sample.steps.map((step) => ({ ...step, ...values })), ...(stop ? { estimate: null, failure: { ...sample.failure, reason: "forecast-gap" } } : {}) };
+  }) } }) as unknown as typeof found;
+  const [gust, wave] = ["Gust above limit", "Wave height above limit"];
+  const said = (...changes: Parameters<typeof change>) => timesOfOrdered(change(...changes)).slice(1);
+  assert.deepEqual(said({ limits: [] }, { limits: [] }, { limits: [] }), []);
+  assert.deepEqual(said({ gustKn: 23, limits: [gust] }, { gustKn: 31, limits: [gust] }, { waveM: 2.7, limits: [wave] }), ["Gusts 31 kn, limit 20, Waves 2.7 m, limit 2"], "not only those of the first departure");
+  assert.deepEqual(said({ limits: [] }, { limits: [] }, { waveM: 2.7, limits: [wave] }), ["Waves 2.7 m, limit 2, at 1 of 3 departures"]);
+  assert.deepEqual(said({ limits: [] }, { limits: [] }, { gustKn: 31, limits: [gust], stop: true }), ["Gusts 31 kn, limit 20, at 1 of 3 departures", "no time for 1 of 3 departures: no forecast"], "also from a route that stopped on the way");
+  assert.deepEqual(timesOfOrdered(change(...[1, 2, 3].map(() => ({ gustKn: 31, limits: [gust], stop: true })))), ["time not worked out: no forecast", "Gusts 31 kn, limit 20"]);
+});
+
+test("departures that give no time are counted beside the times of the others", async () => {
+  const app = open("settled-anchorage");
+  await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
+  for (let n = 0; n < 38; n += 1) app.press("explore-until-more");
+  await app.settle();
+  assert.match(app.text("explore-state"), /^2\.8 NM · \d.+ · no time for \d of \d+ departures: (no forecast|forecast expired)/);
+});
+
 test("limits that a longer route breaks are said, and eight points are the most", async () => {
   const app = open("settled-anchorage");
   await app.draw(WEST, EAST, WEST);
-  assert.match(app.text("explore-state"), /^21\.9 NM · time not worked out$/, "there and back again is a way too");
+  assert.match(app.text("explore-state"), /^21\.9 NM · time not worked out: it ends where it starts$/, "there and back again is a way too");
   assert.ok(app.line());
   app.add(EAST);
   await app.settle();
   assert.match(app.text("explore-state"), /^32\.8 NM · .+ · Gusts 23 kn, limit 20$/);
   for (const place of [WEST, EAST, WEST, EAST]) app.add(place);
   await app.settle();
-  assert.match(app.text("explore-state"), /NM · time not worked out$/);
+  assert.match(app.text("explore-state"), /NM · time not worked out: too many turns$/);
   assert.ok(app.line());
   assert.deepEqual([app.count(), app.get("explore-add").hasAttribute("disabled")], [8, true]);
   app.press("explore-add");
