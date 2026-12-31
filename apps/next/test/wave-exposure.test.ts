@@ -5,6 +5,10 @@ import { projectRoutes } from "../src/passage-planning/projection.js";
 import { choiceOf, lookAtRoute } from "../src/routes.js";
 import { follow, momentAt } from "../src/inspect.js";
 import { startRun, step, evidenceOf } from "../src/run.js";
+import { readFileSync } from "node:fs";
+import { parseHTML } from "linkedom";
+import type { Command } from "../src/link.js";
+import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
 
 const hour = 3600000;
@@ -64,4 +68,51 @@ test("missing stretches, gaps, ambiguous overlaps and incompatible extremes stay
   assert.equal(assess([x!,x!]),null);
   assert.equal(assess([])!.peak,null);
   assert.equal(assess([{ ...x!,waveM:1.5,periodS:4 },y!])!.peak!.stretch.waveM,1.5);
+});
+
+async function open(name: string) {
+  const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
+  let send = (_: Command) => {};
+  mount(document, [supplied(name)], { send() {}, listen: (hear) => (send = hear) }, () => {});
+  const get = (id: string) => document.getElementById(id)!;
+  const fire = (element: Element, type: string) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); element.dispatchEvent(event); };
+  send({ kind: "step" });
+  send({ kind: "step" });
+  fire(get("page-plan"), "click");
+  fire(get("plan-kind").querySelector('[data-value="routes"]')!, "click");
+  // A study is worked out in the background.
+  const settled = async () => {
+    for (let n = 0; n < 400 && (/Working/.test(get("compare").textContent!) || !get("compare-route-0").querySelector("optgroup option")); n += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  };
+  await settled();
+  [0, 1].forEach((side) => {
+    const select = get(`compare-route-${side}`);
+    const entries = [...select.querySelectorAll("optgroup option")] as HTMLOptionElement[];
+    for (const each of select.querySelectorAll("option")) (each as HTMLOptionElement).selected = false;
+    entries[side]!.selected = true;
+    fire(select, "change");
+  });
+  await settled();
+  fire(get("compare-open-waves"), "click");
+  return { get, press: (id: string) => fire(get(id), "click"), row: (label: string) => { const line = [...get("compare-rows").children].find((row) => row.children[0]!.textContent === label); return line ? [...line.children].slice(1).map((cell) => cell.textContent) : null; } };
+}
+
+test("the contrast is in the open Waves row and in Inspect, with its condition, and its assumptions in the information", async () => {
+  const app = await open("wave-contrast");
+  assert.deepEqual(["Sea", "From the bow", "Lasts", "Crest spacing", "Steepness", "Not known for"].map(app.row), [["1.5 m · 4 s", "3 m · 12 s"], ["0°", "180°"], ["1 h", "2 h"], ["25 m", "225 m"], ["6.0%", "1.3%"], null]);
+  assert.match(app.get("compare-rows").textContent!, /If the water is deep and has no current/);
+  assert.match(app.get("routes-info").textContent!, /types unspecified.*200 m depth and no current.*HR38 response are unknown/);
+  app.press("compare-open-waves");
+  assert.equal(app.row("Steepness"), null, "folded with its row");
+  app.press("compare-inspect-0");
+  assert.equal(app.get("inspect-waves").hidden, false);
+  assert.match(app.get("inspect-waves").textContent!, /^Crest spacing 25 m, steepness 6\.0%, for 1 h\. If the water is deep.*unknown\.$/);
+});
+
+test("other comparisons do not look as if their waves had been assessed", async () => {
+  const app = await open("ionian-study");
+  assert.ok(app.row("Shortest period"), "the row is open");
+  assert.equal(app.row("Steepness"), null);
+  app.press("compare-inspect-0");
+  assert.equal(app.get("inspect-waves").hidden, true);
 });

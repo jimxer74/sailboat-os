@@ -29,7 +29,7 @@ import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
 import { drawArea, drawChart, type AreaChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
-import { exposure, illustrate, illustration, caveat } from "./wave-exposure.js";
+import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { distribute, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -676,7 +676,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
 
   /** Both beside each other. `route` is there for a calculated one, which is known to the minute. */
   type Compared = { departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"] };
-  function renderTable(evidence: Evidence, options: (Compared | null)[], criteria: PassageView["plan"]["criteria"], spreads: (Distribution | null)[], when: (time: number) => string): void {
+  function renderTable(evidence: Evidence, options: (Compared | null)[], criteria: PassageView["plan"]["criteria"], spreads: (Distribution | null)[], when: (time: number) => string, waveExample = false): void {
     const calculated = options.some((option) => option?.route !== undefined);
     const lasting = calculated ? exactly : duration;
     const both = options.every((option) => option !== null);
@@ -779,30 +779,30 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       line.dataset.same = String(both && line.children[1]!.textContent === line.children[2]!.textContent);
       return line;
     };
-    const waveRows = () => {
-      const reports = options.map(option => {
-        const hour = option?.hour;
-        return hour && exposure({ ...hour, encounters:hour.sample.encounters });
-      });
-      const row = (title:string, value:(report:NonNullable<typeof reports[number]>) => string) => {
-        const line = make("tr","","share");
-        const label = make("th",title);
-        label.setAttribute("scope","row");
-        line.append(label,...reports.map((report,i) => make("td",report ? value(report) : options[i] ? "Unknown" : "")));
+    /** Only for the routes that a scenario brings. No other comparison may look as if its waves had been assessed. */
+    const waveRows = (): HTMLElement[] => {
+      if (!waveExample) return [];
+      const reports = options.map((option) => (option?.hour ? exposure({ ...option.hour, encounters: option.hour.sample.encounters }) : null));
+      const row = (name: string, value: (report: NonNullable<(typeof reports)[number]>) => string | null) => {
+        const line = make("tr", "", "share");
+        const label = make("th", name);
+        label.setAttribute("scope", "row");
+        line.append(label, ...reports.map((report, side) => make("td", report ? value(report) ?? "--" : options[side] ? "--" : "")));
         return line;
       };
-      const note = make("tr","","share");
-      const cell = make("td");
-      cell.setAttribute("colspan","3");
-      cell.append(make("strong","Deep-water example"),make("small",illustration+" Closer crests can make smaller waves steeper. "+caveat));
-      note.append(cell);
-      return [note,
-        row("Coverage",r => exactly(r.coveredMs)+(r.unknownMs ? " shown · "+exactly(r.unknownMs)+" unknown" : " shown")),
-        row("Steepest shown",({ peak }) => peak ? peak.stretch.waveM+" m · "+peak.stretch.periodS+" s" : "Unknown"),
-        row("From bow",({ peak }) => peak ? Math.round(peak.stretch.waveAngleDeg!)+"°" : "Unknown"),
-        row("Time in this sea",({ peak }) => peak ? exactly(peak.durationMs) : "Unknown"),
-        row("Crest spacing",({ peak }) => peak ? peak.lengthM.toFixed(1)+" m" : "Unknown"),
-        row("Steepness Hs/L",({ peak }) => peak ? (100*peak.steepness).toFixed(1)+"%" : "Unknown"),
+      const head = make("tr", "", "share");
+      const cell = make("th");
+      cell.setAttribute("colspan", "3");
+      cell.append("Steepest waves", make("small", premise));
+      head.append(cell);
+      return [
+        head,
+        row("Sea", ({ peak }) => peak && `${peak.stretch.waveM} m · ${peak.stretch.periodS} s`),
+        row("From the bow", ({ peak }) => peak && `${Math.round(peak.stretch.waveAngleDeg!)}°`),
+        row("Lasts", ({ peak }) => peak && exactly(peak.durationMs)),
+        row("Crest spacing", ({ peak }) => peak && `${Math.round(peak.lengthM)} m`),
+        row("Steepness", ({ peak }) => peak && `${(100 * peak.steepness).toFixed(1)}%`),
+        ...(reports.some((report) => report?.unknownMs) ? [row("Not known for", ({ unknownMs }) => (unknownMs ? exactly(unknownMs) : "0 h"))] : []),
       ];
     };
     const details: Record<string, { id: string; rows: () => HTMLElement[] }> = {
@@ -878,8 +878,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
-  type Along = { title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null };
-  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null }: Along, when: (time: number) => string): void {
+  type Along = { waveExample?: boolean; title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null };
+  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
     choices("inspect-which", labels.flatMap((label, value) => (label === null ? [] : [{ value: String(value), label }])), String(side));
     get("inspect-problem").textContent = problem ?? "";
@@ -964,15 +964,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
     get("inspect-lanes").setAttribute("aria-valuemax", String((arrival - departure) / 60_000));
     get("inspect-basis").textContent = basis;
-    const waveExample = make("strong");
-    get("inspect-waves").replaceChildren(waveExample," ",illustration," ",caveat);
+    const waveFigures = make("strong");
+    get("inspect-waves").hidden = !waveExample;
+    get("inspect-waves").replaceChildren(waveFigures, ` ${premise} ${caveat}`);
     moveInspection = (time) => {
       const now = Math.min(arrival, Math.max(departure, time));
       inspectedMs = now - departure;
       const moment = momentAt(moments, now);
       const example = illustrate(moment);
-      waveExample.textContent = "This stretch · "+exactly(moment.until-moment.from)+" · "+
-        (example ? "Example spacing "+example.lengthM.toFixed(1)+" m · Hs/L "+(100*example.steepness).toFixed(1)+"%." : "Wave geometry unknown.");
+      waveFigures.textContent = example ? `Crest spacing ${Math.round(example.lengthM)} m, steepness ${(100 * example.steepness).toFixed(1)}%, for ${exactly(moment.until - moment.from)}.` : "Wave shape not known here.";
       const minutes = Math.round(inspectedMs / 60_000);
       const passed = exactly(inspectedMs);
       const said = now === departure ? "leave" : now === arrival && arrives ? `arrive after ${passed}` : `after ${passed}`;
@@ -1012,6 +1012,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // The earlier figures are not for this time, so only the names stay until the new ones come.
       return option && working ? { ...option, hour: null, problem: "Working it out", over: [], distanceNm: null, trace: null } : option;
     });
+    const waveExample = !found.practice && !found.notes;
     const basis = working ? "" : found.practice ? (vintage ? `Practice weather until ${when(vintage.expiresAt)}` : "") : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
     get("compare").hidden = inspected !== null;
     get("inspect").hidden = inspected === null;
@@ -1029,6 +1030,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
       "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
       ...(search.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
+      ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
       "A route cannot be prepared for yet.",
     ]);
@@ -1075,7 +1077,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       inspect.disabled = !option.trace;
       inspect.setAttribute("aria-label", `Inspect ${option.route}, leaving ${when(option.departure)}`);
     });
-    if (options.some((option) => option)) renderTable(evidence, options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when);
+    if (options.some((option) => option)) renderTable(evidence, options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
     else {
       get("compare-rows").replaceChildren();
       get("compare-unit").hidden = true;
@@ -1090,6 +1092,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return get("inspect-body").setAttribute("aria-busy", "true");
     }
     renderInspection(evidence, {
+      waveExample,
       title: option.route, labels: options.map((each) => each && `${each.route} ${when(each.departure)}`), side: inspected, departure: option.departure, problem: option.problem, criteria,
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
       chart: "study" in found ? chartOf(found as StudyRoutes, option.id, routePair[1 - inspected]?.id ?? null) : null,

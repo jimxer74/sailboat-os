@@ -24,6 +24,8 @@ export function geometry(hs:number|null, seconds:number|null, basis:Assumptions)
 // The trace schema declares neither Hs nor period type. Never infer local
 // depth from the anchor sounder or turn the practice current into evidence.
 export const illustration = "Height and period types unspecified. Assume significant height (Hs), intrinsic peak period, 200 m depth and no current.";
+/** What stands beside the figures. The whole of it is in the information. */
+export const premise = "If the water is deep and has no current.";
 export const caveat = "Local geometry and HR38 response are unknown.";
 export function illustrate({ waveM,periodS }: Pick<Waves,"waveM"|"periodS">) {
   return geometry(waveM,periodS,{ height:"significant",period:"intrinsic-peak",depthM:200,currentKn:0 });
