@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { departuresOf, readDraft, readPlace, textsOf, timesFor, writePlace } from "../src/explore.js";
 import type { Command, Report } from "../src/link.js";
-import { draftSession, practiceDraft } from "../src/passage-draft/index.js";
+import { draftSession, waypointSession, practiceDraft } from "../src/passage-draft/index.js";
+import { exactly } from "../src/format.js";
 import { evidenceOf } from "../src/run.js";
 import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
@@ -178,13 +179,62 @@ test("a point is moved, removed, cleared and brought back", async () => {
   assert.equal(app.line(), line);
 });
 
-test("three points have no route yet, and no line that looks like one", async () => {
+test("three points and more are one whole route in their order, with its time, and no comparison", async () => {
   const app = open("settled-anchorage");
-  await app.draw(WEST, EAST);
-  app.add("39.3 20.1");
-  assert.deepEqual([app.count(), app.line(), app.text("explore-state"), app.get("compare").hidden], [3, null, "Routes with 3 points are not worked out yet", true]);
-  for (let n = 0; n < 9; n += 1) app.press("explore-add");
+  await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
+  assert.match(app.text("explore-state"), /^2\.8 NM · [^·]+$/);
+  assert.equal(app.get("compare").hidden, true);
+  assert.match(app.text("explore-info"), /Water and fuel .* only between two points/);
+  const points = [[20.03, 39.23], [20.06, 39.23], [20.09, 39.23]] as const;
+  const run = app.run();
+  const { from, until: last } = timesFor(run.scenario.start, run.now);
+  const { draft } = readDraft(run.scenario.start, points, textsOf(run.scenario.start), from, last);
+  const { comparison } = await waypointSession().calculate(points, draft!.marginM, { now: run.now, draft: draft! });
+  const spans = comparison!.samples.map(({ estimate, departure }) => estimate!.arrival - departure);
+  assert.ok(app.text("explore-state").includes(exactly(Math.min(...spans))), "the calculated time");
+
+  const line = app.line();
+  app.add("39.25 20.09");
+  assert.equal(app.line(), null, "what was worked out goes at once");
+  await app.settle();
+  assert.ok(app.line()!.startsWith(line!), "a further point comes after the others");
+  app.press("explore-undo");
+  app.press("explore-undo");
+  await app.settle();
+  assert.equal(app.line(), line);
+  app.send({ kind: "step" });
+  assert.equal(app.line(), line, "the way stays while its times are worked out again");
+  await until(() => app.text("explore-state").includes("·"));
+  assert.match(app.text("explore-state"), /^2\.8 NM · \d/);
+});
+
+test("where a longer route fails it is said by number, and no part of it is drawn", async () => {
+  const app = open("settled-anchorage");
+  await app.draw(WEST, "39.2 20.17", EAST);
+  assert.deepEqual([app.line(), app.text("explore-state")], [null, "Point 2 is on land or too close to it"]);
+  app.move(1, "38 20");
+  assert.match(app.text("explore-state"), /Point 2 is outside the known coastline/);
+  app.press("explore-undo");
+  app.move(1, EAST);
+  assert.match(app.text("explore-state"), /Points 2 and 3 are less than 100 m apart/);
+  assert.equal(app.line(), null);
+});
+
+test("limits that a longer route breaks are said, and eight points are the most", async () => {
+  const app = open("settled-anchorage");
+  await app.draw(WEST, EAST, WEST);
+  assert.match(app.text("explore-state"), /^21\.9 NM · time not worked out$/, "there and back again is a way too");
+  assert.ok(app.line());
+  app.add(EAST);
+  await app.settle();
+  assert.match(app.text("explore-state"), /^32\.8 NM · .+ · Gusts 23 kn, limit 20$/);
+  for (const place of [WEST, EAST, WEST, EAST]) app.add(place);
+  await app.settle();
+  assert.match(app.text("explore-state"), /NM · time not worked out$/);
+  assert.ok(app.line());
   assert.deepEqual([app.count(), app.get("explore-add").hasAttribute("disabled")], [8, true]);
+  app.press("explore-add");
+  assert.equal(app.count(), 8);
 });
 
 test("the yacht's own place is a start only when it is asked for", async () => {

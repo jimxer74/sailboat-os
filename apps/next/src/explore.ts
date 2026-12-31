@@ -4,8 +4,9 @@
  * It only reads what was typed and hands it to passage-draft, which works out the routes. Nothing here is reported, so
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
  */
-import { position } from "./format.js";
-import { area, draftSession, practiceCoverage, practiceDraft, type Draft } from "./passage-draft/index.js";
+import { exactly, position } from "./format.js";
+import { area, draftSession, practiceCoverage, practiceDraft, waypointSession, type Draft } from "./passage-draft/index.js";
+import { breaches, writeProblem } from "./routes.js";
 import { project, rememberStudy } from "./study.js";
 
 const [MINUTE, HOUR] = [60_000, 3_600_000];
@@ -77,11 +78,14 @@ export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <
 
 export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };
 /** The first thing that is wrong, or the draft. Nothing is filled in for what is missing. */
-export function readDraft(start: number, [origin, destination]: readonly [Place, Place], texts: Texts, from: number, until: number): Read {
+export function readDraft(start: number, points: readonly Place[], texts: Texts, from: number, until: number): Read {
   const wrong = (field: Field | null, text: string): Read => ({ draft: null, problem: { field, text } });
-  for (const [index, place] of [origin, destination].entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
-  const [a, b] = [project(origin), project(destination)];
-  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < CLOSEST_M) return wrong(null, `Points 1 and 2 are less than ${CLOSEST_M} m apart`);
+  const [origin, destination] = [points[0]!, points.at(-1)!];
+  for (const [index, place] of points.entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
+  for (const [index, place] of points.slice(1).entries()) {
+    const [a, b] = [project(points[index]!), project(place)];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < CLOSEST_M) return wrong(null, `Points ${index + 1} and ${index + 2} are less than ${CLOSEST_M} m apart`);
+  }
   const values: Partial<Record<Field, number | null>> = {};
   for (const [field, range] of Object.entries(RANGES) as [Field, Range][]) {
     const text = texts[field].trim().replace(",", ".");
@@ -110,6 +114,7 @@ export function practiceNotes(start: number, when: (time: number) => string): st
     `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
+    "Water and fuel are worked out, and routes compared, only between two points.",
     "Nothing here is reported, and it changes no warning, alarm or plan.",
   ];
 }
@@ -131,4 +136,67 @@ export function rememberDraft(done: () => void) {
     options?.signal?.addEventListener("abort", session.cancel);
     return session.calculate(evidence, rules, draft as Draft);
   });
+}
+
+type Ordered = Awaited<ReturnType<ReturnType<typeof waypointSession>["calculate"]>>;
+type OrderedEntry = { key: string; route: string; state: "working" | "ready" | "failed"; result: Ordered | null };
+/** The one way through three points or more. As time goes on the way stays, and only the times are worked out again. */
+export function rememberOrdered(done: () => void) {
+  const session = waypointSession();
+  let last: OrderedEntry | null = null;
+  return {
+    read(points: readonly Place[], draft: Draft, now: number): OrderedEntry {
+      const route = JSON.stringify([points, draft.marginM]);
+      const key = JSON.stringify([route, draft, now]);
+      if (last?.key === key) return last;
+      const kept = last?.route === route ? last.result : null;
+      const entry: OrderedEntry = { key, route, state: "working", result: kept && { ...kept, comparison: null, reason: "geometry-only" } };
+      last = entry;
+      const end = (more: Partial<OrderedEntry>) => {
+        if (last !== entry) return;
+        Object.assign(entry, more);
+        done();
+      };
+      session.calculate(points, draft.marginM, { now, draft }).catch((error: unknown) => {
+        // A route that ends where it starts has no timing yet. The way itself is still known.
+        if (last !== entry || !(error instanceof RangeError)) throw error;
+        return session.calculate(points, draft.marginM);
+      }).then((result) => end({ state: "ready", result }), () => end({ state: "failed", result: null }));
+      return entry;
+    },
+    pause(): void {
+      if (last?.state !== "working") return;
+      session.cancel();
+      last = null;
+    },
+    forget(): void {
+      session.cancel();
+      last = null;
+    },
+  };
+}
+
+/** Why there is no whole route, by the numbers on the map. Not known is never said to be blocked. */
+export function troubleOfOrdered({ geometry }: Ordered): string | null {
+  if (geometry.route) return null;
+  if (geometry.legs.some((leg) => "coverage" in leg && leg.coverage.issue === "unverified-asset")) return "The coastline could not be checked, so no route is worked out";
+  for (const [state, text] of [["blocked", "is on land or too close to it"], ["unknown", "is too near the edge of the known coastline"]] as const) {
+    const index = geometry.eligibility.indexOf(state);
+    if (index >= 0) return `Point ${index + 1} ${text}`;
+  }
+  const index = geometry.legs.findIndex(({ path }) => path === null);
+  return geometry.legs[index]?.status === "unknown-coverage" ? `The coastline from ${index + 1} to ${index + 2} is not known well enough` : `No way clear of land was found from ${index + 1} to ${index + 2}`;
+}
+
+/** How long it takes in practice weather, and the limits it breaks. Without a time it says so. */
+export function timesOfOrdered({ comparison }: Ordered): string[] {
+  if (!comparison) return ["time not worked out"];
+  const done = comparison.samples.filter(({ estimate }) => estimate);
+  const first = comparison.samples[0]?.failure;
+  if (!done.length) return [`time not worked out: ${writeProblem(first?.reason ?? "").toLowerCase()}`];
+  const spans = done.map(({ estimate, departure }) => estimate!.arrival - departure);
+  const [least, most] = [exactly(Math.min(...spans)), exactly(Math.max(...spans))];
+  const over = done.map((sample) => breaches(sample, comparison.criteria)).filter((broken) => broken.length);
+  return [least === most ? least : `${least} to ${most}`,
+    ...(over.length === 0 ? [] : over.length === done.length ? over[0]! : [`past your limits at ${over.length} of ${done.length} times`])];
 }

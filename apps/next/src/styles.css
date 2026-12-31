@@ -399,6 +399,7 @@ ul { padding-left: 1.2rem; }
 /* On the map, so that the map keeps its size when a point is opened. */
 /* Room for two lines, so that what it says never changes the size of the full map under a finger. */
 [data-full="true"] #explore-state { flex: none; height: 3rem; margin: 0; overflow: hidden; }
+@media (max-width: 23rem) { [data-full="true"] #explore-state { height: 4.5rem; } }
 @media (min-width: 40rem) { [data-full="true"] #explore-state { height: 1.5rem; } }
 #explore-point { position: absolute; bottom: 2.6rem; left: 0.4rem; z-index: 1; display: grid; grid-template-columns: 1rem minmax(0, 13rem) 44px; gap: 0.4rem; align-items: center; max-width: calc(100% - 4.5rem); padding-left: 0.6rem; border: 1px solid var(--line); background: var(--raised); }
 #explore-more .try-time { margin-top: 0.4rem; }

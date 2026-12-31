@@ -74,7 +74,7 @@ const PROBLEMS: Record<string, string> = {
 export const writeProblem = (reason: string): string => PROBLEMS[reason] ?? "The forecast cannot be used";
 
 /** With figures only from the stretches that broke it. A place where the route stopped has none. */
-function breaches({ steps, limits }: Sample, criteria: RouteProjection["criteria"]): string[] {
+export function breaches({ steps, limits }: Pick<Sample, "steps" | "limits">, criteria: RouteProjection["criteria"]): string[] {
   const at = (limit: string) => steps.filter((step) => step.limits.includes(limit));
   const write = (limit: string, name: string, value: (step: Sample["steps"][number]) => number | null, worst: (...values: number[]) => number, unit: string, allowed: number) => {
     if (!limits.includes(limit)) return [];

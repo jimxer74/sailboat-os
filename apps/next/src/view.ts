@@ -22,7 +22,7 @@ import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.
 import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
-import { FIELDS, MAX_POINTS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type Field, type Place as Point, type Read, type Texts, type Weather } from "./explore.js";
+import { FIELDS, MAX_POINTS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, rememberOrdered, textsOf, timesOfOrdered, troubleOfOrdered, timesFor, writePlace, type Field, type Place as Point, type Read, type Texts, type Weather } from "./explore.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
@@ -129,11 +129,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** What is tried out on Plan. It is only on this page: never reported, and gone with the scenario. */
   const explored = rememberDraft(() => {
     // A choice belongs to the places and limits it was calculated for.
-    const found = applied && explored.read(evidenceOf(run), resourceRules(evidenceOf(run)), applied)?.routes;
+    const found = applied && stops.length === 2 && explored.read(evidenceOf(run), resourceRules(evidenceOf(run)), applied)?.routes;
     if (found) routePairs.explore.forEach((choice, side) => { if (choice && !found.samples.some(({ id }) => id === choice.id)) routePairs.explore[side] = null; });
     render();
   });
   /** The draft that is calculated. Null as soon as anything in it is changed. */
+  const ordered = rememberOrdered(() => render());
   let applied: Read["draft"] = null;
   /** Why nothing can be calculated from what is drawn. */
   let drawnProblem = "";
@@ -1061,6 +1062,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     applied = null;
     drawnProblem = "";
     explored.forget();
+    ordered.forget();
     get("explore-error").textContent = "";
     for (const field of Object.keys(FIELDS) as Field[]) exploreInput(field).removeAttribute("aria-invalid");
   }
@@ -1109,15 +1111,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
   function calculate(): void {
     changeDraft();
-    const [first, second] = stops;
-    if (!first || !second) return;
-    if (stops.length > 2) {
-      drawnProblem = `Routes with ${stops.length} points are not worked out yet`;
-      return;
-    }
+    if (stops.length < 2) return;
     const start = practiceStart(run.scenario.start);
     leaving ??= timesFor(start, run.now);
-    const { draft, problem } = readDraft(start, [first, second], exploreTexts(), leaving.from, leaving.until);
+    const { draft, problem } = readDraft(start, stops, exploreTexts(), leaving.from, leaving.until);
     applied = draft;
     if (!problem) return;
     if (problem.field === null) drawnProblem = problem.text;
@@ -1128,16 +1125,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
   }
   /** The route on the map and one line about it. Nothing is drawn that was not worked out. */
-  function renderDrawn(evidence: Evidence, tried: { state: string; routes: StudyRoutes | null } | null): void {
+  function renderDrawn(evidence: Evidence, tried: { state: string; routes: StudyRoutes | null } | null, through: ReturnType<typeof ordered.read> | null): void {
     const found = tried?.state === "ready" ? tried.routes : null;
     const ways = found ? openWays(found) : [];
     const wayOf = (side: 0 | 1) => { const id = routePairs.explore[side]?.id; const sample = found?.samples.find((each) => each.id === id); return ways.find((way) => way.id === sample?.pathId) ?? null; };
     // The two that are compared, or else the shortest one.
     const [first, second] = [wayOf(0), wayOf(1)];
-    const shown = first ?? second ?? ways[0] ?? null;
+    const whole = through?.result?.geometry ?? null;
+    const shown = first ?? second ?? ways[0] ?? (whole?.route ? { id: "", places: [whole.route.edges[0]!.from, ...whole.route.edges.map(({ to }) => to)], nm: whole.route.distanceNm } : null);
     const other = first && second && first !== second ? second : null;
     planMap?.setRoute(shown?.places ?? null, other?.places ?? null);
-    const states = found ? [found.study.endpoints.origin, found.study.endpoints.destination] : [];
+    const states = whole ? whole.eligibility : found ? [found.study.endpoints.origin, found.study.endpoints.destination] : [];
     stops.forEach((point, index) => {
       const mark = pointMark(index);
       mark.dataset.chosen = String(selected === index);
@@ -1158,11 +1156,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : stops.length === 1 ? "Hold again to set where you go"
       : drawnProblem ? drawnProblem
       : !applied ? "The route is not worked out"
-      : tried?.state === "failed" ? "The route could not be worked out"
-      : !found ? "Working out the route"
-      : found.trouble ? found.trouble
+      : (tried ?? through)?.state === "failed" ? "The route could not be worked out"
+      : !found && !whole ? "Working out the route"
+      : found?.trouble ? found.trouble
+      : through?.result && !whole!.route ? troubleOfOrdered(through.result)!
       : !shown ? "No way clear of land was found"
-      : [`${Number(shown.nm.toFixed(1))} NM`, ...(times.length ? [least === most ? least! : `${least} to ${most}`] : []), ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`])].join(" · ");
+      : [`${Number(shown.nm.toFixed(1))} NM`, ...(times.length ? [least === most ? least! : `${least} to ${most}`] : []), ...(through?.state === "ready" && through.result && weatherKind === "practice" ? timesOfOrdered(through.result) : []), ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`])].join(" · ");
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
@@ -1339,9 +1338,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("explore").hidden = kind !== "explore" || inspected !== null;
     if (!planning || get("explore").hidden) setFull(false);
     if (kind === "explore") renderExplore(evidence);
-    const tried = kind === "explore" && applied ? explored.read(evidence, resourceRules(evidence), applied) : null;
+    const through = kind === "explore" && applied && stops.length > 2 ? ordered.read(stops, applied, evidence.now) : null;
+    if (!through) ordered.pause();
+    const tried = kind === "explore" && applied && stops.length === 2 ? explored.read(evidence, resourceRules(evidence), applied) : null;
     if (!tried) explored.pause();
-    if (kind === "explore") renderDrawn(evidence, tried);
+    if (kind === "explore") renderDrawn(evidence, tried, through);
     const worked = kind === "explore" ? tried : kind === "routes" ? studied : null;
     routes = kind === "routes" ? calculated : tried?.routes ? { ...tried.routes, practice: true } : null;
     routePair = kind === "explore" ? routePairs.explore : routePairs.routes;
