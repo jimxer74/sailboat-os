@@ -131,6 +131,18 @@ test("received entered weather cannot time ordered waypoints, geometry remains a
   assert.deepEqual(view.candidates,[]);
 });
 
+test("elapsed departure bounds preserve the separate ordered timing limitation", async () => {
+  const { origin,destination } = input.draft;
+  const view = await timingSession().calculate({ ...input,points:[origin,destination,origin],
+    constraints:{ ...flexible,latestDeparture:now-minute } });
+  assert.equal(view.search.status,"no-eligible-times");
+  assert.equal(view.search.unavailable,"unsupported-ordered");
+  assert.equal(view.issue,"timing-unsupported");
+  assert.ok(view.ordered!.geometry.route);
+  assert.equal(view.evaluated,null);
+  assert.deepEqual(view.candidates,[]);
+});
+
 test("practice uses continuous ordered timing, cancels obsolete edits and keeps unsupported geometry", async () => {
   const session = timingSession();
   const draft = practiceDraft(now);
