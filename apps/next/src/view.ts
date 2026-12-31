@@ -19,6 +19,7 @@ import { sameDay, span, splitHours, viewPassage, writeHours, writeOver, type Jud
 import { writeArrival, type Arrival } from "./passage-reserves.js";
 import { chooseDeparture, viewDeparture, type DepartureView } from "./departure.js";
 import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.js";
+import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { FIELDS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, rememberDraft, textsOf, timesFor, writePlace, type End, type Field, type Read, type Texts, type Weather } from "./explore.js";
@@ -1192,7 +1193,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     areaChart?.set(ends.map(({ place, ...end }) => ({ ...end, place: place && isCovered(place) ? project(place) : null })));
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
-    if (!yachtMark.firstChild) yachtMark.append(picture("context-underway", "action"));
+    const heading = measuredHeading(evidence);
+    const drawing = doc.createElementNS(SVG, "svg");
+    drawing.setAttribute("viewBox", "-14 -14 28 28");
+    if (heading === null) {
+      const dot = doc.createElementNS(SVG, "circle");
+      dot.setAttribute("class", "boat");
+      dot.setAttribute("r", "5");
+      drawing.append(dot);
+    } else {
+      const { element } = drawYacht(doc);
+      element.setAttribute("transform", `rotate(${Math.round(heading)})`);
+      drawing.append(element);
+    }
+    yachtMark.replaceChildren(drawing);
     planMap?.set([
       ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
       ...ends.flatMap(({ end, place, chosen }) => {
