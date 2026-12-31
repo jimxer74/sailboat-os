@@ -418,6 +418,9 @@ ul { padding-left: 1.2rem; }
 /* On the map between the buttons, so that nothing under it is empty and the map never changes its size. A hold goes through it. */
 #explore-say { position: absolute; top: 0.4rem; left: 50%; z-index: 1; width: max-content; max-width: min(24rem, calc(100% - 7.2rem)); transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--line); background: var(--raised); text-align: center; pointer-events: none; }
 #explore-say:has(#explore-state:empty):has(#explore-no-weather[hidden]) { visibility: hidden; }
+#explore-practice { display: none; }
+[data-full="true"] #explore-practice:not(:empty) { display: block; margin: 0; visibility: visible; }
+[data-full="true"] #explore-say:has(#explore-practice:not(:empty)) { visibility: visible; }
 #explore-say p { margin: 0; }
 #explore-state { font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 #explore-no-weather { font-size: 0.75rem; color: var(--soft); }

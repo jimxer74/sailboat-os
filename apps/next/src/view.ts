@@ -1528,7 +1528,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       } else get("explore-map").textContent = "This browser cannot show the map.";
     }
     writeCredit();
-    get("explore-weather").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
+    // The full map has no heading, so there it is said on the map.
+    get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
     list("explore-info", "li", practising() ? practiceNotes(start, when) : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
