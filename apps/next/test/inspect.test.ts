@@ -146,10 +146,10 @@ test("the boat has her sails set as the lane says, and none under engine or in a
   app.press("compare-inspect-0");
   const boat = () => app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement;
   const sails = () => [...boat().querySelectorAll(".sail")].map((sail) => (sail as SVGElement).dataset.set);
-  assert.deepEqual([boat().dataset.known, sails(), boat().dataset.motor], ["true", ["true", "true"], "false"]);
+  assert.deepEqual([boat().dataset.known, sails()], ["true", ["true", "true"]]);
   assert.deepEqual([...app.get("inspect-lanes").querySelectorAll('[data-kind="leg"]')].map((leg) => leg.textContent), ["Beam", "Motor", "Beam"]);
   for (let hour = 0; hour < 48; hour += 1) app.key("ArrowRight");
-  assert.deepEqual([app.lanes()["Sail / Motor"], sails(), boat().dataset.motor], ["Motor, estimated", ["false", "false"], "true"]);
+  assert.deepEqual([app.lanes()["Sail / Motor"], sails()], ["Motor, estimated", ["false", "false"]]);
 });
 
 test("the bars have the colours of the shared scales", () => {

@@ -151,7 +151,7 @@ test("only a report says that the yacht has left, and it opens no page", () => {
 
 test("only at anchor is the boat drawn bow to the wind", () => {
   const app = open();
-  const turns = () => [...app.get("days").querySelectorAll(".scene")].map((scene) => scene.querySelector(".boat")!.parentElement!.getAttribute("transform"));
+  const turns = () => [...app.get("days").querySelectorAll(".scene")].map((scene) => scene.querySelector(".boat")!.parentElement!.parentElement!.getAttribute("transform"));
   assert.ok(new Set(turns()).size > 1, "turns with each day's wind");
   app.fire("hold-moored", "click");
   assert.equal(new Set(turns()).size, 1, "stays as she lies");

@@ -16,7 +16,7 @@ test("wind, waves and boat are turned to their own directions, north up", () => 
   const scene = draw({ wind: { fromDeg: 180, speedKn: 21 }, waves: { fromDeg: 200, heightM: 1.6 }, headingDeg: 175 });
   assert.equal(turn(scene, ".wind"), "rotate(180)");
   assert.equal(turn(scene, ".waves"), "rotate(200)");
-  assert.equal(scene.querySelector(".boat")!.parentElement!.getAttribute("transform"), "rotate(175)");
+  assert.equal(scene.querySelector(".boat")!.parentElement!.parentElement!.getAttribute("transform"), "rotate(175) scale(1.15)");
   assert.equal(scene.querySelectorAll(".wind path").length, 1, "one wind arrow");
   assert.equal(scene.querySelector(".wind path")!.getAttribute("fill"), windColour(21));
 });

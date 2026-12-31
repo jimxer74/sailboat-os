@@ -4,6 +4,7 @@
  */
 import { isInside, turnDeg, type Place } from "./angle.js";
 import { AIS, type AnchorView } from "./anchor.js";
+import { drawYacht } from "./boat.js";
 import { waveColour, windColour } from "./ramp.js";
 import type { AnchorageMap } from "./scenario.js";
 
@@ -81,9 +82,8 @@ export function drawScene(doc: Document, { map, wind, waves, headingDeg }: Scene
   }
   if (headingDeg === null) add(svg, "circle", { class: "boat", r: 4 });
   else {
-    const boat = add(svg, "g", { transform: `rotate(${Math.round(headingDeg)})` });
-    add(boat, "path", { class: "boat", d: "M0-13C4.5-6 5 2 3.5 10H-3.5C-5 2-4.5-6 0-13Z" });
-    add(boat, "path", { class: "deck", d: "M0-5V6" });
+    const boat = add(svg, "g", { transform: `rotate(${Math.round(headingDeg)}) scale(1.15)` });
+    boat.append(drawYacht(doc).element);
   }
   return svg;
 }
@@ -143,10 +143,7 @@ export function drawAnchor(doc: Document, view: AnchorView, map: AnchorageMap | 
     const [x, y] = drawn(view.boat);
     const boat = add(svg, "g", { class: "own", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${Math.round(headingDeg ?? 0)})` });
     if (headingDeg === null) add(boat, "circle", { class: "boat", r: 5 });
-    else {
-      add(boat, "path", { class: "boat", d: "M0-11C4-5 4.5 2 3 9H-3C-4.5 2-4-5 0-11Z" });
-      add(boat, "path", { class: "deck", d: "M0-4V5" });
-    }
+    else boat.append(drawYacht(doc).element);
     if (view.distanceM !== null) write(svg, `${Math.round(view.distanceM)} m`, x + ux * 26, y + uy * 20 + 4);
   }
   // A lost signal must not look like an empty anchorage.

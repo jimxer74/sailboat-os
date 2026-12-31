@@ -178,6 +178,9 @@ ul { padding-left: 1.2rem; }
 .wind path { stroke: var(--ink); stroke-width: 0.8; stroke-linejoin: round; }
 .boat { fill: var(--ink); stroke: var(--sea); stroke-width: 1; }
 .deck { stroke: var(--sea); stroke-width: 1.2; }
+.deck[data-set="false"] { visibility: hidden; }
+.sail { fill: var(--raised); stroke: var(--ink); stroke-width: 0.5; stroke-linejoin: round; transition: transform 0.35s, opacity 0.35s; }
+.sail[data-set="false"] { opacity: 0; }
 .info-row { display: flex; justify-content: flex-end; }
 .days + .info-row { margin-top: -0.35rem; }
 /* A component is a picture with its heading and status at the top left, its icon at the top right,
@@ -380,8 +383,8 @@ ul { padding-left: 1.2rem; }
 .map-end[data-chosen="true"] { background: var(--ink); }
 .map-end span { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 0 0.25rem; background: var(--raised); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 .map-end[data-end="destination"] span { top: calc(100% + 3px); bottom: auto; }
-.map-yacht { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--paper); pointer-events: none; }
-.map-yacht svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.map-yacht { width: 44px; height: 44px; pointer-events: none; }
+.map-yacht svg { display: block; width: 100%; height: 100%; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
 html:has(#explore[data-full="true"]) { overflow: hidden; }
 #front:has(#explore[data-full="true"]) { visibility: hidden; }
@@ -432,13 +435,9 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 .yacht { position: absolute; top: 0; width: 6.5rem; height: 6.5rem; }
 .yacht.on-route { position: static; width: 52px; height: 52px; overflow: visible; }
 .yacht.small { position: static; flex: none; width: 2.1rem; height: 1.5rem; margin-left: 0.2rem; }
-.yacht[data-known="false"], .yacht [data-known="false"], .yacht[data-motor="false"] .wake { visibility: hidden; }
-.yacht .hull { fill: color-mix(in srgb, var(--soft) 45%, var(--raised)); stroke: var(--ink); stroke-width: 1; }
-.yacht .wake { fill: none; stroke: var(--soft); stroke-width: 1.2; stroke-linecap: round; }
-.yacht .sail { fill: var(--ink); stroke: var(--ink); stroke-width: 1.2; stroke-linejoin: round; transition: transform 0.35s, opacity 0.35s; }
-.yacht .sail[data-set="false"] { opacity: 0; }
+.yacht[data-known="false"], .yacht [data-known="false"] { visibility: hidden; }
 .yacht-wind path { stroke: var(--soft); stroke-width: 0.6; }
-@media (prefers-reduced-motion: reduce) { .yacht .sail { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sail { transition: none; } }
 @container (max-width: 2.3rem) { .yacht.small { display: none; } }
 .stretch[data-kind="direction"] { background: color-mix(in srgb, var(--soft) 22%, var(--raised)); }
 .stretch[data-kind="over"] { background: var(--ink); color: var(--paper); }
