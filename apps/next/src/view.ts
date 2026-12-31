@@ -8,7 +8,7 @@ import { clock, dated, day, compass, duration, exactly, position, readLocal, str
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
-import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay, loadGoals, saveGoals } from "./preferences.js";
+import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay, loadGoals, loadRoute, saveGoals, saveRoute } from "./preferences.js";
 import type { Performance } from "./energy-inputs/charging-performance.js";
 import { viewPower, type PowerView, solarProblem, viewSolar } from "./power.js";
 import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
@@ -22,6 +22,7 @@ import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.
 import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
+import { readRoute, writeRoute, type Camera } from "./kept-route.js";
 import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, readTimes, rememberTiming, writeMark, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
@@ -156,6 +157,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let land: Land | null | "asked" | "not asked" = "not asked";
   /** The moving map, or the still coastline when this browser cannot show it. */
   let planMap: PlanMap | null = null;
+  /** The route on the map is the one that is kept, and not one of another scenario or a replay. */
+  let keeping = false;
+  let keptText: string | null = null;
+  let keptCamera: Camera | null = null;
+  /** Only when it could not be read or kept. */
+  let keptTrouble = "";
   let mapState: "not asked" | "asked" | "moving" | "still" = "not asked";
   let inView: InView | null = null;
   let mapFull = false;
@@ -193,6 +200,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   };
 
   function render(): void {
+    bringRoute();
     const evidence = evidenceOf(run);
     const result = assess(evidence);
     renderReadings(evidence);
@@ -1105,7 +1113,38 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     applied = null;
     drawnProblem = "";
   }
+  /** As the app opens, and not looking back. */
+  const isOwnRun = () => current === 0 && run.now >= run.furthest;
+  /** The kept route comes when the app opens, and again after another scenario or a replay. The way is worked out anew. */
+  function bringRoute(): void {
+    if (keeping || !isOwnRun()) return;
+    resetDraft();
+    keeping = true;
+    keptText = loadRoute();
+    const { route, damaged } = readRoute(keptText, run.scenario.utcOffsetMinutes);
+    // It is left alone until another one is drawn.
+    if (damaged) keptTrouble = "Your saved route cannot be read";
+    if (!route) return;
+    stops = route.points;
+    setTimes(route.times);
+    keptCamera = route.camera;
+    if (keptCamera) planMap?.look(keptCamera);
+    calculate();
+  }
+  /** After every change that was finished, and never while something is being held or dragged. */
+  function keepRoute(): void {
+    if (!keeping) return;
+    if (planMap) keptCamera = planMap.camera();
+    const text = writeRoute({ points: stops, times: timeTexts, camera: keptCamera }, run.scenario.utcOffsetMinutes);
+    if (text === keptText && !keptTrouble) return;
+    const done = saveRoute(text);
+    if (done) keptText = text;
+    keptTrouble = done ? "" : text === null ? "Your saved route could not be removed" : "not saved in this browser";
+  }
   function resetDraft(): void {
+    keeping = false;
+    keptText = keptCamera = null;
+    keptTrouble = "";
     changeDraft();
     routePairs.explore = [null, null];
     timed.forget();
@@ -1153,6 +1192,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     stops = next;
     selected = null;
     calculate();
+    keepRoute();
     render();
   }
   function placePoint(place: readonly [number, number]): void {
@@ -1219,7 +1259,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const [least, most] = [Math.min(...spans), Math.max(...spans)].map(exactly);
     const status = view && writeStatus(view);
     const time = !found || found.state !== "ready" ? [] : status ? [status] : stops.length > 2 ? (practiceWeather && found.ordered ? timesOfOrdered(found.ordered) : []) : spans.length ? [least === most ? least! : `${least} to ${most}`] : [];
-    get("explore-state").textContent = stops.length < 2 ? ""
+    const said = stops.length < 2 ? ""
       : drawnProblem ? drawnProblem
       : !applied ? "The route is not worked out"
       : found?.state === "failed" ? "The route could not be worked out"
@@ -1227,6 +1267,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : drawn.trouble ? drawn.trouble
       : !shown ? "No way clear of land was found"
       : [`${Number(shown.nm.toFixed(1))} NM`, ...time, ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`]), ...(readTimes(timeTexts, evidence.utcOffsetMinutes).problem ? ["times cannot all be kept"] : [])].join(" · ");
+    get("explore-state").textContent = [said, keptTrouble].filter(Boolean).join(" · ");
     renderTimeline(evidence, view, marks, found?.state === "working");
     get("explore-no-weather").hidden = practiceWeather || !shown;
     get("explore-point").hidden = selected === null;
@@ -1381,11 +1422,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const viewed = (view: InView) => {
         inView = view;
         writeCredit();
+        // Moving the map is kept with a route, and is nothing by itself.
+        if (planMap && stops.length && !keptTrouble) keepRoute();
       };
       void openPlanMap(get("explore-map"), area, { tapped, moved: () => hold.cancel(), viewed, failed: still }).then((map) => {
         if (!map) return still();
         planMap = map;
         mapState = "moving";
+        if (keptCamera) map.look(keptCamera);
         showCoast();
         render();
       });
@@ -2339,6 +2383,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (last.times) setTimes(last.times);
     selected = null;
     calculate();
+    keepRoute();
     render();
     if (get("explore-undo").hidden) get("explore-add").focus();
   });
@@ -2392,6 +2437,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const input = get<HTMLInputElement>(`time-${field}`);
     const set = (text: string) => {
       timeTexts = { ...timeTexts, [field]: text };
+      keepRoute();
       render();
     };
     // Half a date is empty to the browser, and is not the same as no date.
