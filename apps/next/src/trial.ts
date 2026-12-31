@@ -10,5 +10,5 @@ export const trialOf = (scenario: Scenario): Scenario => ({
   passage: null,
   id: TRIAL,
   title: "Choose when to leave",
-  description: "Open Plan. A route is drawn, and the weather for it is made up. The strip under the map shows every departure, and the cards the few that really differ.",
+  description: "Open Plan. A route is drawn, and the weather for it is made up. The windows are under the map. Tap one for the departures in it that really differ.",
 });

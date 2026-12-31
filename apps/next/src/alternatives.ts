@@ -23,7 +23,7 @@ export type Alternative = {
 /** `within` is false when none keeps to the limits and the arrival, so that none is taken for a good one. */
 export type Alternatives = { list: Alternative[]; within: boolean };
 
-/** Less than a tenth is not a difference that is worth another card. */
+/** Less than a tenth is not a difference that is worth telling. */
 const DISTINCT = 0.1;
 type Figure = (each: Alternative) => number;
 /** Less is better in each of them. */
@@ -33,6 +33,8 @@ const highest: Figure = ({ waves }) => waves[1];
 const lasts: Figure = ({ ms }) => ms;
 const NAMES: readonly (readonly [string, Figure])[] = [["Arrives first", arrives], ["Most sailing", motors], ["Lowest waves", highest], ["Shortest", lasts]];
 
+/** Null when a part of it is not known, or no arrival. */
+export const figuresOf = (mark: DepartureMark, criteria: Routes["criteria"]): Alternative | null => read(mark, criteria)[0] ?? null;
 function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] {
   const { sample, estimate, unknown } = mark.candidate;
   const trace = traceOfRoute(sample);
@@ -55,7 +57,7 @@ export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes
     const found = least(of);
     if (list.every((each) => of(each) - of(found) >= DISTINCT * (whole ?? of(each)) && of(each) > of(found))) list.push(found);
   }
-  // Not when all of them are the same in it, and not when two cards share it.
+  // Not when all of them are the same in it, and not when two of them share it.
   const leads = (each: Alternative, of: Figure) => of(each) === of(least(of)) && from.some((other) => of(other) > of(each)) && list.every((other) => other === each || of(other) > of(each));
   for (const each of list) each.best = NAMES.filter(([, of]) => leads(each, of)).map(([name]) => name);
   return { list: list.sort((a, b) => a.mark.departure - b.mark.departure), within: inside.length > 0 };
