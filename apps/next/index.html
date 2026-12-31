@@ -145,6 +145,7 @@
             </div>
             <p id="explore-state" role="status"></p>
             <form id="explore-form" novalidate>
+              <p id="explore-no-weather" class="note" hidden>No weather for departures yet</p>
               <div id="timeline" hidden>
                 <div id="timeline-strip" role="slider" tabindex="0" aria-label="Departure" aria-valuemin="0"></div>
                 <p id="timeline-picked"></p>
@@ -156,23 +157,7 @@
               <div class="try-time"><label for="time-arrival">Latest arrival</label><input type="datetime-local" id="time-arrival" aria-describedby="time-arrival-note" /><button type="button" id="time-arrival-clear" class="icon-button" aria-label="Clear the latest arrival" title="Clear"><svg aria-hidden="true"><use href="#remove" /></svg></button><p id="time-arrival-note" class="note" role="status"></p></div>
               <div class="try-time" id="explore-watch"><span>Watch for opportunities</span><span>Not available yet</span></div>
               </details>
-              <details id="explore-more"><summary><b>Limits</b> <span id="explore-summary"></span></summary>
-              <div class="explore-grid">
-                <label class="field"><span>Gusts at most, kn</span><input type="text" id="explore-gust" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Waves at most, m</span><input type="text" id="explore-wave" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Waves apart at least, s</span><input type="text" id="explore-period" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Distance from land, m</span><input type="text" id="explore-margin" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind liked from, kn</span><input type="text" id="explore-wind-min" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind liked to, kn</span><input type="text" id="explore-wind-max" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind angle liked from, °</span><input type="text" id="explore-angle-min" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Wind angle liked to, °</span><input type="text" id="explore-angle-max" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Current, kn</span><input type="text" id="explore-current" inputmode="decimal" autocomplete="off" placeholder="Not known" /></label>
-                <label class="field"><span>Current towards, °</span><input type="text" id="explore-toward" inputmode="decimal" autocomplete="off" /></label>
-                <label class="field"><span>Motor speed, kn</span><input type="text" id="explore-motor" inputmode="decimal" autocomplete="off" placeholder="Sail only" /></label>
-              </div><div class="acts"><button type="button" id="explore-reset" class="choose">Reset limits</button></div></details>
-              <p id="explore-error" role="alert"></p>
             </form>
-            <div class="views" id="explore-mode" role="group" aria-label="Weather to calculate with"></div>
           </section>
           <section id="compare" aria-labelledby="compare-title">
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>

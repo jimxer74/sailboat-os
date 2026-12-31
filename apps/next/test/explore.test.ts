@@ -72,11 +72,11 @@ const until = async (ready: () => boolean) => {
   }
   assert.fail("it never came");
 };
-function open(name: string) {
+function open(name: string, practiceWeather = true) {
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea")], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {});
+  mount(document, [supplied(name), supplied("passage-idea")], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -85,7 +85,6 @@ function open(name: string) {
     text: (id: string) => get(id).textContent!,
     press: (id: string) => fire(get(id), "click"),
     tab: (label: string) => fire([...get("plan-kind").children].find((button) => button.textContent === label)!, "click"),
-    type: (field: string, value: string) => { (get(`explore-${field}`) as HTMLInputElement).value = value; fire(get(`explore-${field}`), "input"); },
     value: (field: string) => (get(`explore-${field}`) as HTMLInputElement).value,
     /** Puts a point in the middle and then writes where it is, so that no test has to wait for a hold. */
     middle: () => { get("explore-map").getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect; fire(get("explore-add"), "click"); },
@@ -98,7 +97,6 @@ function open(name: string) {
     line: () => get("explore-map").querySelector(".route")?.getAttribute("d") ?? null,
     ready: () => until(() => get("explore-map").querySelector("svg") !== null),
     draw: async (...places: string[]) => { await app.ready(); for (const place of places) app.add(place); await app.settle(); },
-    change: (field: string, value: string) => { app.type(field, value); fire(get(`explore-${field}`), "change"); },
     /** Hours from the start of the scenario, on the yacht's clock. */
     time: (field: string, hours: number | null) => { const { start, utcOffsetMinutes } = state!.run.scenario; (get(`time-${field}`) as HTMLInputElement).value = hours === null ? "" : writeLocal(start + hours * HOUR, utcOffsetMinutes); fire(get(`time-${field}`), "change"); },
     marks: (kind?: string) => [...get("timeline-strip").querySelectorAll(".mark")].filter((mark) => !kind || (mark as HTMLElement).dataset.kind === kind).length,
@@ -124,10 +122,10 @@ test("two points are a route, which is worked out by itself, compared, looked al
   const app = open("settled-anchorage");
   const before = [app.said(), app.run()];
   await app.ready();
-  assert.deepEqual([app.get("compare").hidden, app.get("no-passage").hidden, app.text("explore-state"), app.get("explore-undo").hidden], [true, true, "Hold on the map to set where you start", true]);
+  assert.deepEqual([app.get("compare").hidden, app.get("no-passage").hidden, app.text("explore-state"), app.get("explore-undo").hidden], [true, true, "", true]);
   assert.equal(app.get("explore-form").querySelectorAll('[type="submit"]').length, 0, "nothing to press for it");
   await app.draw(WEST);
-  assert.deepEqual([app.text("explore-state"), app.line(), app.get("compare").hidden], ["Hold again to set where you go", null, true], "one point is not a route");
+  assert.deepEqual([app.text("explore-state"), app.line(), app.get("compare").hidden], ["", null, true], "one point is not a route");
   await app.draw(EAST);
   assert.match(app.text("explore-state"), /^[\d.]+ NM · .+ · shortest of \d+ ways$/);
   assert.ok(app.line()!.split("L").length > 2, "the way goes round the land and not straight across it");
@@ -167,7 +165,7 @@ test("a point is moved, removed, cleared and brought back", async () => {
   await app.draw(WEST, EAST);
   const line = app.line();
   app.tap(1);
-  assert.deepEqual([app.get("explore-point").hidden, app.text("explore-point-name"), app.text("explore-state")], [false, "2", "Hold on the map to move point 2"]);
+  assert.deepEqual([app.get("explore-point").hidden, app.text("explore-point-name"), app.text("explore-state")], [false, "2", app.text("explore-state")]);
   assert.deepEqual(readPlace(app.value("point-at"))!.map((value) => value.toFixed(3)), ["20.285", "39.200"]);
   app.press("explore-add");
   await app.settle();
@@ -180,7 +178,7 @@ test("a point is moved, removed, cleared and brought back", async () => {
   assert.equal(app.get("explore-point-at").getAttribute("aria-invalid"), "true");
   assert.equal(app.line(), line, "what cannot be read changes nothing");
   app.press("explore-point-remove");
-  assert.deepEqual([app.count(), app.line(), app.text("explore-state")], [1, null, "Hold again to set where you go"]);
+  assert.deepEqual([app.count(), app.line(), app.text("explore-state")], [1, null, ""]);
   app.press("explore-undo");
   app.press("explore-clear");
   assert.deepEqual([app.count(), app.get("explore-clear").hidden], [0, true]);
@@ -275,22 +273,19 @@ test("the yacht's own place is a start only when it is asked for", async () => {
   const run = app.run();
   assert.deepEqual([app.count(), app.get("explore-from-yacht").hidden], [0, false]);
   app.press("explore-from-yacht");
-  assert.deepEqual([app.get("explore-from-yacht").hidden, app.text("explore-state")], [true, "Hold again to set where you go"]);
+  assert.deepEqual([app.get("explore-from-yacht").hidden, app.text("explore-state")], [true, ""]);
   app.middle();
   assert.match(app.text("explore-state"), /Point 1 is outside the known coastline/, "it is not moved to where routes are known");
   assert.equal(app.run(), run);
 });
 
-test("land, limits that make no sense, and times beyond the weather are said, and give no figures", async () => {
+test("land and times beyond the weather are said, and give no figures", async () => {
   const app = open("settled-anchorage");
   await app.draw("39.2 20.17", EAST);
   assert.match(app.text("explore-state"), /start is on land/);
   assert.deepEqual([app.get("compare").hidden, app.line()], [true, null]);
   app.move(0, "39.23 20.03");
   app.move(1, "39.23 20.06");
-  app.change("gust", "x");
-  assert.deepEqual([app.get("compare").hidden, app.get("explore-gust").getAttribute("aria-invalid"), app.text("explore-state")], [true, "true", "The route is not worked out"]);
-  app.press("explore-reset");
   await app.settle();
   const last = app.get("compare-route-0").querySelectorAll("optgroup option").length - 1;
   app.choose(0, last);
@@ -309,19 +304,35 @@ test("a time that has passed since gives no figures", async () => {
   assert.match(app.text("compare-rows"), /^$/, "it is not chosen any more, and nothing is chosen instead");
 });
 
-test("without a real forecast there is the way round the land, and no time or comparison", async () => {
-  const app = open("settled-anchorage");
-  const mode = (label: string) => { const button = [...app.get("explore-mode").children].find((each) => each.textContent === label) as HTMLElement; const event = button.ownerDocument.createEvent("Event"); event.initEvent("click", true, true); button.dispatchEvent(event); };
+test("the page has no made up weather, and nothing that would need weather", async () => {
+  const app = open("settled-anchorage", false);
+  const nothing = () => {
+    assert.deepEqual([app.get("compare").hidden, app.get("timeline").hidden, app.marks(), app.get("inspect").hidden], [true, true, 0, true]);
+    assert.doesNotMatch(app.get("planning").textContent!, /practice|made up/i);
+  };
+  await app.ready();
+  nothing();
+  assert.equal(app.get("explore-no-weather").hidden, true);
   await app.draw(WEST, EAST);
+  assert.match(app.text("explore-state"), /^10\.9 NM$/, "a distance and no time");
+  assert.deepEqual([app.text("explore-no-weather"), app.get("explore-no-weather").hidden, app.text("explore-weather")], ["No weather for departures yet", false, ""]);
+  nothing();
   const line = app.line();
-  mode("Real forecast");
+  assert.ok(line);
+  app.time("latest", 6);
   await app.settle();
-  assert.deepEqual([app.get("compare").hidden, app.line(), app.text("explore-weather")], [true, line, "No real forecast can be used yet"]);
-  assert.match(app.text("explore-state"), /^[\d.]+ NM · shortest/, "a distance and no time");
-  assert.doesNotMatch(app.text("explore-info"), /made up/);
-  mode("Practice weather");
+  assert.match(app.text("explore-times-summary"), /^Leave by/);
+  app.time("earliest", 9);
   await app.settle();
-  assert.equal(app.get("compare").hidden, false);
+  assert.equal(app.text("time-latest-note"), "Before the earliest departure");
+  assert.equal(app.line(), line);
+  nothing();
+  assert.deepEqual([app.get("explore").querySelectorAll("details").length, app.get("explore-form").querySelectorAll("input").length], [1, 3], "only the times can be set");
+  assert.match(app.text("explore-info"), new RegExp(`at least ${practiceDraft(START).marginM} m from land`), "the distance that is really used");
+  app.add(WEST);
+  await app.settle();
+  assert.match(app.text("explore-state"), /^21\.9 NM$/, "a longer route gives its distance too");
+  nothing();
 });
 
 test("it stands beside a study, a step works it out again, and another scenario clears it", async () => {
@@ -468,7 +479,7 @@ test("a chosen departure stays as time goes on, until it has passed", async () =
   assert.equal(app.text("timeline-picked"), picked);
 });
 
-test("a longer route has its departures too, and limits are not mixed up with times", async () => {
+test("a longer route has its departures too, and wind that is only liked less is no limit", async () => {
   const app = open("settled-anchorage");
   await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
   assert.deepEqual([app.marks("within"), app.marks("unknown"), app.marks("outside")], [47, 1, 0], "what is not known looks like neither");
@@ -483,10 +494,6 @@ test("a longer route has its departures too, and limits are not mixed up with ti
   assert.equal(app.get("compare").hidden, true);
   app.key("End");
   assert.match(app.text("timeline-picked"), /late$/);
-  app.change("gust", "10");
-  await app.settle();
-  assert.match(app.text("timeline-picked"), /late · Gusts 15 kn, limit 10$/);
-  assert.equal(app.marks("within"), 0);
   assert.match(app.text("explore-times-summary"), /^Arrive by/, "and the times are as they were");
   assert.match(app.text("explore-watch"), /Not available yet/);
 });

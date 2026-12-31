@@ -22,7 +22,7 @@ import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.
 import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
-import { FIELDS, MAX_POINTS, REAL_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, textsOf, timesOfOrdered, writePlace, type Field, type Place as Point, type Read, type Texts, type Weather } from "./explore.js";
+import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, marksOf, readTimes, rememberTiming, writeMark, writeSearch, writeStatus, writeTimes, type DepartureMark, type TimeField, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
@@ -62,7 +62,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -139,7 +139,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     render();
   });
-  const timedInput = (evidence: Evidence) => ({ evidence, rules: resourceRules(evidence), points: stops, draft: applied!, constraints: readTimes(timeTexts, evidence.utcOffsetMinutes).constraints });
+  const timedInput = (evidence: Evidence) => ({ evidence, rules: resourceRules(evidence), points: stops, draft: applied!, // Without weather only the way is worked out.
+    constraints: practiceWeather ? readTimes(timeTexts, evidence.utcOffsetMinutes).constraints : null });
   let applied: Read["draft"] = null;
   /** Why nothing can be calculated from what is drawn. */
   let drawnProblem = "";
@@ -148,7 +149,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let before: (readonly Point[])[] = [];
   /** The point that was tapped. The next hold moves it. */
   let selected: number | null = null;
-  let weatherKind: Weather = "practice";
   /** Null until the crew moves them, so they follow the time. */
   /** As they stand in the fields. All empty is a passage at any time. */
   let timeTexts: TimeTexts = FLEXIBLE;
@@ -1061,24 +1061,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }, when);
   }
 
-  const exploreInput = (field: Field) => get<HTMLInputElement>(`explore-${field}`);
-  const exploreTexts = () => Object.fromEntries((Object.keys(FIELDS) as Field[]).map((field) => [field, exploreInput(field).value])) as Texts;
   /** What was calculated is no longer about what is written, so it goes at once. */
   function changeDraft(): void {
     applied = null;
     drawnProblem = "";
-    get("explore-error").textContent = "";
-    for (const field of Object.keys(FIELDS) as Field[]) exploreInput(field).removeAttribute("aria-invalid");
   }
   function resetDraft(): void {
     changeDraft();
-    for (const [field, text] of Object.entries(textsOf(practiceStart(run.scenario.start)))) exploreInput(field as Field).value = text;
     routePairs.explore = [null, null];
     timed.forget();
     timeTexts = FLEXIBLE;
     pickedTime = null;
     for (const field of Object.keys(TIMES) as TimeField[]) get<HTMLInputElement>(`time-${field}`).value = "";
-    weatherKind = "practice";
     stops = before = [];
     selected = null;
   }
@@ -1120,15 +1114,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     changeDraft();
     if (stops.length < 2) return;
     const start = practiceStart(run.scenario.start);
-    const { draft, problem } = readDraft(start, stops, exploreTexts());
+    // The limits are not on the page yet, so they are those the draft starts with.
+    const { draft, problem } = readDraft(start, stops, textsOf(start));
     applied = draft;
-    if (!problem) return;
-    if (problem.field === null) drawnProblem = problem.text;
-    else {
-      get("explore-error").textContent = problem.text;
-      get("explore-more").setAttribute("open", "");
-      exploreInput(problem.field).setAttribute("aria-invalid", "true");
-    }
+    if (problem) drawnProblem = problem.text;
   }
   /** The route on the map and one line about it. Nothing is drawn that was not worked out. */
   function renderDrawn(evidence: Evidence, found: Timed | null): void {
@@ -1155,15 +1144,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
     areaChart?.set(stops.map((place, index) => ({ name: `${index + 1}`, place: isCovered(place) ? project(place) : null, chosen: selected === index })), shown?.places.map(project), other?.places.map(project));
-    const view = weatherKind === "practice" && found?.state === "ready" ? found.view : null;
+    const view = found?.state === "ready" ? found.view : null;
     const marks = view && shown ? marksOf(view, shown.id) : [];
     const spans = marks.flatMap(({ departure, arrival }) => (arrival === null ? [] : [arrival - departure]));
     const [least, most] = [Math.min(...spans), Math.max(...spans)].map(exactly);
     const status = view && writeStatus(view);
-    const time = !found || found.state !== "ready" || weatherKind !== "practice" ? [] : status ? [status] : stops.length > 2 ? (found.ordered ? timesOfOrdered(found.ordered) : []) : spans.length ? [least === most ? least! : `${least} to ${most}`] : [];
-    get("explore-state").textContent = selected !== null ? `Hold on the map to move point ${selected + 1}`
-      : stops.length === 0 ? "Hold on the map to set where you start"
-      : stops.length === 1 ? "Hold again to set where you go"
+    const time = !found || found.state !== "ready" ? [] : status ? [status] : stops.length > 2 ? (practiceWeather && found.ordered ? timesOfOrdered(found.ordered) : []) : spans.length ? [least === most ? least! : `${least} to ${most}`] : [];
+    get("explore-state").textContent = stops.length < 2 ? ""
       : drawnProblem ? drawnProblem
       : !applied ? "The route is not worked out"
       : found?.state === "failed" ? "The route could not be worked out"
@@ -1171,7 +1158,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : drawn.trouble ? drawn.trouble
       : !shown ? "No way clear of land was found"
       : [`${Number(shown.nm.toFixed(1))} NM`, ...time, ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`])].join(" · ");
-    renderTimeline(evidence, view, marks, weatherKind === "practice" && found?.state === "working");
+    renderTimeline(evidence, view, marks, found?.state === "working");
+    get("explore-no-weather").hidden = practiceWeather || !shown;
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
@@ -1343,11 +1331,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       } else get("explore-map").textContent = "This browser cannot show the map.";
     }
     writeCredit();
-    const practice = weatherKind === "practice";
-    choices("explore-mode", [{ value: "practice", label: "Practice weather" }, { value: "real", label: "Real forecast" }], weatherKind);
-    get("explore-weather").textContent = practice ? `Practice weather until ${when(practiceUntil(start))}` : "No real forecast can be used yet";
-    list("explore-info", "li", practice ? practiceNotes(start, when) : REAL_WEATHER);
-    const texts = exploreTexts();
+    get("explore-weather").textContent = practiceWeather ? `Practice weather until ${when(practiceUntil(start))}` : "";
+    list("explore-info", "li", practiceWeather ? practiceNotes(start, when) : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
     const heading = measuredHeading(evidence);
@@ -1373,8 +1358,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       doc.querySelector(`label[for="time-${field}"]`)!.textContent = `${TIMES[field]}, ${zone(evidence.utcOffsetMinutes)}`;
       get<HTMLButtonElement>(`time-${field}-clear`).disabled = timeTexts[field] === "";
     }
-    const figure = (field: Field, unit: string) => `${texts[field].trim() || "--"} ${unit}`;
-    get("explore-summary").textContent = `Gusts ${figure("gust", "kn")}, waves ${figure("wave", "m")}, ${texts.motor.trim() ? `motor ${figure("motor", "kn")}` : "sail only"}`;
   }
 
   function renderPassage(evidence: Evidence): void {
@@ -1430,7 +1413,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     for (const id of ["compare-route-0", "compare-route-1", "routes-info-toggle", "routes-basis", "routes-state"]) get(id).hidden = !routes;
     // On the map its own line says what is going on, so there is nothing to compare until there are routes.
-    if (kind === "explore" && (!routes || routes.trouble || weatherKind === "real")) {
+    if (kind === "explore" && (!routes || routes.trouble)) {
       if (inspected !== null) stopSailing();
       inspected = null;
       get("explore").hidden = false;
@@ -2208,20 +2191,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("passage-info-toggle", "passage-info");
   opens("routes-info-toggle", "routes-info");
   onChoice("plan-kind", (value) => (planKind = value as PlanKind));
-  onChoice("explore-mode", (value) => {
-    if (value === weatherKind) return;
-    // The route, times and limits stay. Without a forecast only the way round the land is shown.
-    weatherKind = value as Weather;
-  });
   opens("explore-info-toggle", "explore-info");
-  for (const field of Object.keys(FIELDS) as Field[])
-    for (const type of ["input", "change"])
-      exploreInput(field).addEventListener(type, () => {
-        // Half a figure is not worked out, but what is shown is not about it either.
-        if (type === "input") changeDraft();
-        else calculate();
-        render();
-      });
   const tapped = () => {
     if (!hold.spent()) selectPoint(null);
   };
@@ -2349,16 +2319,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     event.preventDefault();
     pickTime(strip.marks[next]);
   });
-  get("explore-reset").addEventListener("click", () => {
-    for (const [field, text] of Object.entries(textsOf(practiceStart(run.scenario.start)))) exploreInput(field as Field).value = text;
-    calculate();
-    render();
-  });
   get("explore-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    // Enter in a field. The route is worked out when the field is left, and here.
-    calculate();
-    render();
   });
   opens("passage-toggle", "passage-panel");
   get("passage-link").addEventListener("click", () => {

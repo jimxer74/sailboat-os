@@ -1,5 +1,5 @@
 /**
- * What the crew tries out on Plan: places on the way and their limits, in practice weather.
+ * What the crew tries out on Plan: places on the way and their limits.
  *
  * It only reads what was typed and hands it to passage-draft, which works out the routes. Nothing here is reported, so
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
@@ -108,13 +108,16 @@ export function practiceNotes(start: number, when: (time: number) => string): st
   ];
 }
 /**
- * No real forecast can be used yet. What was found is in server/weather and passage-weather: a saved forecast is never
- * eligible for a route, whatever it covers. So there is nothing to read here, and nothing is asked for.
+ * There is no weather that a route can be worked out in yet: a saved forecast is never eligible for one, whatever it
+ * covers (server/weather and passage-weather). So the page shows the way and nothing that would need weather. The
+ * practice weather is for tests only, and mount has to be asked for it.
  */
-export type Weather = "practice" | "real";
-export const REAL_WEATHER = [
-  "The saved forecasts do not say which model run they are from, and they are for single points and not for whole legs. A route worked out from them could look better than it is.",
-  "Nothing is downloaded from here, and practice weather is never shown as a real forecast.",
+export const NO_WEATHER = [
+  "Press and hold on the map to set where you start, again for where you go, and again for each point after that. Tap a point to move it with the next hold, or to remove it.",
+  "The way goes round the land and its distance is measured along it. It keeps at least 150 m from land. Places are used as they are given. Beyond the grey edge the coastline is not known.",
+  "There is no weather for routes yet, so no departures are worked out, and how long it takes, your limits and the tanks are not looked at.",
+  "Your times are kept while this page is open. Watch for opportunities needs a service that runs on board when it is closed.",
+  "Nothing here is reported, and it changes no warning, alarm or plan.",
 ];
 export const practiceUntil = (start: number): number => practiceCoverage(start).until;
 
