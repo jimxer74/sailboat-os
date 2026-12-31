@@ -39,7 +39,7 @@ button { cursor: pointer; }
 button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-.top { position: sticky; top: 0; z-index: 2; background: var(--raised); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 3; background: var(--raised); border-bottom: 1px solid var(--line); }
 
 .sim-mark { background: var(--ink); color: var(--paper); padding: 0.05rem 0.35rem; font-size: 0.75rem; font-weight: 600; }
 .sim-open { flex: none; min-width: 44px; margin-left: -0.5rem; padding: 0 0.5rem; border: 0; background: none; }
@@ -84,7 +84,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 [data-component][data-drop="after"]::after { inset: auto 0 -0.75rem; }
 #front:has(.arrange-bar:not([hidden])) .column:not(:has(> :not([hidden]))) { min-height: 12rem; border: 1px dashed var(--soft); }
 .column[data-drop] { background: var(--wash); }
-.arrange-bar { position: sticky; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); z-index: 1; display: flex; justify-self: end; gap: 0.5rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--line); }
+.arrange-bar { position: sticky; bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); z-index: 1; display: flex; justify-self: end; gap: 0.5rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--line); }
 #arrange-done { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
 .place { font-weight: 650; }
@@ -111,20 +111,29 @@ input[type="text"]:disabled { border-style: dashed; opacity: 0.8; }
 #goal-error { font-weight: 600; }
 #goal-save { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-/* The context menu stays at the bottom of the window, within reach of a thumb. */
-.menu { --safe: env(safe-area-inset-bottom, 0px); position: fixed; inset: auto 0 0; z-index: 2; padding-bottom: var(--safe); background: var(--raised); border-top: 1px solid var(--line); }
-.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 46rem; margin: 0 auto; }
-.pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.75rem; line-height: 1.2; color: var(--soft); }
+/* The pages are folded into one button in the header, so they take no room of their own. They open over the page. */
+#open-pages { flex: none; display: flex; align-items: center; justify-content: center; gap: 0.1rem; min-width: 44px; padding: 0; border: 0; background: none; }
+#open-pages svg, .pages svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#open-pages .fold { width: 0.7rem; height: 0.7rem; }
+#open-pages[aria-expanded="true"] .fold { transform: rotate(180deg); }
+.menu { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--raised); border-block: 1px solid var(--line); box-shadow: 0 6px 12px rgb(0 0 0 / 0.2); }
+.menu[data-open="true"] { display: block; }
+/* Takes the tap that folds the pages, so that nothing on the page is pressed by it. */
+.menu::before { content: ""; position: fixed; inset: 0; z-index: -1; background: rgb(0 0 0 / 0.25); }
+.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-height: 64px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.875rem; line-height: 1.2; color: var(--soft); }
 .pages button:focus-visible { outline-offset: -3px; }
-.pages svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pages [aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
-/* With room to spare the icon goes beside its name, and the menu is lower still. */
-@media (min-width: 40rem) {
-  .pages button { flex-direction: row; gap: 0.4rem; min-height: 44px; font-size: 0.875rem; }
+/* With room to spare they all stand in the header itself. */
+@media (min-width: 48rem) {
+  #open-pages { display: none; }
+  .menu, .menu[data-open="true"] { display: block; position: static; flex: none; margin-right: 0.5rem; border: 0; box-shadow: none; }
+  .menu::before { display: none; }
+  .pages button { flex-direction: row; gap: 0.4rem; min-height: 44px; padding: 0 0.8rem; }
+  .pages svg { width: 1.35rem; height: 1.35rem; }
 }
-/* Nothing ends up, or gets its focus, underneath the menu. */
-html:has(.menu) { scroll-padding: 64px 0 64px; }
-.menu ~ footer { padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+/* Nothing ends up, or gets its focus, underneath the header. */
+html:has(.top) { scroll-padding: 64px 0 0.5rem; }
 
 .outlook { --level: var(--notice); --on: var(--on-strong); border-left: 6px solid var(--level); background: var(--notice-wash); padding: 0.75rem 1rem; }
 .outlook[data-level="warning"] { --level: var(--warning); --on: #1c2124; background: var(--warning-wash); }
@@ -421,7 +430,7 @@ ul { padding-left: 1.2rem; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
 html:has(#explore[data-full="true"]) { overflow: hidden; }
 #front:has(#explore[data-full="true"]) { visibility: hidden; }
-#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; border: 0; }
+#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; border: 0; }
 [data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
 [data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
 /* No heading on the full map. Its two buttons stand in the corner, above those that move the map. */
@@ -445,6 +454,7 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 .acts[hidden] { display: none; }
 #explore-form { display: grid; gap: 0.4rem; max-width: 30rem; }
 .try-time .icon-button:disabled { visibility: hidden; }
+#explore-point-at { font-variant-numeric: tabular-nums; }
 .try-time { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 0 0.4rem; align-items: center; padding-bottom: 0.3rem; }
 .try-time[hidden] { display: none; }
 .try-time > label { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--soft); }
@@ -601,15 +611,18 @@ fieldset:disabled { opacity: 0.5; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .log { list-style: none; padding: 0; font-size: 0.875rem; max-height: 14rem; overflow-y: auto; font-variant-numeric: tabular-nums; }
-footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--soft); font-size: 0.875rem; }
+footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px)); color: var(--soft); font-size: 0.875rem; }
 
 @media (max-width: 30rem) {
   .page { padding-top: 0.75rem; }
   main { gap: 1.25rem; }
   .day > .sky { width: 3.25rem; height: 3.25rem; }
   .strength { font-size: 1.25rem; }
-  .readings { padding: 0 0.75rem; gap: 0.25rem; }
-  #readings { column-gap: 0.75rem; }
+  .readings { padding: 0 0.25rem; gap: 0; }
+  .sim-open { margin-left: 0; }
+  #readings { column-gap: 0.6rem; }
+  #readings > div { gap: 0.25rem; }
+  #readings dt { font-size: 0.8125rem; }
   #readings dd { font-size: 1rem; }
 }
 

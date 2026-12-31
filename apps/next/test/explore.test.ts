@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { readDraft, readPlace, textsOf, writePlace, timesOfOrdered } from "../src/explore.js";
+import { readDraft, textsOf, writePlace, timesOfOrdered } from "../src/explore.js";
 import type { Command, Report } from "../src/link.js";
 import { waypointSession, practiceDraft } from "../src/passage-draft/index.js";
+import { area, boxOf, project } from "../src/study.js";
 import { exactly, readLocal, writeLocal } from "../src/format.js";
 import { flexible, timingSession } from "../src/passage-timing/index.js";
 import { FLEXIBLE, fromFullHour, labelTimes, readTimes } from "../src/timing.js";
@@ -16,15 +17,11 @@ const HOUR = 3_600_000;
 const [FROM, TO] = [[20.075, 39.2], [20.285, 39.2]] as const;
 const START = supplied("settled-anchorage").start;
 
-test("a place is read as it is written, and never guessed", () => {
-  for (const text of ["39°12.000′N 020°04.500′E", "39 12 N 20 4.5 E", "39.2 20.075", "39.2, 20.075", "39.2,20.075", "39,2 20,075"]) {
-    const [lon, lat] = readPlace(text)!;
-    assert.ok(Math.abs(lon - 20.075) < 1e-9 && Math.abs(lat - 39.2) < 1e-9, text);
-  }
+test("a place is written as a GPS shows it", () => {
   assert.equal(writePlace([20.075, 39.2]), "39°12.000′N 020°04.500′E");
-  assert.ok(readPlace("39 12 S 20 4.5 W")!.every((value) => value < 0));
-  for (const text of ["", "39.2", "39°72′N 20°4′E", "north 20", "99 20", "39.2 20.075 3"]) assert.equal(readPlace(text), null, text);
 });
+/** The latitude first, as in the names of the places below. */
+const readPlace = (text: string): [number, number] => { const [lat, lon] = text.split(" ").map(Number); return [lon!, lat!]; };
 
 test("the untouched form is the practice draft, and what is wrong is said and not filled in", () => {
   const read = (change = {}, ends: readonly [readonly [number, number], readonly [number, number]] = [FROM, TO]) => readDraft(START, ends, { ...textsOf(START), ...change });
@@ -91,12 +88,19 @@ function open(name: string, practiceWeather = true) {
     text: (id: string) => get(id).textContent!,
     press: (id: string) => fire(get(id), "click"),
     tab: (label: string) => fire([...get("plan-kind").children].find((button) => button.textContent === label)!, "click"),
-    value: (field: string) => (get(`explore-${field}`) as HTMLInputElement).value,
-    /** Puts a point in the middle and then writes where it is, so that no test has to wait for a hold. */
     middle: () => { get("explore-map").getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 }) as DOMRect; fire(get("explore-add"), "click"); },
-    add: (place: string) => { app.middle(); app.move(app.count() - 1, place); },
-    move: (index: number, place: string) => { app.tap(index); app.write(place); if (!get("explore-point").hidden) fire(get("explore-map"), "click", { clientX: 1, clientY: 1 }); },
-    write: (place: string) => { (get("explore-point-at") as HTMLInputElement).value = place; fire(get("explore-point-at"), "change"); },
+    /** Puts a point at a place, or the one that is open, so that no test has to wait for a hold. The button takes the middle of the map, which is said to be there. */
+    put: (place: string) => {
+      const [known, [x, y], [, , width, height]] = [boxOf(area), project(readPlace(place)), get("explore-map").querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number)] as [ReturnType<typeof boxOf>, readonly [number, number], number[]];
+      const [[west, south], [east, north]] = [known[0]!, known[2]!];
+      const scale = (width! - 12) / (east - west);
+      const [left, top] = [(((x - (west + east) / 2) * scale) / width! + 0.5) * 100, (0.5 - ((y - (south + north) / 2) * scale) / height!) * 100];
+      let asked = 0;
+      get("explore-map").getBoundingClientRect = () => (asked++ ? { left: 0, top: 0, width: 100, height: 100 } : { left, top, width: 0, height: 0 }) as DOMRect;
+      fire(get("explore-add"), "click");
+    },
+    add: (place: string) => app.put(place),
+    move: (index: number, place: string) => { app.tap(index); app.put(place); },
     /** On the still map, which the tests have, points are tapped where they are. */
     tap: (index: number) => { const mark = get("explore-map").querySelectorAll(".end-mark")[index]!; const [x, y] = mark.getAttribute("transform")!.match(/-?[\d.]+/g)!.map(Number); const box = get("explore-map").querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number); fire(get("explore-map"), "click", { clientX: ((x! - box[0]!) / box[2]!) * 100, clientY: ((y! - box[1]!) / box[3]!) * 100 }); },
     count: () => get("explore-map").querySelectorAll(".end-mark").length,
@@ -145,7 +149,7 @@ test("two points are a route, which is worked out by itself, compared, looked al
 
   // The same figures as the calculation gives by itself.
   const run = app.run();
-  const { draft } = readDraft(run.scenario.start, [readPlace(WEST)!, readPlace(EAST)!], textsOf(run.scenario.start));
+  const { draft } = readDraft(run.scenario.start, [readPlace(WEST), readPlace(EAST)], textsOf(run.scenario.start));
   const view = (await timingSession().calculate({ evidence: evidenceOf(run), rules: { staleAfterMs: 600_000, waterSoonMs: HOUR, endsAt: run.scenario.end }, draft: draft! })).study!;
   assert.deepEqual(app.row("Distance"), view.samples.slice(0, 2).map(({ estimate }) => `${Number(estimate!.distanceNm.toFixed(1))} NM`));
   assert.equal(app.text("explore-state").split(" · ")[0], app.row("Distance")![0], "the map shows the one that is chosen");
@@ -175,7 +179,7 @@ test("a point is moved, removed, cleared and brought back", async () => {
   const line = app.line();
   app.tap(1);
   assert.deepEqual([app.get("explore-point").hidden, app.text("explore-point-name"), app.text("explore-state")], [false, "2", app.text("explore-state")]);
-  assert.deepEqual(readPlace(app.value("point-at"))!.map((value) => value.toFixed(3)), ["20.285", "39.200"]);
+  assert.equal(app.text("explore-point-at"), writePlace(readPlace(EAST)), "to read, and not to write");
   app.press("explore-add");
   await app.settle();
   assert.deepEqual([app.count(), app.get("explore-point").hidden], [2, true], "it moved, and is let go");
@@ -183,9 +187,6 @@ test("a point is moved, removed, cleared and brought back", async () => {
   await app.settle();
   assert.equal(app.line(), line, "as it was");
   app.tap(0);
-  app.write("nowhere");
-  assert.equal(app.get("explore-point-at").getAttribute("aria-invalid"), "true");
-  assert.equal(app.line(), line, "what cannot be read changes nothing");
   app.press("explore-point-remove");
   assert.deepEqual([app.count(), app.line(), app.text("explore-state")], [1, null, ""]);
   app.press("explore-undo");
@@ -199,12 +200,10 @@ test("a point is moved, removed, cleared and brought back", async () => {
 test("the times are at the first and the last point, and nothing opens by itself", async () => {
   const app = open("settled-anchorage", false);
   await app.ready();
-  app.middle();
+  app.add(WEST);
   assert.deepEqual([app.count(), app.fields()], [1, null], "nothing is in the way of the next hold");
   app.tap(0);
   assert.deepEqual(app.fields(), ["earliest", "latest"]);
-  app.write(WEST);
-  assert.deepEqual(app.fields(), ["earliest", "latest"], "still open");
   app.tap(0);
   app.add(EAST);
   app.tap(1);
@@ -251,7 +250,6 @@ test("three points and more are one whole route in their order, with its time, a
   assert.equal(app.line(), null, "what was worked out goes at once");
   await app.settle();
   assert.ok(app.line()!.startsWith(line!), "a further point comes after the others");
-  app.press("explore-undo");
   app.press("explore-undo");
   await app.settle();
   assert.equal(app.line(), line);
@@ -375,7 +373,7 @@ test("the page has no made up weather, and nothing that would need weather", asy
   assert.match(app.text("explore-state"), /^10\.9 NM · times cannot all be kept$/);
   app.time("earliest", null);
   nothing();
-  assert.deepEqual([...app.get("explore").querySelectorAll("input")].map(({ id }) => id), ["explore-point-at", "time-earliest", "time-latest", "time-arrival"], "only where and when");
+  assert.deepEqual([...app.get("explore").querySelectorAll("input")].map(({ id }) => id), ["time-earliest", "time-latest", "time-arrival"], "only when");
   assert.match(app.text("explore-info"), new RegExp(`at least ${practiceDraft(START).marginM} m from land`), "the distance that is really used");
   app.add(WEST);
   await app.settle();

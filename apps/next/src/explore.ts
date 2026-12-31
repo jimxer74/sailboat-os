@@ -42,24 +42,6 @@ export function textsOf(start: number): Texts {
   };
 }
 
-/** Degrees and minutes with N, S, E and W, or plain degrees with the latitude first. Null when it is neither. */
-export function readPlace(text: string): Place | null {
-  const parts = text.trim().split(/\s+/);
-  // 39,2 20,075 is how plain degrees are written where the comma is the decimal sign.
-  const plain = (parts.length === 2 && parts.every((part) => /^-?\d+,\d+$/.test(part)) ? parts.map((part) => part.replace(",", ".")) : parts).join(" ");
-  const signed = plain.match(/^(-?\d{1,2}(?:\.\d+)?)°?[\s,]+(-?\d{1,3}(?:\.\d+)?)°?$/);
-  const written = plain.match(/^(\d{1,2})(?:°\s*|\s+)(\d{1,2}(?:\.\d+)?)?\s*['′’]?\s*([NS])[\s,]*(\d{1,3})(?:°\s*|\s+)(\d{1,2}(?:\.\d+)?)?\s*['′’]?\s*([EW])$/i);
-  let [lat, lon] = [NaN, NaN];
-  if (signed) [lat, lon] = [Number(signed[1]), Number(signed[2])];
-  else if (written) {
-    const [, d, m = "0", ns, D, M = "0", ew] = written;
-    if (Number(m) >= 60 || Number(M) >= 60) return null;
-    lat = (Number(d) + Number(m) / 60) * (/s/i.test(ns!) ? -1 : 1);
-    lon = (Number(D) + Number(M) / 60) * (/w/i.test(ew!) ? -1 : 1);
-  }
-  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? [lon, lat] : null;
-}
-
 export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <= area[2] && lat >= area[1] && lat <= area[3];
 
 export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };

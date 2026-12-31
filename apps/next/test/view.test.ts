@@ -468,7 +468,10 @@ test("the context menu is on every page, and leads back from the hourly page wit
   app.fire("page-stay", "click");
   assert.deepEqual([app.get("front").hidden, app.get("weather").hidden, app.get("page-stay").getAttribute("aria-pressed")], [false, true, "true"]);
   openDay();
+  app.fire("open-pages", "click");
+  assert.deepEqual([app.get("menu").dataset.open, app.get("open-pages").getAttribute("aria-expanded"), app.get("open-pages").getAttribute("aria-label")], ["true", "true", "Stay. Change page"]);
   app.fire("page-sail", "click");
+  assert.deepEqual([app.get("menu").dataset.open, app.get("open-pages").getAttribute("aria-label"), app.get("page-icon").getAttribute("href")], ["false", "Sail. Change page", "#context-underway"], "a choice folds it, and its button shows the page");
   assert.deepEqual([app.get("front").hidden, app.get("page-sail").getAttribute("aria-pressed")], [false, "true"]);
 });
 

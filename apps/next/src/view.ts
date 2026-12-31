@@ -22,7 +22,7 @@ import { inOrder, lookAt, stepFrom, suggestPair, type Pair } from "./comparison.
 import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
-import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
+import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, readTimes, rememberTiming, writeMark, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
@@ -237,6 +237,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     for (const button of holdButtons) button.setAttribute("aria-pressed", String(button.dataset.context === context));
     get("hold").hidden = page !== "stay";
     get("stay-icon").setAttribute("href", context === "moored" ? "#context-moored" : "#context-at-anchor");
+    const shown = get(`page-${page}`);
+    get("page-icon").setAttribute("href", shown.querySelector("use")!.getAttribute("href")!);
+    get("open-pages").setAttribute("aria-label", `${shown.textContent!.trim()}. Change page`);
+    get("open-pages").title = "Change page";
     get("sail-state").hidden = page !== "sail";
     get("sail-state").textContent = context === "underway" ? "The yacht is reported under way." : context === "approach" ? "The yacht is reported on her approach." : "No passage is active.";
   }
@@ -1109,10 +1113,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     planMap.reveal(stops[selected]!, get("explore-map").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 28);
   }
   /** Every change of the route comes here. What was worked out goes at once, and the new route is worked out by itself. */
-  function draw(next: readonly Point[], keep: number | null = null, times: TimeTexts | null = null): void {
+  function draw(next: readonly Point[], times: TimeTexts | null = null): void {
     before = [...before.slice(-30), { stops, times }];
     stops = next;
-    selected = keep;
+    selected = null;
     calculate();
     render();
   }
@@ -1193,8 +1197,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
-      const input = get<HTMLInputElement>("explore-point-at");
-      if (doc.activeElement !== input) input.value = writePlace(stops[selected]!);
+      get("explore-point-at").textContent = writePlace(stops[selected]!);
     }
     get("explore-undo").hidden = before.length === 0;
     get("explore-clear").hidden = stops.length === 0;
@@ -1287,7 +1290,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     else if (typeof land !== "string") planMap?.setCoast(land.map((ring) => ring.map(geographic)));
   }
   const placeFull = () => {
-    if (mapFull) for (const [name, part] of [["--above", ".top"], ["--below", ".menu"]] as const) get("explore").style.setProperty(name, `${doc.querySelector(part)!.getBoundingClientRect().height}px`);
+    if (mapFull) get("explore").style.setProperty("--above", `${doc.querySelector(".top")!.getBoundingClientRect().height}px`);
   };
   /** The same map in the same element, so its place, zoom and marks stay as they are. The browser's Back also ends it. */
   function setFull(next: boolean, back = true): void {
@@ -2101,15 +2104,43 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       render();
     });
   }
+  const menuOpen = () => get("menu").dataset.open === "true";
+  /** On a narrow screen only. On a wide one the pages are always there, and this shows nothing. */
+  function openMenu(open: boolean): void {
+    get("menu").dataset.open = String(open);
+    get("open-pages").setAttribute("aria-expanded", String(open));
+  }
+  get("open-pages").addEventListener("click", () => openMenu(!menuOpen()));
+  get("menu").addEventListener("click", (event) => {
+    if (event.target === get("menu")) openMenu(false);
+  });
+  // Going on with the header or the keys folds it as well.
+  for (const type of ["pointerdown", "focusin"])
+    doc.addEventListener(type, (event) => {
+      if (menuOpen() && !get("menu").contains(event.target as Node) && !get("open-pages").contains(event.target as Node)) openMenu(false);
+    }, true);
+  doc.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !menuOpen()) return;
+    // The menu only, and not the full map behind it as well.
+    event.stopImmediatePropagation();
+    openMenu(false);
+    get("open-pages").focus();
+  }, true);
   for (const button of pageButtons) {
     button.addEventListener("click", () => {
+      const folded = menuOpen();
+      openMenu(false);
       // The menu is also there on the hourly page and in the settings, where it leads back to the front page.
       if (!get("settings").hidden) {
         showSettings(false);
         button.focus();
       }
-      if (!get("weather").hidden) closeWeather();
+      if (!get("weather").hidden) {
+        closeWeather();
+        button.focus();
+      }
       showPage(button.dataset.page as Page);
+      if (folded) get("open-pages").focus();
     });
   }
   get("open-settings").addEventListener("click", () => showSettings(get("settings").hidden));
@@ -2280,7 +2311,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     // The times belong to the points, so they go with them and come back with them.
     const times = timeTexts;
     setTimes(FLEXIBLE);
-    draw([], null, times);
+    draw([], times);
     get("explore-undo").focus();
   });
   get("explore-from-yacht").addEventListener("click", () => {
@@ -2292,13 +2323,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("explore-point-remove").addEventListener("click", () => {
     if (selected !== null) draw(stops.filter((_, index) => index !== selected));
     get("explore-add").focus();
-  });
-  get("explore-point-at").addEventListener("change", (event) => {
-    if (selected === null) return;
-    const input = event.target as HTMLInputElement;
-    const place = readPlace(input.value);
-    input.setAttribute("aria-invalid", String(!place));
-    if (place) draw(stops.map((old, index) => (index === selected ? place : old)), selected);
   });
   get("map-in").addEventListener("click", () => planMap?.zoom(1));
   get("map-out").addEventListener("click", () => planMap?.zoom(-1));
