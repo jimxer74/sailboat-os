@@ -361,13 +361,13 @@ ul { padding-left: 1.2rem; }
 .route-end[data-end="arrive"] { fill: var(--ink); }
 .beyond { fill: var(--line); }
 /* Places, times and limits to try out. The map is as wide as it can be without filling the screen. */
-#planning > #explore { padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
+#planning > #explore { padding: 0; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
 #explore-title + .note { margin: 0; }
 #planning #explore-full { margin-right: -0.6rem; }
 #explore-full[aria-pressed="true"] { background: none; }
 #explore-attention { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
 #explore-info { margin-top: 0; }
-#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin-bottom: 0.6rem; overflow: hidden; border: 1px solid var(--line); background: var(--line); }
+#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--line); }
 #explore-map { position: absolute; inset: 0; font: inherit; }
 #explore-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 #explore-map .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
@@ -401,6 +401,10 @@ ul { padding-left: 1.2rem; }
 /* Where the button and the Enter key put a point. */
 #explore-centre { position: absolute; z-index: 1; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); pointer-events: none; visibility: hidden; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 #explore-frame:has(#explore-add:hover, #explore-add:focus-visible, .maplibregl-canvas:focus-visible) #explore-centre { visibility: visible; }
+/* The map goes to the edges, and what is beside it keeps its distance. */
+#explore > .compare-head { padding: 0 0.2rem 0 0.6rem; }
+#explore > #explore-info { margin-inline: 0.6rem; }
+#explore-form:has(> #timeline:not([hidden])) { padding: 0.6rem; }
 /* On the map, so that the map keeps its size when a point is opened. */
 /* On the map between the buttons, so that nothing under it is empty and the map never changes its size. A hold goes through it. */
 #explore-say { position: absolute; top: 0.4rem; left: 50%; z-index: 1; width: max-content; max-width: min(24rem, calc(100% - 7.2rem)); transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--line); background: var(--raised); text-align: center; pointer-events: none; }
@@ -417,9 +421,22 @@ ul { padding-left: 1.2rem; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
 html:has(#explore[data-full="true"]) { overflow: hidden; }
 #front:has(#explore[data-full="true"]) { visibility: hidden; }
-#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: flex; flex-direction: column; padding-bottom: 0; border: 0; }
-[data-full="true"] #explore-frame { flex: 1; height: auto; min-height: 0; margin-bottom: 0; }
-[data-full="true"] #explore-info { flex: none; max-height: 40%; overflow-y: auto; }
+#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; border: 0; }
+[data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
+[data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
+/* No heading on the full map. Its two buttons stand in the corner, above those that move the map. */
+#explore[data-full="true"] > .compare-head { grid-area: 3 / 1; align-self: start; justify-self: end; z-index: 3; display: grid; gap: 0; margin: 0.4rem; padding: 0; border: 1px solid var(--line); background: var(--raised); }
+[data-full="true"] :is(#explore-title, #explore-weather) { display: none; }
+#planning [data-full="true"] #explore-full { order: -1; margin: 0; }
+[data-full="true"] #explore-tools { top: calc(0.8rem + 90px); }
+@media (max-height: 34rem) {
+  #explore[data-full="true"] > .compare-head { grid-auto-flow: column; }
+  [data-full="true"] #explore-tools { top: 0.4rem; right: calc(0.8rem + 90px); }
+  [data-full="true"] #explore-say { left: 9.4rem; max-width: calc(100% - 28rem); transform: none; }
+}
+@media (max-height: 40rem) { #explore[data-full="true"]:has(#explore-point:not([hidden])) > .compare-head { grid-auto-flow: column; } }
+/* Over the lower part of the map, which stays as it is. */
+#explore[data-full="true"] > #explore-info { grid-area: 3 / 1; align-self: end; z-index: 3; max-height: 45vh; margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.8rem; overflow-y: auto; border-top: 1px solid var(--line); background: var(--raised); }
 [data-full="true"] #explore-form { display: none; }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }
