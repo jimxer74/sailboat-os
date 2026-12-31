@@ -119,8 +119,8 @@ export function mountArrange(doc: Document): (context: PhysicalContext) => void 
 
   function follow(): void {
     if (!drag?.moving) return;
-    // The menu covers the bottom, and the header the top.
-    const height = doc.querySelector(".menu")?.getBoundingClientRect().top ?? view!.innerHeight;
+    // The header covers the top.
+    const height = view!.innerHeight;
     const above = (doc.querySelector(".top")?.getBoundingClientRect().bottom ?? 0) + EDGE_PX - drag.y;
     const under = drag.y - (height - EDGE_PX);
     if (above > 0 || under > 0) view!.scrollBy(0, above > 0 ? -Math.min(14, above / 5) : Math.min(14, under / 5));

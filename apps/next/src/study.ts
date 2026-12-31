@@ -65,6 +65,8 @@ function notesOf({ edges, geography, coverage }: StudyProjection): string[] {
   ];
 }
 
+export const studyRoutesOf = (study: StudyProjection, land: Land | null): StudyRoutes => ({ ...study, study, land, names: Object.fromEntries(study.samples.map(({ pathId, path }) => [pathId, nameOf(path)])), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) });
+
 type Entry = { key: string; state: "working" | "ready" | "failed"; routes: StudyRoutes | null; request: AbortController };
 
 /** `done` is called when a result that is still wanted has come. */
@@ -83,7 +85,7 @@ export function rememberStudy(done: () => void, work: (...given: [...Parameters<
         ([study, land]) => {
           if (last !== entry) return;
           entry.state = study ? "ready" : "failed";
-          entry.routes = study && { ...study, study, land, names: Object.fromEntries(study.samples.map(({ pathId, path }) => [pathId, nameOf(path)])), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) };
+          entry.routes = study && studyRoutesOf(study, land);
           done();
         },
         () => {

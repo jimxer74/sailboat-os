@@ -39,7 +39,7 @@ button { cursor: pointer; }
 button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-.top { position: sticky; top: 0; z-index: 1; background: var(--raised); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 3; background: var(--raised); border-bottom: 1px solid var(--line); }
 
 .sim-mark { background: var(--ink); color: var(--paper); padding: 0.05rem 0.35rem; font-size: 0.75rem; font-weight: 600; }
 .sim-open { flex: none; min-width: 44px; margin-left: -0.5rem; padding: 0 0.5rem; border: 0; background: none; }
@@ -84,7 +84,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 [data-component][data-drop="after"]::after { inset: auto 0 -0.75rem; }
 #front:has(.arrange-bar:not([hidden])) .column:not(:has(> :not([hidden]))) { min-height: 12rem; border: 1px dashed var(--soft); }
 .column[data-drop] { background: var(--wash); }
-.arrange-bar { position: sticky; bottom: calc(56px + env(safe-area-inset-bottom, 0px)); z-index: 1; display: flex; justify-self: end; gap: 0.5rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--line); }
+.arrange-bar { position: sticky; bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); z-index: 1; display: flex; justify-self: end; gap: 0.5rem; padding: 0.5rem; background: var(--raised); border: 1px solid var(--line); }
 #arrange-done { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 .where { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.75rem; }
 .place { font-weight: 650; }
@@ -105,26 +105,35 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 #goal-fields { display: grid; gap: 0.2rem; }
 #goal-fields label { font-size: 0.875rem; color: var(--soft); }
 #goal-fields label:not(:first-child) { margin-top: 0.4rem; }
-input[type="text"] { width: 100%; min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft); border-radius: 2px; }
+input:is([type="text"], [type="datetime-local"]) { width: 100%; min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft); border-radius: 2px; }
 input[type="text"]:disabled { border-style: dashed; opacity: 0.8; }
 #goal-error:empty { display: none; }
 #goal-error { font-weight: 600; }
 #goal-save { background: var(--ink); color: var(--paper); border-color: var(--ink); }
 
-/* The context menu stays at the bottom of the window, within reach of a thumb. */
-.menu { --safe: env(safe-area-inset-bottom, 0px); position: fixed; inset: auto 0 0; z-index: 2; padding-bottom: var(--safe); background: var(--raised); border-top: 1px solid var(--line); }
-.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 46rem; margin: 0 auto; }
-.pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.1rem; min-height: 48px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.75rem; line-height: 1.2; color: var(--soft); }
+/* The pages are folded into one button in the header, so they take no room of their own. They open over the page. */
+#open-pages { flex: none; display: flex; align-items: center; justify-content: center; gap: 0.1rem; min-width: 44px; padding: 0; border: 0; background: none; }
+#open-pages svg, .pages svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#open-pages .fold { width: 0.7rem; height: 0.7rem; }
+#open-pages[aria-expanded="true"] .fold { transform: rotate(180deg); }
+.menu { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--raised); border-block: 1px solid var(--line); box-shadow: 0 6px 12px rgb(0 0 0 / 0.2); }
+.menu[data-open="true"] { display: block; }
+/* Takes the tap that folds the pages, so that nothing on the page is pressed by it. */
+.menu::before { content: ""; position: fixed; inset: 0; z-index: -1; background: rgb(0 0 0 / 0.25); }
+.pages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pages button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.2rem; min-height: 64px; padding: 0; border: 0; border-radius: 0; background: none; font-size: 0.875rem; line-height: 1.2; color: var(--soft); }
 .pages button:focus-visible { outline-offset: -3px; }
-.pages svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pages [aria-pressed="true"] { background: var(--ink); color: var(--paper); font-weight: 600; }
-/* With room to spare the icon goes beside its name, and the menu is lower still. */
-@media (min-width: 40rem) {
-  .pages button { flex-direction: row; gap: 0.4rem; min-height: 44px; font-size: 0.875rem; }
+/* With room to spare they all stand in the header itself. */
+@media (min-width: 48rem) {
+  #open-pages { display: none; }
+  .menu, .menu[data-open="true"] { display: block; position: static; flex: none; margin-right: 0.5rem; border: 0; box-shadow: none; }
+  .menu::before { display: none; }
+  .pages button { flex-direction: row; gap: 0.4rem; min-height: 44px; padding: 0 0.8rem; }
+  .pages svg { width: 1.35rem; height: 1.35rem; }
 }
-/* Nothing ends up, or gets its focus, underneath the menu. */
-html:has(.menu) { scroll-padding: 64px 0 64px; }
-.menu ~ footer { padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px)); }
+/* Nothing ends up, or gets its focus, underneath the header. */
+html:has(.top) { scroll-padding: 64px 0 0.5rem; }
 
 .outlook { --level: var(--notice); --on: var(--on-strong); border-left: 6px solid var(--level); background: var(--notice-wash); padding: 0.75rem 1rem; }
 .outlook[data-level="warning"] { --level: var(--warning); --on: #1c2124; background: var(--warning-wash); }
@@ -361,13 +370,13 @@ ul { padding-left: 1.2rem; }
 .route-end[data-end="arrive"] { fill: var(--ink); }
 .beyond { fill: var(--line); }
 /* Places, times and limits to try out. The map is as wide as it can be without filling the screen. */
-#planning > #explore { padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
+#planning > #explore { padding: 0; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
 #explore-title + .note { margin: 0; }
 #planning #explore-full { margin-right: -0.6rem; }
 #explore-full[aria-pressed="true"] { background: none; }
 #explore-attention { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
 #explore-info { margin-top: 0; }
-#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin-bottom: 0.6rem; overflow: hidden; border: 1px solid var(--line); background: var(--line); }
+#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--line); }
 #explore-map { position: absolute; inset: 0; font: inherit; }
 #explore-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
 #explore-map .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
@@ -382,6 +391,12 @@ ul { padding-left: 1.2rem; }
 /* A numbered point. The part that can be pressed is larger than what is seen. */
 .map-end { display: grid; place-items: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
 .map-end span { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 50%; background: var(--raised); font-size: 0.8125rem; font-weight: 650; line-height: 1; }
+/* Beside the point and not in the way of a hold. */
+.map-time { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); padding: 1px 4px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font-size: 0.75rem; line-height: 1.25; white-space: pre; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.map-time[data-set="false"] { padding: 1px; line-height: 0; }
+.map-time svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.map-time[hidden] { display: none; }
+.map-time[data-wrong="true"] { border: 2px solid var(--alert, var(--ink)); font-weight: 650; }
 .map-end[data-chosen="true"] span { background: var(--ink); color: var(--paper); }
 .map-end[data-state="blocked"] span, .map-end[data-state="unknown"] span { border-style: dashed; }
 #explore-map { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -395,43 +410,74 @@ ul { padding-left: 1.2rem; }
 /* Where the button and the Enter key put a point. */
 #explore-centre { position: absolute; z-index: 1; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); pointer-events: none; visibility: hidden; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 #explore-frame:has(#explore-add:hover, #explore-add:focus-visible, .maplibregl-canvas:focus-visible) #explore-centre { visibility: visible; }
-#explore-state { min-height: 1.5rem; margin: 0 0 0.4rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The map goes to the edges, and what is beside it keeps its distance. */
+#explore > .compare-head { padding: 0 0.2rem 0 0.6rem; }
+#explore > #explore-info { margin-inline: 0.6rem; }
+#explore-form:has(> #timeline:not([hidden])) { padding: 0.6rem; }
 /* On the map, so that the map keeps its size when a point is opened. */
-/* Room for two lines, so that the full map seldom changes its size under a finger. More is never cut off. */
-[data-full="true"] #explore-state { flex: none; min-height: 3rem; margin: 0; }
-@media (max-width: 23rem) { [data-full="true"] #explore-state { min-height: 4.5rem; } }
-@media (min-width: 40rem) { [data-full="true"] #explore-state { min-height: 1.5rem; } }
-#explore-point { position: absolute; bottom: 2.6rem; left: 0.4rem; z-index: 1; display: grid; grid-template-columns: 1rem minmax(0, 13rem) 44px; gap: 0.4rem; align-items: center; max-width: calc(100% - 4.5rem); padding-left: 0.6rem; border: 1px solid var(--line); background: var(--raised); }
-#explore-more .try-time { margin-top: 0.4rem; }
+/* On the map between the buttons, so that nothing under it is empty and the map never changes its size. A hold goes through it. */
+#explore-say { position: absolute; top: 0.4rem; left: 50%; z-index: 1; width: max-content; max-width: min(24rem, calc(100% - 7.2rem)); transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--line); background: var(--raised); text-align: center; pointer-events: none; }
+#explore-say:has(#explore-state:empty):has(#explore-no-weather[hidden]) { visibility: hidden; }
+#explore-say p { margin: 0; }
+#explore-state { font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+#explore-no-weather { font-size: 0.75rem; color: var(--soft); }
+#explore-point { position: absolute; bottom: 2.6rem; left: 0.4rem; z-index: 2; display: grid; grid-template-columns: 1rem minmax(0, 16rem) 44px; gap: 0 0.4rem; align-items: center; max-width: calc(100% - 0.8rem); padding-left: 0.6rem; border: 1px solid var(--line); background: var(--raised); }
+/* On a low map there is no room for the buttons as well, and on a wide one the times stand side by side. */
+@media (max-height: 40rem) { #explore-frame:has(#explore-point:not([hidden])) :is(#explore-tools, #explore-edit, #explore-say) { visibility: hidden; } }
+@media (max-height: 30rem) and (min-width: 40rem) { #explore-point { bottom: 0.4rem; grid-template-columns: 1rem minmax(0, 15rem) minmax(0, 15rem) 44px; } #explore-point .try-time { grid-column: span 2; } }
 .map-yacht { width: 44px; height: 44px; pointer-events: none; }
 .map-yacht svg { display: block; width: 100%; height: 100%; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
 html:has(#explore[data-full="true"]) { overflow: hidden; }
 #front:has(#explore[data-full="true"]) { visibility: hidden; }
-#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: flex; flex-direction: column; padding-bottom: 0.4rem; border: 0; }
-[data-full="true"] #explore-frame { flex: 1; height: auto; min-height: 0; margin-bottom: 0.4rem; }
-[data-full="true"] #explore-info { flex: none; max-height: 40%; overflow-y: auto; }
-[data-full="true"] #explore-form, [data-full="true"] #explore-mode { display: none; }
+#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; border: 0; }
+[data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
+[data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
+/* No heading on the full map. Its two buttons stand in the corner, above those that move the map. */
+#explore[data-full="true"] > .compare-head { grid-area: 3 / 1; align-self: start; justify-self: end; z-index: 3; display: grid; gap: 0; margin: 0.4rem; padding: 0; border: 1px solid var(--line); background: var(--raised); }
+[data-full="true"] :is(#explore-title, #explore-weather) { display: none; }
+#planning [data-full="true"] #explore-full { order: -1; margin: 0; }
+[data-full="true"] #explore-tools { top: calc(0.8rem + 90px); }
+@media (max-height: 34rem) {
+  #explore[data-full="true"] > .compare-head { grid-auto-flow: column; }
+  [data-full="true"] #explore-tools { top: 0.4rem; right: calc(0.8rem + 90px); }
+  [data-full="true"] #explore-say { left: 9.4rem; max-width: calc(100% - 28rem); transform: none; }
+}
+@media (max-height: 40rem) { #explore[data-full="true"]:has(#explore-point:not([hidden])) > .compare-head { grid-auto-flow: column; } }
+/* Over the lower part of the map, which stays as it is. */
+#explore[data-full="true"] > #explore-info { grid-area: 3 / 1; align-self: end; z-index: 3; max-height: 45vh; margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.8rem; overflow-y: auto; border-top: 1px solid var(--line); background: var(--raised); }
+[data-full="true"] #explore-form { display: none; }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }
 .end-mark .metric[data-side="start"] { text-anchor: start; }
 .end-mark .metric[data-side="end"] { text-anchor: end; }
-#explore-mode { max-width: 30rem; margin: 0 auto -0.3rem; }
 .acts[hidden] { display: none; }
-#explore-form { display: grid; gap: 0.4rem; max-width: 30rem; margin: 0 auto; }
-.try-time { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: center; }
-.try-time > span:first-child { font-size: 0.875rem; color: var(--soft); }
-.try-time output { font-weight: 600; font-variant-numeric: tabular-nums; }
-.try-time .nudge { margin: 0; }
-@media (max-width: 359px) { .try-time { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } }
-#explore-title { flex: none; }
-#explore-weather { flex: 1; padding: 0 0.6rem; text-align: right; }
-#explore-summary { font-size: 0.875rem; font-weight: 400; }
-.explore-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem; align-items: end; }
-.explore-grid .field { font-size: 0.875rem; color: var(--soft); }
-#explore-form input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
-#explore-error:empty { display: none; }
-#explore-error { margin: 0; font-weight: 600; }
+#explore-form { display: grid; gap: 0.4rem; max-width: 30rem; }
+.try-time .icon-button:disabled { visibility: hidden; }
+#explore-point-at { font-variant-numeric: tabular-nums; }
+.try-time { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 0 0.4rem; align-items: center; padding-bottom: 0.3rem; }
+.try-time[hidden] { display: none; }
+.try-time > label { grid-column: 1 / -1; font-size: 0.8125rem; color: var(--soft); }
+.try-time .note { grid-column: 1 / -1; margin: 0; }
+.try-time .note:empty { display: none; }
+/* Each line is one departure that was worked out. Grey, because it says what was asked for and not what is good. */
+#timeline { margin: 0 0 0.2rem; }
+/* A label at the very end must not make the page wider: on a phone that moves where a tap lands. */
+#timeline-strip { position: relative; overflow: clip; overflow-clip-margin: 3px; height: 72px; margin: 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#timeline-strip i { position: absolute; display: block; }
+#timeline-strip .mark { bottom: 22px; width: 3px; height: 26px; margin-left: -1.5px; background: var(--ink); }
+#timeline-strip .mark[data-kind="outside"] { height: 10px; background: var(--soft); }
+#timeline-strip .mark[data-kind="unknown"] { height: 10px; background: none; border-left: 3px dotted var(--soft); }
+#timeline-strip .mark[data-chosen="true"] { bottom: 14px; width: 5px; height: 42px; margin-left: -2.5px; }
+#timeline-strip .mark[data-chosen="true"][data-kind="unknown"] { background: var(--soft); border: 0; }
+#timeline-strip .span { bottom: 14px; height: 4px; min-width: 2px; background: var(--ink); }
+#timeline-strip .span[data-side="1"] { bottom: 8px; background: var(--soft); }
+#timeline-strip .beyond { top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 6px); }
+#timeline-strip .day { top: 0; bottom: 0; border-left: 1px solid var(--line); padding-left: 3px; font-size: 0.6875rem; font-style: normal; line-height: 1.2; color: var(--soft); white-space: nowrap; }
+#timeline-strip .deadline { top: 14px; bottom: 0; border-left: 2px dashed var(--ink); }
+#timeline-picked { min-height: 1.5rem; margin: 0.4rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#timeline .note { margin: 0; }
+#explore-point input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .metric.credit { fill: var(--soft); font-size: 7.5px; font-weight: 400; text-anchor: end; }
 .wave-arrow[data-known="false"] { visibility: hidden; }
@@ -565,15 +611,18 @@ fieldset:disabled { opacity: 0.5; }
 .field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.25rem; }
 .row { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .log { list-style: none; padding: 0; font-size: 0.875rem; max-height: 14rem; overflow-y: auto; font-variant-numeric: tabular-nums; }
-footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem 2rem; color: var(--soft); font-size: 0.875rem; }
+footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem calc(1.5rem + env(safe-area-inset-bottom, 0px)); color: var(--soft); font-size: 0.875rem; }
 
 @media (max-width: 30rem) {
   .page { padding-top: 0.75rem; }
   main { gap: 1.25rem; }
   .day > .sky { width: 3.25rem; height: 3.25rem; }
   .strength { font-size: 1.25rem; }
-  .readings { padding: 0 0.75rem; gap: 0.25rem; }
-  #readings { column-gap: 0.75rem; }
+  .readings { padding: 0 0.25rem; gap: 0; }
+  .sim-open { margin-left: 0; }
+  #readings { column-gap: 0.6rem; }
+  #readings > div { gap: 0.25rem; }
+  #readings dt { font-size: 0.8125rem; }
   #readings dd { font-size: 1rem; }
 }
 
