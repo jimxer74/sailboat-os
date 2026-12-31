@@ -70,6 +70,32 @@ Live stream updates use local receipt time for playback compatibility. A delta e
 
 Acknowledgement silences the current episode. If the condition clears and returns, or if a warning becomes an alarm, it notifies again.
 
+
+### Configurable deterministic alarms in the next version
+
+**Owner direction, 31 December 2026:** retain the v0.1 alarm framework concept as a core capability of the new SailboatOS, not a mandatory port of its code, UI or configuration format. Build small, usable slices alongside the contextual UI. Existing E04/E05 safety readiness and [SAFETY](../SAFETY.md) remain authoritative.
+
+**Responsibility:** a local alarm service evaluates explicit, deterministic rules against qualified observations and a validated vessel/alarm configuration, independently of Stay/Plan/Sail, forecasts, passage planning, the recorder, advisory intelligence, AI, internet and connected displays. Reuse useful v0.1 rule logic, test cases, Signal K contracts and delivery mechanisms after review. The next-version UI's anchor picture and simulated warnings are not evidence of an operational alarm service. No requirement to integrate the legacy runtime or copy its architecture verbatim.
+
+**Configurable rule catalogue:** start with a small set of reviewed typed rule templates, not user-supplied scripts or a general expression language. Each rule has a stable identity, input/source and units, applicability, explicit enabled/armed state, severity, applicable threshold(s), required freshness/quality, and rule-specific delay, hysteresis, recovery and rearming policy. Settings must be validated and versioned, with explicit confirmation of safety-relevant changes and visible effective values. Distinguish unset, disabled, paused, armed/healthy, input unavailable/degraded and triggered; absence of an alarm does not prove safety. No unsupported default safety thresholds. Some engineering constraints and essential monitoring rules are protected rather than freely editable. Acknowledgement or temporary mute never changes the underlying condition, threshold or armed state.
+
+| Candidate rule family | Examples |
+| --- | --- |
+| Navigation and position | Anchor watch, AIS CPA/TCPA, shallow depth with an explicit reference, GPS loss |
+| Wind and motion | Measured apparent/true wind speed, apparent wind angle, wind increase/shift over a defined interval, heel/motion where suitable sensors exist |
+| Vessel systems | House SOC, starter voltage, bilge switch, autopilot overload, qualified future engine and tank inputs |
+| Monitoring integrity | Missing/stale/invalid inputs, connection loss, alarm service and delivery health |
+
+These are candidate templates, not new adopted limits or claims of sensor availability. Implement only rules with supported inputs and appropriate evidence. Preserve distinctions such as apparent versus true wind, depth below transducer versus keel, and AIS presence versus actual traffic coverage.
+
+**Evaluation and delivery:** use explicit time and observation provenance, including checks as time passes without new samples. Track alarm episodes separately from condition evaluation; qualify dwell and hysteresis, invalid input during a raised episode, restart/recovery and re-escalation. Missing input must not silently clear a known breach or be interpreted as normal. Keep current state and bounded event/configuration history, with persistent arming/configuration where required; report restart and degraded delivery honestly. Independent local audible delivery must work without the browser or a remote connection and have health/failure indication and a tested fallback. Remote notification is optional and cannot be required for local alarm operation. No automatic equipment or vessel commands.
+
+**UX:** a compact Alarms section in Settings for catalogue, configuration and monitoring status; component-specific controls (e.g. anchor watch) may expose the same authoritative rule state/settings without duplicating them. Active alarms and material loss of protection remain visible across Stay, Plan, Sail, full-screen map and customized layouts. One acknowledgement acts on the specific alarm episode, not on all conditions or future episodes. Reuse the existing severity language and independent alarm delivery; do not allow advisory ranking, snoozing or AI to suppress alarms. Keep routine armed/healthy rules quiet. Page navigation is not a physical-context report and never arms, pauses or resets an alarm.
+
+**Relationship to the six-layer sailing-experience model:** measured deterministic alarm settings are explicit operational monitoring criteria, not inferred HR38 engineering safety limits or route preferences. Planning limits and forecast-based concerns remain separately identified advisory assessments. A future model may propose an alarm setting for human review, never silently change it or replace a deterministic rule.
+
+**First practical slice when selected:** one end-to-end rule (e.g. the existing anchor watch concept, or measured wind speed), including validated configuration, qualified simulated inputs in an isolated runtime, deterministic evaluation/episode lifecycle, visible status and independent local audible-delivery verification. Exercise normal, threshold crossing, dwell/recovery, acknowledgement/rearm, missing/invalid data, stopped UI, restart and offline cases; focused tests and independent safety review. Expand the catalogue only when the working UI and evidence justify it. Keep the existing v0.1 implementation unchanged. No actual vessel connection, operational commissioning, new hardware or implementation assignment authorized by this document.
+
 ### Sensor timing and diagnostics
 
 `GET /api/sensors` returns the latest metadata for each configured Signal K path alongside the boat ID, simulation flag, connection state and report generation time. It omits measurement values. The [bench command](bench-baseline.md#sensor-diagnostics) prints the same information. The service keeps one current reading per path in memory. A new update replaces the previous source and timing information, including when either is unknown.
