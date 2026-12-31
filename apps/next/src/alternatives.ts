@@ -1,0 +1,62 @@
+/**
+ * The few departures that really differ, out of all that were worked out.
+ *
+ * It works out nothing and ranks nothing. Each one is a calculated candidate with its own id, the same as on the
+ * timeline, in Compare and in Inspect, and stands here because it is first or best in one thing that can be told.
+ */
+import { spreadOf } from "./distribution.js";
+import { breaches, traceOfRoute, type Routes } from "./routes.js";
+import type { DepartureMark } from "./timing.js";
+
+export type Alternative = {
+  mark: DepartureMark;
+  arrival: number;
+  ms: number;
+  nm: number | null;
+  sailMs: number;
+  motorMs: number;
+  waves: readonly [least: number, most: number];
+  over: string[];
+  /** What it is first or best in among all that it was taken from. Empty when there was only one. */
+  best: string[];
+};
+/** `within` is false when none keeps to the limits and the arrival, so that none is taken for a good one. */
+export type Alternatives = { list: Alternative[]; within: boolean };
+
+/** Less than a tenth is not a difference that is worth another card. */
+const DISTINCT = 0.1;
+type Figure = (each: Alternative) => number;
+/** Less is better in each of them. */
+const arrives: Figure = ({ arrival }) => arrival;
+const motors: Figure = ({ motorMs, ms }) => motorMs / ms;
+const highest: Figure = ({ waves }) => waves[1];
+const lasts: Figure = ({ ms }) => ms;
+const NAMES: readonly (readonly [string, Figure])[] = [["Arrives first", arrives], ["Most sailing", motors], ["Lowest waves", highest], ["Shortest", lasts]];
+
+function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] {
+  const { sample, estimate, unknown } = mark.candidate;
+  const trace = traceOfRoute(sample);
+  // With a part that is not known there is nothing to set beside the others.
+  if (!estimate || unknown.length || !trace) return [];
+  const time = (kind: string) => spreadOf(trace).sail.shares.filter((share) => share.kind === kind).reduce((sum, { ms }) => sum + ms, 0);
+  const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
+  if (time("unknown") || waves.length !== trace.encounters.length) return [];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], over: breaches(sample, criteria), best: [] }];
+}
+
+export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {
+  const all = marks.flatMap((mark) => read(mark, criteria));
+  const inside = all.filter(({ mark }) => mark.kind === "within");
+  const from = inside.length ? inside : all;
+  if (!from.length) return { list: [], within: false };
+  const least = (of: Figure) => from.reduce((best, each) => (of(each) < of(best) || (of(each) === of(best) && each.arrival < best.arrival) ? each : best));
+  const list = [least(arrives)];
+  for (const [of, whole] of [[motors, 1], [highest, null], [lasts, null]] as const) {
+    const found = least(of);
+    if (list.every((each) => of(each) - of(found) >= DISTINCT * (whole ?? of(each)) && of(each) > of(found))) list.push(found);
+  }
+  // Not when all of them are the same in it, and not when two cards share it.
+  const leads = (each: Alternative, of: Figure) => of(each) === of(least(of)) && from.some((other) => of(other) > of(each)) && list.every((other) => other === each || of(other) > of(each));
+  for (const each of list) each.best = NAMES.filter(([, of]) => leads(each, of)).map(([name]) => name);
+  return { list: list.sort((a, b) => a.mark.departure - b.mark.departure), within: inside.length > 0 };
+}

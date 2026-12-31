@@ -31,6 +31,8 @@ const RANGES: Partial<Record<Field, Range>> = {
 
 /** The practice weather starts with the scenario and stays the same through every edit and step. */
 export const practiceStart = (scenarioStart: number): number => Math.floor(scenarioStart / MINUTE) * MINUTE;
+/** From one side of the island to the other, so that there are ways round it. */
+export const practiceRoute = (start: number): Place[] => { const { origin, destination } = practiceDraft(start); return [origin, destination]; };
 export const writePlace = ([lon, lat]: Place): string => position(lat, lon);
 
 export function textsOf(start: number): Texts {
@@ -82,7 +84,8 @@ export function practiceNotes(start: number, when: (time: number) => string): st
     `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
-    "Under the map each line is one departure. A tall line is within your limits and your latest arrival, a short one is not, and a dotted one could not be worked out. Between the lines nothing is known. Time to spare is on paper: it is not a margin for bad weather.",
+    "Under the map each line is one departure. On a tall line at least one way is within your weather limits and your latest arrival: green when the tanks last too, amber when something is close, and grey when the tanks are not known. On a short line none is, and a dotted one is not wholly known. Within your limits does not mean safe. Between the lines nothing is known. Time to spare is on paper: it is not a margin for bad weather.",
+    "A card is a departure that is first or best in something, by a tenth or more. The others are on the lines. None is recommended.",
     "Departures are looked at from the next full hour, unless you set an earliest departure.",
     "Watch for opportunities is not available yet. It needs a service that runs on board when this page is closed.",
     "Water and fuel are worked out, and routes compared, only between two points.",

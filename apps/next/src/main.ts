@@ -12,6 +12,7 @@ import solar from "../scenarios/solar-check.json?raw";
 import "./styles.css";
 import { parseScenario } from "./scenario.js";
 import { linkOver, type Command, type Report } from "./link.js";
+import { TRIAL, trialOf } from "./trial.js";
 import { mount } from "./view.js";
 
 // The tab's name stays through a reload, so controls that are already open keep working.
@@ -28,7 +29,8 @@ mount(
     const result = parseScenario(text);
     if (!result.ok) throw new Error(`A supplied scenario is invalid. ${result.errors.join(" ")}`);
     return result.scenario;
-  }),
+  }).flatMap((scenario, index, all) => (index === all.length - 1 ? [scenario, trialOf(all.find(({ id }) => id === "passage-reserves")!)] : [scenario])),
   link,
   openControls,
+  { trial: TRIAL },
 );
