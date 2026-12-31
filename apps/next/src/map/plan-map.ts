@@ -158,5 +158,6 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
     },
     zoom: (by) => void map.zoomTo(map.getZoom() + by, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 }),
     camera: () => ({ centre: map.getCenter().toArray(), zoom: map.getZoom() }),
+    look: ({ centre, zoom }) => void map.jumpTo({ center: [...centre], zoom }),
   };
 }

@@ -99,7 +99,8 @@ export const NO_WEATHER = [
   "Tap the first point for the earliest and latest departure, and the last one for the latest arrival. None of them is needed.",
   "The way goes round the land and its distance is measured along it. It keeps at least 150 m from land. Places are used as they are given. Beyond the grey edge the coastline is not known.",
   "There is no weather for routes yet, so no departures are worked out, and how long it takes, your limits and the tanks are not looked at.",
-  "Your times are kept while this page is open. Watch for opportunities needs a service that runs on board when it is closed.",
+  "Your route and its times are kept in this browser until you clear them. In another scenario or a replay they are put aside, and what you draw there is not kept.",
+  "Watch for opportunities needs a service that runs on board when this page is closed.",
   "Nothing here is reported, and it changes no warning, alarm or plan.",
 ];
 export const practiceUntil = (start: number): number => practiceCoverage(start).until;

@@ -11,6 +11,7 @@ import { flexible, timingSession } from "../src/passage-timing/index.js";
 import { FLEXIBLE, fromFullHour, labelTimes, readTimes } from "../src/timing.js";
 import { evidenceOf } from "../src/run.js";
 import { mount } from "../src/view.js";
+import { readRoute, writeRoute } from "../src/kept-route.js";
 import { supplied } from "./helpers.js";
 
 const HOUR = 3_600_000;
@@ -75,7 +76,12 @@ const until = async (ready: () => boolean) => {
   }
   assert.fail("it never came");
 };
-function open(name: string, practiceWeather = true) {
+/** What a browser keeps. Each app that is opened has its own, unless it is given one that was used before. */
+type Store = { kept: Map<string, string>; refuse: boolean };
+const store = (): Store => ({ kept: new Map(), refuse: false });
+function open(name: string, practiceWeather = true, browser = store()) {
+  const write = (action: () => void) => { if (browser.refuse) throw new Error("full"); action(); };
+  Object.defineProperty(globalThis, "localStorage", { value: { getItem: (key: string) => browser.kept.get(key) ?? null, setItem: (key: string, value: string) => write(() => browser.kept.set(key, value)), removeItem: (key: string) => write(() => browser.kept.delete(key)) }, configurable: true });
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
@@ -505,7 +511,7 @@ test("times that cannot be kept, have passed or have no weather leave the way an
   app.time("latest", -5);
   await app.settle();
   assert.match(app.text("explore-state"), /these times have passed$/);
-  app.send({ kind: "scenario", index: 0 });
+  app.send({ kind: "scenario", index: 1 });
   assert.deepEqual(["earliest", "latest", "arrival"].map((field) => (app.get(`time-${field}`) as HTMLInputElement).value), ["", "", ""], "another scenario starts without them");
 });
 
@@ -541,4 +547,123 @@ test("a longer route has its departures too, and wind that is only liked less is
   app.key("End");
   assert.match(app.text("timeline-picked"), /late$/);
   assert.match(app.names()[2]!, /^3 · Arrive by/, "at the last point");
+});
+
+const KEY = "sailboat-next-route";
+const CAMERA = { centre: [20.2, 39.2], zoom: 11 } as const;
+const written = (more: object = {}) => ({ version: 1, kind: "hypothetical-route", workspace: "plan-map", points: [[20.075, 39.2], [20.285, 39.2]], times: { earliest: null, latest: null, arrival: null }, camera: null, ...more });
+
+test("a kept route is read back exactly, as UTC, whatever the offset, and has nothing that was worked out", () => {
+  const points = [[20.07512345678, 39.2], [-0.5, -12.25]] as const;
+  const times = { ...FLEXIBLE, earliest: "2027-06-15T08:00", arrival: "2027-06-16T20:30" };
+  const text = writeRoute({ points, times, camera: CAMERA }, 180)!;
+  assert.deepEqual(Object.keys(JSON.parse(text)), ["version", "kind", "workspace", "points", "times", "camera"]);
+  assert.equal(JSON.parse(text).times.earliest, Date.UTC(2027, 5, 15, 5));
+  assert.deepEqual(readRoute(text, 180), { route: { points, times, camera: CAMERA }, damaged: false });
+  assert.equal(readRoute(text, 0).route!.times.earliest, "2027-06-15T05:00", "the same instant on another clock");
+  assert.equal(writeRoute({ points: [], times, camera: CAMERA }, 0), null);
+  assert.deepEqual(JSON.parse(writeRoute({ points, times: { earliest: "?", latest: "0002-06-15T08:00", arrival: "" }, camera: null }, 0)!).times, { earliest: null, latest: null, arrival: null }, "half a date is not kept");
+  assert.equal(JSON.parse(writeRoute({ points, times, camera: { centre: [380, 39], zoom: 4 } }, 0)!).camera.centre[0], 20);
+});
+
+test("damaged, unsupported or oversized data gives no route, and a damaged view only loses the view", () => {
+  const read = (value: unknown) => readRoute(typeof value === "string" ? value : JSON.stringify(value), 0);
+  assert.equal(read(written()).damaged, false);
+  assert.deepEqual(readRoute(null, 0), { route: null, damaged: false });
+  const none = { earliest: null, latest: null, arrival: null };
+  for (const bad of ["", "null", "{", "[]", written({ version: 2 }), written({ kind: "active-passage" }), written({ workspace: "other" }), written({ points: [] }), written({ points: Array(9).fill([20, 39]) }),
+    written({ points: [[20, 91]] }), written({ points: [[181, 39]] }), written({ points: [["20", 39]] }), written({ points: [[20, null]] }), written({ points: [[20, 39, 1]] }), written({ times: null }), written({ times: {} }),
+    written({ times: { ...none, latest: "2027-06-15" } }), written({ times: { ...none, latest: 1 } }), written({ times: { ...none, latest: 9e15 } }), JSON.stringify(written()) + " ".repeat(2000)])
+    assert.deepEqual(read(bad), { route: null, damaged: true }, JSON.stringify(bad));
+  for (const camera of [{}, { centre: [20, 39] }, { centre: [20, 99], zoom: 3 }, { centre: [20, 39], zoom: 99 }]) assert.equal(read(written({ camera })).route!.camera, null);
+});
+
+test("the route and its times are there after a reload and worked out again, and clear and undo are kept as well", async () => {
+  const browser = store();
+  const first = open("settled-anchorage", false, browser);
+  await first.draw(WEST, EAST);
+  first.tap(0);
+  first.time("earliest", 30);
+  first.tap(0);
+  const [line, state, names] = [first.line(), first.text("explore-state"), first.names()];
+  assert.match(state, /^[\d.]+ NM$/);
+  assert.doesNotMatch(browser.kept.get(KEY)!, /NM|route"?:|sample|forecast|latDeg/);
+
+  const again = open("settled-anchorage", false, browser);
+  await again.ready();
+  await again.settle();
+  assert.deepEqual([again.line(), again.text("explore-state"), again.names()], [line, state, names]);
+  assert.equal(again.fields(), null, "no panel opens by itself");
+  assert.equal(again.get("explore-undo").hidden, true);
+  assert.equal(again.run().reports.length, 0, "nothing is reported");
+
+  again.press("explore-clear");
+  assert.equal(browser.kept.has(KEY), false);
+  again.press("explore-undo");
+  await again.settle();
+  assert.deepEqual([again.line(), again.names()], [line, names]);
+  assert.ok(browser.kept.has(KEY));
+  again.press("explore-clear");
+  const empty = open("settled-anchorage", false, browser);
+  await empty.ready();
+  assert.deepEqual([empty.count(), empty.text("explore-state")], [0, ""]);
+});
+
+test("another scenario and a replay neither show the kept route nor change it, and it is back after them", async () => {
+  const browser = store();
+  const app = open("settled-anchorage", false, browser);
+  await app.draw(WEST, EAST);
+  const kept = browser.kept.get(KEY);
+  app.send({ kind: "scenario", index: 1 });
+  assert.equal(app.count(), 0);
+  app.add("39.25 20.1");
+  assert.equal(app.count(), 1);
+  assert.equal(browser.kept.get(KEY), kept, "what is drawn there is not kept");
+  app.press("explore-clear");
+  assert.equal(browser.kept.get(KEY), kept, "nor does clearing there remove it");
+  app.send({ kind: "scenario", index: 0 });
+  await app.settle();
+  assert.equal(app.count(), 2);
+  app.send({ kind: "step" });
+  app.send({ kind: "step" });
+  assert.equal(app.count(), 2, "time goes on with it");
+  app.send({ kind: "replay" });
+  app.send({ kind: "pause" });
+  assert.equal(app.count(), 0);
+  app.add("39.25 20.1");
+  assert.equal(browser.kept.get(KEY), kept);
+  app.send({ kind: "step" });
+  app.send({ kind: "step" });
+  await app.settle();
+  assert.deepEqual([app.count(), browser.kept.get(KEY)], [2, kept], "the replay has caught up");
+  app.send({ kind: "reset" });
+  assert.equal(app.count(), 2);
+});
+
+test("trouble with keeping it is said in few words, and nothing of the crew's is moved or lost", async () => {
+  const browser = store();
+  browser.kept.set(KEY, "{broken");
+  const app = open("settled-anchorage", false, browser);
+  await app.ready();
+  assert.equal(app.text("explore-state"), "Your saved route cannot be read");
+  assert.equal(browser.kept.get(KEY), "{broken", "it is left alone");
+  browser.refuse = true;
+  await app.draw(WEST, EAST);
+  assert.match(app.text("explore-state"), /^[\d.]+ NM · not saved in this browser$/);
+  browser.refuse = false;
+  app.press("explore-undo");
+  assert.equal(app.text("explore-state"), "");
+  browser.refuse = true;
+  app.press("explore-clear");
+  assert.equal(app.text("explore-state"), "Your saved route could not be removed");
+
+  const past = Date.UTC(2020, 0, 1);
+  const other = store();
+  other.kept.set(KEY, JSON.stringify(written({ points: [[20.075, 39.2], [25, 45]], times: { earliest: null, latest: past, arrival: null } })));
+  const old = open("settled-anchorage", false, other);
+  await old.ready();
+  await old.settle();
+  assert.match(old.text("explore-state"), /^Point 2 is outside the known coastline$/);
+  assert.match(old.names()[0]!, /! Leave by 1 Jan 2020/);
+  assert.deepEqual([JSON.parse(other.kept.get(KEY)!).points[1], JSON.parse(other.kept.get(KEY)!).times.latest], [[25, 45], past]);
 });

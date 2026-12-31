@@ -18,6 +18,8 @@ export type PlanMap = {
   fit: (places: readonly Place[]) => void;
   zoom: (by: number) => void;
   camera: () => { centre: [number, number]; zoom: number };
+  /** Back to where it was. */
+  look: (camera: { centre: Place; zoom: number }) => void;
 };
 
 export async function openPlanMap(host: HTMLElement, area: Bounds, hooks: Hooks): Promise<PlanMap | null> {

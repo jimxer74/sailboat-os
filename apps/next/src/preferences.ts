@@ -1,10 +1,11 @@
 import type { Layouts } from "./layout.js";
 
-/** Display choices and simulated goals kept in this browser. The only things the app stores, and separate from v0.1. */
+/** Display choices, simulated goals and one drawn route kept in this browser. The only things the app stores, and separate from v0.1. */
 const HEADER_KEY = "sailboat-next-header";
 const ENERGY_KEY = "sailboat-next-energy";
 const LAYOUT_KEY = "sailboat-next-layout";
 const GOALS_KEY = "sailboat-next-goals";
+const ROUTE_KEY = "sailboat-next-route";
 
 /** How the energy panel is shown. It changes no reading, calculation or warning. */
 export type EnergyDisplay = { mode: "trend" | "now"; unit: "kWh" | "%" };
@@ -25,17 +26,20 @@ function save(key: string, value: unknown): void {
   }
 }
 
-export const loadGoals = (): string | null => load(GOALS_KEY);
 /** False when the browser would not keep it. Null removes everything. */
-export function saveGoals(text: string | null): boolean {
+function keep(key: string, text: string | null): boolean {
   try {
-    if (text === null) localStorage.removeItem(GOALS_KEY);
-    else localStorage.setItem(GOALS_KEY, text);
+    if (text === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, text);
     return true;
   } catch {
     return false;
   }
 }
+export const loadGoals = (): string | null => load(GOALS_KEY);
+export const saveGoals = (text: string | null): boolean => keep(GOALS_KEY, text);
+export const loadRoute = (): string | null => load(ROUTE_KEY);
+export const saveRoute = (text: string | null): boolean => keep(ROUTE_KEY, text);
 export const loadHeader = (): string | null => load(HEADER_KEY);
 export const saveHeader = (points: readonly string[]): void => save(HEADER_KEY, points);
 export const loadLayouts = (): string | null => load(LAYOUT_KEY);
