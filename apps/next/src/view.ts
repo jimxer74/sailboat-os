@@ -28,6 +28,7 @@ import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
 import { drawArea, drawChart, type AreaChart } from "./chart.js";
 import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
+import { exposure, illustrate, illustration, caveat } from "./wave-exposure.js";
 import { distribute, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
@@ -768,10 +769,36 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       line.dataset.same = String(both && line.children[1]!.textContent === line.children[2]!.textContent);
       return line;
     };
+    const waveRows = () => {
+      const reports = options.map(option => {
+        const hour = option?.hour;
+        return hour && exposure({ ...hour, encounters:hour.sample.encounters });
+      });
+      const row = (title:string, value:(report:NonNullable<typeof reports[number]>) => string) => {
+        const line = make("tr","","share");
+        const label = make("th",title);
+        label.setAttribute("scope","row");
+        line.append(label,...reports.map((report,i) => make("td",report ? value(report) : options[i] ? "Unknown" : "")));
+        return line;
+      };
+      const note = make("tr","","share");
+      const cell = make("td");
+      cell.setAttribute("colspan","3");
+      cell.append(make("strong","Deep-water example"),make("small",illustration+" Closer crests can make smaller waves steeper. "+caveat));
+      note.append(cell);
+      return [note,
+        row("Coverage",r => exactly(r.coveredMs)+(r.unknownMs ? " shown · "+exactly(r.unknownMs)+" unknown" : " shown")),
+        row("Steepest shown",({ peak }) => peak ? peak.stretch.waveM+" m · "+peak.stretch.periodS+" s" : "Unknown"),
+        row("From bow",({ peak }) => peak ? Math.round(peak.stretch.waveAngleDeg!)+"°" : "Unknown"),
+        row("Time in this sea",({ peak }) => peak ? exactly(peak.durationMs) : "Unknown"),
+        row("Crest spacing",({ peak }) => peak ? peak.lengthM.toFixed(1)+" m" : "Unknown"),
+        row("Steepness Hs/L",({ peak }) => peak ? (100*peak.steepness).toFixed(1)+"%" : "Unknown"),
+      ];
+    };
     const details: Record<string, { id: string; rows: () => HTMLElement[] }> = {
       "Sail / Motor": { id: "sail", rows: () => spreadRows(({ sail }) => sail) },
       Wind: { id: "wind", rows: () => [...spreadRows(({ wind }) => wind), extreme("Gusts up to", "kn", `over your limit, ${criteria.maxGustKn} kn`, ({ gust }) => gust, windColour)] },
-      Waves: { id: "waves", rows: () => [...spreadRows(({ height }) => height), ...spreadRows(({ direction }) => direction), extreme("Shortest period", "s", `under your limit, ${criteria.minPeriodS} s`, ({ period }) => period, null)] },
+      Waves: { id: "waves", rows: () => [...spreadRows(({ height }) => height), ...spreadRows(({ direction }) => direction), extreme("Shortest period", "s", `under your limit, ${criteria.minPeriodS} s`, ({ period }) => period, null), ...waveRows()] },
     };
     const focused = doc.activeElement?.id ?? "";
     get("compare-rows").replaceChildren(
@@ -927,10 +954,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
     get("inspect-lanes").setAttribute("aria-valuemax", String((arrival - departure) / 60_000));
     get("inspect-basis").textContent = basis;
+    const waveExample = make("strong");
+    get("inspect-waves").replaceChildren(waveExample," ",illustration," ",caveat);
     moveInspection = (time) => {
       const now = Math.min(arrival, Math.max(departure, time));
       inspectedMs = now - departure;
       const moment = momentAt(moments, now);
+      const example = illustrate(moment);
+      waveExample.textContent = "This stretch · "+exactly(moment.until-moment.from)+" · "+
+        (example ? "Example spacing "+example.lengthM.toFixed(1)+" m · Hs/L "+(100*example.steepness).toFixed(1)+"%." : "Wave geometry unknown.");
       const minutes = Math.round(inspectedMs / 60_000);
       const passed = exactly(inspectedMs);
       const said = now === departure ? "leave" : now === arrival && arrives ? `arrive after ${passed}` : `after ${passed}`;
