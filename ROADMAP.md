@@ -20,6 +20,11 @@
 
 **Unified Plan UX (latest owner agreement):** [Map / Compare / Simulate specification](docs/features/passage-planning-next.md#agreed-map-compare-and-simulate-workspace) supersedes separate Explore/Windows screens and the comparison-first default. Map is the common entry for open-ended exploration and known targets; Compare and Simulate share calculated alternatives. Prioritize a usable map-first workspace with editable origin/targets, daylight/time-dependent opportunity layer, then persistent selected-target opportunity monitoring, early tentative windows and revision history. Reuse existing comparisons, Inspect and v0.1 weather/routing/animation concepts. Reconcile the current #158–161 batch first; no additional competing assignment or external acquisition authorization. Incremental UI trials will resolve details; no comprehensive redesign gate. Preserve independent alarms, qualified evidence and no automatic passage activation.
 
+
+## Codebase health and consolidation — ongoing, lower priority
+
+**MAINT-01 — [#182: Incremental codebase consolidation and dead-code cleanup](https://github.com/jimxer74/sailboat-os/issues/182).** Keep the repository lean as the next version matures. Revisit at stable integration milestones (first candidate: after the current Plan map/timing and actual forecast integration) and in existing weekly reviews. Inventory active code, shared reusable modules, intentionally retained v0.1/reference experiments, and demonstrably obsolete paths; remove dead ends and redundant dependencies, consolidate genuine duplication, and align entry points and documentation. Verify runtime/config-driven references and supported behavior before deletion. Prefer small evidence-based cleanup PRs with affected tests/builds and normal CI, not a rewrite, LOC target, or additional governance process. Feature work should remove newly superseded code within its own scope. Preserve v0.1 as a reuse source, accepted research evidence, offline assets, test/simulation capability, independent alarms and all safety/data-quality boundaries. Lower priority than current feature delivery; no active dispatch or additional spending.
+
 ## Current delivery sequence — 29 December 2026
 
 | Order | Next usable outcome |
