@@ -100,9 +100,12 @@ function open(change?: (file: Raw) => void) {
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   const press = (id: string) => fire(get(id), "click");
   press("page-plan");
+  // Plan opens on the map. The tab of the routes comes with them.
+  const toRoutes = () => { const tab = get("plan-kind").querySelector('[data-value="routes"]'); if (tab?.getAttribute("aria-pressed") === "false") fire(tab, "click"); };
+  toRoutes();
   return {
     get, press, send,
-    steps: (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); },
+    steps: (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); toRoutes(); },
     entries: (side: number) => [...get(`compare-route-${side}`).querySelectorAll("optgroup")].map((group) => [group.getAttribute("label"), ...[...group.querySelectorAll("option")].map((entry) => entry.textContent)]),
     choose: (side: number, group: number, entry: number) => {
       const select = get(`compare-route-${side}`) as HTMLSelectElement;
@@ -204,6 +207,7 @@ test("a passage idea is shown as before after a scenario with routes", () => {
   app.steps(2);
   app.choose(0, 0, 0);
   app.send({ kind: "scenario", index: 1 });
+  { const tab = app.get("plan-kind").querySelector('[data-value="idea"]')!; const event = tab.ownerDocument.createEvent("Event"); event.initEvent("click", true, true); tab.dispatchEvent(event); }
   assert.deepEqual(["passage", "compare", "compare-route-0", "routes-info-toggle", "routes-basis", "compare-choose-0"].map((id) => app.get(id).hidden), [false, false, true, true, true, false]);
   assert.deepEqual([app.get("compare-title").textContent, app.get("compare-when-0").textContent, app.row("Distance")], ["Compare", "Tue 06:00", null]);
 });

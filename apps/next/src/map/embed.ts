@@ -1,0 +1,24 @@
+/** Loads the map in Plan when it is first looked at. Null when this browser cannot show it. */
+export type Place = readonly [longitude: number, latitude: number];
+export type Bounds = readonly [west: number, south: number, east: number, north: number];
+export type Mark = { id: string; element: HTMLElement; place: Place };
+/** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
+export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };
+export type Hooks = { picked: (place: Place) => void; viewed: (view: InView) => void; failed: () => void };
+export type PlanMap = {
+  setCoast: (rings: readonly (readonly Place[])[]) => void;
+  set: (marks: Mark[], choosing: boolean) => void;
+  fit: (places: readonly Place[]) => void;
+  zoom: (by: number) => void;
+  camera: () => { centre: [number, number]; zoom: number };
+};
+
+export async function openPlanMap(host: HTMLElement, area: Bounds, hooks: Hooks): Promise<PlanMap | null> {
+  try {
+    const { mountPlanMap } = await import("./plan-map.js");
+    return mountPlanMap(host, area, hooks);
+  } catch {
+    host.replaceChildren();
+    return null;
+  }
+}

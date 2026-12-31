@@ -105,6 +105,7 @@ function open(name: string, change: (scenario: Scenario) => void = () => {}) {
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   const press = (id: string) => fire(get(id), "click");
   press("page-plan");
+  fire(get("plan-kind").querySelector('[data-value="idea"]')!, "click");
   return {
     get, press, send,
     key: (key: string) => fire(get("inspect-lanes"), "keydown", { key }),

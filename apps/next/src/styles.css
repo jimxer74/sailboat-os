@@ -360,10 +360,36 @@ ul { padding-left: 1.2rem; }
 /* Places, times and limits to try out. The map is as wide as it can be without filling the screen. */
 #planning > #explore { padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
 #explore-title + .note { margin: 0; }
-#planning #explore-info-toggle { margin-right: -0.6rem; }
+#planning #explore-full { margin-right: -0.6rem; }
+#explore-full[aria-pressed="true"] { background: none; }
+#explore-attention { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
 #explore-info { margin-top: 0; }
-#explore-map { max-width: 30rem; margin: 0 auto 0.6rem; cursor: crosshair; touch-action: manipulation; }
+#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin-bottom: 0.6rem; overflow: hidden; border: 1px solid var(--line); background: var(--line); }
+#explore-map { position: absolute; inset: 0; font: inherit; }
+#explore-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+#explore-map .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
+#explore-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
+#explore-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; text-align: right; }
+@media (max-height: 34rem) { [data-full="true"] #explore-tools { grid-auto-flow: column; } }
+/* Without the moving map there is the coastline itself, to tap on. */
+#explore-frame[data-still="true"] { height: auto; max-width: 30rem; margin-inline: auto; }
+#explore-frame[data-still="true"] #explore-map { position: static; cursor: crosshair; touch-action: manipulation; }
+#explore-frame[data-still="true"] #explore-credit { position: static; max-width: none; }
 #explore-map .scene { display: block; width: 100%; }
+.map-end { width: 14px; height: 14px; border: 2px solid var(--ink); border-radius: 50%; background: var(--sea); pointer-events: none; }
+.map-end[data-chosen="true"] { background: var(--ink); }
+.map-end span { position: absolute; left: 50%; bottom: calc(100% + 3px); transform: translateX(-50%); padding: 0 0.25rem; background: var(--raised); font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.map-end[data-end="destination"] span { top: calc(100% + 3px); bottom: auto; }
+.map-yacht { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: var(--paper); pointer-events: none; }
+.map-yacht svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
+html:has(#explore[data-full="true"]) { overflow: hidden; }
+#front:has(#explore[data-full="true"]) { visibility: hidden; }
+#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 var(--below, 0); z-index: 2; margin: 0; visibility: visible; display: flex; flex-direction: column; padding-bottom: 0.4rem; border: 0; }
+[data-full="true"] #explore-frame { flex: 1; height: auto; min-height: 0; margin-bottom: 0.4rem; }
+[data-full="true"] #explore-info { flex: none; max-height: 40%; overflow-y: auto; }
+[data-full="true"] #explore-form { width: 100%; max-width: 60rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); }
+[data-full="true"] #explore-form > :not(.try-place), [data-full="true"] #explore-mode { display: none; }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }
 .end-mark .metric[data-side="start"] { text-anchor: start; }

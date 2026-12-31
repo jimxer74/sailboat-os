@@ -28,6 +28,12 @@
       <symbol id="back" viewBox="0 0 24 24"><path d="M20 12H5M11 6l-6 6 6 6" /></symbol>
       <symbol id="arrange-icon" viewBox="0 0 24 24"><path d="M3.5 4h7v9h-7zM13.5 4h7v5h-7zM3.5 16h7v4h-7zM13.5 12h7v8h-7z" /></symbol>
       <symbol id="information" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11.2v5.3M12 7.6v.01" /></symbol>
+      <symbol id="expand" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" /></symbol>
+      <symbol id="restore" viewBox="0 0 24 24"><path d="M19 11h-6V5M13 11l7-7M5 13h6v6M11 13l-7 7" /></symbol>
+      <symbol id="zoom-in" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+      <symbol id="zoom-out" viewBox="0 0 24 24"><path d="M5 12h14" /></symbol>
+      <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9.500 12h5" /></symbol>
+      <symbol id="locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" /><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5" /></symbol>
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
       <symbol id="battery" viewBox="0 0 24 24"><path d="M3 8h15v9H3zM21 11v3M6.5 11v3M10 11v3" /></symbol>
       <symbol id="water" viewBox="0 0 24 24"><path d="M12 3c3.6 4.6 5.8 7.6 5.8 11a5.8 5.8 0 0 1-11.6 0C6.2 10.6 8.4 7.6 12 3z" /></symbol>
@@ -111,11 +117,21 @@
             </div>
           </section>
           <section id="explore" aria-labelledby="explore-title" hidden>
-            <div class="compare-head"><h2 id="explore-title">Explore</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about exploring" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+            <div class="compare-head"><h2 id="explore-title">Map</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about the map and the practice weather" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button><button type="button" id="explore-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen" hidden><svg aria-hidden="true"><use id="explore-full-icon" href="#expand" /></svg></button></div>
+            <button type="button" id="explore-attention" class="outlook" hidden></button>
             <ul id="explore-info" class="note" hidden></ul>
-            <div id="explore-map"></div>
+            <div id="explore-frame">
+              <div id="explore-map"></div>
+              <div id="explore-tools" hidden>
+                <button type="button" id="map-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#zoom-in" /></svg></button>
+                <button type="button" id="map-out" class="icon-button" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#zoom-out" /></svg></button>
+                <button type="button" id="map-fit" class="icon-button" aria-label="Show the start and the destination" title="Show start and destination"><svg aria-hidden="true"><use href="#fit" /></svg></button>
+                <button type="button" id="map-yacht" class="icon-button" aria-label="Go to the yacht" title="Go to the yacht" hidden><svg aria-hidden="true"><use href="#locate" /></svg></button>
+              </div>
+              <p id="explore-credit"></p>
+            </div>
             <form id="explore-form" novalidate>
-              <div class="try-place"><button type="button" id="explore-pick-start" aria-pressed="true">Start</button><input type="text" id="explore-start" aria-label="Start, latitude and longitude" autocomplete="off" /></div>
+              <div class="try-place"><button type="button" id="explore-pick-start" aria-pressed="false">Start</button><input type="text" id="explore-start" aria-label="Start, latitude and longitude" autocomplete="off" /></div>
               <div class="try-place"><button type="button" id="explore-pick-destination" aria-pressed="false">Destination</button><input type="text" id="explore-destination" aria-label="Destination, latitude and longitude" autocomplete="off" /></div>
               <div class="try-time"><span>Leave from</span><output id="explore-from"></output><span class="nudge"><button type="button" id="explore-from-less" aria-label="Leave from an hour earlier">−</button><button type="button" id="explore-from-more" aria-label="Leave from an hour later">+</button></span></div>
               <div class="try-time"><span>until</span><output id="explore-until"></output><span class="nudge"><button type="button" id="explore-until-less" aria-label="Leave until an hour earlier">−</button><button type="button" id="explore-until-more" aria-label="Leave until an hour later">+</button></span></div>

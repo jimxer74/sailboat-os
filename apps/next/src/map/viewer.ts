@@ -1,6 +1,6 @@
-import { Map, Marker, ScaleControl, addProtocol, removeProtocol, setWorkerUrl } from "maplibre-gl";
-import worker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+import { Marker, addProtocol, removeProtocol } from "maplibre-gl";
 import { cell, extent, withCoverage } from "./archive.js";
+import { createMap } from "./renderer.js";
 import { openShared } from "./shared.js";
 
 const get = (id: string) => document.getElementById(id)!;
@@ -9,11 +9,8 @@ const detailLayers = ["extent", "names", "coast", "regional", "coverage"];
 const scheme = "localmap";
 
 export function mount(host: HTMLElement, land: number[][][][], failed: () => void) {
-  setWorkerUrl(worker);
-  const map = new Map({
+  const map = createMap({
     container: host, center: [0,20], zoom: 0, minZoom: 0, maxZoom: 14,
-    attributionControl: false, dragRotate: false, pitchWithRotate: false, maxPitch: 0,
-    fadeDuration: 0, renderWorldCopies: false,
     style: {
       version: 8,
       sources: { world: { type: "geojson", data: {
@@ -24,10 +21,7 @@ export function mount(host: HTMLElement, land: number[][][][], failed: () => voi
         { id: "land", source: "world", type: "fill", paint: { "fill-color": "#edead8", "fill-outline-color": "#95aaa5" } },
       ],
     },
-  });
-  map.touchZoomRotate.disableRotation();
-  map.keyboard.disableRotation();
-  map.addControl(new ScaleControl({ unit: "metric", maxWidth: 100 }), "bottom-left");
+  }, "metric");
   let notice = "";
   let generation = 0;
   const status = get("status");
