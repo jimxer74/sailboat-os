@@ -73,10 +73,15 @@ async function body(request) {
  * The shared Voyage weather service for Windows playback. Disabled, it answers only its capability.
  * `transport` replaces the provider in tests.
  */
-export function weatherService({ enabled, dataDir, port, httpsPort = 0, transport = fetch, now = Date.now, online }) {
+export function weatherService({
+  enabled, dataDir, port, httpsPort = 0, transport = fetch, now = Date.now, online,
+  singleRunPolicy = /** @type {import("../apps/next/server/weather/capture.js").CapturePolicy | undefined} */ (undefined),
+}) {
   const devices = enabled && weatherDevices(path.join(dataDir, "voyage-weather-devices.json"), now);
   // The same ledger file as before, so earlier usage and cooldowns still count.
   const ledger = enabled && weatherBudget(path.join(dataDir, "desktop-weather-budget.json"));
+  let verification;
+  const connected = online ?? (() => lanAddresses().some(address => !address.startsWith("169.254.")));
   let engine;
   function start() {
     // Shared with the browser build. Loaded on first use, so a fault here cannot stop the web server.
@@ -85,7 +90,7 @@ export function weatherService({ enabled, dataDir, port, httpsPort = 0, transpor
       const store = weatherSnapshots(path.join(dataDir, "voyage-weather", "playback-v1"), cache);
       if (store.damaged) console.log("Voyage weather: ignored " + store.damaged + " damaged or surplus forecast files.");
       return weatherEngine({ store, ledger, request: transport, now, id: randomUUID,
-        online: online ?? (() => lanAddresses().some(address => !address.startsWith("169.254."))) });
+        online: connected });
     });
     engine.catch(error => { engine = undefined; console.error("Voyage weather unavailable: " + error.message); });
     return engine;
@@ -116,6 +121,19 @@ export function weatherService({ enabled, dataDir, port, httpsPort = 0, transpor
         read: from.local || !!device, download: from.local || !!device?.download, now: now() };
       if (action === "capability" && request.method === "GET") return send(200, access);
       if (request.method !== "POST") return refuse(405, "Use POST");
+      if (action === "single-run-quote" || action === "single-run-capture") {
+        if (!from.local || !access.download) return refuse(403, "Owner only");
+        const input = await body(request);
+        const controller = new AbortController();
+        response.once("close", () => controller.abort());
+        verification ??= import("tsx/esm/api").then(({ tsImport }) =>
+          tsImport("../apps/next/server/weather/capture.ts", import.meta.url)).then(({ singleRunCapture, verificationFile }) =>
+          singleRunCapture({ ledger, transport, now, online: connected,
+            policy: singleRunPolicy && { ...singleRunPolicy, store: verificationFile(dataDir) } }));
+        const trial = await verification;
+        if (response.destroyed) return;
+        return send(200, action === "single-run-quote" ? trial.quote() : await trial.capture(input, controller.signal));
+      }
       if (action === "pair" && !from.local) {
         const { code, name } = await body(request);
         const key = devices.pair(code, name, device?.id);
