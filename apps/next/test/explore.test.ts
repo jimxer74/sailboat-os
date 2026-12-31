@@ -7,7 +7,7 @@ import type { Command, Report } from "../src/link.js";
 import { waypointSession, practiceDraft } from "../src/passage-draft/index.js";
 import { exactly, readLocal, writeLocal } from "../src/format.js";
 import { flexible, timingSession } from "../src/passage-timing/index.js";
-import { FLEXIBLE, fromFullHour, readTimes, writeTimes } from "../src/timing.js";
+import { FLEXIBLE, fromFullHour, labelTimes, readTimes } from "../src/timing.js";
 import { evidenceOf } from "../src/run.js";
 import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
@@ -61,8 +61,14 @@ test("times are read on the yacht's clock, each by itself, and two that cannot b
     assert.deepEqual([constraints, problem!.field], [null, field]);
     assert.match(problem!.text, text);
   }
-  const say = (earliestDeparture: number | null, latestDeparture: number | null, latestArrival: number | null) => writeTimes({ earliestDeparture, latestDeparture, latestArrival }, (time) => `t${time}`);
-  assert.deepEqual([say(null, null, null), say(1, null, null), say(null, 2, null), say(1, 2, 3), say(1, 1, null), say(null, null, 3)], ["Flexible", "Leave from t1", "Leave by t2", "Leave t1 to t2, arrive by t3", "Leave t1", "Arrive by t3"]);
+  const [now, day] = [Date.UTC(2026, 6, 6, 4), "2026-07-07T18:00"];
+  const say = (texts: object, at = now) => { const { first, last } = labelTimes({ ...FLEXIBLE, ...texts }, at, 0); return [first, last].map((label) => label && (label.wrong ? "! " : "") + label.lines.join(" / ")); };
+  assert.deepEqual(say({}), [null, null]);
+  assert.deepEqual(say({ earliest: six, latest: nine, arrival: day }), ["Leave 6 Jul / 06:00 to 09:00", "Arrive by / 7 Jul 18:00"]);
+  assert.deepEqual([say({ earliest: six })[0], say({ latest: six })[0], say({ earliest: six, latest: six })[0], say({ earliest: six, latest: day })[0]], ["Leave from / 6 Jul 06:00", "Leave by / 6 Jul 06:00", "Leave 6 Jul / 06:00", "Leave 6 Jul 06:00 / to 7 Jul 18:00"]);
+  assert.deepEqual([say({ earliest: nine, latest: six })[0], say({ earliest: nine, arrival: six })[1], say({ latest: "?" })[0]], ["! Leave 6 Jul / 09:00 to 06:00", "! Arrive by / 6 Jul 06:00", "! Leave by / ?"]);
+  assert.deepEqual([say({ earliest: six }, now + 9 * HOUR)[0], say({ latest: six }, now + 9 * HOUR)[0]], ["Leave from / 6 Jul 06:00", "! Leave by / 6 Jul 06:00"], "an earliest departure that has gone by is no trouble");
+  assert.equal(say({ arrival: "2027-01-02T10:00" })[1], "Arrive by / 2 Jan 2027 10:00", "another year is said");
 });
 
 const until = async (ready: () => boolean) => {
@@ -94,6 +100,9 @@ function open(name: string, practiceWeather = true) {
     /** On the still map, which the tests have, points are tapped where they are. */
     tap: (index: number) => { const mark = get("explore-map").querySelectorAll(".end-mark")[index]!; const [x, y] = mark.getAttribute("transform")!.match(/-?[\d.]+/g)!.map(Number); const box = get("explore-map").querySelector("svg")!.getAttribute("viewBox")!.split(" ").map(Number); fire(get("explore-map"), "click", { clientX: ((x! - box[0]!) / box[2]!) * 100, clientY: ((y! - box[1]!) / box[3]!) * 100 }); },
     count: () => get("explore-map").querySelectorAll(".end-mark").length,
+    names: () => [...get("explore-map").querySelectorAll(".end-mark text")].map((name) => name.textContent),
+    /** The times that the open point has. Null when no point is open. */
+    fields: () => (get("explore-point").hidden ? null : ["earliest", "latest", "arrival"].filter((field) => !get(`time-${field}-row`).hidden)),
     line: () => get("explore-map").querySelector(".route")?.getAttribute("d") ?? null,
     ready: () => until(() => get("explore-map").querySelector("svg") !== null),
     draw: async (...places: string[]) => { await app.ready(); for (const place of places) app.add(place); await app.settle(); },
@@ -185,6 +194,43 @@ test("a point is moved, removed, cleared and brought back", async () => {
   app.press("explore-undo");
   await app.settle();
   assert.equal(app.line(), line);
+});
+
+test("the times are at the first and the last point, and nothing opens by itself", async () => {
+  const app = open("settled-anchorage", false);
+  await app.ready();
+  app.middle();
+  assert.deepEqual([app.count(), app.fields()], [1, null], "nothing is in the way of the next hold");
+  app.tap(0);
+  assert.deepEqual(app.fields(), ["earliest", "latest"]);
+  app.write(WEST);
+  assert.deepEqual(app.fields(), ["earliest", "latest"], "still open");
+  app.tap(0);
+  app.add(EAST);
+  app.tap(1);
+  assert.deepEqual([app.count(), app.fields()], [2, ["arrival"]]);
+  app.time("arrival", 30);
+  await app.settle();
+  assert.deepEqual(app.names(), ["1", "2"], "an open point has it in its panel");
+  assert.equal(app.get("time-arrival").getAttribute("min"), "2027-06-14T07:00", "the picker starts at the yacht's time");
+  app.tap(1);
+  app.add("39.25 20.09");
+  assert.equal(app.count(), 3);
+  assert.deepEqual([app.names()[1], app.names()[2]!.replace(/\d\d:/, "")], ["2", "3 · Arrive by 15 Jun 00"], "the arrival goes with where she goes");
+  app.tap(1);
+  assert.deepEqual(app.fields(), [], "a point on the way has no times");
+  app.tap(0);
+  app.time("earliest", 8);
+  app.time("latest", 6);
+  assert.deepEqual(app.fields(), ["earliest", "latest"], "setting a time leaves the point open");
+  assert.equal(app.get("time-arrival").getAttribute("min"), "2027-06-14T15:00");
+  app.tap(0);
+  assert.equal(app.fields(), null);
+  assert.equal(app.names()[0], "1 · ! Leave 14 Jun 15:00 to 13:00");
+  app.press("explore-clear");
+  assert.equal((app.get("time-earliest") as HTMLInputElement).value, "", "the times go with the route");
+  app.press("explore-undo");
+  assert.deepEqual([app.count(), app.names()[0]], [3, "1 · ! Leave 14 Jun 15:00 to 13:00"], "and come back with it");
 });
 
 test("three points and more are one whole route in their order, with its time, and no comparison", async () => {
@@ -321,13 +367,15 @@ test("the page has no made up weather, and nothing that would need weather", asy
   assert.ok(line);
   app.time("latest", 6);
   await app.settle();
-  assert.match(app.text("explore-times-summary"), /^Leave by/);
+  assert.match(app.names()[0]!, /^1 · Leave by 14 Jun \d\d:00$/);
   app.time("earliest", 9);
   await app.settle();
   assert.equal(app.text("time-latest-note"), "Before the earliest departure");
   assert.equal(app.line(), line);
+  assert.match(app.text("explore-state"), /^10\.9 NM · times cannot all be kept$/);
+  app.time("earliest", null);
   nothing();
-  assert.deepEqual([app.get("explore").querySelectorAll("details").length, app.get("explore-form").querySelectorAll("input").length], [1, 3], "only the times can be set");
+  assert.deepEqual([...app.get("explore").querySelectorAll("input")].map(({ id }) => id), ["explore-point-at", "time-earliest", "time-latest", "time-arrival"], "only where and when");
   assert.match(app.text("explore-info"), new RegExp(`at least ${practiceDraft(START).marginM} m from land`), "the distance that is really used");
   app.add(WEST);
   await app.settle();
@@ -388,7 +436,7 @@ test("the full map stays through time, a warning and drawing, and ends with Esca
 test("with no times set the departures come by themselves, and one is the same in the strip, Compare and Inspect", async () => {
   const app = open("settled-anchorage");
   await app.ready();
-  assert.deepEqual([app.text("explore-times-summary"), app.get("timeline").hidden, app.text("time-earliest-note")], ["Flexible", true, ""]);
+  assert.deepEqual([app.get("timeline").hidden, app.text("time-earliest-note")], [true, ""]);
   await app.draw(WEST, EAST);
   assert.deepEqual([app.get("timeline").hidden, app.marks(), app.text("timeline-picked")], [false, 48, "Tap a departure"]);
   assert.match(app.text("timeline-search"), /^48 of 49 hourly departures worked out$/);
@@ -422,7 +470,7 @@ test("each time counts by itself and together, the way stays, and what is chosen
   assert.deepEqual([app.line(), app.marks(), app.text("timeline-picked")], [line, 0, ""], "the way stays, and the old times go at once");
   await app.settle();
   assert.deepEqual([app.marks(), app.text("timeline-picked")], [7, picked]);
-  assert.match(app.text("explore-times-summary"), /^Leave by \w+ \d+ \d\d:00, UTC/);
+  assert.match(app.names()[0]!, /^1 · Leave by 14 Jun \d\d:00$/);
   app.time("earliest", 2);
   await app.settle();
   assert.deepEqual([app.marks(), app.text("timeline-picked")], [5, picked]);
@@ -435,7 +483,7 @@ test("each time counts by itself and together, the way stays, and what is chosen
   assert.match(app.text("timeline-picked"), /h \d+ min to spare/);
   for (const field of ["earliest", "latest", "arrival"]) app.press(`time-${field}-clear`);
   await app.settle();
-  assert.deepEqual([app.text("explore-times-summary"), app.marks(), app.line()], ["Flexible", 48, line]);
+  assert.deepEqual([app.names(), app.marks(), app.line()], [["1", "2"], 48, line]);
 });
 
 test("times that cannot be kept, have passed or have no weather leave the way and give no departures", async () => {
@@ -445,8 +493,8 @@ test("times that cannot be kept, have passed or have no weather leave the way an
   app.time("earliest", 9);
   app.time("latest", 4);
   await app.settle();
-  assert.deepEqual([app.text("explore-times-summary"), app.text("time-latest-note"), app.get("time-latest").getAttribute("aria-invalid"), app.marks(), app.line()], ["Cannot all be kept", "Before the earliest departure", "true", 0, line]);
-  assert.match(app.text("explore-state"), /^10\.9 NM$/);
+  assert.deepEqual([app.names()[0]!.slice(0, 5), app.text("time-latest-note"), app.get("time-latest").getAttribute("aria-invalid"), app.marks(), app.line()], ["1 · !", "Before the earliest departure", "true", 0, line]);
+  assert.match(app.text("explore-state"), /^10\.9 NM · times cannot all be kept$/);
   app.time("latest", null);
   app.time("earliest", 60);
   await app.settle();
@@ -454,13 +502,13 @@ test("times that cannot be kept, have passed or have no weather leave the way an
   assert.deepEqual([app.line(), app.get("timeline").hidden, app.get("compare").hidden], [line, true, true]);
   app.time("earliest", -5);
   await app.settle();
-  assert.deepEqual([app.text("time-earliest-note"), app.marks()], ["Has passed, so from now", 48]);
+  assert.deepEqual([app.text("time-earliest-note"), app.names()[0]!.includes("!"), app.marks()], ["Before the simulated time, 14 Jun 2027 07:00", false, 48]);
   app.time("earliest", null);
   app.time("latest", -5);
   await app.settle();
   assert.match(app.text("explore-state"), /these times have passed$/);
   app.send({ kind: "scenario", index: 0 });
-  assert.equal(app.text("explore-times-summary"), "Flexible", "another scenario starts without them");
+  assert.deepEqual(["earliest", "latest", "arrival"].map((field) => (app.get(`time-${field}`) as HTMLInputElement).value), ["", "", ""], "another scenario starts without them");
 });
 
 test("a chosen departure stays as time goes on, until it has passed", async () => {
@@ -494,6 +542,5 @@ test("a longer route has its departures too, and wind that is only liked less is
   assert.equal(app.get("compare").hidden, true);
   app.key("End");
   assert.match(app.text("timeline-picked"), /late$/);
-  assert.match(app.text("explore-times-summary"), /^Arrive by/, "and the times are as they were");
-  assert.match(app.text("explore-watch"), /Not available yet/);
+  assert.match(app.names()[2]!, /^3 · Arrive by/, "at the last point");
 });

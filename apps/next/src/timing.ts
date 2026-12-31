@@ -6,7 +6,7 @@
  */
 import type { Evidence } from "./evidence.js";
 import { troubleOfOrdered, type Ordered, type Place } from "./explore.js";
-import { exactly, readLocal } from "./format.js";
+import { clock, day, exactly, readLocal } from "./format.js";
 import { waypointSession, type Draft } from "./passage-draft/index.js";
 import { timingSession, type Constraints, type TimingView } from "./passage-timing/index.js";
 import type { ResourceRules } from "./resources.js";
@@ -32,10 +32,25 @@ export function readTimes(texts: TimeTexts, utcOffsetMinutes: number): { constra
   return { constraints: { earliestDeparture: earliest, latestDeparture: latest, latestArrival: arrival }, problem: null };
 }
 
-export function writeTimes({ earliestDeparture: from, latestDeparture: until, latestArrival: by }: Constraints, when: (time: number) => string): string {
-  const leave = from === null ? (until === null ? null : `leave by ${when(until)}`) : until === null ? `leave from ${when(from)}` : from === until ? `leave ${when(from)}` : `leave ${when(from)} to ${when(until)}`;
-  const parts = [leave, by === null ? null : `arrive by ${when(by)}`].filter((part) => part !== null).join(", ");
-  return parts ? parts[0]!.toUpperCase() + parts.slice(1) : "Flexible";
+/** What stands beside the first and the last point: two short lines, and whether something is wrong with them. */
+export type TimeLabel = { lines: [string, string]; wrong: boolean };
+export function labelTimes(texts: TimeTexts, now: number, utcOffsetMinutes: number): { first: TimeLabel | null; last: TimeLabel | null } {
+  const { problem } = readTimes(texts, utcOffsetMinutes);
+  const read = (field: TimeField) => (texts[field] === "" ? null : readLocal(texts[field], utcOffsetMinutes));
+  const hour = (at: number) => clock(at, utcOffsetMinutes).split(" ")[1]!;
+  const when = (at: number) => (Number.isNaN(at) ? "?" : `${day(at, utcOffsetMinutes, now)} ${hour(at)}`);
+  // An earliest departure that has gone by is no trouble. The two others are.
+  const wrong = (field: TimeField) => problem?.field === field || (field !== "earliest" && (read(field) ?? Infinity) < now);
+  const [from, until, by] = [read("earliest"), read("latest"), read("arrival")];
+  const lines = (): [string, string] | null => {
+    if (from === null) return until === null ? null : ["Leave by", when(until)];
+    if (until === null) return ["Leave from", when(from)];
+    const date = Number.isNaN(from) || Number.isNaN(until) ? null : day(from, utcOffsetMinutes, now);
+    if (date === null || date !== day(until, utcOffsetMinutes, now)) return [`Leave ${when(from)}`, `to ${when(until)}`];
+    return [`Leave ${date}`, from === until ? hour(from) : `${hour(from)} to ${hour(until)}`];
+  };
+  const leave = lines();
+  return { first: leave && { lines: leave, wrong: wrong("earliest") || wrong("latest") }, last: by === null ? null : { lines: ["Arrive by", when(by)], wrong: wrong("arrival") } };
 }
 
 /**

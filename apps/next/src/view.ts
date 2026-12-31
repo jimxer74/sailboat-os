@@ -4,7 +4,7 @@ import { distanceM, placeOf, type Place } from "./angle.js";
 import { changeRadius, currentPosition, startWatch, viewAnchor, type AnchorView } from "./anchor.js";
 import { CARD, dayStarts, skyOfHour, summariseDays, type DayEvent, type DaySummary, type Sky } from "./day.js";
 import { INSTRUMENTS, type Evidence, type InstrumentId, type Watch } from "./evidence.js";
-import { clock, dated, compass, duration, exactly, position, strength, zone } from "./format.js";
+import { clock, dated, day, compass, duration, exactly, position, readLocal, strength, writeLocal, zone } from "./format.js";
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
@@ -23,7 +23,7 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceStart, practiceUntil, readDraft, readPlace, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
-import { FLEXIBLE, TIMES, criteriaOf, marksOf, readTimes, rememberTiming, writeMark, writeSearch, writeStatus, writeTimes, type DepartureMark, type TimeField, type TimeTexts, type Timed } from "./timing.js";
+import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, readTimes, rememberTiming, writeMark, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
@@ -146,8 +146,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let drawnProblem = "";
   /** The route as it is drawn, in order, and how it was before each change. Only on this page, and never where the yacht is. */
   let stops: readonly Point[] = [];
-  let before: (readonly Point[])[] = [];
-  /** The point that was tapped. The next hold moves it. */
+  let before: { stops: readonly Point[]; /** Only when they went with the route. */ times: TimeTexts | null }[] = [];
+  /** The point that was tapped and is open. The next hold moves it. */
   let selected: number | null = null;
   /** Null until the crew moves them, so they follow the time. */
   /** As they stand in the fields. All empty is a passage at any time. */
@@ -1070,11 +1070,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     changeDraft();
     routePairs.explore = [null, null];
     timed.forget();
-    timeTexts = FLEXIBLE;
+    setTimes(FLEXIBLE);
     pickedTime = null;
-    for (const field of Object.keys(TIMES) as TimeField[]) get<HTMLInputElement>(`time-${field}`).value = "";
     stops = before = [];
     selected = null;
+  }
+  function setTimes(texts: TimeTexts): void {
+    timeTexts = texts;
+    for (const field of Object.keys(TIMES) as TimeField[]) get<HTMLInputElement>(`time-${field}`).value = texts[field] === "?" ? "" : texts[field];
   }
   /** One for each number, kept, so that a point keeps the focus when it moves. */
   const pointMarks: HTMLElement[] = [];
@@ -1083,12 +1086,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (made) return made;
     const element = make("button", "", "map-end");
     element.setAttribute("type", "button");
-    element.append(make("span", `${index + 1}`));
+    element.append(make("span", `${index + 1}`), make("small", "", "map-time"));
     element.addEventListener("click", (event) => {
       // Not a tap on the map as well.
       event.stopPropagation();
       // Letting go after a hold is a click on the point that was just put there.
-      if (!hold.spent()) selectPoint(selected === index ? null : index);
+      if (!hold.spent()) tapPoint(index);
     });
     return (pointMarks[index] = element);
   };
@@ -1096,10 +1099,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (selected === index) return;
     selected = index;
     render();
+    showOpen();
+  }
+  const tapPoint = (index: number) => selectPoint(selected === index ? null : index);
+  /** The open point is not left behind its own panel. */
+  function showOpen(): void {
+    const panel = get("explore-point");
+    if (selected === null || !planMap || panel.hidden) return;
+    planMap.reveal(stops[selected]!, get("explore-map").getBoundingClientRect().bottom - panel.getBoundingClientRect().top + 28);
   }
   /** Every change of the route comes here. What was worked out goes at once, and the new route is worked out by itself. */
-  function draw(next: readonly Point[], keep: number | null = null): void {
-    before = [...before.slice(-30), stops];
+  function draw(next: readonly Point[], keep: number | null = null, times: TimeTexts | null = null): void {
+    before = [...before.slice(-30), { stops, times }];
     stops = next;
     selected = keep;
     calculate();
@@ -1131,11 +1142,30 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const other = first && second && first !== second ? second : null;
     planMap?.setRoute(shown?.places ?? null, other?.places ?? null);
     const states = drawn?.states ?? [];
+    const { first: leave, last: arrive } = labelTimes(timeTexts, evidence.now, evidence.utcOffsetMinutes);
+    // An open point has its times in its panel.
+    const labelOf = (index: number): TimeLabel | null => (index === selected ? null : index === 0 ? leave : index === stops.length - 1 ? arrive : null);
     stops.forEach((point, index) => {
       const mark = pointMark(index);
+      const label = labelOf(index);
+      const time = mark.querySelector<HTMLElement>(".map-time")!;
+      // A clock says that times can be set here. It does not open by itself, because the next hold may be where the panel is.
+      const could = !label && index !== selected && (index === 0 || index === stops.length - 1);
+      time.hidden = !label && !could;
+      time.dataset.set = String(!!label);
+      time.dataset.wrong = String(!!label?.wrong);
+      if (label) time.textContent = `${label.wrong ? "! " : ""}${label.lines.join("\n")}`;
+      else if (!time.querySelector("svg")) {
+        const icon = doc.createElementNS(SVG, "svg");
+        const use = doc.createElementNS(SVG, "use");
+        use.setAttribute("href", "#clock");
+        icon.setAttribute("aria-hidden", "true");
+        icon.append(use);
+        time.replaceChildren(icon);
+      }
       mark.dataset.chosen = String(selected === index);
       mark.dataset.state = !isCovered(point) ? "unknown" : (states[index] ?? "");
-      mark.setAttribute("aria-label", `Point ${index + 1} of the route`);
+      mark.setAttribute("aria-label", `Point ${index + 1} of the route${label ? `, ${label.lines.join(" ")}${label.wrong ? ", check this time" : ""}` : could ? ", no time set" : ""}`);
       mark.setAttribute("aria-pressed", String(selected === index));
     });
     const fix = currentPosition(evidence, RULES.readingStaleMs);
@@ -1143,7 +1173,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
-    areaChart?.set(stops.map((place, index) => ({ name: `${index + 1}`, place: isCovered(place) ? project(place) : null, chosen: selected === index })), shown?.places.map(project), other?.places.map(project));
+    areaChart?.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: isCovered(place) ? project(place) : null, chosen: selected === index })), shown?.places.map(project), other?.places.map(project));
     const view = found?.state === "ready" ? found.view : null;
     const marks = view && shown ? marksOf(view, shown.id) : [];
     const spans = marks.flatMap(({ departure, arrival }) => (arrival === null ? [] : [arrival - departure]));
@@ -1157,7 +1187,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : !drawn ? "Working out the route"
       : drawn.trouble ? drawn.trouble
       : !shown ? "No way clear of land was found"
-      : [`${Number(shown.nm.toFixed(1))} NM`, ...time, ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`])].join(" · ");
+      : [`${Number(shown.nm.toFixed(1))} NM`, ...time, ...(first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`]), ...(readTimes(timeTexts, evidence.utcOffsetMinutes).problem ? ["times cannot all be kept"] : [])].join(" · ");
     renderTimeline(evidence, view, marks, found?.state === "working");
     get("explore-no-weather").hidden = practiceWeather || !shown;
     get("explore-point").hidden = selected === null;
@@ -1349,12 +1379,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       drawing.append(element);
     }
     yachtMark.replaceChildren(drawing);
-    const { constraints, problem } = readTimes(timeTexts, evidence.utcOffsetMinutes);
-    get("explore-times-summary").textContent = constraints ? `${writeTimes(constraints, (time) => dated(time, evidence.utcOffsetMinutes))}${Object.values(constraints).some((time) => time !== null) ? `, ${zone(evidence.utcOffsetMinutes)}` : ""}` : "Cannot all be kept";
+    const { problem } = readTimes(timeTexts, evidence.utcOffsetMinutes);
+    const timeAt = (field: TimeField) => (timeTexts[field] === "" ? NaN : readLocal(timeTexts[field], evidence.utcOffsetMinutes));
     for (const field of Object.keys(TIMES) as TimeField[]) {
-      const at = constraints && { earliest: constraints.earliestDeparture, latest: constraints.latestDeparture, arrival: constraints.latestArrival }[field];
-      get(`time-${field}`).setAttribute("aria-invalid", String(problem?.field === field));
-      get(`time-${field}-note`).textContent = problem?.field === field ? problem.text : at !== null && at < evidence.now ? (field === "earliest" ? "Has passed, so from now" : "Has passed") : "";
+      // The times belong to where she leaves from and where she goes.
+      get(`time-${field}-row`).hidden = selected !== (field === "arrival" ? Math.max(1, stops.length - 1) : 0);
+      const input = get(`time-${field}`);
+      input.setAttribute("aria-invalid", String(problem?.field === field));
+      // The picker opens at the yacht's own time and not at the computer's.
+      const least = writeLocal(field === "earliest" ? evidence.now : Math.max(evidence.now, timeAt("earliest") || 0), evidence.utcOffsetMinutes);
+      if (input.getAttribute("min") !== least) input.setAttribute("min", least);
+      get(`time-${field}-note`).textContent = problem?.field === field ? problem.text : timeAt(field) < evidence.now ? `Before the simulated time, ${day(evidence.now, evidence.utcOffsetMinutes)} ${clock(evidence.now, evidence.utcOffsetMinutes).split(" ")[1]}` : "";
       doc.querySelector(`label[for="time-${field}"]`)!.textContent = `${TIMES[field]}, ${zone(evidence.utcOffsetMinutes)}`;
       get<HTMLButtonElement>(`time-${field}-clear`).disabled = timeTexts[field] === "";
     }
@@ -2227,20 +2262,25 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const metres = (width ? (boxOf(area)[2]![0] - boxOf(area)[0]![0]) / width : 0) * 22;
     const away = stops.map((point) => { const [a, b] = [project(point), project(place ?? point)]; return place ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity; });
     const near = away.indexOf(Math.min(...away));
-    selectPoint(near < 0 || near === selected || away[near]! > metres ? null : near);
+    if (near < 0 || away[near]! > metres) selectPoint(null);
+    else tapPoint(near);
   });
   get("explore-undo").addEventListener("click", () => {
     const last = before.at(-1);
     if (!last) return;
     before = before.slice(0, -1);
-    stops = last;
+    stops = last.stops;
+    if (last.times) setTimes(last.times);
     selected = null;
     calculate();
     render();
     if (get("explore-undo").hidden) get("explore-add").focus();
   });
   get("explore-clear").addEventListener("click", () => {
-    draw([]);
+    // The times belong to the points, so they go with them and come back with them.
+    const times = timeTexts;
+    setTimes(FLEXIBLE);
+    draw([], null, times);
     get("explore-undo").focus();
   });
   get("explore-from-yacht").addEventListener("click", () => {
@@ -2318,9 +2358,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (next === null) return;
     event.preventDefault();
     pickTime(strip.marks[next]);
-  });
-  get("explore-form").addEventListener("submit", (event) => {
-    event.preventDefault();
   });
   opens("passage-toggle", "passage-panel");
   get("passage-link").addEventListener("click", () => {

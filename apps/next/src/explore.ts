@@ -114,6 +114,7 @@ export function practiceNotes(start: number, when: (time: number) => string): st
  */
 export const NO_WEATHER = [
   "Press and hold on the map to set where you start, again for where you go, and again for each point after that. Tap a point to move it with the next hold, or to remove it.",
+  "Tap the first point for the earliest and latest departure, and the last one for the latest arrival. None of them is needed.",
   "The way goes round the land and its distance is measured along it. It keeps at least 150 m from land. Places are used as they are given. Beyond the grey edge the coastline is not known.",
   "There is no weather for routes yet, so no departures are worked out, and how long it takes, your limits and the tanks are not looked at.",
   "Your times are kept while this page is open. Watch for opportunities needs a service that runs on board when it is closed.",
