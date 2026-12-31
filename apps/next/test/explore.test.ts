@@ -2,10 +2,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { departuresOf, readDraft, readPlace, textsOf, timesFor, writePlace, timesOfOrdered } from "../src/explore.js";
+import { readDraft, readPlace, textsOf, writePlace, timesOfOrdered } from "../src/explore.js";
 import type { Command, Report } from "../src/link.js";
-import { draftSession, waypointSession, practiceDraft } from "../src/passage-draft/index.js";
-import { exactly } from "../src/format.js";
+import { waypointSession, practiceDraft } from "../src/passage-draft/index.js";
+import { exactly, readLocal, writeLocal } from "../src/format.js";
+import { flexible, timingSession } from "../src/passage-timing/index.js";
+import { FLEXIBLE, fromFullHour, readTimes, writeTimes } from "../src/timing.js";
 import { evidenceOf } from "../src/run.js";
 import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
@@ -25,8 +27,7 @@ test("a place is read as it is written, and never guessed", () => {
 });
 
 test("the untouched form is the practice draft, and what is wrong is said and not filled in", () => {
-  const { from, until } = timesFor(START, START);
-  const read = (change = {}, ends: readonly [readonly [number, number], readonly [number, number]] = [FROM, TO]) => readDraft(START, ends, { ...textsOf(START), ...change }, from, until);
+  const read = (change = {}, ends: readonly [readonly [number, number], readonly [number, number]] = [FROM, TO]) => readDraft(START, ends, { ...textsOf(START), ...change });
   const draft = read().draft!;
   const practice = practiceDraft(START);
   assert.deepEqual({ ...draft, departures: 0 }, { ...practice, departures: 0 });
@@ -48,14 +49,20 @@ test("the untouched form is the practice draft, and what is wrong is said and no
   }
 });
 
-test("departure times are even, never many, and never start in the past", () => {
-  assert.deepEqual(departuresOf(0, 3 * HOUR), [0, 1, 2, 3].map((hour) => hour * HOUR));
-  for (let hours = 1; hours <= 48; hours += 1) {
-    const times = departuresOf(0, hours * HOUR);
-    assert.ok(times.length <= 10 && times[0] === 0 && times.at(-1) === hours * HOUR && times.every((at, index) => !index || at > times[index - 1]!));
+test("times are read on the yacht's clock, each by itself, and two that cannot both be kept are said", () => {
+  assert.equal(readLocal("2026-07-06T09:00", 180), Date.UTC(2026, 6, 6, 6));
+  assert.equal(writeLocal(Date.UTC(2026, 6, 6, 22), 180), "2026-07-07T01:00");
+  for (const text of ["", "2026-07-06", "2026-07-06T9:00", "2026-13-06T09:00"]) assert.ok(Number.isNaN(readLocal(text, 0)), text);
+  assert.deepEqual(readTimes(FLEXIBLE, 180), { constraints: flexible, problem: null });
+  const [six, nine] = ["2026-07-06T06:00", "2026-07-06T09:00"];
+  assert.deepEqual(readTimes({ ...FLEXIBLE, arrival: nine }, 0).constraints, { ...flexible, latestArrival: Date.UTC(2026, 6, 6, 9) });
+  for (const [texts, field, text] of [[{ earliest: nine, latest: six }, "latest", /Before the earliest/], [{ earliest: nine, arrival: six }, "arrival", /Before the earliest/], [{ latest: "?" }, "latest", /Not a whole date/]] as const) {
+    const { constraints, problem } = readTimes({ ...FLEXIBLE, ...texts }, 0);
+    assert.deepEqual([constraints, problem!.field], [null, field]);
+    assert.match(problem!.text, text);
   }
-  assert.equal(timesFor(START, START).from, START + 2 * HOUR);
-  assert.equal(timesFor(START, START + 5.5 * HOUR).from, START + 6 * HOUR);
+  const say = (earliestDeparture: number | null, latestDeparture: number | null, latestArrival: number | null) => writeTimes({ earliestDeparture, latestDeparture, latestArrival }, (time) => `t${time}`);
+  assert.deepEqual([say(null, null, null), say(1, null, null), say(null, 2, null), say(1, 2, 3), say(1, 1, null), say(null, null, 3)], ["Flexible", "Leave from t1", "Leave by t2", "Leave t1 to t2, arrive by t3", "Leave t1", "Arrive by t3"]);
 });
 
 const until = async (ready: () => boolean) => {
@@ -92,7 +99,11 @@ function open(name: string) {
     ready: () => until(() => get("explore-map").querySelector("svg") !== null),
     draw: async (...places: string[]) => { await app.ready(); for (const place of places) app.add(place); await app.settle(); },
     change: (field: string, value: string) => { app.type(field, value); fire(get(`explore-${field}`), "change"); },
-    settle: () => until(() => !/Working/.test(app.text("explore-state") + app.text("routes-state") + app.text("compare-rows"))),
+    /** Hours from the start of the scenario, on the yacht's clock. */
+    time: (field: string, hours: number | null) => { const { start, utcOffsetMinutes } = state!.run.scenario; (get(`time-${field}`) as HTMLInputElement).value = hours === null ? "" : writeLocal(start + hours * HOUR, utcOffsetMinutes); fire(get(`time-${field}`), "change"); },
+    marks: (kind?: string) => [...get("timeline-strip").querySelectorAll(".mark")].filter((mark) => !kind || (mark as HTMLElement).dataset.kind === kind).length,
+    key: (key: string) => fire(get("timeline-strip"), "keydown", { key }),
+    settle: () => until(() => get("explore").getAttribute("aria-busy") !== "true" && !/Working/.test(app.text("explore-state") + (get("compare").hidden ? "" : app.text("routes-state") + app.text("compare-rows")))),
     choose: (side: number, entry: number) => {
       const select = get(`compare-route-${side}`);
       const option = select.querySelectorAll("optgroup option")[entry] as HTMLOptionElement;
@@ -127,9 +138,8 @@ test("two points are a route, which is worked out by itself, compared, looked al
 
   // The same figures as the calculation gives by itself.
   const run = app.run();
-  const { from, until: last } = timesFor(run.scenario.start, run.now);
-  const { draft } = readDraft(run.scenario.start, [readPlace(WEST)!, readPlace(EAST)!], textsOf(run.scenario.start), from, last);
-  const view = (await draftSession().calculate(evidenceOf(run), { staleAfterMs: 600_000, waterSoonMs: HOUR, endsAt: run.scenario.end }, draft!))!;
+  const { draft } = readDraft(run.scenario.start, [readPlace(WEST)!, readPlace(EAST)!], textsOf(run.scenario.start));
+  const view = (await timingSession().calculate({ evidence: evidenceOf(run), rules: { staleAfterMs: 600_000, waterSoonMs: HOUR, endsAt: run.scenario.end }, draft: draft! })).study!;
   assert.deepEqual(app.row("Distance"), view.samples.slice(0, 2).map(({ estimate }) => `${Number(estimate!.distanceNm.toFixed(1))} NM`));
   assert.equal(app.text("explore-state").split(" · ")[0], app.row("Distance")![0], "the map shows the one that is chosen");
 
@@ -145,7 +155,7 @@ test("two points are a route, which is worked out by itself, compared, looked al
   assert.equal(app.get("compare-rows").children.length, 0, "routes between other places are not kept");
   app.choose(0, 0);
   const kept = app.row("Distance")![0];
-  app.press("explore-until-less");
+  app.time("latest", 20);
   await app.settle();
   assert.equal(app.row("Distance")![0], kept, "the same route at the same time stays chosen");
   app.press("page-stay");
@@ -182,15 +192,14 @@ test("a point is moved, removed, cleared and brought back", async () => {
 test("three points and more are one whole route in their order, with its time, and no comparison", async () => {
   const app = open("settled-anchorage");
   await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
-  assert.match(app.text("explore-state"), /^2\.8 NM · [^·]+$/);
+  assert.match(app.text("explore-state"), /^2\.8 NM · [^·]+ · no time for 1 of 48 departures: no forecast$/);
   assert.equal(app.get("compare").hidden, true);
   assert.match(app.text("explore-info"), /Water and fuel .* only between two points/);
   const points = [[20.03, 39.23], [20.06, 39.23], [20.09, 39.23]] as const;
   const run = app.run();
-  const { from, until: last } = timesFor(run.scenario.start, run.now);
-  const { draft } = readDraft(run.scenario.start, points, textsOf(run.scenario.start), from, last);
-  const { comparison } = await waypointSession().calculate(points, draft!.marginM, { now: run.now, draft: draft! });
-  const spans = comparison!.samples.map(({ estimate, departure }) => estimate!.arrival - departure);
+  const { draft } = readDraft(run.scenario.start, points, textsOf(run.scenario.start));
+  const { candidates } = await timingSession().calculate({ evidence: evidenceOf(run), rules: { staleAfterMs: 600_000, waterSoonMs: HOUR, endsAt: run.scenario.end }, draft: draft!, points });
+  const spans = candidates.flatMap(({ arrival, departure }) => (arrival === null ? [] : [arrival - departure]));
   assert.ok(app.text("explore-state").includes(exactly(Math.min(...spans))), "the calculated time");
 
   const line = app.line();
@@ -204,7 +213,7 @@ test("three points and more are one whole route in their order, with its time, a
   assert.equal(app.line(), line);
   app.send({ kind: "step" });
   assert.equal(app.line(), line, "the way stays while its times are worked out again");
-  await until(() => app.text("explore-state").includes("·"));
+  await app.settle();
   assert.match(app.text("explore-state"), /^2\.8 NM · \d/);
 });
 
@@ -240,8 +249,6 @@ test("every limit that a longer route breaks at any time is said, with the worst
 test("departures that give no time are counted beside the times of the others", async () => {
   const app = open("settled-anchorage");
   await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
-  for (let n = 0; n < 38; n += 1) app.press("explore-until-more");
-  await app.settle();
   assert.match(app.text("explore-state"), /^2\.8 NM · \d.+ · no time for \d of \d+ departures: (no forecast|forecast expired)/);
 });
 
@@ -252,7 +259,7 @@ test("limits that a longer route breaks are said, and eight points are the most"
   assert.ok(app.line());
   app.add(EAST);
   await app.settle();
-  assert.match(app.text("explore-state"), /^32\.8 NM · .+ · Gusts 23 kn, limit 20$/);
+  assert.match(app.text("explore-state"), /^32\.8 NM · .+ · Gusts 23 kn, limit 20 · no time/);
   for (const place of [WEST, EAST, WEST, EAST]) app.add(place);
   await app.settle();
   assert.match(app.text("explore-state"), /NM · time not worked out: too many turns$/);
@@ -284,11 +291,10 @@ test("land, limits that make no sense, and times beyond the weather are said, an
   app.change("gust", "x");
   assert.deepEqual([app.get("compare").hidden, app.get("explore-gust").getAttribute("aria-invalid"), app.text("explore-state")], [true, "true", "The route is not worked out"]);
   app.press("explore-reset");
-  for (let n = 0; n < 38; n += 1) app.press("explore-until-more");
   await app.settle();
   const last = app.get("compare-route-0").querySelectorAll("optgroup option").length - 1;
   app.choose(0, last);
-  assert.match(app.text("compare-rows"), /No forecast|Forecast expired/);
+  assert.match(app.text("compare-rows"), /no forecast/i);
   assert.equal(app.row("Distance")?.[0]?.match(/NM/) ?? null, null);
 });
 
@@ -297,11 +303,10 @@ test("a time that has passed since gives no figures", async () => {
   await app.draw("39.23 20.03", "39.23 20.06");
   app.choose(0, 0);
   assert.match(app.row("Distance")![0]!, /NM/);
-  const from = timesFor(START, START).from;
+  const from = START;
   while (app.run().now <= from) app.send({ kind: "step" });
   await app.settle();
-  assert.match(app.text("compare-rows"), /This time has passed/);
-  assert.doesNotMatch(app.row("Distance")?.[0] ?? "", /NM/);
+  assert.match(app.text("compare-rows"), /^$/, "it is not chosen any more, and nothing is chosen instead");
 });
 
 test("without a real forecast there is the way round the land, and no time or comparison", async () => {
@@ -367,4 +372,121 @@ test("the full map stays through time, a warning and drawing, and ends with Esca
   app.press("explore-full");
   app.press("page-stay");
   assert.equal(full(), false);
+});
+
+test("with no times set the departures come by themselves, and one is the same in the strip, Compare and Inspect", async () => {
+  const app = open("settled-anchorage");
+  await app.ready();
+  assert.deepEqual([app.text("explore-times-summary"), app.get("timeline").hidden, app.text("time-earliest-note")], ["Flexible", true, ""]);
+  await app.draw(WEST, EAST);
+  assert.deepEqual([app.get("timeline").hidden, app.marks(), app.text("timeline-picked")], [false, 48, "Tap a departure"]);
+  assert.match(app.text("timeline-search"), /^48 of 49 hourly departures worked out$/);
+  assert.equal(app.marks("outside"), 48, "the shortest way breaks the gust limit whenever she leaves");
+  app.get("timeline-strip").getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect;
+  const event = app.get("timeline-strip").ownerDocument.createEvent("Event");
+  event.initEvent("click", true, true);
+  app.get("timeline-strip").dispatchEvent(Object.assign(event, { clientX: 0 }));
+  assert.match(app.text("timeline-picked"), /^Mon \d\d:00 to Mon \d\d:\d\d · 2 h/);
+  assert.equal(app.text("timeline-picked").slice(0, 9), app.text("compare-when-0"), "the same departure");
+  app.key("ArrowRight");
+  assert.equal(app.text("timeline-picked").slice(0, 9), app.text("compare-when-0"));
+  assert.equal(app.get("timeline-strip").getAttribute("aria-valuenow"), "1");
+  assert.equal(app.text("explore-state").split(" · ")[0], app.row("Distance")![0]);
+  app.press("compare-inspect-0");
+  assert.equal(app.get("inspect-chart").hidden, false);
+  app.press("inspect-close");
+  app.key("End");
+  assert.match(app.text("timeline-picked"), /No forecast|not worked out/i, "and no arrival is made up");
+  assert.equal(app.get("timeline-strip").querySelector(".span"), null);
+});
+
+test("each time counts by itself and together, the way stays, and what is chosen stays when it is still there", async () => {
+  const app = open("settled-anchorage");
+  await app.draw(WEST, EAST);
+  const line = app.line();
+  app.key("Home");
+  for (let n = 0; n < 4; n += 1) app.key("ArrowRight");
+  const picked = app.text("timeline-picked");
+  app.time("latest", 6);
+  assert.deepEqual([app.line(), app.marks(), app.text("timeline-picked")], [line, 0, ""], "the way stays, and the old times go at once");
+  await app.settle();
+  assert.deepEqual([app.marks(), app.text("timeline-picked")], [7, picked]);
+  assert.match(app.text("explore-times-summary"), /^Leave by \w+ \d+ \d\d:00, UTC/);
+  app.time("earliest", 2);
+  await app.settle();
+  assert.deepEqual([app.marks(), app.text("timeline-picked")], [5, picked]);
+  app.time("arrival", 6);
+  await app.settle();
+  assert.match(app.text("timeline-search"), /^5 departures .* · 2 arrive in time$/);
+  assert.match(app.text("timeline-picked"), /\d+ min late/, "kept, and said to be late");
+  assert.ok(app.get("timeline-strip").querySelector(".deadline"));
+  app.key("Home");
+  assert.match(app.text("timeline-picked"), /h \d+ min to spare/);
+  for (const field of ["earliest", "latest", "arrival"]) app.press(`time-${field}-clear`);
+  await app.settle();
+  assert.deepEqual([app.text("explore-times-summary"), app.marks(), app.line()], ["Flexible", 48, line]);
+});
+
+test("times that cannot be kept, have passed or have no weather leave the way and give no departures", async () => {
+  const app = open("settled-anchorage");
+  await app.draw(WEST, EAST);
+  const line = app.line();
+  app.time("earliest", 9);
+  app.time("latest", 4);
+  await app.settle();
+  assert.deepEqual([app.text("explore-times-summary"), app.text("time-latest-note"), app.get("time-latest").getAttribute("aria-invalid"), app.marks(), app.line()], ["Cannot all be kept", "Before the earliest departure", "true", 0, line]);
+  assert.match(app.text("explore-state"), /^10\.9 NM$/);
+  app.time("latest", null);
+  app.time("earliest", 60);
+  await app.settle();
+  assert.match(app.text("explore-state"), /^10\.9 NM · no weather for these times$/);
+  assert.deepEqual([app.line(), app.get("timeline").hidden, app.get("compare").hidden], [line, true, true]);
+  app.time("earliest", -5);
+  await app.settle();
+  assert.deepEqual([app.text("time-earliest-note"), app.marks()], ["Has passed, so from now", 48]);
+  app.time("earliest", null);
+  app.time("latest", -5);
+  await app.settle();
+  assert.match(app.text("explore-state"), /these times have passed$/);
+  app.send({ kind: "scenario", index: 0 });
+  assert.equal(app.text("explore-times-summary"), "Flexible", "another scenario starts without them");
+});
+
+test("a chosen departure stays as time goes on, until it has passed", async () => {
+  const [now, hour] = [Date.UTC(2026, 6, 6, 6, 20), HOUR];
+  assert.equal(fromFullHour(flexible, now, 180).earliestDeparture, now + 40 * 60_000);
+  assert.equal(fromFullHour(flexible, now, 330).earliestDeparture, now + 10 * 60_000, "a full hour where the yacht is");
+  assert.equal(fromFullHour({ ...flexible, earliestDeparture: now - hour }, now, 0).earliestDeparture, now + 40 * 60_000);
+  for (const kept of [{ ...flexible, latestDeparture: now + 60_000 }, { ...flexible, latestArrival: now + 60_000 }, { ...flexible, earliestDeparture: now + 60_000 }]) assert.deepEqual(fromFullHour(kept, now, 0), kept, "never past what the crew asked for");
+  const app = open("ionian-study");
+  await app.draw(WEST, EAST);
+  app.key("Home");
+  for (let n = 0; n < 9; n += 1) app.key("ArrowRight");
+  const picked = app.text("timeline-picked");
+  app.send({ kind: "step" });
+  await app.settle();
+  assert.equal(app.text("timeline-picked"), picked);
+});
+
+test("a longer route has its departures too, and limits are not mixed up with times", async () => {
+  const app = open("settled-anchorage");
+  await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
+  assert.deepEqual([app.marks("within"), app.marks("unknown"), app.marks("outside")], [47, 1, 0], "what is not known looks like neither");
+  app.key("Home");
+  assert.doesNotMatch(app.text("timeline-picked"), /as you like it/);
+  for (let n = 0; n < 20; n += 1) app.key("ArrowRight");
+  assert.match(app.text("timeline-picked"), /wind not as you like it$/, "said, and not taken for a limit");
+  app.time("arrival", 3);
+  await app.settle();
+  app.key("Home");
+  assert.match(app.text("timeline-picked"), /to spare$/);
+  assert.equal(app.get("compare").hidden, true);
+  app.key("End");
+  assert.match(app.text("timeline-picked"), /late$/);
+  app.change("gust", "10");
+  await app.settle();
+  assert.match(app.text("timeline-picked"), /late · Gusts 15 kn, limit 10$/);
+  assert.equal(app.marks("within"), 0);
+  assert.match(app.text("explore-times-summary"), /^Arrive by/, "and the times are as they were");
+  assert.match(app.text("explore-watch"), /Not available yet/);
 });

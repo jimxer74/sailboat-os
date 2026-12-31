@@ -39,7 +39,7 @@ button { cursor: pointer; }
 button:disabled { color: var(--soft); cursor: default; opacity: 0.7; }
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-.top { position: sticky; top: 0; z-index: 1; background: var(--raised); border-bottom: 1px solid var(--line); }
+.top { position: sticky; top: 0; z-index: 2; background: var(--raised); border-bottom: 1px solid var(--line); }
 
 .sim-mark { background: var(--ink); color: var(--paper); padding: 0.05rem 0.35rem; font-size: 0.75rem; font-weight: 600; }
 .sim-open { flex: none; min-width: 44px; margin-left: -0.5rem; padding: 0 0.5rem; border: 0; background: none; }
@@ -105,7 +105,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; min-w
 #goal-fields { display: grid; gap: 0.2rem; }
 #goal-fields label { font-size: 0.875rem; color: var(--soft); }
 #goal-fields label:not(:first-child) { margin-top: 0.4rem; }
-input[type="text"] { width: 100%; min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft); border-radius: 2px; }
+input:is([type="text"], [type="datetime-local"]) { width: 100%; min-height: 44px; padding: 0.4rem 0.6rem; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--soft); border-radius: 2px; }
 input[type="text"]:disabled { border-style: dashed; opacity: 0.8; }
 #goal-error:empty { display: none; }
 #goal-error { font-weight: 600; }
@@ -402,7 +402,6 @@ ul { padding-left: 1.2rem; }
 @media (max-width: 23rem) { [data-full="true"] #explore-state { min-height: 4.5rem; } }
 @media (min-width: 40rem) { [data-full="true"] #explore-state { min-height: 1.5rem; } }
 #explore-point { position: absolute; bottom: 2.6rem; left: 0.4rem; z-index: 1; display: grid; grid-template-columns: 1rem minmax(0, 13rem) 44px; gap: 0.4rem; align-items: center; max-width: calc(100% - 4.5rem); padding-left: 0.6rem; border: 1px solid var(--line); background: var(--raised); }
-#explore-more .try-time { margin-top: 0.4rem; }
 .map-yacht { width: 44px; height: 44px; pointer-events: none; }
 .map-yacht svg { display: block; width: 100%; height: 100%; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
@@ -419,14 +418,32 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #explore-mode { max-width: 30rem; margin: 0 auto -0.3rem; }
 .acts[hidden] { display: none; }
 #explore-form { display: grid; gap: 0.4rem; max-width: 30rem; margin: 0 auto; }
-.try-time { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: 0.4rem; align-items: center; }
-.try-time > span:first-child { font-size: 0.875rem; color: var(--soft); }
-.try-time output { font-weight: 600; font-variant-numeric: tabular-nums; }
-.try-time .nudge { margin: 0; }
-@media (max-width: 359px) { .try-time { grid-template-columns: 4.8rem minmax(0, 1fr) auto; } }
-#explore-title { flex: none; }
-#explore-weather { flex: 1; padding: 0 0.6rem; text-align: right; }
-#explore-summary { font-size: 0.875rem; font-weight: 400; }
+#explore-form summary { font-weight: 400; }
+#explore-form summary b { margin-right: 0.3rem; font-weight: 650; }
+.try-time .icon-button:disabled { visibility: hidden; }
+.try-time { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 44px; gap: 0 0.4rem; align-items: center; margin-top: 0.4rem; }
+.try-time > :is(label, span:first-child) { font-size: 0.875rem; color: var(--soft); }
+.try-time .note { grid-column: 2 / -1; margin: 0; }
+.try-time .note:empty { display: none; }
+#explore-watch { min-height: 44px; }
+@media (max-width: 26rem) { .try-time { grid-template-columns: minmax(0, 1fr) 44px; } .try-time > label { grid-column: 1 / -1; } .try-time .note { grid-column: 1 / -1; } #explore-watch { grid-template-columns: minmax(0, 1fr) auto; } }
+/* Each line is one departure that was worked out. Grey, because it says what was asked for and not what is good. */
+#timeline { margin: 0 0 0.2rem; }
+/* A label at the very end must not make the page wider: on a phone that moves where a tap lands. */
+#timeline-strip { position: relative; overflow: clip; overflow-clip-margin: 3px; height: 72px; margin: 0 6px; border-bottom: 1px solid var(--line); cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+#timeline-strip i { position: absolute; display: block; }
+#timeline-strip .mark { bottom: 22px; width: 3px; height: 26px; margin-left: -1.5px; background: var(--ink); }
+#timeline-strip .mark[data-kind="outside"] { height: 10px; background: var(--soft); }
+#timeline-strip .mark[data-kind="unknown"] { height: 10px; background: none; border-left: 3px dotted var(--soft); }
+#timeline-strip .mark[data-chosen="true"] { bottom: 14px; width: 5px; height: 42px; margin-left: -2.5px; }
+#timeline-strip .mark[data-chosen="true"][data-kind="unknown"] { background: var(--soft); border: 0; }
+#timeline-strip .span { bottom: 14px; height: 4px; min-width: 2px; background: var(--ink); }
+#timeline-strip .span[data-side="1"] { bottom: 8px; background: var(--soft); }
+#timeline-strip .beyond { top: 0; bottom: 0; right: 0; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 6px); }
+#timeline-strip .day { top: 0; bottom: 0; border-left: 1px solid var(--line); padding-left: 3px; font-size: 0.6875rem; font-style: normal; line-height: 1.2; color: var(--soft); white-space: nowrap; }
+#timeline-strip .deadline { top: 14px; bottom: 0; border-left: 2px dashed var(--ink); }
+#timeline-picked { min-height: 1.5rem; margin: 0.4rem 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+#timeline .note { margin: 0; }
 .explore-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.6rem; align-items: end; }
 .explore-grid .field { font-size: 0.875rem; color: var(--soft); }
 #explore-form input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }

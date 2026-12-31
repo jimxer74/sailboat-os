@@ -16,6 +16,15 @@ export function dated(at: number, utcOffsetMinutes: number): string {
   return `${day} ${new Date(at + utcOffsetMinutes * 60_000).getUTCDate()} ${time}`;
 }
 
+/** For a field with a date and a time: 2026-07-06T09:00, on the yacht's own clock. */
+export const writeLocal = (at: number, utcOffsetMinutes: number): string => new Date(at + utcOffsetMinutes * 60_000).toISOString().slice(0, 16);
+/** NaN when it is not a whole date and time. The computer's own time zone is never used. */
+export const readLocal = (text: string, utcOffsetMinutes: number): number => (/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(text) ? Date.parse(`${text}Z`) - utcOffsetMinutes * 60_000 : NaN);
+export const zone = (utcOffsetMinutes: number): string => {
+  const [hours, minutes] = [Math.floor(Math.abs(utcOffsetMinutes) / 60), Math.abs(utcOffsetMinutes) % 60];
+  return utcOffsetMinutes === 0 ? "UTC" : `UTC${utcOffsetMinutes < 0 ? "−" : "+"}${hours}${minutes ? `:${String(minutes).padStart(2, "0")}` : ""}`;
+};
+
 export function duration(ms: number): string {
   if (ms < HOUR) return `${Math.max(0, Math.round(ms / 60_000))} min`;
   return `${Math.round(ms / HOUR)} h`;
