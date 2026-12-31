@@ -1,5 +1,15 @@
 # Editable synthetic study
 
+## Ordered map points (#170, 31 December interaction)
+
+Create one `const session = waypointSession()` per editor. On each committed edit clear previous output and call `await session.calculate(points, marginM)`. Cancel on exit, ignore AbortError and handle RangeError for invalid coordinates, count or margin. Keep the existing two-point draftSession for Compare and Inspect.
+
+- Use `geometry.points` for the 0–8 original [longitude, latitude] markers. Only draw `geometry.route?.edges` (ordered WGS84 from/to) as the complete route. Empty and one-point drafts are incomplete. Failed legs have null paths. Inspect `geometry.legs[i]` for point i to i+1, including outside-area, too-close (<100 m), blocked endpoints, unknown coverage or no eligible path. Never join partial successes. Show geometry.credit and the study limitations.
+- The pinned Ionian study assesses at most 33 edges per leg and retains the shortest of up to 12 discovered paths, with truncation reported. No optimality or navigational clearance. Geometry revision binds ordered points, dataset, method version and margin. Clear stale results even on undo.
+- Optional third argument `{ now: evidence.now, draft }` takes practice start, departures, current, propulsion and criteria from a synthetic practice draft. Explicit points and margin override draft geometry. One continuous comparison runs on the representative route up to 12 edges. Decimal step segment IDs index route.edges from zero. Check each sample's estimate and failure. No reserve projection, automatic selection, imported edge weather or real forecast. Geometry remains available when timing is unsupported.
+
+## Two-point study
+
 Use one session per scenario in Plan. Keep a separate draft, comparison and Inspect selection. Never write these to the replay or its tentative choices.
 
 ```ts
