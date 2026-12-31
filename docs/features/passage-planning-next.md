@@ -93,6 +93,26 @@ The following are owner anecdotes and design interpretations, not independently 
 
 All these drivers use the same Map/Compare/Simulate model; no separate coastal/offshore/shelter wizard. Use only the analytical depth relevant to the decision. Some relaxed sailing decisions need no calculated route at all. For longer voyages, strategic time budgeting and selective analysis of later legs may be useful without optimizing a complete itinerary.
 
+
+### Layered sailing-experience assessment (owner approved, 31 December 2026)
+
+Keep six complementary dimensions independent; these are a direction for incremental product work, not six systems to implement or a prerequisite research programme.
+
+| Layer | Question | Scope |
+| --- | --- | --- |
+| 1. Intrinsic vessel safety | What physical limits are established for this vessel? | Loaded stability, hull/rig strength, downflooding, verified configuration and applicable engineering limits. Unknown until supported. |
+| 2. Dynamic physical hazards | What mechanisms could arise in encountered conditions? | Wave geometry/encounter, breaking waves, knockdown, capsize, broaching, pitchpole, loads and other mechanisms; distinguish exposure evidence from vessel susceptibility. |
+| 3. Operational capability | Can the actual configuration sustain the passage? | Sail/propulsion/steering capability, equipment state, redundancy, resources, crew and workload. Explicit mitigation changes the assessed configuration or encountered conditions and requires recalculation. |
+| 4. Physical experience | What motion and effort might be experienced? | Apparent conditions, roll/pitch/acceleration, impacts, sail changes, speed loss; physical predictions only when model and inputs support them. |
+| 5. Personal preferences | Would the crew find it enjoyable or tolerable? | Subjective sailing angles, sea experience, motoring, duration and fatigue preferences; learn only from qualified evidence and voluntary feedback, validate before use. |
+| 6. Cruising objectives | Is the passage worth undertaking? | Deadline, strategic progress, arrival, replenishment and other crew objectives; explicit tradeoffs, including waiting. |
+
+Evidence/uncertainty applies across all layers. No weighted safety score, no compensation of hazard or unknown by comfort/progress, no inferred skipper mitigation or accident probability from generic indicators. Keep engineering limits, conservative screening, user operating criteria and preferences distinct; an owner-set gust/wave/period limit is not an HR38 engineering safety threshold. Static stability alone does not establish dynamic capsize resistance; deterministically calculated inputs do not make accident outcomes deterministic. Obtain original vessel-specific loaded stability, geometry/structural and dynamic-response evidence and appropriate engineering review before adopting any new safety-significant quantitative limit. Hs is not maximum individual wave height. Use the existing [MVP-005A feasibility and limitations](https://github.com/jimxer74/sailboat-os/issues/26) as reference, not operational validation or blanket authorization. No safety-boundary change.
+
+**Delivery discipline:** keep analytical development in lockstep with an actual decision in Compare/Simulate. Each small slice should answer a concrete skipper question, expose useful and inspectable evidence in the ordinary Windows app, use focused tests and a contrasting scenario, and identify what remains unknown. Reuse existing v0.1 and next-version logic before new models. Research only what is needed for the selected slice; avoid comprehensive theoretical documentation, speculative rules, generic scores, new infrastructure or long parallel programmes. Owner evaluates the working UI before expanding. Do not delay the map/timing milestone for this work.
+
+**First practical slice (after timing integration):** distinguish short/steep head seas from longer swell using the existing timed encounter trace, explicitly qualified period type and wave height, relative direction, and a labelled idealized deep-water wavelength/steepness indicator only when applicable. Retain unknown/partial evidence, no HR38 danger threshold, predicted pitch/roll or comfort score. Show the difference in an existing expandable Waves/Inspect row, not another screen. A small contrasting fictional example and independent arithmetic tests suffice. Consult the accepted v0.1 hazard study first; narrowly verify the physical assumptions from authoritative technical sources as needed. If real period/depth/current applicability is missing, show the limitation rather than fabricate it. Subsequent research/calibration and richer UI follow only where this practical test shows value. Forecast qualification, measured vessel response and actual safety assessment remain separate blockers.
+
 ### Next practical slices
 
 1. Reconcile the current editable planning and weather batch (#158–161) with the agreed direction without discarding working code or expanding active PRs. Establish the Map / Compare / Simulate views around the existing shared draft/results; Map first, origin/target controls, retain comparison and Inspect behavior. One target is sufficient for the first working slice; add small multiple-target support incrementally.
