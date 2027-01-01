@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { flexible, schedule, selectedTiming, timingSession } from "../src/passage-timing/index.js";
 import { enteredDraft, practiceDraft, studyOverlay } from "../src/passage-draft/index.js";
 import { evidenceOf, startRun, step } from "../src/run.js";
-import { chartOf, orderedRoutesOf } from "../src/study.js";
+import { orderedRoutesOf } from "../src/timing.js";
+import { chartOf } from "../src/study.js";
 import { supplied } from "./helpers.js";
 
 const minute = 60000, hour = 60*minute;

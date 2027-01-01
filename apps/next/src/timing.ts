@@ -12,7 +12,21 @@ import { timingSession, type Constraints, type TimingView } from "./passage-timi
 import type { PassageReserves } from "./passage-reserves.js";
 import type { ResourceRules } from "./resources.js";
 import { breaches, choiceOf, lookAtRoute, type Routes } from "./routes.js";
-import { openWays, orderedRoutesOf, readLand, studyRoutesOf } from "./study.js";
+import { type Land, openWays, readLand, studyRoutesOf } from "./study.js";
+
+/** Ordered steps are already in chart metres. Use their occurrence IDs for the weather field. */
+export function orderedRoutesOf(view: TimingView, land: Land | null): Routes | null {
+  const ordered = view.ordered;
+  if (!ordered?.comparison) return null;
+  const { comparison, edges, field } = ordered;
+  const samples = view.candidates.map(({ sample, id }) => ({ ...sample, id, reserves: null }));
+  return {
+    ...comparison, samples, names: { ordered: "Via waypoints" },
+    currentTanks: { water: null, fuel: null }, receivedRevision: comparison.vintage?.revision ?? null,
+    notes: ["One continuous passage through the points in order. Water, fuel and arrival reserves are unavailable."],
+    ordered: { land, edges, field },
+  };
+}
 
 export const TIMES = { earliest: "Earliest departure", latest: "Latest departure", arrival: "Latest arrival" } as const;
 export type TimeField = keyof typeof TIMES;

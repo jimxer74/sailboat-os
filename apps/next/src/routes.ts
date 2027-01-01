@@ -6,6 +6,7 @@
  */
 import { turnDeg } from "./angle.js";
 import { pointOfSail, MODELLED, type Trace } from "./distribution.js";
+import type { OrderedMap } from "./study.js";
 import type { Evidence } from "./evidence.js";
 import { judgeTanks, judgeWeather, type Judged } from "./passage.js";
 import { projectRoutes, type RouteProjection } from "./passage-planning/projection.js";
@@ -16,7 +17,7 @@ import { storyOf, type SailStory } from "./sail-configurations.js";
 export type Routes = Omit<RouteProjection, "method" | "coordinates" | "search" | "byDeparture"> & {
   /** A supplied ordered path has no alternative-path search. */
   search?: RouteProjection["search"];
-  ordered?: import("./study.js").OrderedMap;
+  ordered?: OrderedMap;
   /** For routes whose stretches have no names to read. */
   names?: Record<string, string>;
   /** Why there is no route, when more is known than that none is open. */
