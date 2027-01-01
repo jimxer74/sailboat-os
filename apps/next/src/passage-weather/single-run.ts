@@ -28,7 +28,8 @@ export function windRequest(initializedAt:number, points:readonly Point[]) {
   return "https://single-runs-api.open-meteo.com/v1/forecast?latitude="+points.map(p => p.latitude).join(",")+
     "&longitude="+points.map(p => p.longitude).join(",")+"&models="+model+
     "&run="+new Date(initializedAt).toISOString().slice(0,16)+"&hourly="+fields.join(",")+
-    "&timeformat=unixtime&wind_speed_unit=kn&timezone=GMT&cell_selection=sea&elevation=nan";
+    "&timeformat=unixtime&wind_speed_unit=kn&timezone=GMT&cell_selection=sea&elevation="+
+    points.map(() => "nan").join(",");
 }
 
 function reject(reason:string) {
