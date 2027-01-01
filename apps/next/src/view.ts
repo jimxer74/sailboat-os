@@ -23,6 +23,7 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
+import { waveChevrons } from "./wave-mark.js";
 import { ARCHIVE_NOTES, ArchiveError, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
 import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
 import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
@@ -1298,13 +1299,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         });
       }
       const number = spot.value === null ? "?" : layer === "wind" ? String(Math.round(spot.value)) : spot.value.toFixed(1);
-      const key = JSON.stringify([layer, number, spot.value, spot.fromDeg]);
+      const key = JSON.stringify([layer, number, spot.value, spot.fromDeg, spot.periodS]);
       if (element.dataset.key !== key) {
         element.dataset.key = key;
         element.dataset.layer = layer;
         element.dataset.known = String(spot.value !== null);
         element.style.setProperty("--colour", spot.value === null ? "none" : (layer === "wind" ? windColour : waveColour)(spot.value));
-        element.replaceChildren(...(spot.fromDeg === null ? [] : [picture(layer === "wind" ? "wind-arrow" : "wave-arrow", "", spot.fromDeg)]), make("span", number));
+        element.replaceChildren(...(spot.fromDeg === null ? [] : [layer === "wind" ? picture("wind-arrow", "", spot.fromDeg) : waveChevrons(doc, spot.value, spot.periodS, spot.fromDeg)]), make("span", number));
       }
       element.setAttribute("aria-label", saySpot(index));
       element.setAttribute("aria-pressed", String(index === chosen));
@@ -2293,7 +2294,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (colour) svg.setAttribute("color", colour);
     if (turnedDeg) use.setAttribute("transform", `rotate(${Math.round(turnedDeg)})`);
     // The arrow turns about its centre, so its drawing has the centre at 0, 0.
-    if (symbol === "wind-arrow" || symbol === "wave-arrow") {
+    if (symbol === "wind-arrow") {
       svg.setAttribute("viewBox", "-12 -12 24 24");
       for (const [name, value] of [["x", "-12"], ["y", "-12"], ["width", "24"], ["height", "24"]] as const) use.setAttribute(name, value);
     }

@@ -486,8 +486,10 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 /* A value of the forecast, where it is for. It is under the points of the route, and a hold goes through it. */
 .weather-spot { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; z-index: 0; line-height: 1; }
 .weather-spot svg { width: 22px; height: 22px; fill: var(--colour); stroke: var(--ink); stroke-width: 1; }
-.weather-spot[data-layer="waves"] svg { width: 30px; height: 30px; margin: -3px 0 -2px; }
+.weather-spot .wave-train { width: 40px; height: 40px; margin: -5px 0 -4px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.wave-train .edge { stroke: var(--ink); }
 .weather-spot[data-known="false"] svg { fill: none; stroke: var(--soft); }
+.weather-spot[data-known="false"] .edge { display: none; }
 .weather-spot span { padding: 0 0.15rem; border-radius: 2px; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .weather-spot[aria-pressed="true"] span { background: var(--ink); color: var(--paper); }
 [data-far="true"] .weather-spot:not([aria-pressed="true"]) span { display: none; }
