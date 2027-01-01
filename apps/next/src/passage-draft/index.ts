@@ -1,8 +1,8 @@
 import type { Evidence } from "../evidence.js";
 import type { ResourceRules } from "../resources.js";
-import { candidates, dataset, orderedRoute, project, type Position } from "../passage-geography/index.js";
+import { candidates, orderedRoute, project, type Position } from "../passage-geography/index.js";
 import { comparePaths } from "../passage-planning/index.js";
-import { area } from "../passage-geography/coast.js";
+import { area, nearestRegion, regionAt, regions, type Region } from "../passage-geography/coast.js";
 import { HELPED, MOTORING, PASSAGE, REEFING, type SailInput } from "../sail-configurations.js";
 import { projectStudy } from "../passage-geography/projection.js";
 import { example } from "../passage-planning/example.js";
@@ -118,19 +118,21 @@ const WIDER: NonNullable<Model["polar"]> = { winds: [4,8,12,20,30], rows: [
   { angle: 45, speeds: [2,4,6,6.5,6] }, { angle: 90, speeds: [2.5,4,6,7.5,7.5] }, { angle: 180, speeds: [1.5,3,5,7,7.5] } ] };
 const polarOf = (weather?: PracticeKind) => weather === "changing" ? WIDER : example().model.polar!;
 export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-6-", light: "practice-4-", swell: "practice-5-", chop: "practice-7-", whole: "practice-8-", once: "practice-1-" })[weather ?? "once"]+start;
-/** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. */
-export const SHELTER = { eastOfDeg: 20.18, part: .6 };
+/** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. In each region it is its middle. */
+export const SHELTER = { eastOfDeg: { ionian: 20.18, cyclades: 25.32 } satisfies Record<Region["id"],number>, part: .6 };
+/** South of this the weather that turns once has more gusts and waves. */
+export const ROUGHER_SOUTH_OF = { ionian: 39.19, cyclades: 37.25 } satisfies Record<Region["id"],number>;
 export const changingWeather = (start: number, lonDeg: number, weather: PracticeKind) => {
-  const part = weather === "changing" && lonDeg > SHELTER.eastOfDeg ? SHELTER.part : 1;
+  const part = weather === "changing" && lonDeg > SHELTER.eastOfDeg[nearestRegion(lonDeg).id] ? SHELTER.part : 1;
   return ({ changing: CHANGING, building: BUILDING, light: LIGHT, swell: SWELL, chop: CHOP, whole: WHOLE })[weather].map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: weather === "whole" ? step.windFromDeg-20 : weather === "chop" ? (step.periodS < 6 ? 90 : 270) : step.windFromDeg,
     windKn: Math.round(step.windKn*part), gustKn: Math.round(step.gustKn*part), waveM: Math.round(step.waveM*part*10)/10 }));
 };
 
 /** The weather of the practice field at one place and time. Null outside the time it was made for. */
-export function practiceWeather(start: number, at: number, latDeg: number) {
+export function practiceWeather(start: number, at: number, [lonDeg,latDeg]: Position) {
   const { turn,until } = practiceCoverage(start);
   if (!(at >= start && at < until)) return null;
-  const south = latDeg < 39.19;
+  const south = latDeg < ROUGHER_SOUTH_OF[nearestRegion(lonDeg).id];
   return { windKn: 10, gustKn: south ? 23 : 15, waveM: south ? 1.5 : 1, waveFromDeg: 90, periodS: 7,
     windFromDeg: at < turn ? 0 : 90, until: at < turn ? turn : until };
 }
@@ -146,7 +148,7 @@ function practiceField(routeRevision: string, edges: ReturnType<typeof candidate
     issuedAt: start, receivedAt: start, expiresAt: until,
     intervals: edges.flatMap(({id,from,to}) => {
       if (weather) return changingWeather(start,(from[0]+to[0])/2,weather).map(step => ({ segmentId: id, ...step }));
-      return [start,turn].map(at => ({ segmentId: id, from: at, ...practiceWeather(start,at,Math.min(from[1],to[1]))! }));
+      return [start,turn].map(at => ({ segmentId: id, from: at, ...practiceWeather(start,at,[from[0],Math.min(from[1],to[1])])! }));
     }) };
 }
 
@@ -175,7 +177,9 @@ function hypothetical(evidence: Evidence, d: Draft): NonNullable<Evidence["geogr
   if (basis.kind !== "synthetic-practice") throw RangeError("Unsupported weather basis");
   const { start,weather } = basis;
   const { supplies } = practiceCoverage(start);
-  const geography: Entry["geography"] = { origin,destination,marginM, bounds: area, dataset,
+  // Places in two regions, or in none, are refused with the geometry.
+  const region = regionAt(origin) ?? regions[0]!;
+  const geography: Entry["geography"] = { origin,destination,marginM, bounds: region.area, dataset: region.dataset as Entry["geography"]["dataset"],
     crs: "OGC:CRS84", revision: key([...coordinates,start]) };
   const polar = polarOf(weather);
   return { enteredAt: start, geography, weatherBasis: "synthetic-whole-edge", supplies,

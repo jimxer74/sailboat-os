@@ -6,8 +6,8 @@
  */
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
-import { area, geographic, loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
-export { area, geographic, project } from "./passage-geography/coast.js";
+import { geographic, loadCoast, project, regionAt, regions, type Bounds, type Position, type Region } from "./passage-geography/coast.js";
+export { area, geographic, project, regionAt, regions, type Region } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
 import type { ResourceRules } from "./resources.js";
 import type { Routes } from "./routes.js";
@@ -33,7 +33,7 @@ type Path = StudyProjection["samples"][number]["path"];
 const placesOf = (path: Path): Place[] => [project(path[0]!.from), ...path.map(({ to }) => project(to))];
 
 /** The coastline by itself, to choose places on. Null when it cannot be checked. */
-export const readLand = (): Promise<Land | null> => loadCoast().catch(() => null);
+export const readLand = (region: Region | null = null): Promise<Land | null> => loadCoast(undefined, region ?? regions[0]!).catch(() => null);
 export const boxOf = ([west, south, east, north]: Bounds): Place[] => ([[west, south], [west, north], [east, north], [east, south]] as const).map(project);
 
 const SIDES = ["Northern", "Northeastern", "Eastern", "Southeastern", "Southern", "Southwestern", "Western", "Northwestern"];
@@ -91,7 +91,7 @@ export function rememberStudy(done: () => void, work: (...given: [...Parameters<
       last?.request.abort();
       const entry: Entry = { key, state: "working", routes: last?.routes ?? null, request: new AbortController() };
       last = entry;
-      Promise.all([work(evidence, rules, { signal: entry.request.signal }, input), loadCoast()]).then(
+      work(evidence, rules, { signal: entry.request.signal }, input).then(async (study) => [study, await readLand(study && regionAt(study.geography.origin))] as const).then(
         ([study, land]) => {
           if (last !== entry) return;
           entry.state = study ? "ready" : "failed";
@@ -152,7 +152,7 @@ export function chartOf(routes: Routes, id: string, otherId: string | null): Cha
     const { land, edges } = routes.ordered;
     const sample = routes.samples.find((each) => each.id === id);
     if (!land || !routes.vintage || !sample?.estimate) return null;
-    return { land, known: boxOf(area), route: placesOf(edges), other: null,
+    return { land, known: boxOf(regionAt(edges[0]!.from)!.area), route: placesOf(edges), other: null,
       steps: sample.steps, field: fieldOf(routes.ordered, edges) };
   }
   if (!("study" in routes)) return null;

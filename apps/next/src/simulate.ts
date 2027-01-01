@@ -17,7 +17,7 @@ import { waveColour, windColour } from "./ramp.js";
 import { apparentWind, eventsOf, legAt, lightOf, nameOf, phaseAt, phasesOf, sideOf, stepFor, stopsOf, writeLight, type Leg, type PassageEvent, type Phase } from "./sail-plan.js";
 import { arrangement, cutOf, setWord } from "./sail-configurations.js";
 import { drawBoat, sailsFor } from "./sailing.js";
-import { area, geographic, project, type ChartRoute } from "./study.js";
+import { geographic, project, regionAt, regions, type ChartRoute } from "./study.js";
 import { timeStrip } from "./time-strip.js";
 import { paintSpot } from "./weather-spot.js";
 import type { Layer, Spot } from "./weather-archive.js";
@@ -82,7 +82,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     if (mapState !== "not asked") return;
     mapState = "asked";
     const still = () => { map = null; mapState = "still"; coast = null; showMap(); noMap(); };
-    void openPlanMap(get("inspect-map"), area, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
+    void openPlanMap(get("inspect-map"), regions.map(({ area }) => area), { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
       if (!opened) return still();
       map = opened;
       mapState = "moving";
@@ -113,7 +113,8 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     if (!route || !map) return;
     if (coast !== route.land) {
       coast = route.land;
-      map.setCoast(route.land.map((ring) => ring.map(geographic)));
+      const here = regionAt(geographic(route.route[0]!));
+      map.setCoasts(here ? [{ area: here.area, rings: route.land.map((ring) => ring.map(geographic)) }] : []);
     }
     map.setRoutes([], route.other ? [route.other.map(lonLat)] : []);
     map.setTrack(phases.map((phase) => {
