@@ -43,7 +43,7 @@ export function routeResources(evidence: Evidence, rules: ResourceRules,
       enteredAt: plan.enteredAt, routeRevision, assumptionsRevision: model.revision, criteria,
       segments: sample.steps.map(s => ({
         id: s.segmentId, durationMinutes: (s.until - s.from) / 60_000, headingDeg: s.headingDeg,
-        assumedSpeedKn: s.stwKn, propulsion: s.propulsion,
+        assumedSpeedKn: s.stwKn, propulsion: s.propulsion === "sail" ? "sail" as const : "motor" as const,
       })),
       supplies: {
         water: supplies.water, expiresAt: supplies.expiresAt,
@@ -53,7 +53,10 @@ export function routeResources(evidence: Evidence, rules: ResourceRules,
         } : null,
       },
     };
-    return { ...sample, id, reserves: viewReserves(tanks,passage,sample.departure,estimate.arrival,
+    // The burn that was entered is for motoring. Beside the sails it is not known, so neither is what is left.
+    const { fuel: tank } = tanks.resources;
+    const burning = tank && sample.steps.some(s => s.propulsion === "assisted") ? { ...tanks, resources: { ...tanks.resources, fuel: { ...tank, engine: null } } } : tanks;
+    return { ...sample, id, reserves: viewReserves(burning,passage,sample.departure,estimate.arrival,
       rules.staleAfterMs,estimate.engineH) };
   });
   return { samples, currentTanks: { water: current.water, fuel: current.fuel } };

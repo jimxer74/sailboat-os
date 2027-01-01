@@ -106,7 +106,7 @@ export function traceOfRoute({ departure, steps }: Pick<Sample, "departure" | "s
     departure,
     arrival: steps.at(-1)!.until,
     encounters: steps,
-    ...(steps[0]!.sails ? { sailsOf: ({ from }: { from: number }) => stepOf(from).sails ?? null } : {}),
+    ...(steps[0]!.sails ? { sailsOf: ({ from }: { from: number }) => stepOf(from).sails ?? null, assistedOf: ({ from }: { from: number }) => stepOf(from).propulsion === "assisted" } : {}),
     sailOf: ({ from, windAngleDeg }) => (stepOf(from).propulsion === "motor" ? MODELLED : pointOfSail(windAngleDeg)),
     windFromBowOf: ({ from, windAngleDeg }) => {
       const { headingDeg, windFromDeg } = stepOf(from);
