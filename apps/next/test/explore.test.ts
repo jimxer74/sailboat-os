@@ -861,6 +861,44 @@ test("which way to sail is looked at without a destination, and a place that is 
   assert.deepEqual([app.count(), browser.kept.get(KEY), fan().length, app.get("explore-sail-toggle").hidden], [2, kept, 0, true]);
 });
 
+test("area selection clears consent and a stale quote cannot be used", async t => {
+  const calls: string[] = [];
+  const app = open("settled-anchorage", false, store(), [], {
+    list: async () => [], hour: async () => null,
+    quote: async (area, _, token) => {
+      calls.push(token ?? area);
+      return { area, units: 18, covered: 1, entry: null, first: Date.now(), last: Date.now() + 119 * 3600000,
+        message: "Not cached", token: "whole-token", until: Date.now() + 60000 };
+    },
+  });
+  await app.draw(WEST, EAST);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.UTC(2027, 0, 1) });
+  const choose = (name: string, index: number) => {
+    const el = app.get(name);
+    (el.children[index] as HTMLOptionElement).selected = true;
+    app.fire(el, "change");
+  };
+  app.press("explore-archive-toggle");
+  choose("archive-title", 1);
+  choose("area-choice", 3);
+  assert.deepEqual(calls, []);
+  app.press("area-check");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(app.text("area-result"), /1 of 9/);
+  app.press("area-obtain");
+  assert.deepEqual(calls, ["whole"]);
+  const consent = app.get("area-consent") as HTMLInputElement;
+  consent.checked = true;
+  app.fire(consent, "change");
+  choose("area-choice", 2);
+  assert.ok(!consent.checked && app.get("area-offer").hidden);
+  app.press("area-check");
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(60000);
+  assert.match(app.text("area-result"), /expired/);
+  assert.deepEqual(calls, ["whole", "east"]);
+});
+
 test("the current forecast clears at the selected hour and at cache expiry, even during a read", async t => {
   const first = Date.UTC(2027, 0, 2, 12), second = first + 3_600_000;
   const entry: ArchiveEntry = { id: "a", retrieved: first - 1000, expiresAt: first + 1000, hours: [first, second], bounds: [19, 36, 22, 40] };
