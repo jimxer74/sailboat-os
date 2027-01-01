@@ -851,18 +851,23 @@ test("one departure with a reef on the way and one reefed before are the same tw
   assert.deepEqual([...app.get("compare-which").children].slice(0, 2).map((each) => each.textContent!.replace(/^.*, /, "")), ["reefs later", "reefed"]);
   const [changes, lasts] = [app.row("Sail changes")!, app.row("Passage")!];
   const from = lines[0]!.slice(-5);
-  assert.ok(changes[0]!.includes(from) && /9 min/.test(changes[0]!) && changes[1] === "None", changes.join(" | "));
+  assert.ok(changes[0]!.includes(from) && /9 min/.test(changes[0]!) && changes[1] === "NoneModelled underway", changes.join(" | "));
+  assert.deepEqual(app.row("Night sail changes"), ["1 start9 min in darkness", "0 starts0 min in darkness"]);
   assert.notEqual(lasts[0], lasts[1], "each has its own time");
   app.press("view-simulate");
   const phases = () => [...app.get("inspect-phases").children];
   const reef = phases().find((card) => /^Reefing/.test(card.getAttribute("aria-label")!))!;
+  assert.match(reef.textContent!, /Night start/);
   app.fire(reef, "click");
+  assert.match(app.text("inspect-phase-note"), /Modelled change from .* near .*9 min in darkness/);
   assert.ok(app.text("inspect-at").includes(from), "the same minute as on the card and in Compare");
   assert.match(app.text("inspect-figures"), /Boat speedNot counted.*Sails setFull main and genoachanging to first reef and reduced genoa/);
   assert.match(app.text("inspect-sails-note"), /^Made up for practice.*no advice/);
   app.fire(app.get("inspect-which").children[1]!, "click");
   assert.ok(phases().every((card) => !/^Reefing/.test(card.getAttribute("aria-label")!)));
   assert.match(app.text("inspect-figures"), /Sails setFirst reef and reduced genoa/);
+  assert.match(app.text("inspect-phase-note"), /No modelled sail changes underway/);
+  assert.doesNotMatch(app.text("inspect-phase-note"), /9 min in darkness/);
 });
 
 test("the scenario to try it out has its route and one window, and the same departure all the way to Inspect", async () => {

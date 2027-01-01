@@ -7,7 +7,8 @@
 import { drawYacht } from "./boat.js";
 import { drawChart, placeAt, type Chart } from "./chart.js";
 import type { Place } from "./angle.js";
-import { compass, exactly } from "./format.js";
+import type { SailActivities } from "./sail-activities.js";
+import { compass, exactly, position } from "./format.js";
 import { momentAt, writeOverAt, type Moment } from "./inspect.js";
 import { openPlanMap, type Mark, type PlanMap } from "./map/embed.js";
 import type { Daylight } from "./opportunity.js";
@@ -24,6 +25,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const MODES = { sail: "Sail", assisted: "Sail + engine", steadied: "Motor + reefed main", motor: "Motor", unknown: "Not known" } as const;
 
 export type Passage = {
+  activities?: SailActivities;
   /** The same for the same calculated passage, whatever else is drawn again. */
   id: string; title: string; moments: Moment[]; legs: readonly Leg[]; arrives: boolean; chart: ChartRoute | null;
   daylight: Daylight | null; utcOffsetMinutes: number; when: (time: number) => string;
@@ -179,7 +181,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     return svg;
   }
   function drawPlan(): void {
-    const { daylight, when } = passage!;
+    const { daylight, when, activities } = passage!;
     const known = lightOf(phases[0]!.from, phases.at(-1)!.until, daylight).some(({ kind }) => kind !== "unknown");
     get("inspect-phases").replaceChildren(...phases.map((phase) => {
       const card = make("button", "", "phase");
@@ -195,6 +197,8 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
       const long = exactly(phase.until - phase.from);
       const name = phase.sails?.to ? "Reefing" : phase.mode === null ? "Not known" : phase.mode === "motor" || phase.mode === "steadied" ? "Motor" : phase.point!;
       card.append(smallPicture(phase), make("span", "", "phase-mode"), make("b", name), ...(phase.tack ? [make("small", `${phase.tack} tack`)] : []), ...(phase.sails && !phase.sails.to ? [make("small", setWord(phase.sails))] : []), ...(phase.mode === "assisted" ? [make("small", "with engine")] : []), make("small", long));
+      const change = activities?.changes.find(({ at }) => at >= phase.from && at < phase.until);
+      if (change) card.append(make("small", change.startsIn === "dark" ? "Night start" : change.startsIn === "light" ? "Day start" : "Light unknown"));
       card.setAttribute("aria-label", `${nameOf(phase)}${phase.sails && !phase.sails.to ? `, ${arrangement(phase.sails.set).toLowerCase()}` : ""}, ${long} from ${when(phase.from)}${known ? `, ${writeLight(light).toLowerCase()}` : ""}`);
       card.addEventListener("click", () => choose(phase.from));
       return card;
@@ -205,7 +209,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
 
   /** The phase at the time, as it is then. */
   function drawDetail(): void {
-    const { legs, daylight, when } = passage!;
+    const { legs, daylight, when, activities } = passage!;
     const index = phaseAt(phases, now), phase = phases[index]!;
     const moment = phase.moments.length ? momentAt(phase.moments, now) : null;
     const leg = moment && legAt(legs, moment.from);
@@ -216,13 +220,25 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     const light = lightOf(phase.from, phase.until, daylight);
     get("inspect-phase-note").textContent = `Phase ${index + 1} of ${phases.length} · ${exactly(phase.until - phase.from)}, ${when(phase.from).slice(-5)} to ${when(phase.until).slice(-5)}${phase.mode === "motor" && moment?.sail ? ` · engine time ${moment.sail.split(", ")[1]}` : ""} · ${writeLight(light)}`;
 
+    if (activities) {
+      const change = activities.changes.find(({ at, until }) => at < phase.until && until > phase.from);
+      const note = get("inspect-phase-note");
+      if (change) {
+        const where = change.start && passage!.chart ? geographic(change.start) : null;
+        const time = !change.complete || change.unknownMs ? "Night duration unknown" : `${change.darkMs ? exactly(change.darkMs) : "0 min"} in darkness`;
+        note.textContent += ` · Modelled change from ${when(change.at)}${where ? " near " + position(where[1], where[0]) : ""} · ${time}`;
+      } else if (activities.complete && !activities.changes.length) {
+        note.textContent += " · No modelled sail changes underway";
+      }
+      if (!activities.complete) note.textContent += " · Incomplete trace";
+    }
     const angle = (deg: number | null | undefined) => (deg === null || deg === undefined ? null : `${Math.abs(Math.round(deg))}° ${Math.round(deg) === 0 ? "ahead" : Math.abs(Math.round(deg)) === 180 ? "astern" : sideOf(deg)}`);
     const number = (value: number | null | undefined, unit: string, digits = 1) => (value === null || value === undefined ? null : `${Number(value.toFixed(digits))} ${unit}`);
     const waveFrom = leg?.waveFromDeg == null || moment?.waveAngleDeg == null ? null : (((leg.waveFromDeg - leg.headingDeg) % 360) + 540) % 360 - 180;
     const figures: [name: string, value: string | null, note?: string | null, colour?: string][] = [
       ["Apparent wind", felt && number(felt.kn, "kn", 0), felt && angle(felt.deg), felt ? windColour(felt.kn) : undefined],
       ["True wind", number(moment?.windKn, "kn", 0), [angle(moment?.windFromBowDeg) ?? (moment?.windAngleDeg == null ? null : `${Math.round(moment.windAngleDeg)}° off the bow`), moment?.gustKn == null ? "gusts not known" : `gusts ${Math.round(moment.gustKn)}`].filter(Boolean).join(", "), moment?.windKn == null ? undefined : windColour(moment.windKn)],
-      moment?.sails?.to ? ["Boat speed", "Not counted", "no progress while reefing, by assumption"] : ["Boat speed", number(leg?.stwKn, "kn"), leg && (moment?.sails && moment.sail?.startsWith("Motor") ? `assumed, ${number(leg.sogKn, "kn")} over ground` : leg.sailOnlyKn === undefined ? `${number(leg.sogKn, "kn")} over ground` : `assumed with engine, ${number(leg.sailOnlyKn, "kn")} under sail alone`)],
+      moment?.sails?.to ? ["Boat speed", "Not counted", "progress excluded during reefing, motion unknown"] : ["Boat speed", number(leg?.stwKn, "kn"), leg && (moment?.sails && moment.sail?.startsWith("Motor") ? `assumed, ${number(leg.sogKn, "kn")} over ground` : leg.sailOnlyKn === undefined ? `${number(leg.sogKn, "kn")} over ground` : `assumed with engine, ${number(leg.sailOnlyKn, "kn")} under sail alone`)],
       ["Heading", leg ? `${String(Math.round(leg.headingDeg) % 360).padStart(3, "0")}°` : null, leg && Math.round(leg.headingDeg) !== Math.round(leg.courseDeg) ? `course ${String(Math.round(leg.courseDeg) % 360).padStart(3, "0")}°` : null],
       moment?.waveM === 0 ? ["Waves", "None", "flat water"] : ["Waves", moment && (moment.waveM !== null || moment.periodS !== null) ? `${number(moment.waveM, "m", 2) ?? "?"} · ${number(moment.periodS, "s") ?? "?"}` : null, waveFrom !== null ? angle(waveFrom) : moment?.waveAngleDeg == null ? "direction not known" : `${Math.round(moment.waveAngleDeg)}° off the bow`, moment?.waveM == null ? undefined : waveColour(moment.waveM)],
       ["Sails set", moment?.sails ? arrangement(moment.sails.set) : null, moment?.sails?.to ? `changing to ${arrangement(moment.sails.to).toLowerCase()}` : null],
@@ -312,7 +328,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
 
   return {
     show(next) {
-      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart?.field ?? null, next.daylight !== null, next.utcOffsetMinutes]);
+      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart?.field ?? null, next.daylight, next.activities, next.utcOffsetMinutes]);
       passage = next;
       if (key === wanted) return;
       key = wanted;

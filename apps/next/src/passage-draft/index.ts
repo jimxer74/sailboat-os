@@ -78,7 +78,7 @@ function settings(d: Draft) {
       !bounded(w.maxGustKn,250) || !bounded(w.maxWaveM,40) || !bounded(w.minPeriodS,60) || w.minPeriodS < .1)
     throw RangeError("Invalid crew limits or preferences");
   return {
-    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 3, light: 4, swell: 5 }[d.basis.weather] : 1]),
+    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 6, light: 4, swell: 5 }[d.basis.weather] : 1]),
     criteria: key([w.preferredWindMinKn,w.preferredWindMaxKn,w.preferredAngleMinDeg,
       w.preferredAngleMaxDeg,w.maxGustKn,w.maxWaveM,w.minPeriodS]),
   };
@@ -91,7 +91,7 @@ const CHANGING = ([
 ] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS }));
 /** More wind soon after the first departures, then steady, and less the next day. */
 const BUILDING: typeof CHANGING = ([
-  [0,1.75,11,285,14,.8,6], [1.75,17,20,285,24,1.5,6], [17,48,12,300,15,1,6],
+  [0,.75,11,285,14,.8,6], [.75,17,20,285,24,1.5,6], [17,48,12,300,15,1,6],
 ] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
 /** Too little wind to sail well, enough of it two hours later, and again too little in the night. It is before or near the
  * beam on both legs, where more speed also gives the sails more wind. From behind it would take it from them. */
@@ -106,7 +106,7 @@ const SWELL: typeof CHANGING = ([
 const WIDER: NonNullable<Model["polar"]> = { winds: [4,8,12,20,30], rows: [
   { angle: 45, speeds: [2,4,6,6.5,6] }, { angle: 90, speeds: [2.5,4,6,7.5,7.5] }, { angle: 180, speeds: [1.5,3,5,7,7.5] } ] };
 const polarOf = (weather?: PracticeKind) => weather === "changing" ? WIDER : example().model.polar!;
-export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-3-", light: "practice-4-", swell: "practice-5-", once: "practice-1-" })[weather ?? "once"]+start;
+export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-6-", light: "practice-4-", swell: "practice-5-", once: "practice-1-" })[weather ?? "once"]+start;
 /** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. */
 export const SHELTER = { eastOfDeg: 20.18, part: .6 };
 export const changingWeather = (start: number, lonDeg: number, weather: PracticeKind) => {
