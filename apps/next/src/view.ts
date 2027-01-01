@@ -1046,7 +1046,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect-summary").textContent = last ? `${arrives ? `Arrive ${when(last.until)} · ` : "Arrival not known, calculated for "}${exactly(last.until - departure)}` : "";
     const actual = routes?.actual;
     get("inspect-credit").textContent = (actual ? actual.basis.split(" · ")[0] + " · Open-Meteo/DWD CC BY 4.0" : "Simulated weather") +
-      " · © OpenStreetMap contributors · Not for navigation";
+      ` · ${get("inspect-credit").dataset.names === "true" ? "Protomaps · " : ""}© OpenStreetMap contributors · Not for navigation`;
     if (actual) get("inspect-summary").append(" · " + actual.basis + " · experimental · assumes zero current");
     get("inspect-model-note").hidden = !!actual;
     get("inspect-problem").textContent = problem ?? "";
