@@ -77,7 +77,7 @@ test("the row of broken limits is not known in a gap, and still says what is bro
   });
   for (let n = 0; n < 40 && app.get("compare-when-0").textContent !== "Tue 06:00"; n += 1) app.press(app.get("compare-when-0").textContent! < "Tue 06:00" ? "compare-later-0" : "compare-earlier-0");
   assert.equal(app.get("compare-when-0").textContent, "Tue 06:00");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.lanes()["Over your limits"], "No");
   app.key("ArrowRight");
   assert.match(app.lanes()["Over your limits"]!, /^Gusts 30 kn/);
@@ -123,7 +123,7 @@ test("both alternatives can be looked along, and going back finds everything as 
   for (const name of ["sail", "wind"]) app.press(`compare-open-${name}`);
   app.press("compare-choose-0");
   const before = [app.seen(), app.run()];
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.deepEqual(["inspect", "compare", "passage", "departure"].map((id) => app.get(id).hidden), [false, true, true, true]);
   assert.deepEqual([app.at(), app.get("inspect-earlier").hasAttribute("disabled")], ["Wed 16 00:00 leave", true]);
   assert.deepEqual(app.lanes(), { "Sail / Motor": "Beam, 90°", "Wind (gusts)": "14 (18) kn", Waves: "0.6 m", "Waves from": "Beam, 50°", "Wave period": "7 s" });
@@ -136,14 +136,14 @@ test("both alternatives can be looked along, and going back finds everything as 
   assert.match(app.at()!, / after 47 h$/);
   app.key("End");
   assert.deepEqual([app.at(), app.get("inspect-later").hasAttribute("disabled")], ["Thu 24 18:00 arrive after 72 h", true]);
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.deepEqual([app.seen(), app.run()], before);
   assert.deepEqual(["inspect", "compare", "passage", "departure"].map((id) => app.get(id).hidden), [true, false, false, false]);
 });
 
 test("the boat has her sails set as the lane says, and none under engine or in a gap", () => {
   const app = open("passage-long");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   const boat = () => app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement;
   const sails = () => [...boat().querySelectorAll(".sail")].map((sail) => (sail as SVGElement).dataset.set);
   assert.deepEqual([boat().dataset.known, sails()], ["true", ["true", "true"]]);
@@ -154,14 +154,14 @@ test("the boat has her sails set as the lane says, and none under engine or in a
 
 test("the bars have the colours of the shared scales", () => {
   const app = open("passage-long");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   const colours = new Set([...app.get("inspect-lanes").querySelectorAll('[data-kind="magnitude"],[data-kind="peak"]')].map((bar) => (bar as HTMLElement).style.getPropertyValue("background-color")));
   assert.deepEqual([...colours].sort(), [windColour(14), windColour(18), windColour(6), windColour(8), waveColour(0.6), waveColour(0.3)].sort());
 });
 
 test("a new forecast keeps the time and changes its lanes, an expired one leaves none, and a replay starts again", () => {
   const app = open("passage-idea");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.lanes()["Over your limits"], undefined);
   app.steps(5);
   assert.deepEqual([app.at(), app.lanes()["Over your limits"], app.lanes()["Wind (gusts)"]], ["Tue 06:00 leave", "Gusts 27 kn, limit 22. Waves 1.1 m, limit 1", "20 (27) kn"]);
@@ -180,7 +180,7 @@ test("a gap is striped and said, never calm", () => {
   });
   for (let n = 0; n < 40 && app.get("compare-when-0").textContent !== "Tue 06:00"; n += 1) app.press(app.get("compare-when-0").textContent! < "Tue 06:00" ? "compare-later-0" : "compare-earlier-0");
   assert.equal(app.get("compare-when-0").textContent, "Tue 06:00");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   app.key("End");
   assert.deepEqual([app.lanes()["Wind (gusts)"], app.lanes().Waves, app.lanes()["Sail / Motor"], app.get("inspect-gaps").textContent], ["--", "--", "--", "No forecast for this time"]);
   assert.ok(app.get("inspect-lanes").querySelectorAll('[data-kind="unknown"]').length >= 5);

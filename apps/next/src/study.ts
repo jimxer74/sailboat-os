@@ -6,7 +6,6 @@
  */
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
-import { compass } from "./format.js";
 import { geographic, loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
 export { area, geographic, project } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
@@ -37,13 +36,21 @@ const placesOf = (path: Path): Place[] => [project(path[0]!.from), ...path.map((
 export const readLand = (): Promise<Land | null> => loadCoast().catch(() => null);
 export const boxOf = ([west, south, east, north]: Bounds): Place[] => ([[west, south], [west, north], [east, north], [east, south]] as const).map(project);
 
-/** By where it passes from the straight line, because the stretches have no names of their own. */
-export function nameOf(path: Path): string {
-  if (path.length === 1) return "Direct";
+const SIDES = ["Northern", "Northeastern", "Eastern", "Southeastern", "Southern", "Southwestern", "Western", "Northwestern"];
+/** By the side of the straight line that it passes on, because the stretches have no names of their own, and how far from it. */
+function nameOf(path: Path): { name: string; off: string } {
+  if (path.length === 1) return { name: "Direct", off: "" };
   const places = placesOf(path);
   const [start, via, end] = [places[0]!, places[1]!, places.at(-1)!];
   const [east, north] = [via[0] - (start[0] + end[0]) / 2, via[1] - (start[1] + end[1]) / 2];
-  return `${compass((Math.atan2(east, north) * 180) / Math.PI)} ${(Math.hypot(east, north) / NM).toFixed(1)} NM`;
+  const side = (Math.round((Math.atan2(east, north) * 4) / Math.PI) + 8) % 8;
+  return { name: `${SIDES[side]} route`, off: `, ${(Math.hypot(east, north) / NM).toFixed(1)} NM off` };
+}
+/** How far off is said only where two would have the same name. */
+export function namesOf(samples: StudyProjection["samples"]): Record<string, string> {
+  const names = new Map(samples.map(({ pathId, path }) => [pathId, nameOf(path)]));
+  const all = [...names.values()].map(({ name }) => name);
+  return Object.fromEntries([...names].map(([id, { name, off }]) => [id, all.indexOf(name) === all.lastIndexOf(name) ? name : name + off]));
 }
 
 /** Why there is no route at all. Not known is never said to be blocked. */
@@ -68,7 +75,7 @@ function notesOf({ edges, geography, coverage }: StudyProjection): string[] {
   ];
 }
 
-export const studyRoutesOf = (study: StudyProjection, land: Land | null): StudyRoutes => ({ ...study, study, land, names: Object.fromEntries(study.samples.map(({ pathId, path }) => [pathId, nameOf(path)])), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) });
+export const studyRoutesOf = (study: StudyProjection, land: Land | null): StudyRoutes => ({ ...study, study, land, names: namesOf(study.samples), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) });
 
 type Entry = { key: string; state: "working" | "ready" | "failed"; routes: StudyRoutes | null; request: AbortController };
 

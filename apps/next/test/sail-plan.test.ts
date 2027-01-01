@@ -103,7 +103,7 @@ async function study() {
   for (const each of select.querySelectorAll("option")) (each as HTMLOptionElement).selected = false;
   option.selected = true;
   app.fire(select, "change");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   return app;
 }
 
@@ -124,9 +124,9 @@ test("one time moves the phases, the detail, the strip and the yacht, and Compar
   assert.deepEqual([app.text("inspect-at"), boat()], [start, first]);
   app.press("inspect-later");
   const [title, there] = [app.text("inspect-title"), app.text("inspect-at")];
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.equal(app.get("compare").hidden, false);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.deepEqual([app.text("inspect-title"), app.text("inspect-at")], [title, there], "the same candidate at the same time");
 });
 
@@ -153,7 +153,7 @@ test("play goes on in steps, stops for a hand and at the arrival, and does not b
 test("without a route on the coastline there is no map, and the sail plan is there all the same", () => {
   const app = open(structuredClone(supplied("passage-long")) as Scenario);
   app.fire(app.get("plan-kind").querySelector('[data-value="idea"]')!, "click");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.get("inspect-frame").hidden, true);
   assert.deepEqual(app.cards().map((card) => card.querySelector("b")!.textContent), ["Beam", "Motor", "Beam"]);
   assert.deepEqual(["Apparent wind", "Boat speed", "Heading"].map(app.figure), ["Not known", "Not known", "Not known"]);

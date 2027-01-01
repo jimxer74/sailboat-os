@@ -156,7 +156,7 @@ test("two routes at one time are looked along, and nothing is reported by it", (
   app.choose(0, 0, 0);
   app.choose(1, 0, 1);
   const before = [app.said(), app.run(), app.get("compare-rows").textContent];
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-at").textContent, app.lanes()["Sail / Motor"], app.lanes()["Over your limits"]], ["north", "Mon 06:00 leave", "Motor, calculated", "Gusts 23 kn, limit 20"]);
   app.key("End");
   assert.equal(app.get("inspect-at").textContent, "Mon 07:00 arrive after 1 h");
@@ -167,7 +167,7 @@ test("two routes at one time are looked along, and nothing is reported by it", (
   second!.dispatchEvent(event);
   assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-at").textContent], ["out → back", "Mon 07:00 after 1 h"]);
   assert.match(app.lanes()["Sail / Motor"]!, /^(Close|Beam|Downwind), \d+°$/);
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.deepEqual([app.said(), app.run(), app.get("compare-rows").textContent], before);
 });
 
@@ -176,7 +176,7 @@ test("a stopped route is looked along only as far as it goes, without an arrival
   app.steps(2);
   app.choose(0, 0, 1);
   assert.deepEqual([app.row("Limits")![0], app.row("Arrive")![0], app.row("Distance")![0], app.row("Sailing")![0]], ["Not knownNot worked out after Mon 07:00: no forecast", "--", "--", "--"]);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   app.key("End");
   assert.deepEqual([app.get("inspect-at").textContent, app.get("inspect-problem").textContent], ["Mon 07:00 after 1 h", "Not worked out after Mon 07:00: no forecast"]);
 });
