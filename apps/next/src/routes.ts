@@ -6,7 +6,7 @@
  */
 import { turnDeg } from "./angle.js";
 import { pointOfSail, MODELLED, type Trace } from "./distribution.js";
-import type { OrderedMap } from "./study.js";
+import type { ChartRoute, OrderedMap } from "./study.js";
 import type { Evidence } from "./evidence.js";
 import { judgeTanks, judgeWeather, type Judged } from "./passage.js";
 import { projectRoutes, type RouteProjection } from "./passage-planning/projection.js";
@@ -24,7 +24,7 @@ export type Routes = Omit<RouteProjection, "method" | "coordinates" | "search" |
   trouble?: string | null;
   /** Options selected directly on the Plan map. */
   interactive?: boolean;
-  actual?: { basis: string; chart(id: string, otherId: string | null): import("./study.js").ChartRoute | null };
+  actual?: { basis: string; chart(id: string, otherId: string | null): ChartRoute | null };
   /** About these routes, for the information. */
   notes?: string[];
 };

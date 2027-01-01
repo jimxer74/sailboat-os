@@ -22,7 +22,11 @@ function details(result: Estimate) {
   const { cohort:c, used, field, missing } = result;
   const cells = [...new Set(used.values())];
   const point = (p: {latitude:number;longitude:number}) => p.latitude + ", " + p.longitude;
+  const w = result.criteria;
   return [source, basisOf(c), "Freshness cutoff " + stamp(c.expiresAt),
+    "Assumed speeds from experimental tables. Full sail 6–18 kn of wind, reefed 6–24 kn, wind angles 45–180°. No tacking model.",
+    "Example preferences " + w.preferredWindMinKn + "–" + w.preferredWindMaxKn + " kn at " + w.preferredAngleMinDeg +
+      "–" + w.preferredAngleMaxDeg + "°. Wave height limit " + w.maxWaveM + " m. No assessment of gust or period limits.",
     "Models unconfirmed. Issue, native grid, cadence and provider interpolation unknown. Hourly UTC. Wind in kn and wave height in m. Directions assumed from true north. Hourly endpoint averages on spans up to 8 km.",
     "Same water, maximum wind offset 12 km and wave offset 24 km. No bridging missing hours.",
     missing + " unsupported spans · " + field.length + " span-hours · " + cells.length + " point pairs",
@@ -155,7 +159,10 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       const water = await prepared.water(signal);
       signal.throwIfAborted();
       const c = result.cohort;
-      const view = estimate(route,c,Date.now(),constraints,prepared.criteria,water);
+      const now = Date.now();
+      if (!saved && demandForRoute(route,now,constraints,null).first !== demand.first)
+        return finish("Departure hour changed. Check again.");
+      const view = estimate(route,c,now,constraints,prepared.criteria,water);
       const complete = view.samples.filter(s => s.estimate);
       const first = view.search.departures[0];
       const failures = [...new Set(view.samples.flatMap(s => s.failure?.reason ?? []))];
@@ -168,6 +175,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       const info = add("details","",extra);
       add("summary","Forecast evidence",info);
       for (const text of details(view)) add("p",text,info);
+      add("p","https://open-meteo.com/ · https://creativecommons.org/licenses/by/4.0/ · averaged and projected here",info);
       if (!c.historical) alarm(Math.min(c.expiresAt,first ?? Infinity),"Forecast or departure expired. Check again.");
       if (complete.length) {
         active = c;
@@ -216,6 +224,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       prepare = work;
       bounds = times;
       check.disabled = replay.disabled = !times;
+      if (work && !times) status.textContent = "Check your endpoint times.";
       if (Date.now() >= deadline || active && Date.now() < active.assessedAt)
         reset("Forecast expired or clock changed. Check again.");
       return answer;

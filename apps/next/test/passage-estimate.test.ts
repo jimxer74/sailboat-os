@@ -8,6 +8,7 @@ import { expectedSources } from "../src/passage-weather/index.js";
 import { hour, readCohort } from "../src/passage-weather/cohort.js";
 import { corridorOf, demandForRoute, estimate } from "../src/passage-weather/estimate.js";
 import { flexible } from "../src/passage-timing/schedule.js";
+import { archiveService } from "../server/weather/archive-service.js";
 import { routeWeather } from "../server/weather/route.js";
 import { practiceDraft } from "../src/passage-draft/index.js";
 
@@ -133,6 +134,26 @@ test("the panel waits for selection, clears a result on edits and ignores cancel
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(read("c"),null);
   assert.doesNotMatch(host.textContent!,/Retrospective/);
+});
+
+test("route endpoints are loopback-only, reject cross-origin requests and never expose the raw receipt",async()=>{
+  const handle=archiveService(async()=>[saved()]);
+  async function ask(headers={},path="check",remoteAddress="127.0.0.1",body=JSON.stringify(demand)) {
+    const res={ statusCode:200,text:"",setHeader(){},once(){},end(text=""){this.text=text;} };
+    await handle({ url:"/weather-archive/route/"+path,method:"POST",
+      socket:{remoteAddress,localPort:5180},headers:{host:"127.0.0.1:5180",origin:"http://127.0.0.1:5180",
+        "content-type":"application/json","sec-fetch-site":"same-origin",...headers},
+      setEncoding(){},async *[Symbol.asyncIterator](){yield body;} } as never,res as never,()=>assert.fail());
+    return res;
+  }
+  assert.equal((await ask({},"check","192.168.1.1")).statusCode,403);
+  assert.equal((await ask({origin:"https://other.invalid"})).statusCode,403);
+  assert.equal((await ask({"x-forwarded-host":"localhost"})).statusCode,403);
+  assert.equal((await ask({},"obtain")).statusCode,403);
+  assert.equal((await ask({},"check",undefined,"x".repeat(8193))).statusCode,413);
+  const local=await ask();
+  assert.equal(JSON.parse(local.text).cohort.routeEligible,false);
+  assert.doesNotMatch(local.text,/windSource|https:|primary|raw/);
 });
 
 test("quote only, stale consent, backoff, single dispatch and offline restart",async () => {
