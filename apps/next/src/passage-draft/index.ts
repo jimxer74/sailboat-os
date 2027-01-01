@@ -11,7 +11,7 @@ export { studyOverlay, type StudyProjection } from "../passage-geography/project
 export { area } from "../passage-geography/coast.js";
 
 type Entry = NonNullable<Evidence["geographicStudy"]>;
-export type PracticeKind = "changing" | "building" | "light" | "swell";
+export type PracticeKind = "changing" | "building" | "light" | "swell" | "chop";
 /** Only these have sails in the calculation. */
 const SAILS: Partial<Record<PracticeKind, SailInput>> = { building: REEFING, light: HELPED, swell: MOTORING };
 const sailsOf = (weather?: PracticeKind) => { const sails = weather && SAILS[weather]; return sails ? { sails } : {}; };
@@ -78,7 +78,7 @@ function settings(d: Draft) {
       !bounded(w.maxGustKn,250) || !bounded(w.maxWaveM,40) || !bounded(w.minPeriodS,60) || w.minPeriodS < .1)
     throw RangeError("Invalid crew limits or preferences");
   return {
-    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 6, light: 4, swell: 5 }[d.basis.weather] : 1]),
+    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 6, light: 4, swell: 5, chop: 7 }[d.basis.weather] : 1]),
     criteria: key([w.preferredWindMinKn,w.preferredWindMaxKn,w.preferredAngleMinDeg,
       w.preferredAngleMaxDeg,w.maxGustKn,w.maxWaveM,w.minPeriodS]),
   };
@@ -102,16 +102,22 @@ const LIGHT: typeof CHANGING = ([
 const SWELL: typeof CHANGING = ([
   [0,14,2,180,3,1,8], [14,26,1,180,2,0,8], [26,48,2,180,3,.5,8],
 ] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
+/** A steady wind from the side. Short waves from ahead come for an hour, and later for two half hours, and a long swell
+ * from behind is there the rest of the time. In the later one both are a little lower. */
+const CHOP: typeof CHANGING = ([
+  [0,1,10,180,13,1.2,5.8], [1,4,10,180,13,1.2,9],
+  [4,4.5,10,180,13,1,5.8], [4.5,5.25,10,180,13,1,9], [5.25,5.75,10,180,13,1,5.8], [5.75,6.5,10,180,13,1,9], [6.5,48,10,180,13,1.2,9],
+] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
 /** Fictional like the others, and for more wind, because that weather has more. */
 const WIDER: NonNullable<Model["polar"]> = { winds: [4,8,12,20,30], rows: [
   { angle: 45, speeds: [2,4,6,6.5,6] }, { angle: 90, speeds: [2.5,4,6,7.5,7.5] }, { angle: 180, speeds: [1.5,3,5,7,7.5] } ] };
 const polarOf = (weather?: PracticeKind) => weather === "changing" ? WIDER : example().model.polar!;
-export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-6-", light: "practice-4-", swell: "practice-5-", once: "practice-1-" })[weather ?? "once"]+start;
+export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-6-", light: "practice-4-", swell: "practice-5-", chop: "practice-7-", once: "practice-1-" })[weather ?? "once"]+start;
 /** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. */
 export const SHELTER = { eastOfDeg: 20.18, part: .6 };
 export const changingWeather = (start: number, lonDeg: number, weather: PracticeKind) => {
   const part = weather === "changing" && lonDeg > SHELTER.eastOfDeg ? SHELTER.part : 1;
-  return ({ changing: CHANGING, building: BUILDING, light: LIGHT, swell: SWELL })[weather].map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: step.windFromDeg,
+  return ({ changing: CHANGING, building: BUILDING, light: LIGHT, swell: SWELL, chop: CHOP })[weather].map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: weather === "chop" ? (step.periodS < 6 ? 90 : 270) : step.windFromDeg,
     windKn: Math.round(step.windKn*part), gustKn: Math.round(step.gustKn*part), waveM: Math.round(step.waveM*part*10)/10 }));
 };
 

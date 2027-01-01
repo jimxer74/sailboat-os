@@ -4,7 +4,7 @@ import type { Trace } from "../src/distribution.js";
 import { projectRoutes } from "../src/passage-planning/projection.js";
 import { choiceOf, lookAtRoute } from "../src/routes.js";
 import { evidenceOf, startRun, step } from "../src/run.js";
-import { seaExposure, type SeaFilter } from "../src/sea-exposure.js";
+import { describeSea, seaExposure, writeSea, type SeaFilter } from "../src/sea-exposure.js";
 import { supplied } from "./helpers.js";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -46,6 +46,15 @@ test("what is not known is never counted as easy, and breaks a stretch", () => {
   assert.deepEqual(hours(look([null, ROUGH, null])), [1, 0, 2, [1, 2], 0, false], "before the first and after the last as well");
   assert.deepEqual(hours(look([ROUGH, ROUGH], HEAD, false)), [2, 0, 0, [0, 2], 0, false], "without an arrival there may be more");
   assert.deepEqual(hours(look([null])), [0, 0, 1, null, 0, false]);
+});
+
+test("the words never turn what is not known into none of it", () => {
+  const say = (seas: readonly (Sea | null)[], arrives = true) => { const { text, note } = writeSea(look(seas, HEAD, arrives)); return [text, note]; };
+  assert.deepEqual(say([SWELL]), ["None", ""]);
+  assert.deepEqual(say([SWELL, null]), ["None known", "1 h not known"]);
+  assert.deepEqual(say([ROUGH, null, ROUGH]), ["2 h or more", "longest 1 h, in 2 stretches · 1 h not known"]);
+  assert.deepEqual(say([ROUGH], false), ["1 h or more", "in one stretch · arrival not known"]);
+  assert.deepEqual(describeSea({ atLeastM: 0.5, periodBelowS: null, sides: ["Head", "Beam"] }), { title: "Head or beam sea", note: "0.5 m or more" });
 });
 
 test("flat water is known, and comes from nowhere", () => {

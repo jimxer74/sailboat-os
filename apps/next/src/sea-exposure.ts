@@ -5,11 +5,14 @@
  * says nothing about safety, the yacht or the crew. The passage is the one that was worked out. Nothing is added to it.
  */
 import { waveSideName, type Trace } from "./distribution.js";
+import { exactly } from "./format.js";
 
 export type SeaSide = "Head" | "Beam" | "Quartering" | "Following";
 /** All of it has to be true at once. Height from `atLeastM` on, period under `periodBelowS`, or any when that is null. */
 export type SeaFilter = { atLeastM: number; periodBelowS: number | null; sides: readonly SeaSide[] };
 /** Other is known not to be that sea, which does not make it an easy one. */
+/** To begin with. It is only a place to start from, and the crew changes it. */
+export const SEA: SeaFilter = { atLeastM: 1, periodBelowS: 6, sides: ["Head"] };
 export type SeaPart = { from: number; until: number; kind: "match" | "other" | "unknown" };
 export type SeaExposure = {
   /** In a row and without a hole, from leaving to the end of what was worked out. */
@@ -65,4 +68,19 @@ export function seaExposure({ departure, arrival, encounters }: Pick<Trace, "dep
     longest: longest && { from: longest.from, until: longest.until },
     betweenMs: sum(between, "other"), complete: arrives && unknownMs === 0,
   };
+}
+
+/** What is looked for, in two parts: where it comes from, and the rest. */
+export const describeSea = ({ atLeastM, periodBelowS, sides }: SeaFilter) => ({
+  title: sides.length === 4 ? "Any sea" : `${sides.map((side, index) => (index ? side.toLowerCase() : side)).join(" or ")} sea`,
+  note: `${atLeastM} m or more${periodBelowS === null ? "" : `, under ${periodBelowS} s`}`,
+});
+
+/** How long in all, and then whether it is at one stretch. What is not known is always said. */
+export function writeSea({ parts, matchMs, unknownMs, longest, betweenMs, complete }: SeaExposure): { text: string; note: string } {
+  const count = parts.filter(({ kind }) => kind === "match").length;
+  const missing = complete ? [] : [unknownMs ? `${exactly(unknownMs)} not known` : "arrival not known"];
+  if (!longest) return { text: complete ? "None" : "None known", note: missing.join("") };
+  const how = count === 1 ? "in one stretch" : `longest ${exactly(longest.until - longest.from)}, in ${count} stretches`;
+  return { text: `${exactly(matchMs)}${complete ? "" : " or more"}`, note: [how, ...(betweenMs ? [`${exactly(betweenMs)} of other sea between`] : []), ...missing].join(" · ") };
 }

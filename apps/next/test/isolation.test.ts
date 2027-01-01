@@ -64,12 +64,12 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts", "opportunity.ts", "weather-archive.ts", "sail-plan.ts", "simulate.ts", "details.ts", "sail-configurations.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts", "opportunity.ts", "weather-archive.ts", "sail-plan.ts", "simulate.ts", "details.ts", "sail-configurations.ts", "sea-exposure.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });
 
 test("made up weather for routes is only in the scenario that is there to try it out", () => {
   const main = read("main.ts");
-  assert.match(main, /\{ trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, sailingTrial: \{ id: SAILING, daylight: SAILING_LIGHT \}, archive: localArchive \}/);
+  assert.match(main, /\{ trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, chopTrial: CHOP, sailingTrial: \{ id: SAILING, daylight: SAILING_LIGHT \}, archive: localArchive \}/);
   assert.doesNotMatch(main, /practiceWeather/);
   assert.deepEqual(files.filter((name) => /[tT]rialOf\(/.test(read(name))), ["main.ts", "trial.ts"]);
 });

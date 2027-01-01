@@ -229,6 +229,7 @@
               <tbody id="compare-rows"></tbody>
               <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>
+            <div id="sea-filter" role="group" aria-label="Sea to look for" hidden><span>Sea to look for</span><select id="sea-height" aria-label="Wave height"><option value="0.5">from 0.5 m</option><option value="1" selected>from 1 m</option><option value="1.5">from 1.5 m</option><option value="2">from 2 m</option><option value="2.5">from 2.5 m</option><option value="3">from 3 m</option></select><select id="sea-period" aria-label="Wave period"><option value="4">under 4 s</option><option value="5">under 5 s</option><option value="6" selected>under 6 s</option><option value="7">under 7 s</option><option value="8">under 8 s</option><option value="10">under 10 s</option><option value="">any period</option></select><select id="sea-from" aria-label="Waves from"><option value="Head" selected>head</option><option value="Head,Beam">head or beam</option><option value="Beam">beam</option><option value="Quartering">quartering</option><option value="Following">following</option><option value="Head,Beam,Quartering,Following">any direction</option></select></div>
             <p id="routes-basis" class="note" hidden></p>
           </section>
           <section id="inspect" aria-labelledby="inspect-title" hidden>
@@ -264,6 +265,7 @@
                 <div id="inspect-strip" class="strip-scroll" role="slider" tabindex="0" aria-label="Time"><div id="inspect-track" class="strip-track"></div></div>
                 <span class="strip-needle" aria-hidden="true"></span>
               </div>
+              <div id="inspect-sea" role="group" aria-label="Sea that is looked for" hidden></div>
               <div id="inspect-detail">
                 <h3 id="inspect-phase"></h3>
                 <p id="inspect-phase-note" class="note"></p>
