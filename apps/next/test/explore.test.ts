@@ -896,6 +896,12 @@ test("a saved forecast is only looked at: on request, with its own time, and nev
   app.press("explore-archive-toggle");
   await settle();
   assert.deepEqual([app.text("archive-spot"), app.get("archive-time").hidden, app.get("archive-which").hidden], ["No saved forecast on this computer", true, true]);
+  const mode = app.get("archive-title") as HTMLSelectElement;
+  (mode.children[1] as HTMLOptionElement).selected = true;
+  app.fire(mode, "change");
+  await settle();
+  assert.match(app.text("archive-spot"), /No current forecast/);
+  assert.equal(asked.length, 5, "a miss never triggers a download or a historical fallback");
   app.send({ kind: "scenario", index: 2 });
   assert.deepEqual([app.get("explore-archive").hidden, app.get("explore-archive-toggle").hidden], [true, true], "not among made up weather");
 });

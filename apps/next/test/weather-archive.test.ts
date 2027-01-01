@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { archiveService, readForecasts } from "../server/weather/archive-service.js";
+import { expectedSources } from "../src/passage-weather/index.js";
 import { fixture } from "../src/passage-weather/fixture.js";
 import type { WeatherHour } from "../src/passage-weather/projection.js";
 import { ArchiveError, archivePath, checkHour, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour } from "../src/weather-archive.js";
@@ -98,6 +99,44 @@ test("an answer about something else is refused, and a missing value is no zero"
   assert.equal(checkHour({ status: "unavailable", reason: "x", routeEligible: false }, "a", 5), null);
   assert.deepEqual(spotsOf(view, "wind").map(({ value, conflict }) => [value, conflict]), [[null, false], [null, true]]);
   assert.deepEqual(spotsOf(view, "waves"), []);
+});
+
+test("current mode checks the fixed batch, actual time, expiry and cache removal without a download", async t => {
+  const now = t.mock.method(Date, "now", () => demand.now);
+  const points = [20.03, 20.06].map(longitude => ({ latitude: 39.23, longitude }));
+  const sources = expectedSources(points);
+  const row = saved(ID, primary => {
+    primary.windSource = sources.wind;
+    primary.waveSource = sources.waves;
+    delete primary.currents;
+    delete primary.currentSource;
+    primary.waves = [];
+  });
+  const envelope = JSON.parse(row.raw);
+  envelope.key = JSON.stringify([points, false, false]);
+  row.raw = JSON.stringify(envelope);
+  row.sha256 = createHash("sha256").update(row.raw).digest("hex");
+  let rows = [saved()];
+  const get = await serve(t, async () => rows);
+  const path = archivePath + "current/";
+  const url = path + ID + "/" + demand.first;
+  assert.deepEqual((await get(path + "list")).json.entries, []);
+  rows = [row];
+  assert.equal((await get(path + "list")).json.entries.length, 1);
+  const data = (await get(url)).json;
+  const view = checkHour(data, ID, demand.first, true)!;
+  assert.equal(view.status, "current-forecast");
+  assert.equal(spotsOf(view, "waves").length, 0);
+  assert.throws(() => checkHour(data, ID, demand.first), ArchiveError);
+  assert.equal((await get(url, {}, "POST")).status, 405);
+  rows = [];
+  assert.equal((await get(url)).status, 404);
+  rows = [row];
+  now.mock.mockImplementation(() => demand.first + 1);
+  assert.equal(checkHour({ ...data, assessedAt: demand.first + 1 }, ID, demand.first, true), null);
+  assert.equal((await get(url)).status, 404);
+  now.mock.mockImplementation(() => view.acquisition.expiresAt);
+  assert.deepEqual((await get(path + "list")).json.entries, []);
 });
 
 test("the newest one around the area comes first", () => {

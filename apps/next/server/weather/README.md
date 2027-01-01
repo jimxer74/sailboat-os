@@ -1,5 +1,11 @@
 # Offline planning weather inspection
 
+## #202 · Current forecast on the Plan map
+
+In Plan, open the wind button, then change Archived forecast to Current forecast. This reads the existing playback cache on this computer. The owner approved one ordinary batch on 1 January 2027 for noncommercial use. The shared playback service quoted four units and received two successful responses. That approval is spent. The map has no download action or provider connection.
+
+GET `/weather-archive/current/list` selects the two-point request below and future whole UTC hours of unexpired acquisitions. GET `/weather-archive/current/<id>/<UTC ms>` rechecks the verified file and its eligibility at read time. A missing layer stays unknown. The display clears at the earlier of the selected hour and six-hour acquisition expiry. Only returned points appear, even when both requests resolve to the same point. No routing or simulation input. The historical endpoints below remain available after expiry.
+
 ## #201 · Archived hours on the Plan map
 
 `archive-service.ts` runs in the app's own server (dev and preview). GET `/weather-archive/list` gives id, retrieval, expiry, valid UTC hours and bounds of each verified acquisition. GET `/weather-archive/<id>/<UTC ms>` gives one `WeatherHour` in historical-inspection mode. Both answer only loopback connections with a local host name and the same origin. No raw file, no current mode, no provider, no writing. `WeatherHour` now carries `attribution`, which has to be shown, and the qualification `reasons`. Its status is `current-forecast` in current mode.
