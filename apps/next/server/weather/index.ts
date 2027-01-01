@@ -3,6 +3,7 @@ import type { Draft } from "../../src/passage-draft/index.js";
 import { candidates, dataset } from "../../src/passage-geography/index.js";
 import { area } from "../../src/passage-geography/coast.js";
 import { qualify, type Snapshot } from "../../src/passage-weather/index.js";
+export { inspectWeatherHour, type WeatherHour } from "../../src/passage-weather/projection.js";
 
 // Only inject an already authorized local cache reader. Deliberately no
 // acquire method, provider address, simulation clock or replay evidence.
