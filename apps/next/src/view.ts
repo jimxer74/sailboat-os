@@ -34,7 +34,7 @@ import { MAX_POINTS, NO_WEATHER, sailsNote, SAILING_NOTES, practiceMargin, pract
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
-import { boxOf, chartOf, frameAround, ionian, landRevision, openWays, readLand, rememberStudy, showLand, type ChartRoute, type Frame, type Land } from "./study.js";
+import { boxOf, chartOf, frameAround, ionian, landRevision, openWays, readLand, rememberStudy, showLand, showNames, type ChartRoute, type Frame, type Land } from "./study.js";
 import { describeSea, SEA, seaExposure, writeSea, type SeaFilter, type SeaSide } from "./sea-exposure.js";
 import { sailActivities, type SailActivities } from "./sail-activities.js";
 import { daylightAt, passageLight } from "./daylight.js";
@@ -2330,7 +2330,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const middle = inView?.middle ?? "reading";
     const parts = mapState !== "moving" ? [] : [
       ...({ coast: [], outline: ["Rough world outline, 1:110m"], reading: ["Reading the coastline"], unread: ["The coastline could not be read here"], unknown: ["Coastline not known here"] })[middle],
-      ...(inView?.coast ? ["© OpenStreetMap contributors"] : []),
+      ...(inView?.coast ? [`${inView.names ? "Protomaps · " : ""}© OpenStreetMap contributors`] : []),
       // The forecast is never there without where it comes from.
       ...(saved?.view ? [saved.view.attribution] : forecast?.credit() ? [forecast.credit()] : []),
     ];
@@ -2397,7 +2397,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         // Moving the map is kept with a route, and is nothing by itself.
         if (planMap && stops.length && !keptTrouble) keepRoute();
       };
-      void openPlanMap(get("explore-map"), ionian.area, showLand, { tapped, moved: () => hold.cancel(), viewed, failed: still }).then((map) => {
+      void openPlanMap(get("explore-map"), ionian.area, showLand, showNames, { tapped, moved: () => hold.cancel(), viewed, failed: still }).then((map) => {
         if (!map) return still();
         planMap = map;
         mapState = "moving";

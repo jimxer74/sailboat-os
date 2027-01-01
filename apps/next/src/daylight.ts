@@ -43,12 +43,12 @@ function supported(at: number, position: Position | null | undefined): position 
   if (!Number.isSafeInteger(at) || at < Date.UTC(2020, 0) || at >= Date.UTC(2036, 0)) return false;
   if (!Array.isArray(position) || position.length !== 2) return false;
   const [lon, lat] = position;
-  return Number.isFinite(lon) && Number.isFinite(lat) && lon >= 19 && lon <= 21 && lat >= 39 && lat <= 40;
+  return Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 179 && Math.abs(lat) <= 60;
 }
 
 /** A complete geographic practice passage only. Interpolate exactly as the
- * chart does (the study projection is affine). At sailing speeds in this box
- * there is at most one transition in an hour. Do not bridge missing steps. */
+ * chart does (the study projection is affine). At sailing speeds up to 60° of
+ * latitude, where the Sun rises and sets every day, there is at most one transition in an hour. Do not bridge missing steps. */
 export function passageLight(steps: readonly Step[], departure: number, arrival: number | null) {
   if (arrival === null || steps.length === 0 || steps.length > 24 ||
       steps[0]!.from !== departure || steps.at(-1)!.until !== arrival || arrival - departure > 14 * day) return null;
@@ -83,12 +83,14 @@ export function passageLight(steps: readonly Step[], departure: number, arrival:
 }
 
 /** Epoch milliseconds, WGS84 [longitude, latitude] degrees. Both events belong
- * to the UTC date of the instant, even before dawn. Display to minutes only.
- * Within this Ionian box each UTC half-day has exactly one crossing. */
+ * to the UTC date of the instant, even before dawn, as long as the Sun is highest
+ * near the middle of it. From 30° east or west on they belong to the day by the
+ * Sun there. Display to minutes only. Each half-day then has exactly one crossing. */
 export function daylightAt(at: number | null | undefined, position: readonly [number, number] | null | undefined) {
   if (at == null || !supported(at, position)) return null;
   const [lon, lat] = position;
-  const midnight = Math.floor(at / day) * day;
+  const shift = Math.abs(lon) <= 30 ? 0 : Math.round(lon / 15) * 3_600_000;
+  const midnight = Math.floor((at + shift) / day) * day - shift;
   const noon = midnight + day / 2;
   const light = (time: number) => aboveHorizon(time, lon, lat);
   const sunrise = crossing(midnight, noon, light, true);

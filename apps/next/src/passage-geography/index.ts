@@ -90,7 +90,7 @@ function assess(g: Geography, raw: ReturnType<typeof candidates>, coast: Coast |
   const { area, dataset, project } = frame;
   const { marginM } = g;
   // Conservative rounding allowance plus projection scale guard.
-  const pad = padOf(marginM,g.origin,g.origin,frame);
+  const pad = padOf(marginM,g.origin,g.destination,frame);
   const edges = raw.map(edge => ({ ...edge, eligibility: qualify(edge.from,edge.to,coast,marginM,frame) }));
   const corridor: SearchInput["corridor"] = {
     kind: "fictional", revision: g.revision, origin: project(g.origin), destination: project(g.destination),

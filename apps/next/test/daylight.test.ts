@@ -51,11 +51,33 @@ test("a moving trace crosses sunset between the endpoint sunsets and sunrise aft
     assert.equal(passageLight([first, { ...last, ...change }], from, until), null);
 });
 
-test("unknown outside the regional and time bounds, including missing and nonfinite evidence", () => {
+test("rising and setting elsewhere, within three minutes of the almanac", () => {
+  // Stockholm, Sydney, Auckland, Las Palmas and Bermuda, in UTC. Sydney's and Auckland's morning is on the day before.
+  for (const [at, place, rise, set] of [
+    [Date.UTC(2027, 5, 21, 12), [18.07, 59.33], Date.UTC(2027, 5, 21, 1, 31), Date.UTC(2027, 5, 21, 20, 8)],
+    [Date.UTC(2027, 11, 21, 23), [151.21, -33.87], Date.UTC(2027, 11, 21, 18, 41), Date.UTC(2027, 11, 22, 9, 5)],
+    [Date.UTC(2027, 11, 21, 23), [174.76, -36.85], Date.UTC(2027, 11, 21, 16, 58), Date.UTC(2027, 11, 22, 7, 39)],
+  ] as const) {
+    const sun = daylightAt(at, place)!;
+    assert.ok(Math.abs(sun.sunrise - rise) <= 180_000 && Math.abs(sun.sunset - set) <= 180_000, `${place} ${new Date(sun.sunrise).toISOString()} ${new Date(sun.sunset).toISOString()}`);
+  }
+});
+
+test("everywhere that is supported the Sun rises and sets once in its day", () => {
+  for (const lat of [-60, -35, 0, 35, 60]) for (let lon = -179; lon <= 179; lon += 17.9) for (const month of [0, 2, 5, 8, 11]) {
+    const at = Date.UTC(2027, month, 21, 7), sun = daylightAt(at, [lon, lat])!, half = 43_200_000;
+    assert.ok(sun.sunrise < sun.sunset && at - sun.sunrise < 2 * half && sun.sunset - at < 2 * half);
+    const length = sun.sunset - sun.sunrise, before = daylightAt(at - 2 * half, [lon, lat])!;
+    assert.ok(length > 5 * 3_600_000 && length < 20 * 3_600_000, `${lon} ${lat} ${month}`);
+    assert.ok(Math.abs(sun.sunrise - before.sunrise - 2 * half) < 360_000, "the day before is nearly the same");
+  }
+});
+
+test("unknown outside the supported latitudes and time bounds, including missing and nonfinite evidence", () => {
   const at = Date.UTC(2027, 0);
   for (const t of [undefined, null, NaN, Infinity, at + 0.5, Date.UTC(2020, 0) - 1, Date.UTC(2036, 0)])
     assert.equal(daylightAt(t, corfu), null);
-  for (const p of [undefined, null, [NaN, 39], [20, Infinity], [20, 89], [20, 38.99], [18.99, 39], [21.01, 40], [39, 20]] as const)
+  for (const p of [undefined, null, [NaN, 39], [20, Infinity], [20, 89], [20, 60.01], [20, -60.01], [179.5, 0]] as const)
     assert.equal(daylightAt(at, p), null);
   for (const p of [[19, 39], [21, 40]] as const) {
     assert.equal(daylightAt(Date.UTC(2020, 0), p)?.daylight, false);

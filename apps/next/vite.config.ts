@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from "vite";
 import { archiveService, readForecasts } from "./server/weather/archive-service.js";
 import { archivePath } from "./src/weather-archive.js";
 import { landPath } from "./src/land-source.js";
-import { landService, localStore } from "./server/land/service.js";
+import { landService, localNameStore, localStore } from "./server/land/service.js";
 import { mapService, readArchive } from "./server/map/service.js";
 
 /**
@@ -64,8 +64,8 @@ const input = ["index.html", "controls.html", "map.html"].map((page) => fileURLT
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const maps: Plugin = {
   name: "local-map-source",
-  configureServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root))); },
-  configurePreviewServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root))); },
+  configureServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root), () => localNameStore(root))); },
+  configurePreviewServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root), () => localNameStore(root))); },
 };
 
 const forecasts: Plugin = {

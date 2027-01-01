@@ -15,10 +15,11 @@ import { linkOver, type Command, type Report } from "./link.js";
 import { ASSISTED, CHANGING, CHOP, REEF, SAILING, SAILING_LIGHT, SWELL, TRIAL, WHOLE, assistTrialOf, changingTrialOf, chopTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf, wholeTrialOf } from "./trial.js";
 import { mount } from "./view.js";
 import { localArchive } from "./weather-archive.js";
-import { localLand } from "./land-source.js";
-import { useLand } from "./passage-geography/land.js";
+import { localLand, localNames } from "./land-source.js";
+import { useLand, useNames } from "./passage-geography/land.js";
 
 useLand(localLand);
+useNames(localNames);
 
 // The tab's name stays through a reload, so controls that are already open keep working.
 // Not randomUUID, which browsers refuse on a phone that opens the app over plain Wi-Fi.
