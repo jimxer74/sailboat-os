@@ -22,8 +22,9 @@ export type Routes = Omit<RouteProjection, "method" | "coordinates" | "search" |
   names?: Record<string, string>;
   /** Why there is no route, when more is known than that none is open. */
   trouble?: string | null;
-  /** In weather that was made up on this page, which has no version to tell. */
-  practice?: boolean;
+  /** Options selected directly on the Plan map. */
+  interactive?: boolean;
+  actual?: { basis: string; chart(id: string, otherId: string | null): import("./study.js").ChartRoute | null };
   /** About these routes, for the information. */
   notes?: string[];
 };
@@ -137,7 +138,7 @@ export function lookAtRoute(routes: Routes, choice: RouteChoice, when: (time: nu
   const weather = judgeWeather(seen, routes.criteria);
   const tank = weather.level === "good" || weather.level === "catch" ? judgeTanks(reserves) : { catches: [], missing: [] };
   const [catches, missing] = [[...weather.catches, ...tank.catches], [...weather.missing, ...tank.missing]];
-  if (routes.ordered) missing.push("Water and fuel reserves unavailable");
+  if (routes.ordered || routes.actual) missing.push("Water and fuel reserves unavailable");
   const level = weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good";
   const hour: Judged = { departure: sample.departure, arrival: estimate.arrival, ...weather, level, catches, missing, change: null, motoringMs: Math.round(estimate.engineH * 60) * 60_000, sample: seen, reserves };
   return { ...choice, hour, problem: null, over, distanceNm: estimate.distanceNm, trace, low, sails: storyOf(steps) };

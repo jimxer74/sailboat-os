@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
+import { parseHTML } from "linkedom";
+import { forecastPanel } from "../src/passage-weather/panel.js";
 import { fixture } from "../src/passage-weather/fixture.js";
 import { expectedSources } from "../src/passage-weather/index.js";
 import { hour, readCohort } from "../src/passage-weather/cohort.js";
@@ -64,12 +66,73 @@ test("actual point adapter binds a single receipt, preserves unknowns and retime
   assert.ok(!estimate(route,cohort,now,bounds,criteria,open).search.departures.includes(now+hour));
 });
 
+test("gaps during a crossing leave partial steps and never an arrival, including on replay",async()=>{
+  const row=saved();
+  const c=(await readCohort(row,{ ...demand,archive:id },now+9*hour))!;
+  const late={ ...bounds, earliestDeparture:now+hour+59*60000 };
+  for (const pair of c.pairs) {
+    const data=pair.wind.fields.find(f=>f.name==="wind_speed_10m")!;
+    data.values[3]=null;
+  }
+  const trial=estimate(route,c,now+9*hour,late,criteria,open);
+  assert.equal(trial.cohort.historical,true);
+  assert.equal(trial.asOf,now);
+  const start=trial.samples.filter(s=>s.departure===late.earliestDeparture);
+  assert.ok(start.some(s=>s.steps.length===1 && s.failure?.reason==="forecast-gap"));
+  assert.ok(start.every(s=>!s.estimate));
+  for (const pair of c.pairs) pair.waves.returned.latitude += 1;
+  assert.equal(estimate(route,c,now+9*hour,late,criteria,open).samples.length,0);
+});
+
 test("demand follows detours and ordered points, with finite edge and horizon bounds",()=>{
   const detour = corridorOf(frame,"revision",[{id:"via",places:[[25.22,37.22],[25.32,37.25],[25.22,37.28]]}]);
   assert.ok(detour.points.length>2 && detour.edges.length>2);
   assert.ok(demandForRoute(detour,now,bounds,null).last>demand.last);
   assert.throws(()=>demandForRoute(detour,now,{...bounds,latestDeparture:now+80*hour},null));
   assert.throws(()=>corridorOf(frame,"v",[{id:"far",places:[[25,37],[25,39]]}]));
+});
+
+test("the panel waits for selection, clears a result on edits and ignores cancelled reads",async()=>{
+  const {document}=parseHTML("<body><section></section></body>") as unknown as { document:Document };
+  const host=document.querySelector("section")!;
+  const entry={id,retrieved:now,expiresAt:now+6*hour,bounds:[25,37,26,38] as const,hours:[now]};
+  const cohort=(await readCohort(saved(),{...demand,archive:id},now))!;
+  let count=0;
+  let release:()=>void=()=>{};
+  const pending=new Promise<void>(resolve=>{release=resolve;});
+  let wait=false;
+  const panel=forecastPanel<number>(host,{
+    list:async()=>[entry],hour:async()=>null,passage:async (d,_signal,token)=>{
+      count++;
+      assert.equal(token,undefined);
+      assert.equal(d.archive,id);
+      if (wait) await pending;
+      return {cohort,message:"",units:0,first:now,last:now+hour,until:now+hour,covered:2,token:null};
+    },
+  },()=>{},()=>{});
+  const read=(key:string)=>panel.read(key,bounds,async()=>({route,criteria,water:async()=>open,project:v=>v.samples.length}));
+  const choose=async()=>{
+    host.querySelectorAll("button")[1]!.click();
+    await new Promise(resolve=>setImmediate(resolve));
+    [...host.querySelectorAll("button")].at(-1)!.click();
+    await new Promise(resolve=>setImmediate(resolve));
+  };
+  assert.equal(read("a"),null);
+  assert.equal(count,0);
+  await choose();
+  assert.match(host.textContent!,/Retrospective/);
+  assert.equal(read("a"),12);
+  assert.ok(panel.marks().length);
+  assert.equal(read("b"),null);
+  assert.equal(panel.marks().length,0);
+  wait=true;
+  await choose();
+  assert.equal(count,2);
+  assert.equal(read("c"),null);
+  release();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(read("c"),null);
+  assert.doesNotMatch(host.textContent!,/Retrospective/);
 });
 
 test("quote only, stale consent, backoff, single dispatch and offline restart",async () => {
@@ -82,9 +145,10 @@ test("quote only, stale consent, backoff, single dispatch and offline restart",a
       coverage:{covered:0,matches:[],reason:"",unavailable:false},
       budget:{units:4,now:Date.now(),allowances:[],binding:[],admissibleAt:Date.now(),providerUntil:blocked ? Date.now()+hour : null}}),
     read:async()=>{throw Error("unexpected");},
-    acquire:async()=>{calls++;rows.push(saved());return {now:Date.now(),outcome:"download",message:"",cost:{units:4,ensemble:false,replay:false,omitted:false}};},
+    acquire:async()=>{calls++;const row=saved();rows.push(row);return {now:Date.now(),snapshot:{...row,used:now,saved:true},outcome:"download",message:"",cost:{units:4,ensemble:false,replay:false,omitted:false}};},
   });
   const signal = new AbortController().signal;
+  await assert.rejects(check(demand,AbortSignal.abort()),{name:"AbortError"});
   const quote = await check(demand,signal);
   assert.ok(quote?.token);
   assert.equal(await check({...demand,revision:"other"},signal,quote.token),null);

@@ -88,7 +88,7 @@ export function timingSession() {
   } };
 }
 
-export type TimingView = Awaited<ReturnType<ReturnType<typeof timingSession>["calculate"]>>;
+export type TimingView = Awaited<ReturnType<ReturnType<typeof timingSession>["calculate"]>> & { actualCriteria?: import("../weather-window/index.js").Criteria };
 export function selectedTiming(view:TimingView,id:string) {
   return view.candidates.find(c => c.id === id) ?? null;
 }

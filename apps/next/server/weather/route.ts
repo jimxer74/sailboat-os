@@ -3,6 +3,11 @@ import { playback, type Playback } from "./area.js";
 import { hour, readCohort, type Demand, type Quote } from "../../src/passage-weather/cohort.js";
 import type { Snapshot } from "../../src/passage-weather/index.js";
 
+async function digest(raw: string) {
+  const bytes = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+  return Buffer.from(bytes).toString("hex");
+}
+
 type Load = () => Promise<Required<Snapshot>[]>;
 const integer = (n: number) => Number.isSafeInteger(n) && n > 0 && n % hour === 0;
 export function validDemand(d: Demand) {
@@ -21,6 +26,7 @@ export function routeWeather(load: Load, service: Playback = playback) {
   let pending: { key: string; token: string; until: number; covered: number; first: number } | null = null;
   let busy = false;
   return async function check(d: Demand, signal: AbortSignal, token?: string): Promise<Quote | null> {
+    signal.throwIfAborted();
     if (!validDemand(d) || busy) return null;
     const previous = pending;
     const key = JSON.stringify(d);
@@ -50,6 +56,7 @@ export function routeWeather(load: Load, service: Playback = playback) {
     if (d.archive) return { ...base, message:"No compatible archived cells near this route." };
     if (d.first < first || d.last > last || d.first < now) return { ...base, message:"Choose future hours inside the five-day forecast." };
     const request = { points:d.points, currents:false, ensemble:false, window:true };
+    signal.throwIfAborted();
     const access = await service.access();
     if (access.version !== 1 || access.service !== "playback" || access.role !== "owner" || !access.read || !access.download)
       return { ...base, message:"Local playback owner with download access required." };
@@ -73,8 +80,12 @@ export function routeWeather(load: Load, service: Playback = playback) {
       const result = await service.acquire({ ...request, kind:"batch", known:0, maxUnits:units, id:token });
       signal.throwIfAborted();
       if (result.outcome === "download" || result.outcome === "newer") {
-        const saved = await cached(result.snapshot?.id);
-        if (saved) return { ...saved, units:result.outcome === "download" ? units : 0,
+        const receipt = result.snapshot;
+        if (result.outcome === "download" && (!receipt?.saved || !receipt.id || result.cost.units !== units))
+          return { ...base, covered, message:"Batch sent but no matching saved receipt. No retry." };
+        const saved = await cached(receipt?.id);
+        if (saved && (!receipt || saved.cohort?.retrieved === receipt.retrieved &&
+            saved.cohort.sha256 === await digest(receipt.raw))) return { ...saved, units:result.outcome === "download" ? units : 0,
           message:result.outcome === "download" ? "Saved one forecast batch" : saved.message };
       }
       return { ...base, covered, message:"No usable saved forecast. Check local service and allowance. No retry." };

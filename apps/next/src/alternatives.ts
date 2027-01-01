@@ -52,17 +52,39 @@ const NAMES: readonly (readonly [string, Figure])[] = [["Arrives first", arrives
 
 /** Null when a part of it is not known, or no arrival. */
 export const figuresOf = (mark: DepartureMark, criteria: Routes["criteria"]): Alternative | null => read(mark, criteria)[0] ?? null;
-function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] {
+export function forecastFigures(mark: DepartureMark, criteria: Routes["criteria"]) {
+  return read(mark, criteria, true)[0] ?? null;
+}
+
+/** Examples of different times, tracks and propulsion, never a safety ranking. */
+export function forecastChoices(marks: DepartureMark[], criteria: Routes["criteria"]) {
+  const all = marks.flatMap(mark => read(mark,criteria,true)).sort((a,b) => a.mark.departure-b.mark.departure);
+  if (!all.length) return [];
+  const first = all[0]!;
+  const selected = new Set([first]);
+  const choose = (match: (row: Alternative) => boolean) => {
+    const row = all.find(r => !selected.has(r) && match(r));
+    if (row && selected.size < 5) selected.add(row);
+  };
+  choose(r => r.mark.departure === all.at(-1)!.mark.departure && r.mark.departure !== first.mark.departure);
+  choose(r => !!r.motorMs !== !!first.motorMs);
+  choose(r => r.mark.candidate.pathId !== first.mark.candidate.pathId);
+  choose(r => r.mark.departure >= (first.mark.departure + all.at(-1)!.mark.departure)/2 &&
+    [...selected].every(s => s.mark.departure !== r.mark.departure));
+  return [...selected];
+}
+
+function read(mark: DepartureMark, criteria: Routes["criteria"], actual = false): Alternative[] {
   const { sample, estimate, unknown } = mark.candidate;
   const trace = traceOfRoute(sample);
   // With a part that is not known there is nothing to set beside the others.
-  if (!estimate || unknown.length || !trace) return [];
+  if (!estimate || unknown.some(field => !actual || !["Gust","Wave period"].includes(field)) || !trace) return [];
   const spread = spreadOf(trace);
   const time = (kind: string) => spread.sail.shares.filter((share) => share.kind === kind).reduce((sum, { ms }) => sum + ms, 0);
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
   const steep = trace.encounters.flatMap((stretch) => (stretch.waveM === 0 ? 0 : illustrate(stretch)?.steepness) ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), assistedMs: time("assisted"), steadiedMs: time("steadied"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), assistedMs: time("assisted"), steadiedMs: time("steadied"), waves: [Math.min(...waves), Math.max(...waves)], steepness: !actual && steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {

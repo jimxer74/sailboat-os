@@ -14,7 +14,7 @@ const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^
 test("the app has no network or background code, and stores only display choices, simulated goals and one drawn route", () => {
   for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
   assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals,sailboat-next-route");
-  // Route checks POST locally to keep coordinates out of URLs. Only obtain sends consent.
+  // Only the local forecast bridge. The sole POST requires an explicit quote token.
   assert.deepEqual(files.filter((name) => /\bfetch\b/.test(read(name))), ["weather-archive.ts"]);
   assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\", ...consent }"]);
   assert.match(read("weather-archive.ts"), /consentToken \? \{ "X-Area-Consent": consentToken, "X-Noncommercial": "yes" \} : \{\}/);
@@ -48,7 +48,11 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "routes.ts" && source === "./passage-planning/projection.js") continue;
       if (name === "study.ts" && ["./passage-geography/projection.js", "./passage-geography/coast.js"].includes(source)) continue;
       if (["view.ts", "simulate.ts"].includes(name) && source === "./map/embed.js") continue;
-      if (name === "weather-archive.ts" && source === "./passage-weather/cohort.js") continue;
+      if (name === "view.ts" && ["./passage-weather/panel.js","./passage-weather/presentation.js"].includes(source)) continue;
+      if (name === "weather-archive.ts" && source === "./passage-weather/cohort.js") {
+        assert.match(read(name),/import type \{ Demand, Quote \} from/);
+        continue;
+      }
       if (name === "weather-archive.ts" && source === "./passage-weather/projection.js") {
         assert.match(read(name), /import type \{ WeatherHour \} from/, "the type only");
         continue;

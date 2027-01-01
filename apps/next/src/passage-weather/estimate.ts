@@ -69,7 +69,7 @@ type Cell = Pair["wind"];
 const value = (c: Cell, name: string, i: number) => c.fields.find(f => f.name === name)?.values[i] ?? null;
 function average(cell: Cell, name: string, i: number, max: number) {
   const a = value(cell,name,i), b = value(cell,name,i+1);
-  return a !== null && b !== null && a >= 0 && b >= 0 && a <= max && b <= max ? (a+b)/2 : null;
+  return a !== null && b !== null && a >= 0 && b >= 0 && a <= max && b <= max ? Number(((a+b)/2).toFixed(6)) : null;
 }
 function direction(cell: Cell, name: string, i: number) {
   const a = value(cell,name,i), b = value(cell,name,i+1);
@@ -108,7 +108,7 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
     criteriaInput: Omit<Criteria,"revision">, water: WaterCheck) {
   const { id, sha256, retrieved, expiresAt, historical } = cohort;
   if (cohort.basis !== "experimental-point-estimate" || cohort.routeEligible !== false || !/^[0-9a-f]{64}$/.test(sha256) ||
-      !Number.isSafeInteger(now) || retrieved > now || expiresAt !== retrieved+6*hour || !historical && now >= expiresAt)
+      typeof historical !== "boolean" || !Number.isSafeInteger(retrieved) || !Number.isSafeInteger(now) || retrieved > now || expiresAt !== retrieved+6*hour || !historical && now >= expiresAt)
     throw RangeError("Forecast not current or invalid");
   const asOf = historical ? retrieved : now;
   const demand = demandForRoute(route,asOf,constraints,historical ? id : null);
@@ -128,7 +128,7 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
     propulsion:{ kind:"sail-only" as const }, polar:null };
   const criteria = { ...criteriaInput, revision:"experimental-limits" };
   const { origin,destination,edges,paths } = route;
-  const identity = JSON.stringify([route.revision,edges,paths,criteria,model.revision,id,sha256,retrieved,historical]);
+  const identity = JSON.stringify([route.revision,edges,paths,criteria,model.revision,id,sha256,retrieved,historical,constraints]);
   const revision = "points-"+sha256;
   const samples = !search.departures.length ? [] : estimatePaths({
     now:asOf, departures:search.departures, model, criteria, sails:PASSAGE,

@@ -1,7 +1,7 @@
 /**
  * Saved real forecasts, one hour at a time, from the server on this computer. This is the only file of the app that
  * asks for these forecasts, only after the crew has opened them. Current and historical readings stay separate
- * from observations and simulation. No route, time or advice is worked out from them.
+ * from observations and simulation. Point inspection remains separate from the opt-in experimental passage calculation.
  */
 import type { Demand, Quote } from "./passage-weather/cohort.js";
 import type { WeatherHour } from "./passage-weather/projection.js";

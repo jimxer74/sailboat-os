@@ -236,12 +236,14 @@ function evaluateSails(p: Calculation, path: Path, departure: number, issue: str
 export function estimatePaths(p: Experimental) {
   validate(p, false, true);
   const f = p.forecast;
-  if (f.kind !== "experimental-point-estimate" || f.routeEligible !== false ||
+  const bounded = (x: number | null, max: number) => x !== null && Number.isFinite(x) && x >= 0 && x <= max;
+  if (p.model.current?.speedKn !== 0 || p.model.current.towardDeg !== 0 || f.expiresAt !== f.receivedAt + 6*3600000 ||
+      f.kind !== "experimental-point-estimate" || f.routeEligible !== false ||
       f.routeRevision !== p.corridor.revision || !clock(f.receivedAt) || !clock(f.expiresAt) ||
       p.now < f.receivedAt || p.now >= f.expiresAt || !p.sails?.strategies.length || p.sails.strategies.length > 3 ||
       f.intervals.some(r => !clock(r.from) || !clock(r.until) || r.from % 3600000 || r.until - r.from !== 3600000 ||
-        r.gustKn !== null || r.periodS !== null || r.windKn === null || r.windFromDeg === null ||
-        r.waveM === null || r.waveFromDeg === null)) throw RangeError("Invalid experimental field");
+        r.gustKn !== null || r.periodS !== null || !bounded(r.windKn,200) || !bounded(r.windFromDeg,360) || r.windFromDeg === 360 ||
+        !bounded(r.waveM,40) || !bounded(r.waveFromDeg,360) || r.waveFromDeg === 360)) throw RangeError("Invalid experimental field");
   return p.departures.flatMap(at => p.corridor.paths.flatMap(path =>
     p.sails!.strategies.map(strategy => evaluateSails(p, path, at, null, strategy))));
 }
