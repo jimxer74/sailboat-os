@@ -3,6 +3,7 @@ import type { ResourceRules } from "../resources.js";
 import { candidates, dataset, orderedRoute, project, type Position } from "../passage-geography/index.js";
 import { comparePaths } from "../passage-planning/index.js";
 import { area } from "../passage-geography/coast.js";
+import { REEFING } from "../sail-configurations.js";
 import { projectStudy } from "../passage-geography/projection.js";
 import { example } from "../passage-planning/example.js";
 import type { Model } from "../passage-planning/performance.js";
@@ -10,7 +11,7 @@ export { studyOverlay, type StudyProjection } from "../passage-geography/project
 export { area } from "../passage-geography/coast.js";
 
 type Entry = NonNullable<Evidence["geographicStudy"]>;
-export type PracticeKind = "changing";
+export type PracticeKind = "changing" | "building";
 export type Draft = {
   basis: { kind: "entered" } | { kind: "synthetic-practice"; start: number; /** Left out for the weather that turns once. */ weather?: PracticeKind };
   origin: Position;
@@ -74,7 +75,7 @@ function settings(d: Draft) {
       !bounded(w.maxGustKn,250) || !bounded(w.maxWaveM,40) || !bounded(w.minPeriodS,60) || w.minPeriodS < .1)
     throw RangeError("Invalid crew limits or preferences");
   return {
-    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? 2 : 1]),
+    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 3 }[d.basis.weather] : 1]),
     criteria: key([w.preferredWindMinKn,w.preferredWindMaxKn,w.preferredAngleMinDeg,
       w.preferredAngleMaxDeg,w.maxGustKn,w.maxWaveM,w.minPeriodS]),
   };
@@ -85,16 +86,20 @@ const CHANGING = ([
   [0,4,7,20,10,.4,6], [4,8,11,300,14,.8,6], [8,12,15,290,18,1.3,6], [12,16,18,280,19,1.7,7],
   [16,25,25,280,32,2.6,7], [25,33,17,310,19,1.8,7], [33,48,11,330,14,1.1,6],
 ] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS }));
+/** More wind soon after the first departures, then steady, and less the next day. */
+const BUILDING: typeof CHANGING = ([
+  [0,1.75,11,285,14,.8,6], [1.75,17,20,285,24,1.5,6], [17,48,12,300,15,1,6],
+] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
 /** Fictional like the others, and for more wind, because that weather has more. */
 const WIDER: NonNullable<Model["polar"]> = { winds: [4,8,12,20,30], rows: [
   { angle: 45, speeds: [2,4,6,6.5,6] }, { angle: 90, speeds: [2.5,4,6,7.5,7.5] }, { angle: 180, speeds: [1.5,3,5,7,7.5] } ] };
 const polarOf = (weather?: PracticeKind) => weather === "changing" ? WIDER : example().model.polar!;
-export const practiceRevision = (start: number, weather?: PracticeKind) => (weather === "changing" ? "practice-2-" : "practice-1-")+start;
+export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-3-", once: "practice-1-" })[weather ?? "once"]+start;
 /** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. */
 export const SHELTER = { eastOfDeg: 20.18, part: .6 };
-export const changingWeather = (start: number, lonDeg: number) => {
-  const part = lonDeg > SHELTER.eastOfDeg ? SHELTER.part : 1;
-  return CHANGING.map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: step.windFromDeg,
+export const changingWeather = (start: number, lonDeg: number, weather: PracticeKind) => {
+  const part = weather === "changing" && lonDeg > SHELTER.eastOfDeg ? SHELTER.part : 1;
+  return (weather === "building" ? BUILDING : CHANGING).map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: step.windFromDeg,
     windKn: Math.round(step.windKn*part), gustKn: Math.round(step.gustKn*part), waveM: Math.round(step.waveM*part*10)/10 }));
 };
 
@@ -117,13 +122,13 @@ function practiceField(routeRevision: string, edges: ReturnType<typeof candidate
     revision: practiceRevision(start,weather), routeRevision,
     issuedAt: start, receivedAt: start, expiresAt: until,
     intervals: edges.flatMap(({id,from,to}) => {
-      if (weather === "changing") return changingWeather(start,(from[0]+to[0])/2).map(step => ({ segmentId: id, ...step }));
+      if (weather) return changingWeather(start,(from[0]+to[0])/2,weather).map(step => ({ segmentId: id, ...step }));
       return [start,turn].map(at => ({ segmentId: id, from: at, ...practiceWeather(start,at,Math.min(from[1],to[1]))! }));
     }) };
 }
 
 // Rebuild against the current simulation snapshot. Never install this in Run.
-function hypothetical(evidence: Evidence, d: Draft): Entry {
+function hypothetical(evidence: Evidence, d: Draft): NonNullable<Evidence["geographicStudy"]> {
   const edits = settings(d);
   const { origin,destination,marginM,departures,criteria,current,propulsion,basis } = d;
   if (!Array.isArray(origin) || !Array.isArray(destination) || origin.length !== 2 || destination.length !== 2)
@@ -151,6 +156,7 @@ function hypothetical(evidence: Evidence, d: Draft): Entry {
     crs: "OGC:CRS84", revision: key([...coordinates,start]) };
   const polar = polarOf(weather);
   return { enteredAt: start, geography, weatherBasis: "synthetic-whole-edge", supplies,
+    ...(weather === "building" ? { sails: REEFING } : {}),
     departures: [...departures], forecasts: [practiceField(geography.revision,candidates(geography),start,weather)],
     criteria: { ...criteria,revision: edits.criteria },
     model: { current,propulsion,revision: edits.model,
@@ -198,7 +204,7 @@ export function waypointSession() {
     signal.throwIfAborted();
     const revision = "ordered-"+Array.from(new Uint8Array(digest),n => n.toString(16).padStart(2,"0")).join("");
     const edges = route.edges.map((edge,i) => ({ ...edge,id:String(i) }));
-    const comparison = comparePaths({ now,departures:draft.departures,
+    const comparison = comparePaths({ now,...(weather === "building" ? { sails:REEFING } : {}),departures:draft.departures,
       criteria:{ ...draft.criteria,revision:revisions.criteria },
       model:{ revision:revisions.model,polar:polarOf(weather),current:draft.current,propulsion:draft.propulsion },
       forecast:practiceField(revision,edges,start,weather),

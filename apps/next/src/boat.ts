@@ -5,7 +5,7 @@
 const SVG = "http://www.w3.org/2000/svg";
 
 /** Degrees from the centre line, positive to starboard. Null is a sail that is down. */
-export type Sails = { main: number | null; jib: number | null };
+export type Sails = { main: number | null; jib: number | null; /** Both are smaller. */ reefed?: boolean };
 export type Yacht = { element: SVGElement; set: (sails: Sails) => void };
 
 const crescent = (length: number, depth: number) => `M0 0Q${depth} ${length * 0.4} 0 ${length}Q0 ${length * 0.5} 0 0Z`;
@@ -24,14 +24,15 @@ export function drawYacht(doc: Document): Yacht {
   const deck = add(element, "path", { class: "deck", d: "M0-4V5" });
   const sail = (y: number, length: number, depth: number) => add(add(element, "g", { transform: `translate(0 ${y})` }), "path", { class: "sail", d: crescent(length, depth) });
   const [main, jib] = [sail(-3, 11.5, 5), sail(-10.5, 8.5, 4)];
-  const turn = (path: SVGElement, deg: number | null) => {
+  const turn = (path: SVGElement, deg: number | null, size: number) => {
     path.dataset.set = String(deg !== null);
     // The belly of the sail is on the side it is let out to.
-    if (deg !== null) path.style.setProperty("transform", `rotate(${-deg}deg) scaleX(${deg < 0 ? -1 : 1})`);
+    if (deg !== null) path.style.setProperty("transform", `rotate(${-deg}deg) scaleX(${deg < 0 ? -1 : 1})${size === 1 ? "" : ` scale(${size})`}`);
   };
   const set = (sails: Sails) => {
-    turn(main, sails.main);
-    turn(jib, sails.jib);
+    const size = sails.reefed ? 0.68 : 1;
+    turn(main, sails.main, size);
+    turn(jib, sails.jib, size);
     // With the mainsail down it lies along the deck.
     deck.dataset.set = String(sails.main === null);
   };

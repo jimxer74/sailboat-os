@@ -34,7 +34,7 @@ export function routeResources(evidence: Evidence, rules: ResourceRules,
   } };
   const current = viewResources(tanks,rules);
   const samples = result.samples.map(sample => {
-    const id = JSON.stringify([routeRevision,model.revision,criteria.revision,sample.pathId,sample.departure]);
+    const id = JSON.stringify([routeRevision,model.revision,criteria.revision,sample.pathId,sample.departure,...("strategy" in sample && sample.strategy ? [sample.strategy] : [])]);
     const { estimate } = sample;
     if (!estimate || !supplies) return { ...sample, id, reserves: null };
     // This scenario explicitly assumes no additional engine use while waiting

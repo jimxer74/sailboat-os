@@ -8,6 +8,7 @@ import { sailName, waveSideName, type Trace } from "./distribution.js";
 import type { PassageHour } from "./passage.js";
 import type { PassagePlan, Scenario } from "./scenario.js";
 import { turnDeg } from "./angle.js";
+import type { SailsSet } from "./sail-configurations.js";
 
 type Rows = NonNullable<Scenario["passage"]>["forecasts"][number]["intervals"];
 
@@ -29,6 +30,8 @@ export type Moment = {
   over: string[];
   /** Why something is missing, when the missing figure does not say it. */
   gaps: string[];
+  /** Only where the sails were part of the calculation. */
+  sails?: SailsSet | null;
 };
 
 const GAPS: Record<string, string> = {
@@ -50,13 +53,14 @@ export function lookAlong({ sample: { encounters } }: PassageHour, { segments, c
   return follow({ encounters, sailOf: (met) => sailName(met, segments, criteria), windFromBowOf: sideOf }, criteria);
 }
 
-export function follow({ encounters, sailOf, windFromBowOf }: Pick<Trace, "encounters" | "sailOf" | "windFromBowOf">, criteria: PassagePlan["criteria"]): Moment[] {
+export function follow({ encounters, sailOf, windFromBowOf, sailsOf }: Pick<Trace, "encounters" | "sailOf" | "windFromBowOf" | "sailsOf">, criteria: PassagePlan["criteria"]): Moment[] {
   return encounters.map((met) => {
     const { from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS, limits, unknown } = met;
     return {
       from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS,
       windFromBowDeg: windFromBowOf(met),
       sail: sailOf(met),
+      ...(sailsOf ? { sails: sailsOf(met) } : {}),
       windKn: unknown.includes("Inconsistent gust") ? null : met.windKn,
       waveSide: waveSideName(met),
       over: [

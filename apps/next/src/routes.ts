@@ -10,6 +10,7 @@ import type { Evidence } from "./evidence.js";
 import { judgeTanks, judgeWeather, type Judged } from "./passage.js";
 import { projectRoutes, type RouteProjection } from "./passage-planning/projection.js";
 import type { ResourceRules } from "./resources.js";
+import { storyOf, type SailStory } from "./sail-configurations.js";
 
 /** What Compare and Inspect need from the calculation, on whatever water it was made. */
 export type Routes = Omit<RouteProjection, "method" | "coordinates"> & {
@@ -35,6 +36,8 @@ export type RouteOption = RouteChoice & {
   distanceNm: number | null;
   /** As far as it was worked out. Null when not even the first stretch was. */
   trace: Trace | null;
+  /** What is done with the sails on a route that was followed to its end. */
+  sails?: SailStory | null;
   /** Known now, whatever can be said about the arrival. */
   low: { water: boolean; fuel: boolean };
 };
@@ -70,6 +73,10 @@ const PROBLEMS: Record<string, string> = {
   "heading-unresolved": "Heading could not be worked out",
   "encounter-bound": "Too many changes to work out",
   "duration-bound": "Too long to work out",
+  "outside-sails": "No speeds for these sails in this wind",
+  "no-time-to-change": "No time to reef before the stronger wind",
+  "unsupported-change": "This change of sails is not known",
+  "sails-not-aboard": "These sails are not on board",
 };
 export const writeProblem = (reason: string): string => PROBLEMS[reason] ?? "The forecast cannot be used";
 
@@ -95,6 +102,7 @@ export function traceOfRoute({ departure, steps }: Pick<Sample, "departure" | "s
     departure,
     arrival: steps.at(-1)!.until,
     encounters: steps,
+    ...(steps[0]!.sails ? { sailsOf: ({ from }: { from: number }) => stepOf(from).sails ?? null } : {}),
     sailOf: ({ from, windAngleDeg }) => (stepOf(from).propulsion === "motor" ? MODELLED : pointOfSail(windAngleDeg)),
     windFromBowOf: ({ from, windAngleDeg }) => {
       const { headingDeg, windFromDeg } = stepOf(from);
@@ -126,14 +134,14 @@ export function lookAtRoute(routes: Routes, choice: RouteChoice, when: (time: nu
   const [catches, missing] = [[...weather.catches, ...tank.catches], [...weather.missing, ...tank.missing]];
   const level = weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good";
   const hour: Judged = { departure: sample.departure, arrival: estimate.arrival, ...weather, level, catches, missing, change: null, motoringMs: Math.round(estimate.engineH * 60) * 60_000, sample: seen, reserves };
-  return { ...choice, hour, problem: null, over, distanceNm: estimate.distanceNm, trace, low };
+  return { ...choice, hour, problem: null, over, distanceNm: estimate.distanceNm, trace, low, sails: storyOf(steps) };
 }
 
 /** The same route at the time before or after, that is not compared already. */
 export function stepRoute(routes: Routes, choice: RouteChoice, by: -1 | 1, taken: string | null): RouteChoice | null {
   const now = routes.samples.find(({ id }) => id === choice.id);
   if (!now) return null;
-  const others = routes.samples.filter(({ id, pathId, departure }) => pathId === now.pathId && id !== taken && (by < 0 ? departure < now.departure : departure > now.departure)).sort((a, b) => a.departure - b.departure);
+  const others = routes.samples.filter(({ id, pathId, departure, strategy }) => pathId === now.pathId && strategy === now.strategy && id !== taken && (by < 0 ? departure < now.departure : departure > now.departure)).sort((a, b) => a.departure - b.departure);
   const next = by < 0 ? others.at(-1) : others[0];
   return next ? { ...choiceOf(routes, next), ...(choice.option ? { option: choice.option } : {}) } : null;
 }

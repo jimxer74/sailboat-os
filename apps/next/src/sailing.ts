@@ -1,6 +1,6 @@
 /**
  * A yacht from above, bow to the right, with her sails set for the point of sail. It is a picture of the word beside it.
- * It knows nothing of the sails on board, so it shows no reefing and gives no advice on what to set.
+ * It knows nothing of the sails on board, so it shows a reef only when it is told of one, and gives no advice on what to set.
  */
 import { drawYacht, type Sails } from "./boat.js";
 import { windColour } from "./ramp.js";
@@ -12,16 +12,16 @@ const OUT: Record<string, { main: number; jib: number }> = { Close: { main: 12, 
  * `windDeg` is where the wind comes from against the bow, positive to starboard. The mainsail goes to the other side.
  * Null when nothing is known about how she is sailing.
  */
-export function sailsFor(name: string | null, windDeg: number | null): Sails | null {
+export function sailsFor(name: string | null, windDeg: number | null, reefed = false): Sails | null {
   if (name === null) return null;
   const out = OUT[name.split(",")[0]!];
   if (!out) return { main: null, jib: null };
   const lee = (windDeg ?? 1) >= 0 ? -1 : 1;
-  return { main: out.main * lee, jib: out.jib * lee };
+  return { main: out.main * lee, jib: out.jib * lee, ...(reefed ? { reefed } : {}) };
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-export type Boat = { element: SVGElement; set: (name: string | null, wind: { deg: number; kn: number | null } | null) => void };
+export type Boat = { element: SVGElement; set: (name: string | null, wind: { deg: number; kn: number | null } | null, reefed?: boolean) => void };
 
 export function drawBoat(doc: Document, className: string): Boat {
   const add = (parent: Element, tag: string, attributes: Record<string, string>): SVGElement => {
@@ -41,8 +41,8 @@ export function drawBoat(doc: Document, className: string): Boat {
   element.append(yacht.element);
   return {
     element,
-    set: (name, from) => {
-      const sails = sailsFor(name, from?.deg ?? null);
+    set: (name, from, reefed) => {
+      const sails = sailsFor(name, from?.deg ?? null, reefed);
       element.dataset.known = String(sails !== null);
       if (sails) yacht.set(sails);
       wind.dataset.known = String(from !== null && from.kn !== null);

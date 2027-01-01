@@ -1,12 +1,12 @@
 /**
  * One calculated passage as the few phases in which she sails or motors the same way, and the events between them.
  *
- * It reads the stretches that were worked out and adds nothing to them. What they do not say stays not known: which sails
- * are set, reefs, help from the engine under sail, and the work of the crew. A phase has a length, an event only a time.
+ * It reads the stretches that were worked out and adds nothing to them. What they do not say stays not known: help from the engine under sail, and where the calculation had no sails in it, which ones are set. A phase has a length, an event only a time.
  */
 import { turnDeg } from "./angle.js";
 import { compass } from "./format.js";
 import type { Moment } from "./inspect.js";
+import { arrangement, type SailsSet } from "./sail-configurations.js";
 import { lightAt, type Daylight } from "./opportunity.js";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -27,9 +27,11 @@ export type Phase = {
   point: string | null;
   /** The side the wind comes over, only under sail. */
   tack: Side | null;
+  /** Only where the sails were part of the calculation. */
+  sails: SailsSet | null;
   moments: Moment[];
 };
-export type PassageEvent = { at: number; kind: "leave" | "engine" | "manoeuvre" | "course" | "weather" | "gap" | "end"; title: string; details: string[] };
+export type PassageEvent = { at: number; kind: "leave" | "engine" | "sails" | "manoeuvre" | "course" | "weather" | "gap" | "end"; title: string; details: string[] };
 
 export const sideOf = (deg: number): Side => (deg < 0 ? "port" : "starboard");
 export const modeOf = ({ sail }: Moment): Mode | null => (sail === null ? null : sail.startsWith("Motor") ? "motor" : "sail");
@@ -37,18 +39,20 @@ const pointOf = (moment: Moment) => (modeOf(moment) === "sail" ? moment.sail!.sp
 const tackOf = (moment: Moment) => (modeOf(moment) === "sail" && moment.windFromBowDeg !== null ? sideOf(moment.windFromBowDeg) : null);
 export const legAt = (legs: readonly Leg[], time: number): Leg | null => legs.find(({ from, until }) => time >= from && time < until) ?? (legs.at(-1)?.until === time ? legs.at(-1)! : null);
 
+const sameSails = (a: SailsSet | null | undefined, b: SailsSet | null | undefined) => a?.set === b?.set && a?.to === b?.to;
+
 /** Together they are as long as the passage. Time between two stretches that nobody worked out is a phase that is not known. */
 export function phasesOf(moments: readonly Moment[]): Phase[] {
   const phases: Phase[] = [];
   for (const moment of moments) {
     const last = phases.at(-1);
-    if (last && moment.from > last.until) phases.push({ from: last.until, until: moment.from, mode: null, point: null, tack: null, moments: [] });
+    if (last && moment.from > last.until) phases.push({ from: last.until, until: moment.from, mode: null, point: null, tack: null, sails: null, moments: [] });
     const [mode, point, tack] = [modeOf(moment), pointOf(moment), tackOf(moment)];
     const open = phases.at(-1);
-    if (open && open.moments.length && open.mode === mode && open.point === point && open.tack === tack) {
+    if (open && open.moments.length && open.mode === mode && open.point === point && open.tack === tack && sameSails(open.sails, moment.sails)) {
       open.until = moment.until;
       open.moments.push(moment);
-    } else phases.push({ from: moment.from, until: moment.until, mode, point, tack, moments: [moment] });
+    } else phases.push({ from: moment.from, until: moment.until, mode, point, tack, sails: moment.sails ?? null, moments: [moment] });
   }
   return phases;
 }
@@ -57,18 +61,23 @@ export const phaseAt = (phases: readonly Phase[], time: number): number => {
   const index = phases.findIndex(({ until }) => time < until);
   return index < 0 ? phases.length - 1 : index;
 };
-export const nameOf = ({ mode, point, tack }: Phase): string => (mode === null ? "Not known" : mode === "motor" ? "Motor" : `${point}${tack ? `, ${tack} tack` : ""}`);
+export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.to ? "Reefing" : mode === null ? "Not known" : mode === "motor" ? "Motor" : `${point}${tack ? `, ${tack} tack` : ""}`);
 
 /**
- * Only when the wind is clearly before the beam on both sides, or clearly behind it, and clearly off the bow or stern. In
+ * It is her own turn that counts: the wind as it was has to come over the other side on the new heading. When only the wind
+ * shifts there is nothing for the crew to do that is known, and without headings nobody can tell.
+ * And only when the wind is clearly before the beam on both sides, or clearly behind it, and clearly off the bow or stern. In
  * between, a shift of the wind and a turn of the yacht look the same, so the wind is only said to come over the other side.
  */
-function manoeuvre(before: Moment, after: Moment): string | null {
+function manoeuvre(before: Moment, after: Moment, old: Leg | null, now: Leg | null): string | null {
   const [a, b] = [before.windFromBowDeg, after.windFromBowDeg];
   if (modeOf(before) !== "sail" || modeOf(after) !== "sail" || a === null || b === null || sideOf(a) === sideOf(b)) return null;
-  const both = (low: number, high: number) => [a, b].every((deg) => Math.abs(deg) >= low && Math.abs(deg) <= high);
-  return both(10, 80) ? "Tack" : both(100, 170) ? "Gybe" : "Wind from other side";
+  const turned = old && now && old.windFromDeg !== null ? turnDeg(now.headingDeg, old.windFromDeg) : null;
+  if (turned === null || sideOf(turned) === sideOf(a)) return SHIFT;
+  const both = (low: number, high: number) => [a, turned].every((deg) => Math.abs(deg) >= low && Math.abs(deg) <= high);
+  return both(10, 80) ? "Tack" : both(100, 170) ? "Gybe" : SHIFT;
 }
+const SHIFT = "Wind from other side";
 const whole = (value: number, unit: string, digits = 1) => `${Number(value.toFixed(digits))} ${unit}`;
 const degrees = (deg: number) => `${String(Math.round(deg) % 360).padStart(3, "0")}°`;
 
@@ -87,8 +96,10 @@ export function eventsOf(moments: readonly Moment[], legs: readonly Leg[], arriv
     const found: { kind: PassageEvent["kind"]; title: string; detail?: string }[] = [];
     const [was, is] = [modeOf(before), modeOf(after)];
     if (was !== is) found.push(was === null || is === null ? { kind: "gap", title: is === null ? "Not known from here" : "Known again" } : { kind: "engine", title: is === "motor" ? "Engine on" : "Engine off" });
-    const turned = manoeuvre(before, after);
-    if (turned) found.push({ kind: "manoeuvre", title: turned });
+    const turned = manoeuvre(before, after, old, now);
+    if (after.sails?.to && !before.sails?.to) found.push({ kind: "sails", title: "Reef", detail: `Reef: ${arrangement(after.sails.set).toLowerCase()} to ${arrangement(after.sails.to).toLowerCase()}, no progress counted meanwhile` });
+    if (before.sails?.to && !after.sails?.to) found.push({ kind: "sails", title: "Reefed", detail: `${arrangement(before.sails.to)} set` });
+    if (turned) found.push({ kind: turned === SHIFT ? "weather" : "manoeuvre", title: turned });
     if (old && now && Math.abs(turnDeg(old.courseDeg, now.courseDeg)) >= 1) found.push({ kind: "course", title: `Course ${degrees(now.courseDeg)}`, detail: `Course ${degrees(now.courseDeg)}, was ${degrees(old.courseDeg)}` });
     if (before.windKn !== after.windKn || before.gustKn !== after.gustKn || (old && now && old.windFromDeg !== now.windFromDeg))
       found.push({ kind: "weather", title: "Wind changes", detail: after.windKn === null ? "Wind not known" : `Wind ${whole(after.windKn, "kn")}${now && now.windFromDeg !== null ? ` from ${compass(now.windFromDeg)}` : ""}${after.gustKn === null ? "" : `, gusts ${whole(after.gustKn, "kn")}`}` });
@@ -106,7 +117,8 @@ export function eventsOf(moments: readonly Moment[], legs: readonly Leg[], arriv
  * heading, positive to starboard. Null without all of it, and the angle also when there is nothing to feel.
  */
 export function apparentWind(windKn: number | null, leg: Leg | null): { kn: number; deg: number | null } | null {
-  if (windKn === null || !leg || leg.windFromDeg === null) return null;
+  // While she reefs no way is counted, which does not mean that she lies still.
+  if (windKn === null || !leg || leg.windFromDeg === null || leg.sogKn === 0) return null;
   const rad = Math.PI / 180;
   // Both as where the air comes from: the wind, and the air that she runs into.
   const [x, y] = [windKn * Math.sin(leg.windFromDeg * rad) + leg.sogKn * Math.sin(leg.courseDeg * rad), windKn * Math.cos(leg.windFromDeg * rad) + leg.sogKn * Math.cos(leg.courseDeg * rad)];

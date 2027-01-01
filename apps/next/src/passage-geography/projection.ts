@@ -19,9 +19,9 @@ export async function projectStudy(evidence: Evidence, rules: ResourceRules,
     plan: entered, received, rules, water: evidence.resources.water, fuel: evidence.resources.fuel,
   });
   const tanks = { ...evidence, resources: { energy: null, water: snapshot.water, fuel: snapshot.fuel } };
-  const { geography, criteria, model, departures, weatherBasis } = snapshot.plan;
+  const { geography, criteria, model, departures, weatherBasis, sails } = snapshot.plan;
   const forecast = snapshot.received ? { ...snapshot.received, basis: weatherBasis } : null;
-  const result = await explore({ geography, criteria, model, departures, now, forecast },asset,signal);
+  const result = await explore({ geography, criteria, model, departures, now, forecast, ...(sails ? { sails } : {}) },asset,signal);
   signal?.throwIfAborted();
   const { samples, currentTanks } = routeResources(tanks,snapshot.rules,snapshot.plan,result);
   const edges = new Map(result.edges.map(edge => [edge.id,edge]));

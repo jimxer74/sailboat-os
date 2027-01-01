@@ -1,6 +1,7 @@
-import { bearingDeg, distanceM, type Place } from "../angle.js";
+import { bearingDeg, distanceM, turnDeg, type Place } from "../angle.js";
 import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
 import { progress, validPolar, type Model } from "./performance.js";
+import { CONFIGURATIONS, TRANSITIONS, within, type SailInput, type SailsSet, type Strategy } from "../sail-configurations.js";
 import { discover, summarize, type SearchInput } from "./search.js";
 export type { SearchInput } from "./search.js";
 
@@ -28,6 +29,8 @@ export interface Planning {
   /** One received vintage. Each segmentId identifies a whole directed edge
    * in this exact corridor revision. Times are Unix ms on the minute grid. */
   forecast: Field | null;
+  /** Each path is worked out once for each of them, with the speeds of its own sails and no engine. */
+  sails?: SailInput;
 }
 
 function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Planning, searching = false) {
@@ -92,14 +95,17 @@ function inspect(p: Planning, id: string, row: Conditions, at: number, minutes: 
 type Step = Encounter & Track & {
   courseDeg: number; distanceNm: number; start: Place; end: Place;
   windFromDeg: number | null; waveFromDeg: number | null;
+  sails?: SailsSet;
 };
+/** `at` is when the change begins. */
+type Handling = Strategy & { at: number | null };
 
-function evaluate(p: Planning, path: Path, departure: number, issue: string | null) {
+function evaluate(p: Planning, path: Path, departure: number, issue: string | null, handling?: Handling) {
   const { corridor, forecast } = p;
   const steps: Step[] = [];
   const limits = new Set<string>();
   const unknown = new Set<string>();
-  const base = { pathId: path.id, departure, waitingH: departure < p.now ? null : (departure - p.now) / 3_600_000, steps };
+  const base = { pathId: path.id, departure, waitingH: departure < p.now ? null : (departure - p.now) / 3_600_000, steps, ...(handling ? { strategy: handling.id } : {}) };
   const stop = (reason: string, edgeId?: string, at?: number) => ({
     ...base, estimate: null, failure: { reason, edgeId, at }, limits: [...limits], unknown: [...unknown,reason],
   });
@@ -130,13 +136,38 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
       const matches = rows.filter(r => r.from <= at && at < r.until);
       if (matches.length !== 1) return stop(matches.length ? "forecast-overlap" : "forecast-gap",edge.id,at);
       const row = matches[0]!;
-      const until = Math.min(row.until, ...rows.filter(r => r.from > at).map(r => r.from));
-      const track = progress(courseDeg,row,p.model);
+      const change = handling && handling.at !== null ? TRANSITIONS.find(t => t.from === handling.from && t.to === handling.to)! : null;
+      const done = change ? handling!.at! + change.minutes * minute : Infinity;
+      const changing = !!change && at >= handling!.at! && at < done;
+      const set = handling && (at >= done ? handling.to! : handling.from);
+      const model = set ? { ...p.model, polar: CONFIGURATIONS[set].polar, propulsion: { kind: "sail-only" as const } } : p.model;
+      const until = Math.min(...(change ? [handling!.at!,done].filter(t => t > at) : []), row.until, ...rows.filter(r => r.from > at).map(r => r.from));
+      const track = progress(courseDeg,row,model);
+      // Before the speeds: outside their own range the sails have none, whatever the table could give.
+      const range = changing ? change!.envelope : set ? CONFIGURATIONS[set].envelope : null;
+      const course = typeof track === "string" ? courseDeg : track.headingDeg;
+      if (range && row.windKn !== null && row.windFromDeg !== null && !within(range,row.windKn,Math.abs(turnDeg(course,row.windFromDeg)))) {
+        const observed = inspect(p,path.id,row,at,1);
+        observed.limits.forEach(l => limits.add(l));
+        return stop("outside-sails",edge.id,at);
+      }
       if (typeof track === "string") {
         const observed = inspect(p,path.id,row,at,1);
         observed.limits.forEach(l => limits.add(l));
         observed.unknown.forEach(u => unknown.add(u));
         return stop(track,edge.id,at);
+      }
+      const sails = set ? { sails: { set, to: changing ? handling!.to : null } } : {};
+      if (changing) {
+        // As in v0.1 no way is counted while the crew is at it. Only her heading is that of the sails she had.
+        const minutes = (until - at) / minute;
+        const encounter = inspect(p,path.id,row,at,minutes,track);
+        encounter.limits.forEach(l => limits.add(l));
+        encounter.unknown.forEach(u => unknown.add(u));
+        steps.push({ ...encounter, ...track, stwKn: 0, sogKn: 0, courseDeg, distanceNm: 0, start, end: start,
+          windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg, ...sails });
+        at = encounter.until;
+        continue;
       }
       const needed = Math.ceil(remaining * 60 / track.sogKn);
       const minutes = Math.min(needed,(until - at) / minute);
@@ -150,7 +181,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
         start[1] + (edge.to[1] - start[1]) * miles / remaining,
       ];
       steps.push({ ...encounter, ...track, courseDeg, distanceNm: miles, start, end,
-        windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg });
+        windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg, ...sails });
       if (track.propulsion === "motor") motorMinutes += minutes;
       at = encounter.until;
       start = end;
@@ -161,6 +192,23 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
   return { ...base, failure: null, limits: [...limits], unknown: [...unknown],
     estimate: { distanceNm, arrival: at, durationH: durationMinutes / 60,
       engineH: motorMinutes / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
+}
+
+/** First without a change. Only when that leaves the range of the sails is it worked out again, with the change done by then. */
+function evaluateSails(p: Planning, path: Path, departure: number, issue: string | null, strategy: Strategy) {
+  const first = evaluate(p,path,departure,issue,{ ...strategy, at: null });
+  const fail = (reason: string) => ({ ...first, estimate: null, failure: { reason, edgeId: undefined, at: undefined } , unknown: [...new Set([...first.unknown,reason])] });
+  const aboard = (items: readonly string[]) => items.every(item => (p.sails!.equipment as readonly string[]).includes(item));
+  if (![strategy.from,...(strategy.to ? [strategy.to] : [])].every(id => CONFIGURATIONS[id] && aboard(CONFIGURATIONS[id].equipment))) return fail("sails-not-aboard");
+  const { failure } = first;
+  if (!strategy.to || failure?.reason !== "outside-sails" || failure.at === undefined) return first;
+  const change = TRANSITIONS.find(t => t.from === strategy.from && t.to === strategy.to && aboard(t.equipment));
+  if (!change) return fail("unsupported-change");
+  const at = failure.at - change.minutes * minute;
+  if (at >= departure) return evaluate(p,path,departure,issue,{ ...strategy, at });
+  // Time is not what is missing when the other sails have no speeds there either.
+  const other = evaluate(p,path,departure,issue,{ ...strategy, from: strategy.to, to: null, at: null });
+  return other.failure?.reason === "outside-sails" && other.failure.at === failure.at ? first : fail("no-time-to-change");
 }
 
 /** Conditional fictional samples only. No ranking or operational ETA. */
@@ -180,8 +228,8 @@ function compare(p: Planning) {
   return {
     asOf: p.now, routeRevision: p.corridor.revision, model, criteria: p.criteria,
     vintage, forecastIssue: issue,
-    unassessed: ["Real land, depth and clearance", "Manoeuvres and delays", "Comfort and motion", "Daylight and traffic"],
-    samples: p.departures.flatMap(at => p.corridor.paths.map(path => evaluate({ ...p, model },path,at,issue))),
+    unassessed: ["Real land, depth and clearance", p.sails ? "Tacks, gybes and delays" : "Manoeuvres and delays", "Comfort and motion", "Daylight and traffic"],
+    samples: p.departures.flatMap(at => p.corridor.paths.flatMap(path => p.sails ? p.sails.strategies.map(strategy => evaluateSails({ ...p, model },path,at,issue,strategy)) : [evaluate({ ...p, model },path,at,issue)])),
   };
 }
 

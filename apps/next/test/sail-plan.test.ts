@@ -35,8 +35,12 @@ test("time that nobody worked out is a phase of its own and never joined over", 
   assert.deepEqual(titles(moments), ["0 Leave", "1 Not known from here", "3 Known again", "4 Arrive"]);
 });
 
-test("a tack or a gybe is only named when the wind leaves no doubt", () => {
-  const turn = (a: number, b: number, sail = CLOSE) => titles(way([1, { sail, windFromBowDeg: a }], [1, { sail, windFromBowDeg: b }]))[1];
+test("a tack or a gybe is her own turn and never only a shift of the wind", () => {
+  // The wind stays from the south, and she turns under it.
+  const turn = (a: number, b: number, sail = CLOSE) => titles(way([1, { sail, windFromBowDeg: a }], [1, { sail, windFromBowDeg: b }]), [leg(0, 1, { headingDeg: (540 - a) % 360 }), leg(1, 2, { headingDeg: (540 - b) % 360 })])[1];
+  const shift = (a: number, b: number, sail = CLOSE) => eventsOf(way([1, { sail, windFromBowDeg: a }], [1, { sail, windFromBowDeg: b }]), [leg(0, 1, { headingDeg: 0, windFromDeg: (a + 360) % 360 }), leg(1, 2, { headingDeg: 0, windFromDeg: (b + 360) % 360 })], true)[1]!;
+  for (const [a, b] of [[45, -45], [150, -150]] as const) assert.deepEqual([shift(a, b).title, shift(a, b).kind], ["Wind from other side", "weather"], "at the same heading there is nothing for the crew to do");
+  assert.equal(titles(way([1, { sail: CLOSE, windFromBowDeg: 45 }], [1, { sail: CLOSE, windFromBowDeg: -45 }]))[1], "1 Wind from other side", "nor without headings");
   assert.equal(turn(45, -45), "1 Tack");
   assert.equal(turn(-150, 150, DOWN), "1 Gybe");
   for (const [a, b] of [[90, -90], [45, -130], [175, -175], [5, -5]] as const) assert.equal(turn(a, b), "1 Wind from other side");

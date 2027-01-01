@@ -12,7 +12,7 @@ import solar from "../scenarios/solar-check.json?raw";
 import "./styles.css";
 import { parseScenario } from "./scenario.js";
 import { linkOver, type Command, type Report } from "./link.js";
-import { CHANGING, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, sailingTrialOf, trialOf } from "./trial.js";
+import { CHANGING, REEF, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, reefTrialOf, sailingTrialOf, trialOf } from "./trial.js";
 import { mount } from "./view.js";
 import { localArchive } from "./weather-archive.js";
 
@@ -32,9 +32,9 @@ mount(
     return result.scenario;
   }).flatMap((scenario, index, all) => {
     const base = all.find(({ id }) => id === "passage-reserves")!;
-    return index === all.length - 1 ? [scenario, trialOf(base), changingTrialOf(base), sailingTrialOf(base)] : [scenario];
+    return index === all.length - 1 ? [scenario, trialOf(base), changingTrialOf(base), reefTrialOf(base), sailingTrialOf(base)] : [scenario];
   }),
   link,
   openControls,
-  { trial: TRIAL, changingTrial: CHANGING, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive: localArchive },
+  { trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive: localArchive },
 );

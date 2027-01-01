@@ -6,6 +6,7 @@
  */
 import { spreadOf, type Share } from "./distribution.js";
 import { breaches, traceOfRoute, type Routes } from "./routes.js";
+import { storyOf, type SailStory } from "./sail-configurations.js";
 import { illustrate } from "./wave-exposure.js";
 import type { DepartureMark } from "./timing.js";
 
@@ -26,6 +27,8 @@ export type Alternative = {
   from: readonly Share[];
   /** The strongest. Null when it is not known for all of the way. */
   gustKn: number | null;
+  /** Null where the sails were no part of the calculation. */
+  sails: SailStory | null;
   over: string[];
   /** What it is first or best in among all that it was taken from. Empty when there was only one. */
   best: string[];
@@ -55,7 +58,7 @@ function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] 
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
   const steep = trace.encounters.flatMap((stretch) => illustrate(stretch)?.steepness ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, over: breaches(sample, criteria), best: [] }];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {
@@ -72,5 +75,12 @@ export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes
   // Not when all of them are the same in it, and not when two of them share it.
   const leads = (each: Alternative, of: Figure) => of(each) === of(least(of)) && from.some((other) => of(other) > of(each)) && list.every((other) => other === each || of(other) > of(each));
   for (const each of list) each.best = NAMES.filter(([, of]) => leads(each, of)).map(([name]) => name);
-  return { list: list.sort((a, b) => a.mark.departure - b.mark.departure), within: inside.length > 0 };
+  // Beside one that changes sails on the way stands the same departure without that, when there is one.
+  for (const each of [...list]) {
+    const without = each.sails?.changes.length ? from.find((other) => other.mark.departure === each.mark.departure && other.mark.candidate.pathId === each.mark.candidate.pathId && other.sails?.changes.length === 0) : undefined;
+    if (!without) continue;
+    without.best = [...without.best, "No sail change"];
+    if (!list.includes(without)) list.push(without);
+  }
+  return { list: list.sort((a, b) => a.mark.departure - b.mark.departure || a.arrival - b.arrival), within: inside.length > 0 };
 }
