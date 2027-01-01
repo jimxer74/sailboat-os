@@ -1,7 +1,7 @@
 /**
  * Saved real forecasts, one hour at a time, from the server on this computer. This is the only file of the app that
- * asks for anything, only for these, and only after the crew has opened them. They are old forecasts: not what was
- * measured, not what is expected now, and no part of a simulation. No route, time or advice is worked out from them.
+ * asks for these forecasts, only after the crew has opened them. Current and historical readings stay separate
+ * from observations and simulation. No route, time or advice is worked out from them.
  */
 import type { WeatherHour } from "./passage-weather/projection.js";
 
@@ -10,9 +10,9 @@ export type ArchiveEntry = { id: string; retrieved: number; expiresAt: number; /
 export type ArchiveHour = Exclude<WeatherHour, { status: "unavailable" }>;
 export type Layer = "wind" | "waves";
 export type ArchiveReader = {
-  list: (signal: AbortSignal) => Promise<ArchiveEntry[]>;
+  list: (signal: AbortSignal, current?: boolean) => Promise<ArchiveEntry[]>;
   /** Null when nothing is known for that hour. */
-  hour: (id: string, at: number, signal: AbortSignal) => Promise<ArchiveHour | null>;
+  hour: (id: string, at: number, signal: AbortSignal, current?: boolean) => Promise<ArchiveHour | null>;
 };
 export class ArchiveError extends Error {}
 
@@ -24,19 +24,20 @@ async function ask(path: string, signal: AbortSignal): Promise<unknown> {
 }
 
 export const localArchive: ArchiveReader = {
-  async list(signal) {
-    const { version, entries } = (await ask("list", signal)) as { version: unknown; entries: ArchiveEntry[] };
+  async list(signal, current) {
+    const { version, entries } = (await ask(current ? "current/list" : "list", signal)) as { version: unknown; entries: ArchiveEntry[] };
     if (version !== 1 || !Array.isArray(entries)) throw new ArchiveError("Saved forecasts cannot be read");
     return entries;
   },
-  hour: async (id, at, signal) => checkHour((await ask(`${id}/${at}`, signal)) as WeatherHour, id, at),
+  hour: async (id, at, signal, current) => checkHour((await ask(`${current ? "current/" : ""}${id}/${at}`, signal)) as WeatherHour, id, at, current),
 };
 
 /** An answer about another hour or another forecast is none. */
-export function checkHour(view: WeatherHour, id: string, at: number): ArchiveHour | null {
+export function checkHour(view: WeatherHour, id: string, at: number, current = false): ArchiveHour | null {
   if (view.routeEligible !== false) throw new ArchiveError("Saved forecasts cannot be read");
   if (view.status === "unavailable") return null;
-  if (view.status !== "archived-forecast" || view.mode !== "historical-inspection" || view.validAt !== at || view.acquisition.id !== id) throw new ArchiveError("Saved forecasts cannot be read");
+  if (current && (view.expired || !(view.acquisition.expiresAt > Date.now()) || at < Date.now())) return null;
+  if (view.status !== (current ? "current-forecast" : "archived-forecast") || view.mode !== (current ? "current" : "historical-inspection") || view.validAt !== at || view.acquisition.id !== id) throw new ArchiveError("Saved forecasts cannot be read");
   return view;
 }
 

@@ -1180,12 +1180,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
    * A saved forecast, opened on purpose and only looked at. It has its own clock in UTC, and nothing else on the page
    * knows that it is there. Every change takes away what was shown before, and an answer that comes too late is dropped.
    */
-  type Saved = { entries: ArchiveEntry[] | null; id: string; at: number; layer: Layer; view: ArchiveHour | null; chosen: number | null; trouble: string };
+  type Saved = { current: boolean; entries: ArchiveEntry[] | null; id: string; at: number; layer: Layer; view: ArchiveHour | null; chosen: number | null; trouble: string };
+  let expiry: ReturnType<typeof setTimeout> | undefined;
   let saved: Saved | null = null;
   let asking: AbortController | null = null;
   const savedEntry = () => saved?.entries?.find(({ id }) => id === saved!.id);
   function closeSaved(): void {
     asking?.abort();
+    clearTimeout(expiry);
     asking = saved = null;
   }
   async function askSaved<T>(question: (signal: AbortSignal) => Promise<T>, then: (answer: T, mine: Saved) => void): Promise<void> {
@@ -1203,19 +1205,34 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
   function showSaved(change: Partial<Pick<Saved, "id" | "at">>): void {
     if (!saved) return;
+    clearTimeout(expiry);
     saved = { ...saved, ...change, view: null, trouble: "" };
-    const { id, at } = saved;
-    void askSaved((signal) => archive!.hour(id, at, signal), (view, mine) => {
+    const { id, at, current } = saved;
+    void askSaved((signal) => archive!.hour(id, at, signal, current), (view, mine) => {
+        if (current && view) {
+          const until = Math.min(at, view.acquisition.expiresAt);
+          const expire = () => {
+            if (saved?.view !== view) return;
+            if (Date.now() < until) {
+              expiry = setTimeout(expire, Math.min(30_000, until - Date.now()));
+              return;
+            }
+            saved = { ...saved, view: null, chosen: null, trouble: "Forecast or hour expired. Choose a future hour or check the archive." };
+            render();
+          };
+          expiry = setTimeout(expire, Math.max(0, Math.min(30_000, until - Date.now())));
+        }
       const chosen = view && mine.chosen !== null && mine.chosen < spotsOf(view, mine.layer).length ? mine.chosen : null;
       saved = { ...mine, view, chosen, trouble: view ? "" : "Nothing is known for this hour" };
     });
     render();
   }
-  function openSaved(): void {
-    saved = { entries: null, id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
-    void askSaved((signal) => archive!.list(signal), (entries, mine) => {
-      const entry = firstOf(entries, [area[0], area[1], area[2], area[3]]);
-      saved = { ...mine, entries, trouble: entry ? "" : "No saved forecast on this computer" };
+  function openSaved(current = false): void {
+    closeSaved();
+    saved = { current, entries: null, id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
+    void askSaved((signal) => archive!.list(signal, current), (entries, mine) => {
+        const entry = current ? entries[0] : firstOf(entries, [area[0], area[1], area[2], area[3]]);
+      saved = { ...mine, entries, trouble: entry ? "" : current ? "No current forecast saved for these points. No download made." : "No saved forecast on this computer" };
       if (!entry) return;
       if (planMap) keptSight(entry);
       pickSaved(entry);
@@ -1293,6 +1310,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     toggle.setAttribute("aria-pressed", String(!!saved));
     get("explore-archive").hidden = !saved;
     if (!saved) return;
+    for (const option of get("archive-title").children)
+      (option as HTMLOptionElement).selected = option.getAttribute("value") === (saved.current ? "current" : "archive");
     const entry = savedEntry();
     const { entries, layer, at, view, chosen, trouble } = saved;
     choices("archive-layer", entry ? [{ value: "wind", label: "Wind, kn" }, { value: "waves", label: "Waves, m" }] : [], layer);
@@ -1305,7 +1324,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       get("archive-when").textContent = inUtc(at);
     }
     get("archive-spot").textContent = trouble || (!entries ? "Looking for saved forecasts" : view && chosen !== null ? saySpot(chosen) : view && !spotsOf(view, layer).some(({ value }) => value !== null) ? "Not known for this hour" : "");
-    get("archive-source").textContent = entry ? `Retrieved ${inUtc(entry.retrieved)}, ${(view?.expired ?? true) ? "out of date since" : "up to date until"} ${inUtc(entry.expiresAt)}` : "";
+    get("archive-source").textContent = saved.current
+      ? entry ? `Open-Meteo · Retrieved ${inUtc(entry.retrieved)} · Expires ${inUtc(entry.expiresAt)} · Run unknown · Points only` : ""
+      : entry ? `Retrieved ${inUtc(entry.retrieved)}, ${(view?.expired ?? true) ? "out of date since" : "up to date until"} ${inUtc(entry.expiresAt)}` : "";
     const which = get<HTMLSelectElement>("archive-which");
     which.hidden = !entry || entries!.length < 2;
     const names = (entries ?? []).map(({ id, retrieved, bounds: [west, south, east, north] }) => ({ id, name: `${inUtc(retrieved)}, ${Math.round(south)}–${Math.round(north)}°N ${Math.round(west)}–${Math.round(east)}°E` }));
@@ -1893,7 +1914,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     writeCredit();
     // The full map has no heading, so there it is said on the map.
     get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
-    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
+    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved?.current ? ["Current Open-Meteo forecast from the local cache. Forecast points only, independent of the simulation. No automatic download.", ...ARCHIVE_NOTES.slice(1), ...NO_WEATHER] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
     const heading = measuredHeading(evidence);
@@ -2760,6 +2781,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("archive-hour").addEventListener("input", (event) => {
     const at = savedEntry()?.hours[Number((event.target as HTMLInputElement).value)];
     if (at !== undefined && at !== saved!.at) showSaved({ at });
+  });
+  get("archive-title").addEventListener("change", () => {
+    if (saved) openSaved(get<HTMLSelectElement>("archive-title").value === "current");
   });
   get("archive-which").addEventListener("change", (event) => {
     const entry = saved?.entries?.find(({ id }) => id === (event.target as HTMLSelectElement).value);
