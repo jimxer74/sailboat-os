@@ -18,6 +18,8 @@ export class ArchiveError extends Error {}
 
 async function ask(path: string, signal: AbortSignal): Promise<unknown> {
   const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error" });
+  if (answer.status === 404 && path.startsWith("current/"))
+    throw new ArchiveError("This forecast or hour is no longer available. Check for a newer saved forecast.");
   if (answer.status === 403) throw new ArchiveError("Saved forecasts can only be opened on the computer itself");
   if (!answer.ok || !answer.headers.get("content-type")?.startsWith("application/json")) throw new ArchiveError("Saved forecasts cannot be read");
   return answer.json();

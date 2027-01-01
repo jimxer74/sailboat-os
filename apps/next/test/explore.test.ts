@@ -854,6 +854,45 @@ test("which way to sail is looked at without a destination, and a place that is 
   assert.deepEqual([app.count(), browser.kept.get(KEY), fan().length, app.get("explore-sail-toggle").hidden], [2, kept, 0, true]);
 });
 
+test("the current forecast clears at the selected hour and at cache expiry, even during a read", async t => {
+  const first = Date.UTC(2027, 0, 2, 12), second = first + 3_600_000;
+  const entry: ArchiveEntry = { id: "a", retrieved: first - 1000, expiresAt: first + 1000, hours: [first, second], bounds: [19, 36, 22, 40] };
+  const reads: AbortSignal[] = [];
+  const reader: ArchiveReader = {
+    list: async (_, current) => current ? [{ ...entry, hours: entry.hours.filter(hour => hour > Date.now()) }] : [],
+    hour: async (id, at, signal) => {
+      reads.push(signal);
+      if (at === second) return new Promise(() => {});
+      return { acquisition: { id, expiresAt: entry.expiresAt }, validAt: at, layers: [{ layer: "wind", cells: [] }] } as unknown as ArchiveHour;
+    },
+  };
+  const app = open("settled-anchorage", false, store(), [], reader);
+  await app.draw(WEST, EAST);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: first - 500 });
+  app.press("explore-archive-toggle");
+  const mode = app.get("archive-title");
+  (mode.children[1] as HTMLOptionElement).selected = true;
+  app.fire(mode, "change");
+  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
+  await settle();
+  t.mock.timers.tick(100);
+  await settle();
+  assert.equal(app.get("archive-time").hidden, false);
+  t.mock.timers.tick(400);
+  assert.match(app.text("archive-spot"), /hour has passed/);
+  assert.equal(app.get("archive-time").hidden, true);
+  assert.equal(reads.length, 1, "no automatic jump to another hour");
+  app.press("archive-recheck");
+  await settle();
+  t.mock.timers.tick(100);
+  await settle();
+  assert.match(app.text("archive-when"), /13:00/);
+  t.mock.timers.tick(900);
+  assert.equal(reads[1]!.aborted, true);
+  assert.match(app.text("archive-spot"), /Forecast expired/);
+  assert.equal(app.text("archive-source"), "");
+});
+
 test("a saved forecast is only looked at: on request, with its own time, and never one that is out of turn", async () => {
   const H = 3_600_000, T = Date.UTC(2026, 11, 28, 18);
   const entry = (id: string): ArchiveEntry => ({ id, retrieved: T + 1, expiresAt: T + 6 * H, hours: [T, T + H, T + 2 * H], bounds: [19, 36, 22, 40] });

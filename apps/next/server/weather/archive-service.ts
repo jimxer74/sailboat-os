@@ -37,10 +37,18 @@ async function summarize(row: Row, current: boolean): Promise<ArchiveEntry | nul
   if (current && (row.retrieved > now || result.expiresAt <= now ||
     !result.evidence.some(e => e.layer === "wind" && e.source === batch.wind || e.layer === "waves" && e.source === batch.waves))) return null;
   const shown = result.evidence.filter(({ layer, source, problems }) => layer !== "currents" && source && !problems.includes("location-count")).flatMap(({ rows }) => rows);
-  const hours = [...new Set(shown.flatMap(({ valid, fields }) => valid.filter((at, i) => (!current || at >= now) && fields.some(({ name, values }) => name !== "wind_gusts_10m" && values[i] !== null))))].sort((a, b) => a - b);
+  const hours = [...new Set(shown.flatMap(({ valid, fields }) => valid.filter((at, i) => (!current || at > now) && fields.some(({ name, values }) => name !== "wind_gusts_10m" && values[i] !== null))))].sort((a, b) => a - b);
   if (!hours.length) return null;
   const [lons, lats] = [shown.map(({ returned }) => returned.longitude), shown.map(({ returned }) => returned.latitude)];
   return { id: row.id, retrieved: row.retrieved, expiresAt: result.expiresAt, hours, bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] };
+}
+
+// Both listing and reading use the same winner, even if the cache changes between requests.
+async function newestCurrent(rows: Row[]) {
+  for (const row of [...rows].sort((a, b) => b.retrieved - a.retrieved || a.id.localeCompare(b.id))) {
+    const entry = await summarize(row, true);
+    if (entry) return { row, entry };
+  }
 }
 
 const loopback = (address = "") => /^(::1|(::ffff:)?127(\.\d{1,3}){3})$/.test(address);
@@ -75,16 +83,21 @@ export function archiveService(load: () => Promise<Row[]>) {
       if (id === undefined) {
         const rows = await load();
         known = new Map(rows.map((row) => [row.id, row]));
-        const entries = (await Promise.all(rows.map(row => summarize(row, current)))).filter((entry) => entry !== null);
+        if (current) {
+          const latest = await newestCurrent(rows);
+          return send({ version: 1, entries: latest ? [latest.entry] : [] });
+        }
+        const entries = (await Promise.all(rows.map(row => summarize(row, false)))).filter((entry) => entry !== null);
         entries.sort((a, b) => b.retrieved - a.retrieved);
-        return send({ version: 1, entries: current ? entries.slice(0, 1) : entries });
+        return send({ version: 1, entries });
       }
       const row = known.get(id);
       if (!row) return reject(404);
       if (current) {
-        const fresh = (await load()).find(item => item.id === id && item.sha256 === row.sha256);
-        if (!fresh || !(await summarize(fresh, true))?.hours.includes(Number(at))) return reject(404);
-        return send(await inspectWeatherHour(fresh, "current", Number(at)));
+        const latest = await newestCurrent(await load());
+        if (!latest || latest.row.id !== id || latest.row.sha256 !== row.sha256 ||
+            !latest.entry.hours.includes(Number(at))) return reject(404);
+        return send(await inspectWeatherHour(latest.row, "current", Number(at)));
       }
       send(await inspectWeatherHour(row, "historical-inspection", Number(at)));
     } catch { reject(503); } finally { pending -= 1; }
