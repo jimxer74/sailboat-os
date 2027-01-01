@@ -4,7 +4,7 @@
  * It works out nothing and ranks nothing. Each one is a calculated candidate with its own id, the same as on the
  * timeline, in Compare and in Inspect, and stands here because it is first or best in one thing that can be told.
  */
-import { spreadOf } from "./distribution.js";
+import { spreadOf, type Share } from "./distribution.js";
 import { breaches, traceOfRoute, type Routes } from "./routes.js";
 import { illustrate } from "./wave-exposure.js";
 import type { DepartureMark } from "./timing.js";
@@ -19,6 +19,13 @@ export type Alternative = {
   waves: readonly [least: number, most: number];
   /** Of the steepest waves on the way, in deep water without a current. Null when it cannot be told for all of them. */
   steepness: number | null;
+  /** How much of the time is in each range of wind and of waves. */
+  wind: readonly Share[];
+  height: readonly Share[];
+  /** Where the waves come from against the heading, following seas first. */
+  from: readonly Share[];
+  /** The strongest. Null when it is not known for all of the way. */
+  gustKn: number | null;
   over: string[];
   /** What it is first or best in among all that it was taken from. Empty when there was only one. */
   best: string[];
@@ -43,11 +50,12 @@ function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] 
   const trace = traceOfRoute(sample);
   // With a part that is not known there is nothing to set beside the others.
   if (!estimate || unknown.length || !trace) return [];
-  const time = (kind: string) => spreadOf(trace).sail.shares.filter((share) => share.kind === kind).reduce((sum, { ms }) => sum + ms, 0);
+  const spread = spreadOf(trace);
+  const time = (kind: string) => spread.sail.shares.filter((share) => share.kind === kind).reduce((sum, { ms }) => sum + ms, 0);
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
   const steep = trace.encounters.flatMap((stretch) => illustrate(stretch)?.steepness ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, over: breaches(sample, criteria), best: [] }];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {

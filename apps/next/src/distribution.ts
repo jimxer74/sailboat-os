@@ -5,7 +5,7 @@
  * category of each spread, and one that is not known is in its own, so each spread always adds up to the whole passage.
  */
 import { propulsionOf, type PassageHour } from "./passage.js";
-import { bandOf, WAVE_BANDS, WIND_BANDS, type Band } from "./ramp.js";
+import { bandOf, WAVE_BANDS, waveColour, WIND_BANDS, type Band } from "./ramp.js";
 import type { PassagePlan } from "./scenario.js";
 
 export type Share = { name: string; ms: number; kind: "sail" | "motor" | "direction" | "magnitude" | "unknown"; colour: string | null };
@@ -30,7 +30,11 @@ export type Trace = {
 
 /** Lower ends belong to a category and upper ends do not, except that the last one takes 180°. */
 const POINTS_OF_SAIL = [{ name: "Close, under 60°", below: 60 }, { name: "Beam, 60–120°", below: 120 }, { name: "Downwind, 120–180°", below: Infinity }] as const;
-const WAVE_SIDES = [{ name: "Ahead, under 45°", below: 45 }, { name: "Beam, 45–90°", below: 90 }, { name: "Quarter, 90–135°", below: 135 }, { name: "Astern, 135–180°", below: Infinity }] as const;
+/** From the worst to the best, in the colours of the wave heights (owner direction, 1 January 2027). */
+const WAVE_SIDES = [
+  { name: "Head, under 45°", below: 45, colour: waveColour(2) }, { name: "Beam, 45–90°", below: 90, colour: waveColour(1.25) },
+  { name: "Quartering, 90–135°", below: 135, colour: waveColour(0.75) }, { name: "Following, 135–180°", below: Infinity, colour: waveColour(0.25) },
+] as const;
 const PLANNED = "Motor, planned";
 const ESTIMATED = "Motor, estimated";
 /** From the yacht's own speeds on a calculated route. */
@@ -71,7 +75,7 @@ export function spreadOf({ departure, arrival, encounters, sailOf }: Omit<Trace,
     wind: spread(null, magnitudes(WIND_BANDS), ({ windKn, unknown }) => (windKn === null || unknown.includes("Inconsistent gust") ? null : bandOf(WIND_BANDS, windKn).name)),
     gust: extreme("gustKn", "Gust above limit", Math.max),
     height: spread("Height", magnitudes(WAVE_BANDS), ({ waveM }) => (waveM === null ? null : bandOf(WAVE_BANDS, waveM).name)),
-    direction: spread("From", WAVE_SIDES.map(({ name }) => ({ name, kind: "direction" as const, colour: null })), waveSideName),
+    direction: spread("From", [...WAVE_SIDES].reverse().map(({ name, colour }) => ({ name, colour, kind: "direction" as const })), waveSideName),
     period: extreme("periodS", "Short wave period", Math.min),
   };
 }

@@ -6,7 +6,7 @@
  */
 import { exactly, position } from "./format.js";
 import type { Question, Sea } from "./opportunity.js";
-import { area, practiceCoverage, practiceDraft, practiceSailing, practiceWeather, type waypointSession, type Draft } from "./passage-draft/index.js";
+import { SHELTER, area, changingWeather, practiceCoverage, practiceDraft, practiceSailing, practiceWeather, type waypointSession, type Draft, type PracticeKind } from "./passage-draft/index.js";
 import { breaches, writeProblem } from "./routes.js";
 import { project } from "./study.js";
 import { caveat, illustration } from "./wave-exposure.js";
@@ -50,7 +50,7 @@ export const isCovered = ([lon, lat]: Place): boolean => lon >= area[0] && lon <
 
 export type Read = { draft: Draft; problem: null } | { draft: null; problem: { field: Field | null; text: string } };
 /** The first thing that is wrong, or the draft. Nothing is filled in for what is missing. */
-export function readDraft(start: number, points: readonly Place[], texts: Texts): Read {
+export function readDraft(start: number, points: readonly Place[], texts: Texts, weather?: PracticeKind): Read {
   const wrong = (field: Field | null, text: string): Read => ({ draft: null, problem: { field, text } });
   const [origin, destination] = [points[0]!, points.at(-1)!];
   for (const [index, place] of points.entries()) if (!isCovered(place)) return wrong(null, `Point ${index + 1} is outside the known coastline`);
@@ -72,7 +72,7 @@ export function readDraft(start: number, points: readonly Place[], texts: Texts)
   return {
     problem: null,
     draft: {
-      ...practiceDraft(start), origin, destination, marginM: value("margin"),
+      ...practiceDraft(start), ...(weather ? { basis: { kind: "synthetic-practice" as const, start, weather } } : {}), origin, destination, marginM: value("margin"),
       criteria: { preferredWindMinKn: value("wind-min"), preferredWindMaxKn: value("wind-max"), preferredAngleMinDeg: value("angle-min"), preferredAngleMaxDeg: value("angle-max"), maxGustKn: value("gust"), maxWaveM: value("wave"), minPeriodS: value("period") },
       current: values.current === null ? null : { speedKn: value("current"), towardDeg: value("toward") },
       propulsion: values.motor === null ? { kind: "sail-only" } : { kind: "motor-fallback", motorKn: value("motor") },
@@ -92,15 +92,16 @@ export const SAILING_NOTES = [
   "Tap a direction to read it and why it ends, or reach it with the Tab key after the hours and turn it with the arrow keys. Press and hold on a place to draw a route there. The time chosen here is not taken over to the route.",
 ];
 
-export function practiceNotes(start: number, when: (time: number) => string): string[] {
+export function practiceNotes(start: number, when: (time: number) => string, weather?: PracticeKind): string[] {
   const { turn, until, supplies: { water } } = practiceCoverage(start);
   return [
-    `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
+    weather === "changing" ? `The weather is made up: ${changingWeather(start, area[0]).map(({ from, windKn, gustKn, waveM }) => `from ${when(from)} ${windKn} kn with gusts of ${gustKn} kn and waves of ${waveM} m`).join(", ")}. East of ${SHELTER.eastOfDeg}°E it is sheltered, with ${100 * SHELTER.part}% of each. It ends ${when(until)}.` : `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
     "Each block under the map is a time when you could leave, checked at every full hour. Green is within your limits and your latest arrival. Amber is close to a limit, or water or fuel may fall to your reserve. Where nothing is shown, a limit is broken or you would be late. Grey stripes are not known. Green does not mean safe. Time to spare is on paper: it is not a margin for bad weather.",
     "Under a window are the departures in it that are first or best in something, by a tenth or more, each with its letter on the timeline, on its way on the map, and in Compare. None is recommended. Two can be compared, and a third takes the place of the second. There each can be moved to another hour.",
-    `An option shows its highest waves and its steepest ones, which need not be the same. Steepness is the height divided by the distance between crests. ${illustration} ${caveat}`,
+    "The rings of an option show how much of the passage has each strength of wind and each height of waves, where the waves come from against the bow, and how much is under sail. Head seas are under 45° off the bow, beam seas 45 to 90°, quartering seas 90 to 135° and following seas 135° or more. They do not show when: that is in Simulate. Their colours are those of wind and waves everywhere, and not those of your limits. A limit that is broken is named under the ring.",
+    `Inside the rings are the strongest gust, the highest waves and the steepest ones, which need not be the same, the part with following seas, and the part under sail. Steepness is the height divided by the distance between crests. ${illustration} ${caveat}`,
     "Departures are looked at from the next full hour, unless you set an earliest departure.",
     "Watch for opportunities is not available yet. It needs a service that runs on board when this page is closed.",
     "Water and fuel are worked out, and routes compared, only between two points.",
