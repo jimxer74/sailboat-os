@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { practiceQuestion } from "../src/explore.js";
 import { MAX_HOURS, SECTORS, lightAt, lookAround, placeAt, ringOf, seaAround, sectorOf, shapesOf, spanOf, type Question, type Sea, type Weather } from "../src/opportunity.js";
+import { boxOf } from "../src/study.js";
+import { area, intersects, loadCoast, project } from "../src/passage-geography/coast.js";
 import { SAILING_LIGHT } from "../src/trial.js";
 
 const H = 3_600_000;
@@ -34,13 +36,13 @@ test("the wind that changes on the way changes the directions", () => {
 });
 
 test("what is missing is not known, and never good", () => {
-  assert.ok(ask(() => null).every(({ end, nm, pieces }) => end === "unknown" && nm === 0 && !pieces.length));
-  assert.ok(ask(steady({ windKn: null })).every(({ end, nm }) => end === "unknown" && nm === 0));
-  assert.ok(ask(steady({ windKn: 30 })).every(({ end }) => end === "unknown"), "no speed is known for that wind");
-  assert.ok(ask(steady(), 4, { model: { ...model, polar: null } }).every(({ end }) => end === "unknown"));
+  assert.ok(ask(() => null).every(({ end, nm, pieces }) => end === "weather" && nm === 0 && !pieces.length));
+  assert.ok(ask(steady({ windKn: null })).every(({ end, nm }) => end === "weather" && nm === 0));
+  assert.ok(ask(steady({ windKn: 30 })).every(({ end }) => end === "speed"), "no speed is known for that wind");
+  assert.ok(ask(steady(), 4, { model: { ...model, polar: null } }).every(({ end }) => end === "speed"));
   for (const missing of [{ gustKn: null }, { waveM: null }, { periodS: null }]) assert.deepEqual(at(ask(steady(missing)), 90).pieces.map(({ level }) => level), ["unknown"]);
   const ends = at(ask((time) => (time < T + H ? { ...calm, until: T + H } : null)), 90);
-  assert.deepEqual([ends.end, ends.nm, ends.endsAt], ["unknown", 5, T + H]);
+  assert.deepEqual([ends.end, ends.nm, ends.endsAt], ["weather", 5, T + H]);
 });
 
 test("past a limit is said with the limit", () => {
@@ -90,25 +92,50 @@ test("the trial differs between the morning and the evening", () => {
   assert.equal(SAILING_LIGHT.days.length, 2);
 });
 
-test("a direction ends at the coast, and past the known coastline it is not known", () => {
+test("a direction ends before the coast, and where the coastline is no longer known", () => {
   const sea = (landNm: number, knownNm: number) => open.map(() => ({ landNm, knownNm }));
-  const stopped = at(ask(steady(), 4, { sea: sea(7, 12) }), 90);
-  assert.deepEqual([stopped.end, stopped.nm, stopped.endsAt, stopped.pieces.length, stopped.knownNm], ["land", 7, T + 1.4 * H, 1, null]);
-  const past = at(ask(steady(), 4, { sea: sea(Infinity, 12) }), 90);
-  assert.deepEqual([past.end, past.nm, past.knownNm, past.pieces.map(({ level, toNm }) => [level, toNm])], ["time", 20, 12, [["good", 12], ["unknown", 20]]]);
-  assert.deepEqual(at(ask(steady({ gustKn: 30 }), 4, { sea: sea(Infinity, 12) }), 90).pieces.map(({ level }) => level), ["over"], "a known breach stays");
-  assert.deepEqual([at(ask(steady(), 4, { sea: sea(0, 12) }), 90).end, at(ask(steady(), 4, { sea: sea(0, 12) }), 90).nm], ["land", 0]);
+  const to = (landNm: number, knownNm: number) => { const { end, nm, endsAt, pieces } = at(ask(steady(), 4, { sea: sea(landNm, knownNm) }), 90); return [end, nm, (endsAt - T) / H, pieces.map(({ level }) => level).join()]; };
+  assert.deepEqual(to(7, 12), ["land", 7, 1.4, "good"]);
+  assert.deepEqual(to(Infinity, 12), ["edge", 12, 2.4, "good"], "nothing is said of the sea past it");
+  assert.deepEqual(to(Infinity, 30), ["time", 20, 4, "good"]);
+  assert.deepEqual([to(0, 12), to(Infinity, 0)], [["land", 0, 0, ""], ["edge", 0, 0, ""]]);
+  assert.equal(at(ask(steady(), 4, { sea: sea(0, 12) }), 0).end, "land", "land is said before the wind");
 });
 
-test("the coast is measured along each direction", () => {
+test("the coast is measured over the whole width of a direction, with the margin", () => {
   const NM = 1852;
   const flat = ([lon, lat]: readonly [number, number]) => [(lon - 20) * 60 * Math.cos((39 * Math.PI) / 180) * NM, (lat - 39) * 60 * NM] as const;
-  const square = (west: number, south: number, size: number) => [[west, south], [west + size, south], [west + size, south + size], [west, south + size], [west, south]].map(([x, y]) => [x! * NM, y! * NM] as const);
-  const known = square(-10, -10, 20);
-  const around = seaAround(HERE, flat, [square(4, -1, 2), square(7, -1, 1), square(-1, 12, 2)], known);
-  const far = (bearing: number) => { const { landNm, knownNm } = around[bearing / 2]!; return [landNm, knownNm].map((nm) => Math.round(nm * 1000) / 1000); };
-  assert.deepEqual([far(90), far(0), far(270), far(180)], [[4, 10], [Infinity, 10], [Infinity, 10], [Infinity, 10]], "the nearest land, and none past the edge");
-  assert.equal(far(44)[0], Infinity);
-  assert.ok(seaAround(HERE, flat, [square(-1, -1, 2)], known).every(({ landNm }) => landNm === 0), "on land nothing is open");
-  assert.ok(seaAround([21, 39], flat, [], known).every(({ knownNm }) => knownNm === 0));
+  const box = (west: number, south: number, width: number, height = width) => [[west, south], [west + width, south], [west + width, south + height], [west, south + height], [west, south]].map(([x, y]) => [x! * NM, y! * NM] as const);
+  const known = box(-10, -10, 20);
+  const far = (land: ReturnType<typeof box>[], bearing: number, margin = 0) => { const { landNm, knownNm } = seaAround(HERE, flat, land, known, margin)[bearing / 2]!; return [landNm, knownNm].map((nm) => Math.round(nm * 100) / 100); };
+  const island = [box(4, -1, 2), box(7, -1, 1)];
+  assert.deepEqual([far(island, 90), far(island, 90, 185.2)], [[4, 10], [3.9, 9.9]], "the first land counts, also with water behind it");
+  assert.deepEqual([far(island, 0), far(island, 44)], [[Infinity, 10], [Infinity, far([], 44)[1]!]]);
+  // An islet of 40 m, 5 miles away and off the middle line, which the line itself would pass.
+  const islet = [box(5, 0.05, 0.02)];
+  assert.ok(far(islet, 90)[0]! < 5.01, "an islet beside the middle line is not missed");
+  assert.ok(seaAround(HERE, flat, [box(-1, -1, 2)], known, 0).every(({ landNm }) => landNm === 0), "on land nothing is open");
+  assert.ok(seaAround(HERE, flat, [box(0.05, -1, 2)], known, 150).every(({ landNm }) => landNm === 0), "nor within the margin");
+  assert.ok(seaAround([21, 39], flat, [], known, 0).every(({ knownNm }) => knownNm === 0), "outside the known area nothing is known");
+  assert.ok(seaAround(HERE, flat, [], [[0, 0]], 150).every(({ knownNm }) => knownNm === 0), "nor without a coastline");
+});
+
+test("on the real coastline no direction comes within the margin of land, and islands block some", async () => {
+  const land = (await loadCoast())!;
+  const origin = [20.1325, 39.2455] as const;
+  const from = project(origin);
+  const began = performance.now();
+  const sea = seaAround(origin, project, land, boxOf(area), 150);
+  const took = performance.now() - began;
+  assert.ok(took < 1000, `${took} ms`);
+  sea.forEach(({ landNm, knownNm }, index) => {
+    const nm = Math.min(landNm, knownNm);
+    // A side or the middle of each in turn, because this is slow.
+    const part = [-0.45, 0, 0.45][index % 3]!;
+    assert.ok(!intersects(from, project(placeAt(origin, (index + part) * 2, nm)), land, 149), `${index * 2}°`);
+  });
+  const ends = new Set(sea.map(({ landNm, knownNm }) => landNm < knownNm));
+  assert.equal(ends.size, 2, "some end at land and some at the edge");
+  assert.ok(sea[90]!.landNm < 1 && sea[0]!.landNm > sea[0]!.knownNm);
+  assert.equal(await loadCoast("damaged"), null);
 });

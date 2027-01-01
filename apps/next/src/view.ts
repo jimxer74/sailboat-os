@@ -24,7 +24,7 @@ import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
 import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
-import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
+import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
@@ -1200,12 +1200,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     return { first, last, leave, span: spanOf(sail.length, leave, sailingTrial!.daylight) };
   }
-  function sayDirection({ bearing, nm, end, endsAt, angles, over, knownNm }: Sector, leave: number, offset: number): string {
+  /** How far, how long, the wind against her, and why it ends. */
+  function sayDirection({ bearing, nm, end, endsAt, angles, over }: Sector, leave: number, offset: number): string {
     const name = `${compass(bearing)} ${bearing}°`;
-    const miles = (far: number) => `${far < 10 ? far.toFixed(1) : Math.round(far)} NM`;
-    if (nm === 0) return `${name} · ${end === "against" ? "too close to the wind to sail straight" : end === "land" ? "land" : "not known"}`;
+    const why = { time: "", against: "too close to the wind to sail straight", land: "land ahead", edge: "coastline not known", weather: "weather not known", speed: "her speed in this wind is not known" }[end];
+    if (nm === 0) return `${name} · ${why}`;
     const points = [...new Set(angles!.map((angle) => pointOfSail(angle)!.split(",")[0]))].join(" to ").toLowerCase();
-    return [`${name} · ${end === "land" ? "land after" : "about"} ${miles(nm)}${end === "land" ? "," : " in"} ${exactly(endsAt - leave)}`, points, ...over, ...(knownNm === null ? [] : [`coast not known after ${miles(knownNm)}`]), ...(end === "time" || end === "land" ? [] : [`${end === "against" ? "too close to the wind" : "not known"} after ${clock(endsAt, offset)}`])].join(" · ");
+    return [`${name} · ${nm < 10 ? nm.toFixed(1) : Math.round(nm)} NM in ${exactly(endsAt - leave)}`, points, ...over, ...(why ? [`then ${why}${end === "land" || end === "edge" ? "" : ` from ${clock(endsAt, offset)}`}`] : [])].join(" · ");
   }
   /** The directions on the map, the controls under it, and the line about them. Null when they are not looked at. */
   function renderSail(evidence: Evidence): string | null {
@@ -1225,7 +1226,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { first, last, leave, span } = sailTimes(evidence);
     // The coast stays where it is while only the time changes.
     const from = JSON.stringify([origin, land !== null]);
-    if (from !== sea.from) sea = { from, around: seaAround(origin, project, land ?? [], land ? boxOf(area) : [[0, 0]]) };
+    if (from !== sea.from) sea = { from, around: seaAround(origin, project, land ?? [], land ? boxOf(area) : [[0, 0]], practiceMargin(practiceStart(run.scenario.start))) };
     const key = JSON.stringify([practiceStart(run.scenario.start), from, leave, span.until]);
     if (key !== fanKey) {
       fan = span.until === null ? [] : lookAround(practiceQuestion(practiceStart(run.scenario.start), origin, leave, span.until, sea.around));
@@ -1247,7 +1248,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const levels = new Set<string | undefined>(fan.flatMap(({ pieces }) => pieces.map(({ level }) => level)));
     for (const item of get("sail-key").children) (item as HTMLElement).hidden = !levels.has((item as HTMLElement).dataset.level) && (!levels.size || !!(item as HTMLElement).dataset.level);
     const chosen = sail.chosen === null ? undefined : fan[sail.chosen];
-    const lost = fan.filter(({ end }) => end === "unknown");
+    const direction = get<HTMLInputElement>("sail-direction");
+    direction.disabled = !fan.length;
+    if (chosen) direction.value = String(chosen.bearing);
+    direction.setAttribute("aria-valuetext", chosen ? `${compass(chosen.bearing)} ${chosen.bearing}°` : "None");
+    if (land === null) return "The coastline could not be checked";
+    const lost = fan.filter(({ end }) => end === "weather");
     return [chosen ? sayDirection(chosen, leave, offset) : "", span.note, ...(!chosen && lost.length ? [`Weather not known after ${clock(Math.min(...lost.map(({ endsAt }) => endsAt)), offset)}`] : [])].filter(Boolean).join(" · ");
   }
   const fanParts = (origin: Point) => {
@@ -2608,6 +2614,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     sail = { ...sail, leave: practiceStart(run.scenario.start) + Number((event.target as HTMLInputElement).value) * HOUR_MS };
     render();
   });
+  const turnTo = () => {
+    sail = { ...sail, chosen: (Number(get<HTMLInputElement>("sail-direction").value) * SECTORS) / 360 };
+    render();
+  };
+  get("sail-direction").addEventListener("input", turnTo);
+  // The first one is read as soon as it is reached with the keyboard.
+  get("sail-direction").addEventListener("focus", () => { if (sail.chosen === null) turnTo(); });
   onChoice("sail-length", (value) => {
     if (value !== sail.length.kind) sail = { ...sail, length: value === "hours" ? { kind: "hours", hours: 4 } : { kind: "before-dark", hours: 1 } };
   });

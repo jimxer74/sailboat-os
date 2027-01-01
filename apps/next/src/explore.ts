@@ -84,11 +84,12 @@ export function readDraft(start: number, points: readonly Place[], texts: Texts)
 export const practiceQuestion = (start: number, origin: Place, departure: number, until: number, sea: readonly Sea[]): Question => ({
   origin, departure, until, sea, weather: (at, [, lat]) => practiceWeather(start, at, lat), model: practiceSailing(start), likes: practiceDraft(start).criteria,
 });
+export const practiceMargin = (start: number): number => practiceDraft(start).marginM;
 export const SAILING_NOTES = [
-  "The colours show which way the yacht could sail in a straight line, from her own place or from the one point you have set, and about how far by the time shown. They end at the coast. They are directions and not an area she can reach: depth, tacking and the way round an island are not looked at.",
-  "Strong green is within the limits, with the wind and its angle as you like them. Pale green is within the limits, but not as you like it. Red is past a limit. The limits come with the practice weather and are not your yacht's. Grey is not known, also where the coastline is not. Where there is no colour the wind is too far ahead to sail straight. Green does not mean safe.",
+  "The colours show which way the yacht could sail in a straight line, from her own place or from the one point you have set, and about how far by the time shown. They end 150 m before land, or where the coastline is no longer known, even when there is water again behind it. There may be a way round. They are directions and not an area she can reach: depth, tacking and the way round an island are not looked at.",
+  "Strong green is within the limits, with the wind and its angle as you like them. Pale green is within the limits, but not as you like it. Red is past a limit. The limits come with the practice weather and are not your yacht's. Grey is not known. Where there is no colour the wind is too far ahead to sail straight. Green does not mean safe.",
   "Before dark ends the sail so many hours before daylight does, at most 12 hours after leaving. Daylight is given with this scenario for its first two days. It is not a calculated sunset, and after those days it is not known.",
-  "Tap a direction to read it. Press and hold on a place to draw a route there. The time chosen here is not taken over to the route.",
+  "Tap a direction to read it and why it ends, or reach it with the Tab key after the hours and turn it with the arrow keys. Press and hold on a place to draw a route there. The time chosen here is not taken over to the route.",
 ];
 
 export function practiceNotes(start: number, when: (time: number) => string): string[] {

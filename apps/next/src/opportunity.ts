@@ -1,11 +1,12 @@
 /**
  * Which way the yacht could sail from one place, for so many hours from one time, when nothing else is decided.
  *
- * Each direction is followed in a straight line through the weather as it changes, and ends at the coast. It is a guide
+ * Each direction is followed in a straight line through the weather as it changes, and ends before the coast. It is a guide
  * to directions and not an area that can be reached: depth, tacks and the way round an island are not looked at, and no
  * place is suggested. What the weather is, how fast she sails and where the coast is, is given to it.
  */
 import { turnDeg } from "./angle.js";
+import { distance2, intersects } from "./passage-geography/coast.js";
 import { progress, type Model } from "./passage-planning/performance.js";
 
 const MINUTE = 60_000;
@@ -21,10 +22,10 @@ export type Likes = { preferredWindMinKn: number; preferredWindMaxKn: number; pr
 /** good: as the crew likes it. less: within their limits, but not as they like it. over: past a limit of theirs. */
 export type Level = "good" | "less" | "over" | "unknown";
 export type Piece = { level: Level; fromNm: number; toNm: number; from: number; until: number };
-/** How far it is to land, and to where the coastline is no longer known. Infinity when there is none. */
+/** How far she can go before land, and before the coastline is no longer known. Infinity when there is no land. */
 export type Sea = { landNm: number; knownNm: number };
-/** time: as long as was asked. against: the wind is too far ahead to sail straight. unknown: weather or speed is missing. */
-export type Sector = { bearing: number; pieces: Piece[]; nm: number; end: "time" | "against" | "land" | "unknown"; endsAt: number; /** Least and most angle of the wind from the bow. */ angles: [number, number] | null; over: string[]; /** Where it goes on past the known coastline. */ knownNm: number | null };
+/** time: as long as was asked. against: the wind is too far ahead to sail straight. edge: the coastline is not known farther on. weather, speed: it is missing. */
+export type Sector = { bearing: number; pieces: Piece[]; nm: number; end: "time" | "against" | "land" | "edge" | "weather" | "speed"; endsAt: number; /** Least and most angle of the wind from the bow. */ angles: [number, number] | null; over: string[]; };
 type Place = readonly [lon: number, lat: number];
 export type Question = { origin: Place; departure: number; until: number; weather: (at: number, place: Place) => Weather | null; model: Model; likes: Likes; /** For each direction. */ sea: readonly Sea[] };
 
@@ -53,23 +54,21 @@ function follow({ origin, departure, until, weather, model, likes }: Question, b
   const pieces: Piece[] = [];
   const angles: number[] = [];
   const over = new Set<string>();
+  const stop = Math.min(landNm, knownNm);
   let [at, nm] = [departure, 0];
-  const end = (why: Sector["end"]): Sector => ({ bearing, pieces, nm, end: why, endsAt: at, angles: angles.length ? [Math.min(...angles), Math.max(...angles)] : null, over: [...over], knownNm: nm > knownNm ? knownNm : null });
+  const end = (why: Sector["end"]): Sector => ({ bearing, pieces, nm, end: why, endsAt: at, angles: angles.length ? [Math.min(...angles), Math.max(...angles)] : null, over: [...over] });
   while (at < until) {
-    if (nm >= landNm) return end("land");
+    if (nm >= stop) return end(landNm <= knownNm ? "land" : "edge");
     const now = weather(at, placeAt(origin, bearing, nm));
-    if (!now || now.until <= at) return end("unknown");
+    if (!now || now.until <= at) return end("weather");
     const way = progress(bearing, { ...now, segmentId: "direction", from: at }, model);
     if (way === "cannot-sail-direct") return end("against");
-    if (typeof way === "string") return end("unknown");
+    if (typeof way === "string") return end(way === "wind-unknown" ? "weather" : "speed");
     let next = Math.min(until, now.until, at + STEP);
     const angle = Math.abs(turnDeg(way.headingDeg, now.windFromDeg!));
     const found = judge(now, angle, likes);
-    // Without a coastline it cannot be good, but past a limit it stays.
-    if (nm >= knownNm && found.level !== "over") found.level = "unknown";
     let toNm = nm + (way.sogKn * (next - at)) / HOUR;
-    const edge = Math.min(landNm, nm < knownNm ? knownNm : Infinity);
-    if (toNm > edge) [next, toNm] = [Math.min(next, at + Math.ceil(((edge - nm) / way.sogKn) * HOUR)), edge];
+    if (toNm > stop) [next, toNm] = [Math.min(next, at + Math.ceil(((stop - nm) / way.sogKn) * HOUR)), stop];
     const last = pieces.at(-1);
     if (last?.level === found.level) Object.assign(last, { toNm, until: next });
     else pieces.push({ level: found.level, fromNm: nm, toNm, from: at, until: next });
@@ -87,43 +86,41 @@ export function lookAround(question: Question): Sector[] {
   return sea.map((each, index) => follow(question, index * WIDTH, each));
 }
 
-/** No direction goes on for longer than this. */
-const FAR_NM = 300;
-/** The part of the way from a to b where it first meets one of the outlines. 0 when it begins inside one. */
-function meets(a: Place, b: Place, rings: readonly (readonly Place[])[]): number {
-  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-  let least = Infinity;
-  for (const ring of rings) {
-    let crossed = 0;
-    for (let i = 1; i < ring.length; i += 1) {
-      const [p, q] = [ring[i - 1]!, ring[i]!];
-      // On which side of the line its two ends are. One that only touches the line is counted once.
-      const [side, other] = [dx * (p[1] - a[1]) - dy * (p[0] - a[0]), dx * (q[1] - a[1]) - dy * (q[0] - a[0])];
-      if (side > 0 === other > 0) continue;
-      const part = side / (side - other);
-      const [x, y] = [p[0] + (q[0] - p[0]) * part - a[0], p[1] + (q[1] - p[1]) * part - a[1]];
-      const along = (x * dx + y * dy) / (dx * dx + dy * dy);
-      if (along < 0) continue;
-      crossed += 1;
-      least = Math.min(least, along);
-    }
-    if (crossed % 2) return 0;
-  }
-  return least;
-}
-/** The sea around a place, with the land and the edge of the known coastline as closed outlines on a flat map. */
-export function seaAround(origin: Place, flat: (place: Place) => Place, land: readonly (readonly Place[])[], known: readonly Place[]): Sea[] {
+/** The flat map's own directions differ from ours by less than this. */
+const SKEW_DEG = 0.1;
+/**
+ * The sea around a place, on a flat map in metres, with the land as closed outlines and the known area as a box.
+ * A sector is as wide as its colour on the map, so it ends at the land nearest in all of its width and not only on its
+ * middle line. It keeps the margin from land and from the edge of what is known. It is rather too short than too long.
+ */
+export function seaAround(origin: Place, flat: (place: Place) => Place, land: readonly (readonly Place[])[], known: readonly Place[], marginM: number): Sea[] {
   const from = flat(origin);
-  const [west, south, east, north] = [Math.min(...known.map(([x]) => x)), Math.min(...known.map(([, y]) => y)), Math.max(...known.map(([x]) => x)), Math.max(...known.map(([, y]) => y))];
-  const inside = from[0] > west && from[0] < east && from[1] > south && from[1] < north;
-  return Array.from({ length: SECTORS }, (_, index) => {
-    if (!inside) return { landNm: Infinity, knownNm: 0 };
-    const to = flat(placeAt(origin, index * WIDTH, FAR_NM));
-    const edge = Math.min(...[[west, from[0], to[0]], [east, from[0], to[0]], [south, from[1], to[1]], [north, from[1], to[1]]].map(([side, a, b]) => { const part = (side! - a!) / (b! - a!); return part > 0 ? part : Infinity; }));
-    const coast = meets(from, to, land);
-    // Land is drawn a little past the edge, where it is not complete.
-    return { landNm: coast <= edge ? coast * FAR_NM : Infinity, knownNm: edge * FAR_NM };
-  });
+  const range = (axis: 0 | 1) => [Math.min(...known.map((place) => place[axis])) + marginM, Math.max(...known.map((place) => place[axis])) - marginM] as const;
+  const [[west, east], [south, north]] = [range(0), range(1)];
+  if (!(from[0] > west && from[0] < east && from[1] > south && from[1] < north)) return Array.from({ length: SECTORS }, () => ({ landNm: Infinity, knownNm: 0 }));
+  /** A mile in each direction as long as the flat map has it, which is not quite 1852 m. */
+  const mile = Array.from({ length: SECTORS }, (_, index) => { const [x, y] = flat(placeAt(origin, index * WIDTH, 1)); return Math.hypot(x - from[0], y - from[1]); });
+  const edgeAt = (bearing: number) => {
+    const [x, y] = flat(placeAt(origin, bearing, 1));
+    const [dx, dy] = [x - from[0], y - from[1]];
+    return Math.min(...[[west - from[0], dx], [east - from[0], dx], [south - from[1], dy], [north - from[1], dy]].map(([side, step]) => (side! / step! > 0 ? side! / step! : Infinity)));
+  };
+  const sea = Array.from({ length: SECTORS }, (_, index) => ({ landNm: Infinity, knownNm: Math.min(...[-0.5, 0, 0.5].map((part) => edgeAt((index + part) * WIDTH))) }));
+  if (intersects(from, from, land, marginM)) return sea.map(({ knownNm }) => ({ landNm: 0, knownNm }));
+  const bearingTo = ([x, y]: Place) => (Math.atan2(x - from[0], y - from[1]) * 180) / Math.PI;
+  for (const ring of land) for (let i = 1; i < ring.length; i += 1) {
+    const [p, q] = [ring[i - 1]!, ring[i]!];
+    const away = Math.sqrt(distance2(from, p, q));
+    const wider = (Math.asin(marginM / away) * 180) / Math.PI + SKEW_DEG;
+    const first = bearingTo(p);
+    const turn = turnDeg(first, bearingTo(q));
+    const last = Math.round((first + Math.max(0, turn) + wider) / WIDTH);
+    for (let index = Math.round((first + Math.min(0, turn) - wider) / WIDTH); index <= last; index += 1) {
+      const sector = ((index % SECTORS) + SECTORS) % SECTORS;
+      sea[sector]!.landNm = Math.min(sea[sector]!.landNm, (away - marginM) / mile[sector]!);
+    }
+  }
+  return sea;
 }
 
 /** Which of them a place lies in, whatever its distance. */
