@@ -12,6 +12,8 @@
 
 **Sea exposure, 1 January 2027 (#229):** Compare shows total time in a sea that the skipper describes (height, period and relative direction together) and its longest uninterrupted stretch, on the same trace. Simulate marks the stretches on the time strip. Gaps and unknown values break a stretch and are shown apart. It is a filter, with no comfort, motion, fatigue or safety meaning. One sea at a time: mixed seas and current are not modeled.
 
+**One whole passage, 1 January 2027 (#232):** one SIM scenario has sailing with a reef under way, leaving reefed and motoring on the same route and forecast, with calculated daylight, sail changes in darkness, sea exposure and fuel. Engine assistance and stabilizing motorsailing stay in their own scenarios, until one set of sail speeds covers light wind and reefing and a change between engine and sails is modeled.
+
 ## Modelled sail changes at night (#227)
 
 **Reef on the way or before** uses the scenario's existing daylight windows. Practice weather revision 6 brings the wind increase one hour earlier. Compare and Simulate use the same timed candidate. Each continuous configuration change counts once, even across weather boundaries. Count starts in darkness separately from minutes overlapping darkness. Sunrise starts daylight and sunset ends it. Simulate marks the start and shows the modelled location where supported. No progress is credited during reefing and actual motion is unknown.

@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { ASSISTED, CHANGING, CHOP, REEF, SAILING, SWELL, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, chopTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf } from "../src/trial.js";
+import { ASSISTED, CHANGING, CHOP, REEF, SAILING, SWELL, SAILING_LIGHT, TRIAL, WHOLE, assistTrialOf, changingTrialOf, chopTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf, wholeTrialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, chopTrial: CHOP, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, chopTrial: CHOP, wholeTrial: WHOLE, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -807,6 +807,58 @@ test("in light wind one departure with the engine beside the sails and one witho
   assert.match(app.text("inspect-legend"), /Sail \+ engine.*Sail/);
   assert.match(app.text("inspect-figures"), /Boat speed3.8 knassumed with engine, [\d.]+ kn under sail alone/);
   assert.match(app.text("inspect-sails-note"), /^Made up for practice.*None of it was measured/);
+});
+
+test("one passage has its real tradeoffs in one scenario, and the same figures in every view", async () => {
+  const app = open("settled-anchorage", false, store(), [wholeTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const names = app.options();
+  assert.deepEqual(names, ["A Arrives first Mon 05:00", "B Most sailing Mon 05:00", "C No sail change Mon 05:00", "D Lowest waves Mon 19:00", "E Under sail Mon 19:00"]);
+  app.press("view-compare");
+  const which = () => [...app.get("compare-which").children] as HTMLElement[];
+  const both = (a: number, b: number) => { for (const each of which()) if (each.getAttribute("aria-pressed") === "true") app.fire(each, "click"); for (const index of [a, b]) app.fire(which()[index]!, "click"); };
+  const SEA = "Head sea1 m or more, under 6 s";
+  // The same hour: faster with fuel and less of the sea, or under sail with a reef before sunrise.
+  both(0, 1);
+  assert.deepEqual(["Arrive", "Passage", "Sails up", "Engine running", "Fuel left", SEA].map(app.row), [
+    ["Mon 06:50", "Mon 07:18"], ["1 h 50 min", "2 h 18 min"], ["None", "2 h 18 min"], ["1 h 50 min05:00 to 06:50", "None"], ["24–25 L", "30 L"], ["55 minin one stretch", "1 h 15 minin one stretch"],
+  ]);
+  assert.deepEqual([app.row("Sail changes")![1], app.row("Night sail changes")![1]], ["1Mon 05:51, 9 min · Modelled underway", "1 start9 min in darkness"], "by the calculated sunrise");
+  // Reefed from the start there is no work in the dark, and longer in the sea.
+  both(1, 2);
+  assert.deepEqual(["Passage", "Night sail changes", SEA].map((name) => app.row(name)![1]), ["2 h 33 min", "0 starts0 min in darkness", "1 h 30 minin one stretch"]);
+  // Waiting for lower waves: with the engine before sunset, under sail after it.
+  both(3, 4);
+  assert.deepEqual(["Waves", SEA].map(app.row), [["0.7 m", "0.7 m"], ["None", "None"]]);
+  assert.match(app.row("Arrival light")![0]!, /^DaylightAbout 16 min before sunset/);
+  assert.match(app.row("Arrival light")![1]!, /^NightAbout 15 min after sunset/);
+  // An hour later there is too much wind for full sail as she leaves. Nothing is made up for it, and the reason is there.
+  both(0, 1);
+  app.press("compare-later-1");
+  await app.settle();
+  assert.deepEqual([app.row("Arrive")![1], app.row(SEA)![1]!.startsWith("None")], ["--", false]);
+  assert.ok(app.row("Limits")![1]!.includes("No time to reef before the stronger wind"), app.row("Limits")![1]!);
+  app.press("compare-earlier-1");
+  await app.settle();
+  // The reefed one can leave then. It is worked out for that hour, and it is the same passage in Simulate.
+  both(0, 2);
+  app.press("compare-later-1");
+  await app.settle();
+  const arrive = app.row("Arrive")![1]!;
+  assert.match(arrive, /^Mon 08:/);
+  app.press("view-simulate");
+  app.fire(app.get("inspect-which").children[2]!, "click");
+  assert.ok(app.text("inspect-summary").includes(arrive), `${app.text("inspect-summary")} has ${arrive}`);
+  app.press("inspect-leave-earlier");
+  await app.settle();
+  assert.match(app.text("inspect-summary"), /Mon 07:33/);
+  app.fire(app.get("inspect-which").children[1]!, "click");
+  assert.match(app.text("inspect-summary"), /Mon 07:18/);
+  const cards = [...app.get("inspect-phases").children].map((each) => each.textContent!);
+  assert.ok(cards.some((text) => /^Reefing.*9 min.*Night start/.test(text)), cards.join(" | "));
+  app.fire(app.get("inspect-which").children[0]!, "click");
+  assert.deepEqual([...app.get("inspect-phases").children].map((each) => (each as HTMLElement).dataset.mode), ["motor"], "nothing of the other option is on it");
 });
 
 test("as much of a short head sea is told apart when it is in one stretch and when it is in two", async () => {
