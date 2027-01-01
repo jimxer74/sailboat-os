@@ -17,7 +17,7 @@ import { waveColour, windColour } from "./ramp.js";
 import { apparentWind, eventsOf, legAt, lightOf, nameOf, phaseAt, phasesOf, sideOf, stepFor, stopsOf, writeLight, type Leg, type PassageEvent, type Phase } from "./sail-plan.js";
 import { arrangement, cutOf, setWord } from "./sail-configurations.js";
 import { drawBoat, sailsFor } from "./sailing.js";
-import { geographic, project, regionAt, regions, type ChartRoute } from "./study.js";
+import { area, showLand, type ChartRoute } from "./study.js";
 import { timeStrip } from "./time-strip.js";
 import { paintSpot } from "./weather-spot.js";
 import type { Layer, Spot } from "./weather-archive.js";
@@ -67,22 +67,22 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
   let chart: Chart | null = null;
   let map: PlanMap | null = null;
   let mapState: "not asked" | "asked" | "moving" | "still" = "not asked";
-  let coast: unknown = null, fitted = "";
+  let fitted = "";
   let eventMarks: Mark[] = [];
   const spots: HTMLElement[] = [];
   const yacht = make("div", "", "map-yacht"), boat = drawBoat(doc, "yacht on-route");
   yacht.setAttribute("aria-hidden", "true");
   yacht.append(boat.element);
 
-  const lonLat = (place: Place) => geographic(place) as unknown as readonly [number, number];
+  const lonLat = (place: Place) => passage!.chart!.frame.geographic(place) as unknown as readonly [number, number];
   const placeNow = () => placeAt(passage!.chart!.steps, now);
   const modeIn = ({ mode }: Phase) => mode ?? "unknown";
 
   function openMap(): void {
     if (mapState !== "not asked") return;
     mapState = "asked";
-    const still = () => { map = null; mapState = "still"; coast = null; showMap(); noMap(); };
-    void openPlanMap(get("inspect-map"), regions.map(({ area }) => area), { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
+    const still = () => { map = null; mapState = "still"; showMap(); noMap(); };
+    void openPlanMap(get("inspect-map"), area, showLand, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
       if (!opened) return still();
       map = opened;
       mapState = "moving";
@@ -93,7 +93,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
   function tapped(place: readonly [number, number]): void {
     const steps = passage?.chart?.steps;
     if (!steps) return;
-    const [x, y] = project(place);
+    const [x, y] = passage!.chart!.frame.project(place);
     let best = { away: Infinity, at: NaN };
     for (const { start, end, from, until } of steps) {
       const [dx, dy] = [end[0] - start[0], end[1] - start[1]];
@@ -111,11 +111,6 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     get("inspect-credit").hidden = mapState !== "moving";
     get("inspect-tools").dataset.still = String(mapState !== "moving");
     if (!route || !map) return;
-    if (coast !== route.land) {
-      coast = route.land;
-      const here = regionAt(geographic(route.route[0]!));
-      map.setCoasts(here ? [{ area: here.area, rings: route.land.map((ring) => ring.map(geographic)) }] : []);
-    }
     map.setRoutes([], route.other ? [route.other.map(lonLat)] : []);
     map.setTrack(phases.map((phase) => {
       const steps = route.steps.filter(({ from, until }) => from >= phase.from && until <= phase.until);
@@ -245,7 +240,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
       const change = activities.changes.find(({ at, until }) => at < phase.until && until > phase.from);
       const note = get("inspect-phase-note");
       if (change) {
-        const where = change.start && passage!.chart ? geographic(change.start) : null;
+        const where = change.start && passage!.chart ? passage!.chart.frame.geographic(change.start) : null;
         const time = !change.complete || change.unknownMs ? "Night duration unknown" : `${change.darkMs ? exactly(change.darkMs) : "0 min"} in darkness`;
         note.textContent += ` · Modelled change from ${when(change.at)}${where ? " near " + position(where[1], where[0]) : ""} · ${time}`;
       } else if (activities.complete && !activities.changes.length) {

@@ -73,12 +73,12 @@ test("the server allows the one worker file to the app, and nothing at all to th
     return value;
   };
   const worker = "/assets/maplibre-gl-worker-Ab_1-x.mjs";
-  assert.equal(ask("/", "127.0.0.1:5180"), "worker-src http://127.0.0.1:5180" + worker + "; connect-src http://127.0.0.1:5180/weather-archive/");
-  assert.equal(ask("/index.html?x", "192.168.1.3:5182"), "worker-src http://192.168.1.3:5182" + worker + "; connect-src http://192.168.1.3:5182/weather-archive/");
+  assert.equal(ask("/", "127.0.0.1:5180"), "worker-src http://127.0.0.1:5180" + worker + "; connect-src http://127.0.0.1:5180/weather-archive/ http://127.0.0.1:5180/land-source/v1/");
+  assert.equal(ask("/index.html?x", "192.168.1.3:5182"), "worker-src http://192.168.1.3:5182" + worker + "; connect-src http://192.168.1.3:5182/weather-archive/ http://192.168.1.3:5182/land-source/v1/");
   assert.equal(ask(worker, "127.0.0.1:5180"), "default-src 'none'");
   for (const host of [undefined, "example.invalid", "127.0.0.1; script-src *", "a b"]) assert.equal(ask("/", host), "worker-src 'none'; connect-src 'none'");
-  assert.equal(ask("/", "localhost:5180", []), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/", "nor when the file is not there");
-  assert.equal(ask("/", "localhost:5180", ["maplibre-gl-worker-a.mjs", "maplibre-gl-worker-b.mjs"]), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/");
+  assert.equal(ask("/", "localhost:5180", []), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/ http://localhost:5180/land-source/v1/", "nor when the file is not there");
+  assert.equal(ask("/", "localhost:5180", ["maplibre-gl-worker-a.mjs", "maplibre-gl-worker-b.mjs"]), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/ http://localhost:5180/land-source/v1/");
   assert.equal(ask("/controls.html", "127.0.0.1:5180"), null);
 });
 

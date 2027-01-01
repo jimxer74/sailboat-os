@@ -37,7 +37,8 @@ test("incomplete and failed middle legs never publish a complete line", async ()
   assert.equal(land.route,null);
   assert.equal(land.eligibility[1],"blocked");
   assert.equal(land.legs[0]!.status,"blocked-endpoint");
-  const outside = await orderedRoute([a,[19,39]],150);
+  assert.equal((await orderedRoute([a,[19,39]],150)).legs[0]!.status,"unknown-coverage","without the server its coastline is not there");
+  const outside = await orderedRoute([a,[19,78]],150);
   assert.equal(outside.legs[0]!.status,"outside-area");
   assert.equal(outside.route,null);
   const missing = await orderedRoute(west,150,{ asset:"wrong pin" });

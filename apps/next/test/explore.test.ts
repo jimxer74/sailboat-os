@@ -5,7 +5,8 @@ import { parseHTML } from "linkedom";
 import { readDraft, textsOf, writePlace, timesOfOrdered } from "../src/explore.js";
 import type { Command, Report } from "../src/link.js";
 import { waypointSession, practiceDraft } from "../src/passage-draft/index.js";
-import { area, boxOf, project } from "../src/study.js";
+import { area, boxOf, ionian } from "../src/study.js";
+const { project } = ionian;
 import { clock, readLocal, writeLocal } from "../src/format.js";
 import { flexible, timingSession } from "../src/passage-timing/index.js";
 import { FLEXIBLE, fromFullHour, labelTimes, readTimes } from "../src/timing.js";
@@ -47,7 +48,7 @@ test("the untouched form is the practice draft, and what is wrong is said and no
     assert.equal(problem!.field, field);
     assert.match(problem!.text, text);
   }
-  for (const [ends, text] of [[[FROM, [20, 38]], /Point 2 is outside the known coastline/], [[FROM, FROM], /less than 100 m apart/]] as const) {
+  for (const [ends, text] of [[[FROM, [20, 78]], /Point 2 is farther north or south than 66°/], [[FROM, [25, 45]], /too far apart for one route/], [[FROM, FROM], /less than 100 m apart/]] as const) {
     const { draft: none, problem } = read({}, ends);
     assert.deepEqual([none, problem!.field], [null, null]);
     assert.match(problem!.text, text);
@@ -305,8 +306,9 @@ test("where a longer route fails it is said by number, and no part of it is draw
   const app = open("settled-anchorage");
   await app.draw(WEST, "39.2 20.17", EAST);
   assert.deepEqual([app.line(), app.text("explore-state")], [null, "Point 2 is on land or too close to it"]);
-  app.move(1, "38 20");
-  assert.match(app.text("explore-state"), /Point 2 is outside the known coastline/);
+  app.move(1, "38.9 20");
+  await app.settle();
+  assert.deepEqual([app.line(), app.text("explore-state")], [null, "The coastline could not be read here, so no route is worked out"], "there is no server here to ask for it, and it is not taken for water");
   app.press("explore-undo");
   app.move(1, EAST);
   assert.match(app.text("explore-state"), /Points 2 and 3 are less than 100 m apart/);
@@ -364,7 +366,8 @@ test("the yacht's own place is a start only when it is asked for", async () => {
   app.press("explore-from-yacht");
   assert.deepEqual([app.get("explore-from-yacht").hidden, app.text("explore-state")], [true, ""]);
   app.middle();
-  assert.match(app.text("explore-state"), /Point 1 is outside the known coastline/, "it is not moved to where routes are known");
+  await app.settle();
+  assert.equal(app.text("explore-state"), "The coastline could not be read here, so no route is worked out", "it is not moved to where routes are known");
   assert.equal(app.run(), run);
 });
 
@@ -698,7 +701,7 @@ test("trouble with keeping it is said in few words, and nothing of the crew's is
   const old = open("settled-anchorage", false, other);
   await old.ready();
   await old.settle();
-  assert.match(old.text("explore-state"), /^Point 2 is outside the known coastline$/);
+  assert.match(old.text("explore-state"), /^The points are too far apart for one route$/);
   assert.match(old.names()[0]!, /! Leave by 1 Jan 2020/);
   assert.deepEqual([JSON.parse(other.kept.get(KEY)!).points[1], JSON.parse(other.kept.get(KEY)!).times.latest], [[25, 45], past]);
 });

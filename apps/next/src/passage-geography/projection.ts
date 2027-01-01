@@ -1,7 +1,7 @@
 import type { Evidence } from "../evidence.js";
 import type { ResourceRules } from "../resources.js";
 import { routeResources } from "../passage-planning/projection.js";
-import { explore, geographic } from "./index.js";
+import { explore } from "./index.js";
 
 /** One entered study, one clock snapshot and at most one received field.
  * No pending results are retained. Pass a signal to cancel superseded reads. */
@@ -41,7 +41,7 @@ export async function projectStudy(evidence: Evidence, rules: ResourceRules,
         paths.get(sample.pathId)!.map(edge => edge.id)]),
       path: paths.get(sample.pathId)!,
       steps: sample.steps.map(step => ({
-        ...step, startWgs84: geographic(step.start), endWgs84: geographic(step.end),
+        ...step, startWgs84: result.frame.geographic(step.start), endWgs84: result.frame.geographic(step.end),
       })),
     })),
   };

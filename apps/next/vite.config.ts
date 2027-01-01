@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Plugin } from "vite";
 import { archiveService, readForecasts } from "./server/weather/archive-service.js";
 import { archivePath } from "./src/weather-archive.js";
+import { landPath } from "./src/land-source.js";
+import { landService, localStore } from "./server/land/service.js";
 import { mapService, readArchive } from "./server/map/service.js";
 
 /**
@@ -28,7 +30,7 @@ const isolation: Plugin = {
 
 /**
  * A page cannot name its own address in its policy, so the server narrows `worker-src 'self'` to the one file and
- * `connect-src 'self'` to the saved forecasts, and gives that worker a policy of its own under which it can load and connect to nothing.
+ * `connect-src 'self'` to the saved forecasts and the cells of land, and gives that worker a policy of its own under which it can load and connect to nothing.
  */
 export function workerPolicy(assets: () => string[]) {
   return ({ url = "", headers: { host = "" } }: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -38,7 +40,7 @@ export function workerPolicy(assets: () => string[]) {
       const name = host.replace(/:\d+$/, "");
       const known = name === "localhost" || isIP(name) === 4;
       const only = (path: string | false) => (path ? `http://${host}${path}` : "'none'");
-      res.setHeader("Content-Security-Policy", `worker-src ${only(known && workers.length === 1 && `/assets/${workers[0]}`)}; connect-src ${only(known && archivePath)}`);
+      res.setHeader("Content-Security-Policy", `worker-src ${only(known && workers.length === 1 && `/assets/${workers[0]}`)}; connect-src ${known ? [archivePath, landPath].map(only).join(" ") : "'none'"}`);
     } else if (workers.some((name) => path === `/assets/${name}`)) res.setHeader("Content-Security-Policy", "default-src 'none'");
     next();
   };
@@ -62,8 +64,8 @@ const input = ["index.html", "controls.html", "map.html"].map((page) => fileURLT
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const maps: Plugin = {
   name: "local-map-source",
-  configureServer(server) { server.middlewares.use(mapService(() => readArchive(root))); },
-  configurePreviewServer(server) { server.middlewares.use(mapService(() => readArchive(root))); },
+  configureServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root))); },
+  configurePreviewServer(server) { server.middlewares.use(mapService(() => readArchive(root))); server.middlewares.use(landService(() => localStore(root))); },
 };
 
 const forecasts: Plugin = {
