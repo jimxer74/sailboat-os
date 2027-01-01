@@ -316,7 +316,8 @@ ul { padding-left: 1.2rem; }
 .compare { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9375rem; line-height: 1.3; }
 .compare :is(th, td) { border: 0; padding: 0.25rem 0 0.25rem 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .compare tr > :first-child { width: 4.6rem; padding-left: 0; font-weight: 400; font-size: 0.875rem; color: var(--soft); }
-@media (min-width: 380px) { .compare tr > :first-child { width: 7rem; } }
+@media (min-width: 360px) { .compare tr > :first-child { width: 5rem; } }
+@media (min-width: 600px) { .compare tr > :first-child { width: 7rem; } }
 .compare :is(tbody, tfoot) tr { border-top: 1px solid var(--line); }
 .compare tbody td { font-weight: 600; }
 .compare [data-same="true"] td { font-weight: 400; color: var(--soft); }
@@ -470,10 +471,42 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #timeline-way-1::after { background: var(--soft); }
 .timeline-scale .deadline { position: absolute; top: 1.25rem; bottom: 0; border-left: 2px dashed var(--ink); }
 /* A departure that is told about under the line. */
-.period .dot { position: absolute; z-index: 3; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--raised); pointer-events: none; }
-.option { margin-top: 0.5rem; }
-.option .acts { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.3rem; }
-.timeline-chosen .option .choose { margin: 0; }
+.period .dot { position: absolute; z-index: 3; top: 50%; display: grid; place-items: center; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 3px; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1px var(--raised); font-size: 0.6875rem; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; }
+.period .dot::after { content: attr(data-letter); }
+.block .skipped { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--soft) 0 2px, var(--raised) 2px 5px); }
+/* The letter of an option: the same on its card, on the timeline, on the map and in Compare. */
+.letter { display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; padding: 0 0.25rem; border: 2px solid var(--ink); border-radius: 4px; background: var(--raised); color: var(--ink); font-size: 0.875rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+.letter[hidden] { display: none; }
+[data-compared="true"] .letter, [aria-pressed="true"] > .letter, .compare .letter { background: var(--ink); color: var(--paper); }
+/* The time stands between what moves it earlier and later. */
+.compare thead th { padding-left: 0.3rem; }
+.compare .nudge { justify-content: space-between; align-items: center; gap: 2px; margin: 0; }
+.compare .nudge button { flex: none; min-width: 32px; padding: 0 0.15rem; font-size: 0.8125rem; white-space: nowrap; }
+/* Narrow to see and wide enough to touch: what is beside it towards the time answers as well. */
+.compare .nudge button { position: relative; }
+.compare .nudge button::after { content: ""; position: absolute; top: -1px; bottom: -1px; width: max(44px, calc(100% + 2px)); }
+.compare .nudge button:first-child::after { left: -1px; }
+.compare .nudge button:last-child::after { right: -1px; }
+.compare .moved { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.1rem 0.35rem; min-width: 0; text-align: center; font-size: 0.875rem; line-height: 1.15; overflow-wrap: normal; }
+.compare .moved .letter { min-width: 20px; height: 20px; padding: 0 0.1rem; font-size: 0.75rem; }
+/* No room between the buttons on the smallest screens, so the time is above them. */
+@media (max-width: 359px) { .compare .nudge { flex-wrap: wrap; } .compare .moved { order: -1; width: 100%; justify-content: flex-start; } .compare .nudge button { min-width: 42px; } }
+@media (min-width: 600px) { .compare .nudge { justify-content: flex-start; gap: 0.5rem; } .compare .nudge button { min-width: 44px; } }
+.map-options { display: flex; }
+.map-options button { display: grid; place-items: center; width: 36px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
+.option-mark { cursor: pointer; }
+.option-mark rect { fill: var(--raised); stroke: var(--ink); stroke-width: 1.5; }
+.option-mark[aria-pressed="true"] rect { fill: var(--ink); }
+.option-mark[aria-pressed="true"] text { fill: var(--paper); stroke: none; }
+.option { margin-top: 0.5rem; padding: 0 0.6rem 0.5rem; border: 1px solid var(--line); border-radius: 3px; }
+.option[data-compared="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--raised); }
+.option-head { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.option-name { flex: 1; min-width: 0; margin: 0; }
+.figures { display: flex; justify-content: space-between; gap: 0.2rem 0.6rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
+.figures > span { display: grid; }
+.figures small { font-size: 0.8125rem; color: var(--soft); }
+.pick { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; font-size: 0.875rem; cursor: pointer; }
+.pick input { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
 #explore-weather:not(:empty) { margin-left: 0.6rem; }
 #explore-point input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }

@@ -11,7 +11,7 @@ import { onePerDeparture, stateOf, type DepartureMark } from "./timing.js";
 type Criteria = Routes["criteria"];
 type Gap = { from: number; until: number };
 /** `until` is the last departure in it, and `end` is where it ends on the line. */
-export type WindowPart = Gap & { end: number; level: "good" | "catch" | "unknown"; why: readonly string[]; rows: Alternative[] };
+export type WindowPart = Gap & { end: number; level: "good" | "catch" | "unknown"; why: readonly string[]; rows: Alternative[]; /** Hours in it that were not worked out. They have no colour. */ skipped: Gap[] };
 export type DepartureWindow = Gap & { kind: "window" | "unknown"; end: number; parts: WindowPart[] };
 
 const HOUR = 3_600_000;
@@ -25,36 +25,37 @@ const alike = (a: DepartureMark, b: DepartureMark) => stateOf(a) === stateOf(b) 
 
 /** `dark` is where there is no weather. `marks` are all ways at all departures. */
 export function windowsOf(marks: readonly DepartureMark[], dark: readonly Gap[], criteria: Criteria): DepartureWindow[] {
-  type Piece = { from: number; until: number; end: number; first: DepartureMark | null; why: readonly string[] };
+  type Piece = { from: number; until: number; end: number; first: DepartureMark | null; why: readonly string[]; skipped: Gap[] };
   const pieces: Piece[] = [];
   const blank = (from: number, end: number, text: string) => {
     const last = pieces.at(-1);
     // Departures that need weather from after its end are not known for the same reason.
     if (last && last.end >= from && (!last.first || stateOf(last.first) === "unknown") && last.why.join() === text) Object.assign(last, { until: end, end });
-    else pieces.push({ from, until: end, end, first: null, why: [text] });
+    else pieces.push({ from, until: end, end, first: null, why: [text], skipped: [] });
   };
   const noWeather = writeProblem("forecast-gap");
   const list = onePerDeparture(marks);
   list.forEach((mark, index) => {
     const next = list[index + 1];
     const apart = next ? next.departure - mark.departure : HOUR;
-    // One full hour that was left out, between two that are alike, does not break a window. More than that is not known.
+    // One full hour that was left out, between two that are alike, does not break a window, but it stays marked as not worked out. More than that is not known.
     const bridged = !!next && apart > HOUR && apart <= 2 * HOUR && alike(mark, next) && !dark.some(({ from, until }) => from < next.departure && until > mark.departure);
     const end = mark.departure + (bridged ? apart : Math.min(apart, HOUR));
+    const skipped = bridged ? [{ from: mark.departure + HOUR, until: next.departure }] : [];
     const last = pieces.at(-1);
-    if (last?.first && last.end === mark.departure && alike(last.first, mark)) Object.assign(last, { until: mark.departure, end });
-    else pieces.push({ from: mark.departure, until: mark.departure, end, first: mark, why: why(mark) });
+    if (last?.first && last.end === mark.departure && alike(last.first, mark)) Object.assign(last, { until: mark.departure, end, skipped: [...last.skipped, ...skipped] });
+    else pieces.push({ from: mark.departure, until: mark.departure, end, first: mark, why: why(mark), skipped });
     if (next && end < next.departure) blank(end, next.departure, dark.some(({ from, until }) => from < next.departure && until > end) ? noWeather : "Not worked out");
   });
   const lastEnd = pieces.at(-1)?.end ?? -Infinity;
   for (const { from, until } of dark) if (until > lastEnd) blank(Math.max(from, lastEnd), until, noWeather);
 
   const windows: DepartureWindow[] = [];
-  for (const { first, why, ...times } of pieces) {
+  for (const { first, why, skipped, ...times } of pieces) {
     const level = first ? stateOf(first) : "unknown";
     if (level === "none") continue;
     const kind = level === "unknown" ? "unknown" : "window";
-    const part: WindowPart = { ...times, level, why, rows: [] };
+    const part: WindowPart = { ...times, level, why, rows: [], skipped };
     const last = windows.at(-1);
     if (kind === "window" && last?.kind === kind && last.end === times.from) {
       last.parts.push(part);

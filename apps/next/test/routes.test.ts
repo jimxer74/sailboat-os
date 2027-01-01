@@ -133,12 +133,12 @@ test("the app shows what each moment of the scenario allows, and keeps both choi
   app.choose(0, 0, 0);
   app.choose(1, 0, 1);
   assert.deepEqual([0, 1].map((side) => app.get(`compare-when-${side}`).textContent), ["Mon 06:00", "Mon 06:00"]);
-  assert.deepEqual(["Limits", "Wait", "Arrive", "Passage", "Distance", "Sail / Motor"].map(app.row), [["OverGusts 23 kn, limit 20", "Within"], ["30 min", "30 min"], ["Mon 07:00", "Mon 08:00"], ["1 h", "2 h"], ["6 NM", "10 NM"], ["0 h / 1 h", "2 h / 0 h"]]);
+  assert.deepEqual(["Limits", "Wait", "Arrive", "Passage", "Distance", "Sailing"].map(app.row), [["OverGusts 23 kn, limit 20", "Within"], ["30 min", "30 min"], ["Mon 07:00", "Mon 08:00"], ["1 h", "2 h"], ["6 NM", "10 NM"], ["0%", "100%"]]);
   assert.deepEqual(app.row("Water left")!.map((text) => /L/.test(text!)), [true, true]);
   assert.match(app.row("Fuel left")![1]!, /^30 L/);
   assert.equal(app.get("compare-choose-0").hidden, true, "a route cannot be prepared for");
   app.steps(1);
-  assert.deepEqual(["Limits", "Arrive", "Passage", "Sail / Motor"].map((name) => app.row(name)![0]), ["Within", "Mon 07:12", "1 h 12 min", "1 h 12 min / 0 h"]);
+  assert.deepEqual(["Limits", "Arrive", "Passage", "Sailing"].map((name) => app.row(name)![0]), ["Within", "Mon 07:12", "1 h 12 min", "100%"]);
   assert.match(app.row("Fuel left")![0]!, /^30 L/);
   assert.match(app.get("routes-basis").textContent!, /run-2/);
   app.steps(1);
@@ -175,7 +175,7 @@ test("a stopped route is looked along only as far as it goes, without an arrival
   const app = open((file) => file.routePlanning.forecasts[0].intervals.pop());
   app.steps(2);
   app.choose(0, 0, 1);
-  assert.deepEqual([app.row("Limits")![0], app.row("Arrive")![0], app.row("Distance")![0], app.row("Sail / Motor")![0]], ["Not knownNot worked out after Mon 07:00: no forecast", "--", "--", "--"]);
+  assert.deepEqual([app.row("Limits")![0], app.row("Arrive")![0], app.row("Distance")![0], app.row("Sailing")![0]], ["Not knownNot worked out after Mon 07:00: no forecast", "--", "--", "--"]);
   app.press("compare-inspect-0");
   app.key("End");
   assert.deepEqual([app.get("inspect-at").textContent, app.get("inspect-problem").textContent], ["Mon 07:00 after 1 h", "Not worked out after Mon 07:00: no forecast"]);

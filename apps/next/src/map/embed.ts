@@ -9,8 +9,8 @@ export type Hooks = { tapped: () => void; moved: () => void; viewed: (view: InVi
 export type PlanMap = {
   setCoast: (rings: readonly (readonly Place[])[]) => void;
   set: (marks: Mark[]) => void;
-  /** The way that is shown, and another one beside it. */
-  setRoute: (route: readonly Place[] | null, other: readonly Place[] | null) => void;
+  /** The ways that are shown, and those that step back behind them. */
+  setRoutes: (routes: readonly (readonly Place[])[], others: readonly (readonly Place[])[]) => void;
   /** The place under a point of the picture, from its top left. */
   placeAt: (x: number, y: number) => Place;
   /** Moves the map up or down, as far as is needed to see the place above so many pixels at the bottom. */

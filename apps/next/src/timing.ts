@@ -154,7 +154,7 @@ export function marksOf(view: TimingView, routes: StudyRoutes | null = null): De
     const { id, departure, arrival, sample, unknown, deadlineState } = candidate;
     const sampled = routes?.samples.find((each) => each.id === id);
     const hour = routes && sampled ? lookAtRoute(routes, choiceOf(routes, sampled), String).hour : null;
-    const judged = hour ? { level: hour.level, notes: [...hour.catches.flatMap(({ detail }) => detail ?? []), ...hour.missing], key: [hour.level, ...hour.catches.map(({ short }) => short), ...hour.missing].join(), reserves: hour.reserves } : NOT_JUDGED;
+    const judged = hour ? { level: hour.level, notes: [...hour.catches.map(({ short, detail }) => detail ?? short), ...hour.missing], key: [hour.level, ...hour.catches.map(({ short }) => short), ...hour.missing].join(), reserves: hour.reserves } : NOT_JUDGED;
     return { id, departure, arrival, candidate, judged, kind: (criteria && breaches(sample, criteria).length) || deadlineState === "missed" ? "outside" : arrival === null || unknown.length ? "unknown" : "within" };
   });
 }
