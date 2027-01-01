@@ -69,12 +69,18 @@ export function progress(course: number, { windKn, windFromDeg }: Conditions, mo
 
 /** With the engine beside the sails, when these alone are slow. What she makes under sail decides it, never the result. */
 export function withEngine(course: number, track: ReturnType<typeof progress>, { current }: Model, { belowKn, kn }: Assist) {
-  if (typeof track === "string" || track.propulsion !== "sail" || track.stwKn >= belowKn || !current) return track;
+  if (typeof track === "string" || track.propulsion !== "sail" || track.stwKn >= belowKn) return track;
+  const helped = atSpeed(course, current, kn);
+  return typeof helped === "string" ? helped : { ...helped, propulsion: "assisted" as const, sailOnlyKn: track.stwKn };
+}
+
+/** At a speed through the water that is given and does not come from the wind. */
+export function atSpeed(course: number, current: Model["current"], kn: number) {
+  if (!current || !bounded(current.speedKn,20) || !bounded(current.towardDeg,360) || current.towardDeg === 360) return "current-unknown";
   const angle = (current.towardDeg - course) * Math.PI / 180;
   const across = current.speedKn * Math.sin(angle);
   if (Math.abs(across) > kn) return "track-infeasible";
   const sogKn = Math.sqrt(kn ** 2 - across ** 2) + current.speedKn * Math.cos(angle);
   if (!(sogKn > 1e-8)) return "track-infeasible";
-  return { headingDeg: (course - Math.asin(across / kn) * 180 / Math.PI + 360) % 360, stwKn: kn, sogKn,
-    propulsion: "assisted" as const, sailOnlyKn: track.stwKn };
+  return { headingDeg: (course - Math.asin(across / kn) * 180 / Math.PI + 360) % 360, stwKn: kn, sogKn };
 }

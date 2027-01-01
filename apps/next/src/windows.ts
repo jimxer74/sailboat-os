@@ -4,7 +4,7 @@
  * It works out nothing. Departures in a row that are within the limits are one window, what is not known stays apart,
  * and what is over a limit or late is no opportunity and leaves its place empty.
  */
-import { alternativesOf, figuresOf, type Alternative } from "./alternatives.js";
+import { alternativesOf, figuresOf, paired, type Alternative } from "./alternatives.js";
 import { writeProblem, type Routes } from "./routes.js";
 import { onePerDeparture, stateOf, type DepartureMark } from "./timing.js";
 
@@ -70,7 +70,7 @@ export function windowsOf(marks: readonly DepartureMark[], dark: readonly Gap[],
       const here = ({ departure }: DepartureMark) => departure >= part.from && departure < part.end;
       part.rows = within ? different.filter(({ mark }) => here(mark)) : [];
       // Each part says what it is like, also when nothing in it stands out.
-      if (!part.rows.length) part.rows = list.filter((mark) => here(mark) && stateOf(mark) === part.level).flatMap((mark) => figuresOf(mark, criteria) ?? []).sort((a, b) => a.arrival - b.arrival).slice(0, 1);
+      if (!part.rows.length) part.rows = paired(list.filter((mark) => here(mark) && stateOf(mark) === part.level).flatMap((mark) => figuresOf(mark, criteria) ?? []).sort((a, b) => a.arrival - b.arrival).slice(0, 1), inside.filter(here).flatMap((mark) => figuresOf(mark, criteria) ?? []));
     }
   }
   return windows;

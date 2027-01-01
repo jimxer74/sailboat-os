@@ -80,6 +80,7 @@ const PROBLEMS: Record<string, string> = {
   "outside-sails": "No speeds for these sails in this wind",
   "no-time-to-change": "No time to reef before the stronger wind",
   "unsupported-change": "This change of sails is not known",
+  "waves-unknown": "Waves not known",
   "sails-not-aboard": "These sails are not on board",
 };
 export const writeProblem = (reason: string): string => PROBLEMS[reason] ?? "The forecast cannot be used";
@@ -106,8 +107,8 @@ export function traceOfRoute({ departure, steps }: Pick<Sample, "departure" | "s
     departure,
     arrival: steps.at(-1)!.until,
     encounters: steps,
-    ...(steps[0]!.sails ? { sailsOf: ({ from }: { from: number }) => stepOf(from).sails ?? null, assistedOf: ({ from }: { from: number }) => stepOf(from).propulsion === "assisted" } : {}),
-    sailOf: ({ from, windAngleDeg }) => (stepOf(from).propulsion === "motor" ? MODELLED : pointOfSail(windAngleDeg)),
+    ...(steps[0]!.sails ? { sailsOf: ({ from }: { from: number }) => stepOf(from).sails ?? null, assistedOf: ({ from }: { from: number }) => stepOf(from).propulsion === "assisted", steadiedOf: ({ from }: { from: number }) => stepOf(from).propulsion === "steadied" } : {}),
+    sailOf: ({ from, windAngleDeg }) => (["motor", "steadied"].includes(stepOf(from).propulsion) ? MODELLED : pointOfSail(windAngleDeg)),
     windFromBowOf: ({ from, windAngleDeg }) => {
       const { headingDeg, windFromDeg } = stepOf(from);
       return windAngleDeg === null || windFromDeg === null ? null : turnDeg(headingDeg, windFromDeg);

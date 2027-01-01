@@ -21,7 +21,7 @@ export type ChartRoute = {
   route: Place[];
   /** The one it is compared with, when there is one. */
   other: Place[] | null;
-  steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; propulsion: "sail" | "motor" | "assisted" }[];
+  steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; propulsion: "sail" | "motor" | "assisted" | "steadied" }[];
   /** The made up weather of the stretches open to her, each in its middle and only for its own time. */
   field: SeaAt[];
 };

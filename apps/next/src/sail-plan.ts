@@ -6,7 +6,7 @@
 import { turnDeg } from "./angle.js";
 import { compass } from "./format.js";
 import type { Moment } from "./inspect.js";
-import { arrangement, type SailsSet } from "./sail-configurations.js";
+import { arrangement, setWord, type SailsSet } from "./sail-configurations.js";
 import { lightAt, type Daylight } from "./opportunity.js";
 
 const MINUTE = 60_000, HOUR = 60 * MINUTE;
@@ -19,8 +19,8 @@ export type Leg = {
   sailOnlyKn?: number;
   windFromDeg: number | null; waveFromDeg: number | null;
 };
-/** Assisted is with the sails up and the engine running. Only a calculation with sails in it tells it. */
-export type Mode = "sail" | "assisted" | "motor";
+/** Assisted is with the sails up and the engine running, and steadied under engine with the reefed main up. Only a calculation with sails in it tells it. */
+export type Mode = "sail" | "assisted" | "steadied" | "motor";
 export type Side = "port" | "starboard";
 export type Phase = {
   from: number; until: number;
@@ -36,9 +36,9 @@ export type Phase = {
 export type PassageEvent = { at: number; kind: "leave" | "engine" | "sails" | "manoeuvre" | "course" | "weather" | "gap" | "end"; title: string; details: string[] };
 
 export const sideOf = (deg: number): Side => (deg < 0 ? "port" : "starboard");
-export const modeOf = ({ sail, assisted }: Moment): Mode | null => (sail === null ? null : sail.startsWith("Motor") ? "motor" : assisted ? "assisted" : "sail");
+export const modeOf = ({ sail, assisted, steadied }: Moment): Mode | null => (sail === null ? null : sail.startsWith("Motor") ? (steadied ? "steadied" : "motor") : assisted ? "assisted" : "sail");
 const sailsUp = (moment: Moment) => modeOf(moment) === "sail" || modeOf(moment) === "assisted";
-const engineRuns = (moment: Moment) => modeOf(moment) === "motor" || modeOf(moment) === "assisted";
+const engineRuns = (moment: Moment) => ["motor", "assisted", "steadied"].includes(modeOf(moment)!);
 const pointOf = (moment: Moment) => (sailsUp(moment) ? moment.sail!.split(",")[0]! : null);
 const tackOf = (moment: Moment) => (sailsUp(moment) && moment.windFromBowDeg !== null ? sideOf(moment.windFromBowDeg) : null);
 export const legAt = (legs: readonly Leg[], time: number): Leg | null => legs.find(({ from, until }) => time >= from && time < until) ?? (legs.at(-1)?.until === time ? legs.at(-1)! : null);
@@ -65,7 +65,7 @@ export const phaseAt = (phases: readonly Phase[], time: number): number => {
   const index = phases.findIndex(({ until }) => time < until);
   return index < 0 ? phases.length - 1 : index;
 };
-export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.to ? "Reefing" : mode === null ? "Not known" : mode === "motor" ? "Motor" : `${point}${tack ? `, ${tack} tack` : ""}${mode === "assisted" ? ", with engine" : ""}`);
+export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.to ? "Reefing" : mode === null ? "Not known" : mode === "motor" || mode === "steadied" ? `Motor${sails ? `, ${setWord(sails)}${mode === "steadied" ? " up" : ""}` : ""}` : `${point}${tack ? `, ${tack} tack` : ""}${mode === "assisted" ? ", with engine" : ""}`);
 
 /**
  * It is her own turn that counts: the wind as it was has to come over the other side on the new heading. When only the wind
@@ -89,7 +89,7 @@ const started = (leg: Leg | null) => `Engine on beside the sails${leg?.sailOnlyK
 /** What changes from one stretch to the next. Nothing is an event only because the calculation starts a new stretch there. */
 export function eventsOf(moments: readonly Moment[], legs: readonly Leg[], arrives: boolean): PassageEvent[] {
   if (!moments.length) return [];
-  const events: PassageEvent[] = [{ at: moments[0]!.from, kind: "leave", title: "Leave", details: moments[0]!.assisted ? [started(legAt(legs, moments[0]!.from))] : [] }];
+  const events: PassageEvent[] = [{ at: moments[0]!.from, kind: "leave", title: "Leave", details: moments[0]!.assisted ? [started(legAt(legs, moments[0]!.from))] : modeOf(moments[0]!) !== "sail" && moments[0]!.sails ? [`Engine on, ${arrangement(moments[0]!.sails.set).toLowerCase()}`] : [] }];
   moments.slice(1).forEach((after, index) => {
     const before = moments[index]!;
     if (after.from > before.until) {

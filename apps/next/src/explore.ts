@@ -4,7 +4,7 @@
  * It only reads what was typed and hands it to passage-draft, which works out the routes. Nothing here is reported, so
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
  */
-import { ASSIST } from "./sail-configurations.js";
+import { ASSIST, BURN_L_PER_H, MOTOR_KN } from "./sail-configurations.js";
 import { exactly, position } from "./format.js";
 import type { Question, Sea } from "./opportunity.js";
 import { SHELTER, area, changingWeather, practiceCoverage, practiceDraft, practiceSailing, practiceWeather, type waypointSession, type Draft, type PracticeKind } from "./passage-draft/index.js";
@@ -97,15 +97,17 @@ export const SAILING_NOTES = [
 
 /** What the sail plan rests on, wherever it is shown. */
 export const SAILS_NOTE = "Made up for practice: the speeds with each set of sails, the 18 kn up to which full sail has any, and the 9 minutes for a reef, in which no progress is counted. Nothing of it was measured on your yacht, and it is no advice on when to reef.";
-export const ASSIST_NOTE = `Made up for practice: the speeds under sail, and ${ASSIST.kn} kn with sails and engine together. The engine starts when the sails alone would give less than ${ASSIST.belowKn} kn, as you said you do. It starts and stops at once, and nothing is known of its revs, its fuel use beside the sails, or how the sails stand. None of it was measured on your yacht.`;
+export const ASSIST_NOTE = `Made up for practice: the speeds under sail, and ${ASSIST.kn} kn with sails and engine together. The engine starts when the sails alone would give less than ${ASSIST.belowKn} kn, as you said you do. It starts and stops at once, and nothing is known of its revs or how the sails stand. It burns ${BURN_L_PER_H} L an hour, roughly as you said, beside the sails as well. None of it was measured on your yacht.`;
+export const MOTOR_NOTE = `Made up for practice: ${MOTOR_KN} kn with the engine, and the same with the main up. The main is up with its first reef when there are waves as she leaves, as you said you do, and then it stays up. Setting it takes no time here. How much it steadies her, and whether it slats in so little wind, is not known. The engine burns ${BURN_L_PER_H} L an hour, roughly as you said. None of it was measured on your yacht.`;
 /** What the sail plan of a practice scenario rests on. */
-export const sailsNote = (weather?: PracticeKind): string => (weather === "light" ? ASSIST_NOTE : SAILS_NOTE);
+export const sailsNote = (weather?: PracticeKind): string => (weather === "light" ? ASSIST_NOTE : weather === "swell" ? MOTOR_NOTE : SAILS_NOTE);
 export function practiceNotes(start: number, when: (time: number) => string, weather?: PracticeKind): string[] {
   const { turn, until, supplies: { water } } = practiceCoverage(start);
   return [
     weather ? `The weather is made up: ${changingWeather(start, area[0], weather).map(({ from, windKn, gustKn, waveM }) => `from ${when(from)} ${windKn} kn with gusts of ${gustKn} kn and waves of ${waveM} m`).join(", ")}. ${weather === "changing" ? `East of ${SHELTER.eastOfDeg}°E it is sheltered, with ${100 * SHELTER.part}% of each. ` : ""}It ends ${when(until)}.` : `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
     ...(weather === "building" ? [SAILS_NOTE, "Each departure is worked out twice: with full sail, reefing in time for wind above 18 kn when there is any, and with the first reef from the start. There is no engine in it. The catalogue has no change back to full sail, so a reef stays in."] : []),
-    ...(weather === "light" ? [ASSIST_NOTE, "Each departure is worked out twice: with sails only, and with the engine beside them when they are slow. Engine time is also time with the sails up, so the two overlap. The Sailing ring has the part under sail alone inside, and the time with both has a colour of its own. Fuel left is not known with the engine beside the sails."] : []),
+    ...(weather === "light" ? [ASSIST_NOTE, "Each departure is worked out twice: with sails only, and with the engine beside them when they are slow. Engine time is also time with the sails up, so the two overlap. The Sailing ring has the part under sail alone inside, and the time with both has a colour of its own."] : []),
+    ...(weather === "swell" ? [MOTOR_NOTE, "Each departure is worked out twice: under engine with the sails down, and with the reefed main up when there are waves. In flat water the two are the same. Both go at the same speed, so they meet the same wind and waves, and nothing here says which is more comfortable. Nothing of it is sailing, so the Sailing ring has 0% inside and the way she motors in its colour."] : []),
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
     "Each block under the map is a time when you could leave, checked at every full hour. Green is within your limits and your latest arrival. Amber is close to a limit, or water or fuel may fall to your reserve. Where nothing is shown, a limit is broken or you would be late. Grey stripes are not known. Green does not mean safe. Time to spare is on paper: it is not a margin for bad weather.",

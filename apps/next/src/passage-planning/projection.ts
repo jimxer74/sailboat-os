@@ -22,7 +22,7 @@ export function projectRoutes(evidence: Evidence, rules: ResourceRules) {
 
 /** Common reserve and identity adapter for an already evaluated search. */
 export function routeResources(evidence: Evidence, rules: ResourceRules,
-  plan: Pick<NonNullable<Evidence["routePlanning"]>, "enteredAt" | "supplies" | "model" | "criteria">,
+  plan: Pick<NonNullable<Evidence["routePlanning"]>, "enteredAt" | "supplies" | "model" | "criteria"> & { sails?: { burnLPerH?: number } },
   result: ReturnType<typeof searchPaths>) {
   const { model, criteria, supplies } = plan;
   const { now } = evidence;
@@ -53,9 +53,12 @@ export function routeResources(evidence: Evidence, rules: ResourceRules,
         } : null,
       },
     };
-    // The burn that was entered is for motoring. Beside the sails it is not known, so neither is what is left.
+    // The burn that came with the tank is for motoring. Beside the sails it is not known, so neither is what is left,
+    // unless the strategies bring a figure of their own. It is never above the higher one that came with the tank.
     const { fuel: tank } = tanks.resources;
-    const burning = tank && sample.steps.some(s => s.propulsion === "assisted") ? { ...tanks, resources: { ...tanks.resources, fuel: { ...tank, engine: null } } } : tanks;
+    const own = plan.sails?.burnLPerH;
+    const engine = own === undefined ? null : { operatingPoint: "as the crew says, roughly", usualLPerH: own, higherLPerH: tank?.engine?.higherLPerH == null ? null : Math.max(own, tank.engine.higherLPerH) };
+    const burning = tank && (own !== undefined || sample.steps.some(s => s.propulsion === "assisted")) ? { ...tanks, resources: { ...tanks.resources, fuel: { ...tank, engine } } } : tanks;
     return { ...sample, id, reserves: viewReserves(burning,passage,sample.departure,estimate.arrival,
       rules.staleAfterMs,estimate.engineH) };
   });

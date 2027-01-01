@@ -9,7 +9,7 @@ import { bandOf, WAVE_BANDS, waveColour, WIND_BANDS, type Band } from "./ramp.js
 import type { SailsSet } from "./sail-configurations.js";
 import type { PassagePlan } from "./scenario.js";
 
-export type Share = { name: string; ms: number; kind: "sail" | "assisted" | "motor" | "direction" | "magnitude" | "unknown"; colour: string | null };
+export type Share = { name: string; ms: number; kind: "sail" | "assisted" | "steadied" | "motor" | "direction" | "magnitude" | "unknown"; colour: string | null };
 /** `title` is null when the row it opens from says it already. */
 export type Spread = { title: string | null; shares: Share[] };
 /** The strongest or shortest that is known, and how long it is past the crew's limit. */
@@ -31,6 +31,8 @@ export type Trace = {
   sailsOf?: (met: Encounter) => SailsSet | null;
   /** Whether the engine runs beside the sails. The point of sail is then that of `sailOf`. */
   assistedOf?: (met: Encounter) => boolean;
+  /** Whether she motors with the reefed main up. */
+  steadiedOf?: (met: Encounter) => boolean;
 };
 
 /** Lower ends belong to a category and upper ends do not, except that the last one takes 180°. */
@@ -45,6 +47,8 @@ const ESTIMATED = "Motor, estimated";
 /** From the yacht's own speeds on a calculated route. */
 export const MODELLED = "Motor, calculated";
 export const ASSISTED = "Sail + engine";
+export const STEADIED = "Motor + reefed main";
+const FLAT = "No waves";
 const UNKNOWN = "Not known";
 
 const sideOf = (sides: readonly { name: string; below: number }[], angle: number): string => sides.find(({ below }) => angle < below)!.name;
@@ -54,12 +58,12 @@ export const pointOfSail = (windAngleDeg: number | null): string | null => (wind
 export const sailName = (met: Encounter, segments: PassagePlan["segments"], criteria: PassagePlan["criteria"]): string | null =>
   ({ planned: PLANNED, estimated: ESTIMATED, sail: pointOfSail(met.windAngleDeg), unknown: null })[propulsionOf(met, segments, criteria)];
 /** Where the waves come from against the heading. Null when it is not known. */
-export const waveSideName = ({ waveAngleDeg }: Pick<Encounter, "waveAngleDeg">): string | null => (waveAngleDeg === null ? null : sideOf(WAVE_SIDES, waveAngleDeg));
+export const waveSideName = ({ waveAngleDeg, waveM }: Pick<Encounter, "waveAngleDeg" | "waveM">): string | null => (waveM === 0 ? FLAT : waveAngleDeg === null ? null : sideOf(WAVE_SIDES, waveAngleDeg));
 
 export const distribute = ({ departure, arrival, sample: { encounters } }: PassageHour, { segments, criteria }: PassagePlan): Distribution =>
   spreadOf({ departure, arrival, encounters, sailOf: (met) => sailName(met, segments, criteria) });
 
-export function spreadOf({ departure, arrival, encounters, sailOf, assistedOf }: Omit<Trace, "windFromBowOf">): Distribution {
+export function spreadOf({ departure, arrival, encounters, sailOf, assistedOf, steadiedOf }: Omit<Trace, "windFromBowOf">): Distribution {
   const time = (has: (met: Encounter) => boolean) => encounters.filter(has).reduce((sum, { from, until }) => sum + until - from, 0);
   const spread = (title: string | null, categories: Omit<Share, "ms">[], nameOf: (met: Encounter) => string | null): Spread => ({
     title,
@@ -74,15 +78,16 @@ export function spreadOf({ departure, arrival, encounters, sailOf, assistedOf }:
     totalMs: arrival - departure,
     sail: spread(
       null,
-      [...POINTS_OF_SAIL.map(({ name }) => ({ name, kind: "sail" as const, colour: null })), ...(assistedOf ? [{ name: ASSISTED, kind: "assisted" as const, colour: null }] : []), ...[PLANNED, ESTIMATED, MODELLED].map((name) => ({ name, kind: "motor" as const, colour: null }))],
+      [...POINTS_OF_SAIL.map(({ name }) => ({ name, kind: "sail" as const, colour: null })), ...(assistedOf ? [{ name: ASSISTED, kind: "assisted" as const, colour: null }] : []), ...(steadiedOf ? [{ name: STEADIED, kind: "steadied" as const, colour: null }] : []), ...[PLANNED, ESTIMATED, MODELLED].map((name) => ({ name, kind: "motor" as const, colour: null }))],
       // An hour with both is only here, so that the parts still make the whole.
-      (met) => (assistedOf?.(met) ? ASSISTED : sailOf(met)),
+      (met) => (assistedOf?.(met) ? ASSISTED : steadiedOf?.(met) ? STEADIED : sailOf(met)),
     ),
     // With gusts below the wind one of the two is wrong, and nobody knows which.
     wind: spread(null, magnitudes(WIND_BANDS), ({ windKn, unknown }) => (windKn === null || unknown.includes("Inconsistent gust") ? null : bandOf(WIND_BANDS, windKn).name)),
     gust: extreme("gustKn", "Gust above limit", Math.max),
     height: spread("Height", magnitudes(WAVE_BANDS), ({ waveM }) => (waveM === null ? null : bandOf(WAVE_BANDS, waveM).name)),
-    direction: spread("From", [...WAVE_SIDES].reverse().map(({ name, colour }) => ({ name, colour, kind: "direction" as const })), waveSideName),
+    // Flat water comes from nowhere. It has the colour of the lowest waves.
+    direction: spread("From", [...[...WAVE_SIDES].reverse(), ...(encounters.some(({ waveM }) => waveM === 0) || steadiedOf ? [{ name: FLAT, colour: waveColour(0) }] : [])].map(({ name, colour }) => ({ name, colour, kind: "direction" as const })), waveSideName),
     period: extreme("periodS", "Short wave period", Math.min),
   };
 }
