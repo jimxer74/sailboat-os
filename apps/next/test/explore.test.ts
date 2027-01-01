@@ -833,7 +833,7 @@ test("which way to sail is looked at without a destination, and a place that is 
   assert.deepEqual([app.text("explore-state"), fan().length, app.text("sail-when")], ["It is dark then", 0, "Mon 23:00"]);
   app.fire([...app.get("sail-length").children][1]!, "click");
   assert.deepEqual([app.text("sail-hours"), app.text("explore-state")], ["4 h", "Dark by then"]);
-  leave(46);
+  leave(47);
   assert.match(app.text("explore-state"), /Daylight not known · Weather not known after Wed 05:00/);
   leave(6);
   assert.deepEqual([app.count(), browser.kept.get(KEY)], [0, kept], "looking sets nothing and keeps nothing");

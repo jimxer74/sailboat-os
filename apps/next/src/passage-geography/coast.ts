@@ -71,7 +71,7 @@ async function verify(text: string | null) {
 const cross = (a: Place,b: Place,c: Place) =>
   (b[0]-a[0])*(c[1]-a[1]) - (b[1]-a[1])*(c[0]-a[0]);
 
-function distance2(p: Place,a: Place,b: Place) {
+export function distance2(p: Place,a: Place,b: Place) {
   const x = p[0]-a[0], y = p[1]-a[1], dx = b[0]-a[0], dy = b[1]-a[1];
   const length2 = dx*dx + dy*dy;
   const t = length2 ? Math.min(1,Math.max(0,(x*dx+y*dy)/length2)) : 0;

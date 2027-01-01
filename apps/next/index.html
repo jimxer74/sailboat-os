@@ -163,7 +163,8 @@
               <label for="sail-leave">Leave</label><output id="sail-when" for="sail-leave"></output><input type="range" id="sail-leave" step="1" />
               <div class="views" id="sail-length" role="group" aria-label="How long to sail"></div>
               <div id="sail-step"><button type="button" id="sail-less" aria-label="One hour less">−1h</button><b id="sail-hours"></b><button type="button" id="sail-more" aria-label="One hour more">+1h</button></div>
-              <ul id="sail-key" aria-label="Colours"><li data-level="good">As you like it</li><li data-level="less">Less so</li><li data-level="over">Past a limit</li><li data-level="unknown">Not known</li><li>Directions only, land not looked at</li></ul>
+              <input type="range" id="sail-direction" min="0" max="358" step="2" value="0" aria-label="Direction" aria-controls="explore-state" />
+              <ul id="sail-key" aria-label="Colours"><li data-level="good">As you like it</li><li data-level="less">Less so</li><li data-level="over">Past a limit</li><li data-level="unknown">Not known</li><li>Straight lines, depth not looked at</li></ul>
             </div>
             <div id="explore-form">
               <div id="timeline" hidden>
