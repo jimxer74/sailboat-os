@@ -96,7 +96,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
     map.setPaintProperty("casing", "line-color", grey("sea"));
     map.setPaintProperty("route", "line-color", grey("ink"));
     map.setPaintProperty("track-casing", "line-color", grey("sea"));
-    map.setPaintProperty("track", "line-color", ["match", ["get", "mode"], "sail", grey("under-sail"), "motor", grey("under-motor"), grey("soft")]);
+    map.setPaintProperty("track", "line-color", ["match", ["get", "mode"], "sail", grey("under-sail"), "assisted", grey("under-both"), "motor", grey("under-motor"), grey("soft")]);
   };
   const dark = matchMedia("(prefers-color-scheme: dark)");
   dark.addEventListener("change", paint);

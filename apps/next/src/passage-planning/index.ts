@@ -1,6 +1,6 @@
 import { bearingDeg, distanceM, turnDeg, type Place } from "../angle.js";
 import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
-import { progress, validPolar, type Model } from "./performance.js";
+import { progress, validPolar, withEngine, type Model } from "./performance.js";
 import { CONFIGURATIONS, TRANSITIONS, within, type SailInput, type SailsSet, type Strategy } from "../sail-configurations.js";
 import { discover, summarize, type SearchInput } from "./search.js";
 export type { SearchInput } from "./search.js";
@@ -29,7 +29,7 @@ export interface Planning {
   /** One received vintage. Each segmentId identifies a whole directed edge
    * in this exact corridor revision. Times are Unix ms on the minute grid. */
   forecast: Field | null;
-  /** Each path is worked out once for each of them, with the speeds of its own sails and no engine. */
+  /** Each path is worked out once for each of them, with the speeds of its own sails and only the engine that it names. */
   sails?: SailInput;
 }
 
@@ -76,14 +76,15 @@ function unavailable(f: Field | null, revision: string, now: number) {
   return null;
 }
 
-type Track = Exclude<ReturnType<typeof progress>, string>;
+/** Assisted is under sail and under engine at once. */
+type Track = Omit<Exclude<ReturnType<typeof progress>, string>,"propulsion"> & { propulsion: "sail" | "motor" | "assisted"; sailOnlyKn?: number };
 type Encounter = ReturnType<typeof assessDepartures>["samples"][number]["encounters"][number];
 
 // Adapt a single uniform encounter to WINDOW-01. For a stalled calculation
 // inspect just the first covered minute for known breaches, never add it to travel.
 function inspect(p: Planning, id: string, row: Conditions, at: number, minutes: number, track?: Track) {
   const segment = { id: row.segmentId, durationMinutes: minutes, headingDeg: track?.headingDeg ?? null,
-    assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion ?? "sail" };
+    assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion === "motor" ? "motor" as const : "sail" as const };
   const result = assessDepartures({
     candidate: { id, routeRevision: p.corridor.revision, assumptionsRevision: p.model.revision, segments: [segment] },
     forecast: { ...p.forecast!, candidateId: id, intervals: [row] },
@@ -122,7 +123,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
   if (departure < p.now) return stop("departure-past");
   if (issue || !forecast) return stop(issue ?? "forecast-missing");
 
-  let at = departure, distanceNm = 0, motorMinutes = 0;
+  let at = departure, distanceNm = 0, motorMinutes = 0, assistedMinutes = 0;
   for (const edge of edges) {
     const rows = forecast.intervals.filter(r => r.segmentId === edge.id);
     const courseDeg = bearingDeg(edge.from,edge.to);
@@ -142,7 +143,8 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
       const set = handling && (at >= done ? handling.to! : handling.from);
       const model = set ? { ...p.model, polar: CONFIGURATIONS[set].polar, propulsion: { kind: "sail-only" as const } } : p.model;
       const until = Math.min(...(change ? [handling!.at!,done].filter(t => t > at) : []), row.until, ...rows.filter(r => r.from > at).map(r => r.from));
-      const track = progress(courseDeg,row,model);
+      const alone = progress(courseDeg,row,model);
+      const track: Track | string = handling?.assist ? withEngine(courseDeg,alone,model,handling.assist) : alone;
       // Before the speeds: outside their own range the sails have none, whatever the table could give.
       const range = changing ? change!.envelope : set ? CONFIGURATIONS[set].envelope : null;
       const course = typeof track === "string" ? courseDeg : track.headingDeg;
@@ -183,6 +185,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
       steps.push({ ...encounter, ...track, courseDeg, distanceNm: miles, start, end,
         windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg, ...sails });
       if (track.propulsion === "motor") motorMinutes += minutes;
+      if (track.propulsion === "assisted") assistedMinutes += minutes;
       at = encounter.until;
       start = end;
       remaining -= miles;
@@ -191,7 +194,8 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
   const durationMinutes = (at - departure) / minute;
   return { ...base, failure: null, limits: [...limits], unknown: [...unknown],
     estimate: { distanceNm, arrival: at, durationH: durationMinutes / 60,
-      engineH: motorMinutes / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
+      // With the engine beside the sails an hour is in both.
+      engineH: (motorMinutes + assistedMinutes) / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
 }
 
 /** First without a change. Only when that leaves the range of the sails is it worked out again, with the change done by then. */

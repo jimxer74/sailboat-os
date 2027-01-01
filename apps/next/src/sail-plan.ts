@@ -15,17 +15,19 @@ const MINUTE = 60_000, HOUR = 60 * MINUTE;
 export type Leg = {
   from: number; until: number;
   headingDeg: number; courseDeg: number; stwKn: number; sogKn: number;
+  /** What the sails alone would give, where the engine runs beside them. */
+  sailOnlyKn?: number;
   windFromDeg: number | null; waveFromDeg: number | null;
 };
-/** The calculation tells only these two apart. */
-export type Mode = "sail" | "motor";
+/** Assisted is with the sails up and the engine running. Only a calculation with sails in it tells it. */
+export type Mode = "sail" | "assisted" | "motor";
 export type Side = "port" | "starboard";
 export type Phase = {
   from: number; until: number;
   mode: Mode | null;
-  /** Close, Beam or Downwind, only under sail. */
+  /** Close, Beam or Downwind, only with the sails up. */
   point: string | null;
-  /** The side the wind comes over, only under sail. */
+  /** The side the wind comes over, only with the sails up. */
   tack: Side | null;
   /** Only where the sails were part of the calculation. */
   sails: SailsSet | null;
@@ -34,9 +36,11 @@ export type Phase = {
 export type PassageEvent = { at: number; kind: "leave" | "engine" | "sails" | "manoeuvre" | "course" | "weather" | "gap" | "end"; title: string; details: string[] };
 
 export const sideOf = (deg: number): Side => (deg < 0 ? "port" : "starboard");
-export const modeOf = ({ sail }: Moment): Mode | null => (sail === null ? null : sail.startsWith("Motor") ? "motor" : "sail");
-const pointOf = (moment: Moment) => (modeOf(moment) === "sail" ? moment.sail!.split(",")[0]! : null);
-const tackOf = (moment: Moment) => (modeOf(moment) === "sail" && moment.windFromBowDeg !== null ? sideOf(moment.windFromBowDeg) : null);
+export const modeOf = ({ sail, assisted }: Moment): Mode | null => (sail === null ? null : sail.startsWith("Motor") ? "motor" : assisted ? "assisted" : "sail");
+const sailsUp = (moment: Moment) => modeOf(moment) === "sail" || modeOf(moment) === "assisted";
+const engineRuns = (moment: Moment) => modeOf(moment) === "motor" || modeOf(moment) === "assisted";
+const pointOf = (moment: Moment) => (sailsUp(moment) ? moment.sail!.split(",")[0]! : null);
+const tackOf = (moment: Moment) => (sailsUp(moment) && moment.windFromBowDeg !== null ? sideOf(moment.windFromBowDeg) : null);
 export const legAt = (legs: readonly Leg[], time: number): Leg | null => legs.find(({ from, until }) => time >= from && time < until) ?? (legs.at(-1)?.until === time ? legs.at(-1)! : null);
 
 const sameSails = (a: SailsSet | null | undefined, b: SailsSet | null | undefined) => a?.set === b?.set && a?.to === b?.to;
@@ -61,7 +65,7 @@ export const phaseAt = (phases: readonly Phase[], time: number): number => {
   const index = phases.findIndex(({ until }) => time < until);
   return index < 0 ? phases.length - 1 : index;
 };
-export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.to ? "Reefing" : mode === null ? "Not known" : mode === "motor" ? "Motor" : `${point}${tack ? `, ${tack} tack` : ""}`);
+export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.to ? "Reefing" : mode === null ? "Not known" : mode === "motor" ? "Motor" : `${point}${tack ? `, ${tack} tack` : ""}${mode === "assisted" ? ", with engine" : ""}`);
 
 /**
  * It is her own turn that counts: the wind as it was has to come over the other side on the new heading. When only the wind
@@ -71,7 +75,7 @@ export const nameOf = ({ mode, point, tack, sails }: Phase): string => (sails?.t
  */
 function manoeuvre(before: Moment, after: Moment, old: Leg | null, now: Leg | null): string | null {
   const [a, b] = [before.windFromBowDeg, after.windFromBowDeg];
-  if (modeOf(before) !== "sail" || modeOf(after) !== "sail" || a === null || b === null || sideOf(a) === sideOf(b)) return null;
+  if (!sailsUp(before) || !sailsUp(after) || a === null || b === null || sideOf(a) === sideOf(b)) return null;
   const turned = old && now && old.windFromDeg !== null ? turnDeg(now.headingDeg, old.windFromDeg) : null;
   if (turned === null || sideOf(turned) === sideOf(a)) return SHIFT;
   const both = (low: number, high: number) => [a, turned].every((deg) => Math.abs(deg) >= low && Math.abs(deg) <= high);
@@ -81,10 +85,11 @@ const SHIFT = "Wind from other side";
 const whole = (value: number, unit: string, digits = 1) => `${Number(value.toFixed(digits))} ${unit}`;
 const degrees = (deg: number) => `${String(Math.round(deg) % 360).padStart(3, "0")}°`;
 
+const started = (leg: Leg | null) => `Engine on beside the sails${leg?.sailOnlyKn === undefined ? "" : `, they alone would give ${whole(leg.sailOnlyKn, "kn")}`}`;
 /** What changes from one stretch to the next. Nothing is an event only because the calculation starts a new stretch there. */
 export function eventsOf(moments: readonly Moment[], legs: readonly Leg[], arrives: boolean): PassageEvent[] {
   if (!moments.length) return [];
-  const events: PassageEvent[] = [{ at: moments[0]!.from, kind: "leave", title: "Leave", details: [] }];
+  const events: PassageEvent[] = [{ at: moments[0]!.from, kind: "leave", title: "Leave", details: moments[0]!.assisted ? [started(legAt(legs, moments[0]!.from))] : [] }];
   moments.slice(1).forEach((after, index) => {
     const before = moments[index]!;
     if (after.from > before.until) {
@@ -95,7 +100,7 @@ export function eventsOf(moments: readonly Moment[], legs: readonly Leg[], arriv
     const [old, now] = [legAt(legs, before.from), legAt(legs, after.from)];
     const found: { kind: PassageEvent["kind"]; title: string; detail?: string }[] = [];
     const [was, is] = [modeOf(before), modeOf(after)];
-    if (was !== is) found.push(was === null || is === null ? { kind: "gap", title: is === null ? "Not known from here" : "Known again" } : { kind: "engine", title: is === "motor" ? "Engine on" : "Engine off" });
+    if (was !== is) found.push(was === null || is === null ? { kind: "gap", title: is === null ? "Not known from here" : "Known again" } : engineRuns(before) === engineRuns(after) ? { kind: "sails", title: is === "motor" ? "Sails down" : "Sails up" } : engineRuns(after) ? { kind: "engine", title: "Engine on", ...(is === "assisted" ? { detail: started(now) } : {}) } : { kind: "engine", title: "Engine off", ...(was === "assisted" && now ? { detail: `Engine off, ${whole(now.stwKn, "kn")} under sail alone` } : {}) });
     const turned = manoeuvre(before, after, old, now);
     if (after.sails?.to && !before.sails?.to) found.push({ kind: "sails", title: "Reef", detail: `Reef: ${arrangement(after.sails.set).toLowerCase()} to ${arrangement(after.sails.to).toLowerCase()}, no progress counted meanwhile` });
     if (before.sails?.to && !after.sails?.to) found.push({ kind: "sails", title: "Reefed", detail: `${arrangement(before.sails.to)} set` });

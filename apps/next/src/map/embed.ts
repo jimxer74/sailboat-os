@@ -4,7 +4,7 @@ export type Bounds = readonly [west: number, south: number, east: number, north:
 export type Mark = { id: string; element: HTMLElement; place: Place };
 /** The directions of one colour, or the outline of the one that was tapped. */
 export type FanPart = { level: string; chosen: boolean; ring: readonly Place[] };
-export type TrackPart = { mode: "sail" | "motor" | null; places: readonly Place[] };
+export type TrackPart = { mode: "sail" | "assisted" | "motor" | null; places: readonly Place[] };
 /** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
 export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };
 /** `tapped` is a tap on the map itself, and `moved` is told as soon as the map begins to move. */

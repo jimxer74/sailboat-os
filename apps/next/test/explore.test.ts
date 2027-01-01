@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { CHANGING, REEF, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, reefTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
+import { ASSISTED, CHANGING, REEF, SAILING, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, reefTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -780,6 +780,33 @@ test("in changing weather the rings of the options differ, add up, and name a li
   assert.equal(new Set(offered.map((each) => each.slice(2))).size, offered.length, "each departure once, with one letter");
   assert.ok(mixed && seen.size > 6, [...seen].join(" | "));
 
+});
+
+test("in light wind one departure with the engine beside the sails and one without are the same two passages in all three views", async () => {
+  const app = open("settled-anchorage", false, store(), [assistTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const names = app.options();
+  assert.ok(/^A Arrives first/.test(names[0]!) && /^B No engine/.test(names[1]!), names.join(" | "));
+  const lines = [...app.get("timeline-chosen").querySelectorAll(".option-sails")].map((line) => line.textContent);
+  assert.deepEqual(lines.slice(0, 2), ["Full main and genoa all the way, with the engine for 2 h", "Full main and genoa all the way"]);
+  assert.match(app.text("timeline-key"), /Sail \+ engine/);
+  assert.ok(app.get("timeline-periods").querySelector('[data-letter="A B C"]'), "two hours apart they would cover each other");
+  app.press("view-compare");
+  for (const index of [0, 1]) app.fire(app.get("compare-which").children[index]!, "click");
+  assert.deepEqual([...app.get("compare-which").children].slice(0, 2).map((each) => each.textContent!.replace(/^.*, /, "")), ["with engine", "full sail"]);
+  const [engine, up, lasts, fuel] = ["Engine running", "Sails up", "Passage", "Fuel left"].map((name) => app.row(name)!) as [string[], string[], string[], string[]];
+  assert.ok(/^2 h/.test(engine[0]!) && engine[1] === "None", engine.join(" | "));
+  assert.deepEqual(up, lasts, "the sails are up all the way in both");
+  assert.notEqual(lasts[0], lasts[1]);
+  assert.match(fuel[0]!, /^--.*burn not known/i);
+  assert.match(fuel[1]!, /\d L/);
+  app.press("view-simulate");
+  const phases = [...app.get("inspect-phases").children] as HTMLElement[];
+  assert.equal(phases[0]!.dataset.mode, "assisted");
+  assert.match(app.text("inspect-legend"), /Sail \+ engine.*Sail/);
+  assert.match(app.text("inspect-figures"), /Boat speed3.8 knassumed with engine, [\d.]+ kn under sail alone/);
+  assert.match(app.text("inspect-sails-note"), /^Made up for practice.*None of it was measured/);
 });
 
 test("one departure with a reef on the way and one reefed before are the same two passages in all three views", async () => {

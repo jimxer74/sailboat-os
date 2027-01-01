@@ -32,6 +32,15 @@ export const reefTrialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. The wind gets stronger on the way. Option A leaves under full sail and reefs in time for it, and B leaves at the same hour with the reef already in. Compare them, and see the reef in Simulate.",
 });
 
+export const ASSISTED = "assist-trial";
+/** The same route in too little wind, with and without the engine beside the sails. */
+export const assistTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: ASSISTED,
+  title: "Light wind, with or without engine",
+  description: "Open Plan. There is little wind at first. One option stays under sail alone, and another leaves at the same hour and runs the engine beside the sails while they are slow. Compare them, and see the engine start and stop in Simulate.",
+});
+
 export const SAILING = "sailing-trial";
 /** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
 export const sailingTrialOf = (scenario: Scenario): Scenario => ({
