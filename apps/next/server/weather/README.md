@@ -1,5 +1,7 @@
 # Offline planning weather inspection
 
+**#188 historical attempt.** The approved two-point request returned HTTP 400. The shared ledger retained the two-unit reservation and there is no receipt. The request now sends `elevation=nan,nan` because [Open-Meteo checks the elevation count against the coordinate count](https://github.com/open-meteo/open-meteo/blob/cb8253f6b00bbf22edcbca460421ab85a434cae3/Sources/App/Helper/ForecastapiQuery.swift#L366-L375). The corrected URL has only been tested offline. Keep the existing reservation and disabled policy. Any further attempt needs separate approval of the corrected request and cost.
+
 ## #184 · One historical ICON Global verification
 
 **Disabled in the installed app.** No production policy is configured. To exercise the full owner action with fake transport, run `node --import tsx --test apps/next/test/passage-weather-capture.test.ts` at the repository root. Tests use temporary directories and in-process requests. Atomic publication requires a filesystem that permits hard links.

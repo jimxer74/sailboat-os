@@ -26,6 +26,16 @@ function seal(body:unknown = fixture(),request = windRequest(initializedAt,point
     sha256:createHash("sha256").update(bytes).digest("hex") };
 }
 
+test("single run disables elevation downscaling separately for every location", async () => {
+  for (let count = 2; count <= 8; count++) {
+    const locations = Array.from({ length:count },(_,i) => ({ latitude:39.23,longitude:20+i/100 }));
+    const params = new URL(windRequest(initializedAt,locations)).searchParams;
+    assert.deepEqual(params.getAll("elevation"),[Array(count).fill("nan").join(",")]);
+  }
+  const oldRequest = windRequest(initializedAt,points).replace("nan,nan","nan");
+  assert.equal((await inspectWindRun(seal(fixture(),oldRequest),demand)).status,"rejected");
+});
+
 test("single run UTC identity, cadence and preceding gust bounds stay diagnostic", async () => {
   const receipt = seal();
   assert.ok(receipt.request.includes("models=dwd_icon_global&run=2026-12-15T00:00&"));
