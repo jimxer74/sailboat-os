@@ -101,6 +101,9 @@ test("an answer about something else is refused, and a missing value is no zero"
   assert.throws(() => checkHour({ ...view, routeEligible: true } as never, "a", 5), ArchiveError);
   assert.equal(checkHour({ status: "unavailable", reason: "x", routeEligible: false }, "a", 5), null);
   assert.deepEqual(spotsOf(view, "gusts").map(({ value, windKn, conflict }) => [value, windKn, conflict]), [[null, 9, false], [null, null, true]], "a missing gust is not the wind");
+  const calm = structuredClone(view) as any;
+  Object.assign(calm.layers[0].cells[0].sample, { speedKn: null, gustKn: 20 });
+  assert.deepEqual([spotsOf(calm, "wind")[0]!.value, spotsOf(calm, "gusts")[0]!.windKn], [null, null], "nor a missing wind the gust");
   assert.deepEqual(spotsOf(view, "waves"), []);
 });
 

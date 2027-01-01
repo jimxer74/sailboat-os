@@ -1299,7 +1299,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     askedAt = Date.now();
     void askSaved((signal) => archive!.hour(id, at, signal, current, region), (view, mine) => {
       if (at !== mine.at) {
-        if (view && !(current && Math.min(at, view.acquisition.expiresAt) <= Date.now())) saved = { ...mine, view };
+        // Nothing older stays when this one cannot be shown.
+        saved = { ...mine, view: view && !(current && Math.min(at, view.acquisition.expiresAt) <= Date.now()) ? view : null };
         return readHour();
       }
       if (current && view && Math.min(at, view.acquisition.expiresAt) <= Date.now()) {
@@ -1413,7 +1414,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ? `Wind ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(1))} kn`} ${from}`
       : `Waves ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(2))} m`} ${from}, period ${spot.periodS === null ? "not known" : `${Number(spot.periodS.toFixed(1))} s`}`;
     const requests = cellsOf(view!, layer)[index]!.requests;
-    return `${what} · ${position(spot.place[1], spot.place[0])}` + (region
+    // With its own hour, because it may still be shown while the next one is read.
+    return `${clock(view!.validAt, 0)} UTC · ${what} · ${position(spot.place[1], spot.place[0])}` + (region
       ? ` · ${requests.length} requested position${requests.length === 1 ? "" : "s"}${requests.some(r => r.offset) ? " offset from this point" : ""}` : "");
   }
   const inUtc = (at: number) => `${clock(at, 0).split(" ")[0]} ${day(at, 0)} ${clock(at, 0).split(" ")[1]} UTC`;
@@ -1454,8 +1456,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("archive-recheck").hidden = !saved.current || !!region || !trouble;
     get("archive-time").hidden = !entry;
     if (entry) {
-      get("archive-when").textContent = inUtc(at);
-      strip.draw(entry.hours, at, inUtc(at));
+      // The time above the strip is always that of the arrows, also while the needle is ahead of them.
+      const shown = view?.validAt ?? at;
+      get("archive-when").textContent = inUtc(shown);
+      get("archive-next").textContent = shown === at ? "" : `→ ${clock(at, 0).split(" ")[1]}`;
+      strip.draw(entry.hours, at, shown === at ? inUtc(at) : `${inUtc(at)} is being read, ${inUtc(shown)} is shown`);
     }
     if (trouble) stopPlaying();
     // While the next hour is read, the line keeps its place and for a moment what it says.

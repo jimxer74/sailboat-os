@@ -1033,12 +1033,16 @@ test("play goes through the hours, waits for a slow one, keeps what is shown unt
   app.press("archive-play");
   t.mock.timers.tick(500);
   assert.deepEqual([last().at, old()], [T + H, "true"], "the hour before is marked as such");
+  const shown = () => [app.text("archive-when"), app.text("archive-next")];
+  assert.deepEqual(shown(), ["Mon 28 Dec 2026 22:00 UTC", "→ 23:00"], "the time is that of the arrows, from the first moment");
+  assert.match(app.get("archive-strip").getAttribute("aria-valuetext")!, /23:00 UTC is being read, .*22:00 UTC is shown/);
   const count = asked.length;
   t.mock.timers.tick(1500);
   assert.equal(asked.length, count, "it waits");
   last().answer();
   await settle();
   assert.equal(old(), "false");
+  assert.deepEqual(shown(), ["Mon 28 Dec 2026 23:00 UTC", ""]);
   t.mock.timers.tick(500);
   assert.equal(last().at, T + 2 * H);
   last().answer();

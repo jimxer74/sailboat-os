@@ -19,6 +19,8 @@ function sample(layer: "wind" | "waves", row: Row, at: number) {
   return { layer,speedKn,fromDeg,vector,gustKn };
 }
 
+const withoutGust = (data:ReturnType<typeof sample>) => data?.layer === "wind" ? { ...data,gustKn:null } : data;
+
 type Cell = {
   returned: Point;
   requests: { index:number; requested:Point; offset:boolean }[];
@@ -40,9 +42,12 @@ function project(layer:"wind" | "waves", evidence:Evidence, at:number) {
           data.speedKn === null : data.heightM === null || data.periodS === null));
         cell = { returned,requests:[],sample:data,limitation:!data ? "hour-missing" : partial ? "partial" : null };
         cells.set(key,cell);
-      } else if (JSON.stringify(cell.sample) !== JSON.stringify(data)) {
+      } else if (JSON.stringify(withoutGust(cell.sample)) !== JSON.stringify(withoutGust(data))) {
         cell.sample = null;
         cell.limitation = "conflict";
+      } else if (cell.sample?.layer === "wind" && data?.layer === "wind" && cell.sample.gustKn !== data.gustKn) {
+        // Two gusts for one place are none, and the wind is not in doubt because of them.
+        cell.sample = { ...cell.sample,gustKn:null };
       }
       cell.requests.push({ index,requested,offset:requested.latitude !== returned.latitude ||
         requested.longitude !== returned.longitude });

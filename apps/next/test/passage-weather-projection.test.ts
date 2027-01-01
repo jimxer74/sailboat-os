@@ -51,6 +51,24 @@ test("historical cursor preserves returned cells, signed wind and unknown semant
   assert.equal(sample.speedKn,11);
 });
 
+test("two gusts for one place are no gust, and leave the wind as it is", async () => {
+  const same = (edit:(hourly:any) => void) => row(p => {
+    p.wind[1] = { ...structuredClone(p.wind[0]),location_id:p.wind[1].location_id };
+    edit(p.wind[1].hourly);
+  });
+  const cell = async (input:ReturnType<typeof row>) => {
+    const view = await inspectWeatherHour(input,mode,at);
+    assert.equal(view.status,"archived-forecast");
+    return view.layers[0]!.cells[0]!;
+  };
+  const gusts = await cell(same(h => { h.wind_gusts_10m = h.wind_gusts_10m.map((v:number) => v+5); }));
+  assert.ok(gusts.requests.length > 1,"both are at the one place");
+  assert.equal(gusts.limitation,null);
+  assert.ok(gusts.sample?.layer === "wind" && gusts.sample.speedKn === 10 && gusts.sample.gustKn === null);
+  const wind = await cell(same(h => { h.wind_speed_10m = h.wind_speed_10m.map((v:number) => v+1); }));
+  assert.deepEqual([wind.sample,wind.limitation],[null,"conflict"]);
+});
+
 test("rejects stale current, future receipts, synthetic, wrong digest, envelope, location and invalid hours", async () => {
   const input = row();
   const rejected = [
