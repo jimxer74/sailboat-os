@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { SAILING, SAILING_LIGHT, TRIAL, sailingTrialOf, trialOf } from "../src/trial.js";
+import { CHANGING, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -741,6 +741,33 @@ test("departures in a row are one window, what is over is empty, and what is not
   assert.equal(closestOf([at(1, "good")], limits), null);
 });
 
+test("in changing weather the rings of the options differ, add up, and name a limit that is broken", async () => {
+  const app = open("settled-anchorage", false, store(), [changingTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const rings = (name: string) => [...app.get("timeline-chosen").querySelectorAll(".donut")].filter((each) => each.getAttribute("title")!.startsWith(name));
+  const seen = new Set<string>();
+  const windows = app.blocks().length;
+  let mixed = false;
+  assert.ok(windows >= 2, "one before the strong wind and one after it");
+  for (let index = 0; index < windows; index++) {
+    app.open(index);
+    for (const ring of [...rings("Wind"), ...rings("Waves"), ...rings("Sailing")]) {
+      seen.add(ring.getAttribute("title")!);
+      assert.equal([...ring.getAttribute("title")!.matchAll(/ (\d+)%/g)].reduce((sum, [, part]) => sum + Number(part), 0), 100);
+      assert.equal(ring.querySelector(".donut-over"), null, "none in a window is over a limit");
+      const arcs = [...ring.querySelectorAll("circle")];
+      assert.equal(arcs.length, ring.getAttribute("title")!.split(", ").length);
+      assert.ok(arcs.every((arc) => (arc as unknown as SVGElement).style.getPropertyValue("stroke") && !/^\s*$/.test(arc.getAttribute("data-kind")!)));
+      mixed ||= arcs.length > 1;
+    }
+    const key = app.text("timeline-key");
+    for (const ring of rings("Wind")) for (const [, range] of ring.getAttribute("title")!.matchAll(/([\d–+]+ kn) /g)) assert.ok(key.includes(range!), "every colour is in the key");
+  }
+  assert.ok(mixed && seen.size > 6, [...seen].join(" | "));
+
+});
+
 test("the scenario to try it out has its route and one window, and the same departure all the way to Inspect", async () => {
   const browser = store();
   const app = open("settled-anchorage", false, browser, [trialOf(supplied("passage-reserves"))]);
@@ -758,7 +785,7 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.deepEqual(app.options(), ["A Arrives first Mon 05:00", "B Most sailing Mon 17:00", "C Earliest Tue 21:00"]);
   assert.match(app.told()[0]!, /Tue \d\d:00 is not worked out/, "an hour without an answer is not green");
   assert.equal(app.get("timeline-periods").querySelectorAll(".skipped").length, 1);
-  assert.match(app.told()[0]!, /BMost sailing Mon 17:00Waves1 m, \d\.\d% steepPassage3 h 16 minSailing100%$/, "waves, time and sailing at a glance");
+  assert.match(app.told()[0]!, /BMost sailing Mon 17:003 h 16 min15kn gustWind: 10–20 kn 100%1 m\d\.\d%Waves: 1–1\.5 m 100%100%Sailing: Sail 100%$/, "waves, time and sailing at a glance");
   assert.equal(app.get("timeline-periods").querySelectorAll(".dot").length, 3);
   assert.deepEqual(app.marks().sort(), ["A", "B", "C"]);
   assert.equal(app.get("timeline-chosen").querySelectorAll("input").length, 0, "nothing is compared from the map");

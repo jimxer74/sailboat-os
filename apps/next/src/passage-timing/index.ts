@@ -1,6 +1,6 @@
 import type { Evidence } from "../evidence.js";
 import type { ResourceRules } from "../resources.js";
-import { draftSession, practiceCoverage, waypointSession, type Draft, type StudyProjection } from "../passage-draft/index.js";
+import { draftSession, practiceCoverage, practiceRevision, waypointSession, type Draft, type StudyProjection } from "../passage-draft/index.js";
 import { candidates, type Position } from "../passage-geography/index.js";
 import { schedule, type Constraints, type Forecast } from "./schedule.js";
 export { flexible, schedule, sampleLimit, type Constraints, type Forecast } from "./schedule.js";
@@ -22,7 +22,7 @@ export type TimingInput = {
 function field({ evidence,draft,points }: TimingInput): Forecast | null | "unsupported-ordered" {
   if (draft.basis.kind === "synthetic-practice") {
     const { start,until } = practiceCoverage(draft.basis.start);
-    return { revision:"practice-1-"+start,issuedAt:start,receivedAt:start,expiresAt:until,
+    return { revision:practiceRevision(draft.basis.start,draft.basis.weather),issuedAt:start,receivedAt:start,expiresAt:until,
       intervals:[{ from:start,until }] };
   }
   const plan = evidence.geographicStudy;

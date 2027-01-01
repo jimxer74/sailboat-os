@@ -42,7 +42,7 @@ import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { figuresOf, type Alternative } from "./alternatives.js";
 import { closestOf, windowsOf, type DepartureWindow } from "./windows.js";
-import { distribute, pointOfSail, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
+import { distribute, pointOfSail, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Share, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
@@ -75,7 +75,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -110,7 +110,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   /** The made up weather for routes: in the scenario that is there to try it out, and in tests. */
-  const practising = () => practiceWeather || (current < supplied.length && [trial, sailingTrial?.id].includes(run.scenario.id));
+  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, sailingTrial?.id].includes(run.scenario.id));
   let run: Run = startRun(scenarios[0]!.scenario);
   let session = sessionOf(run.scenario);
   let goals = readGoals(loadGoals(), session);
@@ -1511,6 +1511,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let fan: Sector[] = [];
   let sea: { from: string; around: Sea[] } = { from: "", around: [] };
   const HOUR_MS = 3_600_000;
+  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : undefined);
   const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
   /** From the one point that is set, or else from the yacht. */
   function sailFrom(evidence: Evidence): Point | null {
@@ -1601,7 +1602,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     resetDraft();
     closeSaved();
     sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
-    if (run.scenario.id !== trial || !practising()) return;
+    if (![trial, changingTrial].includes(run.scenario.id) || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
     calculate();
   }
@@ -1691,7 +1692,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (stops.length < 2) return;
     const start = practiceStart(run.scenario.start);
     // The limits are not on the page yet, so they are those the draft starts with.
-    const { draft, problem } = readDraft(start, stops, textsOf(start));
+    const { draft, problem } = readDraft(start, stops, textsOf(start), practiceKind());
     applied = draft;
     if (problem) drawnProblem = problem.text;
   }
@@ -1818,6 +1819,53 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const letterOf = (index: number): string => (index < 26 ? "" : letterOf(Math.floor(index / 26) - 1)) + String.fromCharCode(65 + (index % 26));
   const midnightOf = ({ utcOffsetMinutes }: Evidence) => (time: number) => Math.floor((time + utcOffsetMinutes * 60_000) / DAY) * DAY - utcOffsetMinutes * 60_000;
   const sentence = (parts: readonly string[]) => parts.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(". ");
+  const sailShares = ({ sailMs, motorMs }: Alternative): Share[] => [{ name: "Sail", kind: "sail", colour: "var(--under-sail)", ms: sailMs }, { name: "Motor", kind: "motor", colour: "var(--under-motor)", ms: motorMs }];
+  /** How much of the passage is in each range, from the least at the top and round with the clock. It does not say when. */
+  function donut(name: string, shares: readonly Share[], most: string, more: string, over: boolean): HTMLElement {
+    const figure = make("span", "", "donut");
+    const total = shares.reduce((sum, { ms }) => sum + ms, 0);
+    const ring = doc.createElementNS(SVG, "svg");
+    ring.setAttribute("viewBox", "0 0 80 80");
+    ring.setAttribute("aria-hidden", "true");
+    const there = shares.filter(({ ms }) => ms > 0);
+    const gap = there.length > 1 ? 1.2 : 0;
+    let start = 0;
+    for (const { ms, colour, kind } of there) {
+      const part = (100 * ms) / total;
+      const arc = doc.createElementNS(SVG, "circle");
+      for (const [key, value] of [["cx", 40], ["cy", 40], ["r", 34], ["pathLength", 100], ["data-kind", kind], ...(gap ? [["stroke-dasharray", `${Math.max(part - gap, 0.8).toFixed(2)} 100`], ["stroke-dashoffset", (-start).toFixed(2)]] as const : [])] as const) arc.setAttribute(key, `${value}`);
+      if (colour) (arc as SVGElement).style.setProperty("stroke", colour);
+      ring.append(arc);
+      start += part;
+    }
+    const inside = make("span", "", "donut-most");
+    inside.append(make("strong", most), ...(more ? [make("small", more)] : []));
+    const parts = writeShares(shares, total, "percent");
+    const told = shares.flatMap(({ name: range, ms }, index) => (ms > 0 ? [`${range} ${parts[index]}`] : [])).join(", ");
+    figure.title = `${name}: ${told}`;
+    const label = make("small", name, "donut-name");
+    label.append(make("span", `: ${told}`, "hidden-text"));
+    figure.append(ring, inside, label, ...(over ? [make("small", "Over limit", "donut-over")] : []));
+    return figure;
+  }
+  /** The ranges that are in the rings on the page, and no others. */
+  function drawKey(rows: readonly Alternative[]): void {
+    const groups = ([["Wind", ({ wind }) => wind], ["Waves", ({ height }) => height], ["Sailing", sailShares]] as [string, (row: Alternative) => readonly Share[]][]).flatMap(([name, of]) => {
+      const first = rows[0] ? of(rows[0]) : [];
+      const there = first.filter((_, index) => rows.some((row) => of(row)[index]!.ms > 0));
+      if (!there.length) return [];
+      const item = make("li");
+      item.append(make("span", name), ...there.map(({ name: range, colour }) => {
+        const entry = make("span", range);
+        const swatch = make("i", "", "swatch");
+        if (colour) swatch.style.setProperty("background", colour);
+        entry.prepend(swatch);
+        return entry;
+      }));
+      return [item];
+    });
+    get("timeline-key").replaceChildren(...groups);
+  }
   /** One option: what matters at a glance. The rest is in Compare, or on the card when there is nothing to compare with. */
   function optionCard({ mark, row, letter, name, leave }: Offer, notes: readonly string[], when: (time: number) => string): HTMLElement {
     const choosable = stops.length === 2;
@@ -1828,7 +1876,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       card.addEventListener("click", () => focusOption(mark.id));
     }
     const head = make("div", "", "option-head");
-    head.append(make("b", letter, "letter"), make("p", `${name} ${leave}`, "option-name"));
+    head.append(make("b", letter, "letter"), make("p", `${name} ${leave}`, "option-name"), ...(row ? [make("strong", exactly(row.ms), "option-time")] : []));
     card.append(head);
     const { spareMs: spare, disliked } = wishes.get(mark.id) ?? { spareMs: null, disliked: false };
     const alone = stops.length > 2;
@@ -1837,12 +1885,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     ] : [])];
     if (said.length) card.append(make("p", sentence(said), "catch"));
     if (row) {
+      const limits = mark.candidate.limits;
       const figures = make("div", "", "figures");
-      for (const [name, value] of [["Waves", `${row.waves[1]} m, ${row.steepness === null ? "steepness not known" : `${(100 * row.steepness).toFixed(1)}% steep`}`], ["Passage", exactly(row.ms)], ["Sailing", sailingShare(row.motorMs, row.ms)]] as const) {
-        const figure = make("span");
-        figure.append(make("small", name), make("strong", value));
-        figures.append(figure);
-      }
+      figures.append(
+        donut("Wind", row.wind, row.gustKn === null ? "?" : `${row.gustKn}`, "kn gust", limits.includes("Gust above limit")),
+        donut("Waves", row.height, `${row.waves[1]} m`, row.steepness === null ? "steep ?" : `${(100 * row.steepness).toFixed(1)}%`, limits.includes("Wave height above limit")),
+        donut("Sailing", sailShares(row), sailingShare(row.motorMs, row.ms), "", false),
+      );
       card.append(figures);
     }
     return card;
@@ -1885,6 +1934,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!chosen && nearest) tell("none", "No window within your limits", [], [optionCard(offerOf(nearest.mark), [...nearest.over, ...nearest.mark.judged.notes], when)]);
     for (const { from, until, level, why, rows, skipped } of chosen?.parts ?? [])
       tell(level, `${level === "unknown" ? "Not known" : "Leave"} ${span(from, until, when)}`, [...why, ...skipped.map((hour) => `${when(hour.from)} is not worked out`)], rows.map((row) => optionCard(offerOf(row.mark), row.mark.judged.notes.filter((note) => !why.includes(note)), when)));
+    drawKey(offers.flatMap(({ row, open }) => (row && open ? [row] : [])));
     keepingFocus(get("timeline-chosen"), ".option", () => get("timeline-chosen").replaceChildren(...items));
   }
   /** The same answer as on the map, and elsewhere that of the Limits row. */
@@ -2211,7 +2261,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderSaved();
     writeCredit();
     get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
-    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved?.current ? ["Current Open-Meteo forecast from the local cache. Forecast points only, independent of the simulation. No automatic download.", ...ARCHIVE_NOTES.slice(1), ...NO_WEATHER] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
+    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when, practiceKind())] : saved?.current ? ["Current Open-Meteo forecast from the local cache. Forecast points only, independent of the simulation. No automatic download.", ...ARCHIVE_NOTES.slice(1), ...NO_WEATHER] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
     const heading = measuredHeading(evidence);

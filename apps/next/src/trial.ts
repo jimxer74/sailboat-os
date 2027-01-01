@@ -14,6 +14,15 @@ export const trialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. A route is drawn, and the weather for it is made up. The windows are under the map. Tap one for the departures in it that really differ.",
 });
 
+export const CHANGING = "changing-trial";
+/** The same route in weather that changes a good deal, so that the options differ. */
+export const changingTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: CHANGING,
+  title: "Choose in changing weather",
+  description: "Open Plan. A route is drawn, and its made up weather goes from calm to more than the limits and back. Compare the rings of the options, and tap another window for more of them.",
+});
+
 export const SAILING = "sailing-trial";
 /** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
 export const sailingTrialOf = (scenario: Scenario): Scenario => ({

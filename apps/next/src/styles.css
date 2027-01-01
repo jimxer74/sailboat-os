@@ -676,8 +676,19 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .option[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--raised); }
 .option-head { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
 .option-name { flex: 1; min-width: 0; margin: 0; }
-.figures { display: flex; justify-content: space-between; gap: 0.2rem 0.6rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
-.figures > span { display: grid; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
+.donut { display: grid; grid-template-rows: 5.25rem auto; justify-items: center; align-content: start; }
+.donut > svg, .donut-most { grid-area: 1 / 1; width: 5.25rem; height: 5.25rem; }
+.donut > svg { transform: rotate(-90deg); }
+.donut circle { fill: none; stroke: var(--line); stroke-width: 11; }
+.donut-most { display: grid; align-content: center; justify-items: center; line-height: 1.15; }
+.donut .donut-most small { font-size: 0.75rem; }
+.donut .donut-over { color: var(--alert); font-weight: 650; }
+.option-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#timeline-key { display: grid; gap: 0.15rem; margin: 0.7rem 0 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+#timeline-key:empty { display: none; }
+#timeline-key li { display: flex; flex-wrap: wrap; gap: 0 0.8rem; }
+#timeline-key li > :first-child { min-width: 3.2rem; color: var(--soft); }
 .figures small { font-size: 0.8125rem; color: var(--soft); }
 #explore-point input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }
