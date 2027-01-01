@@ -19,6 +19,8 @@ export type Alternative = {
   motorMs: number;
   /** With the engine beside the sails. In neither of the other two. */
   assistedMs: number;
+  /** Under engine with the reefed main up. */
+  steadiedMs: number;
   waves: readonly [least: number, most: number];
   /** Of the steepest waves on the way, in deep water without a current. Null when it cannot be told for all of them. */
   steepness: number | null;
@@ -43,7 +45,7 @@ const DISTINCT = 0.1;
 type Figure = (each: Alternative) => number;
 /** Less is better in each of them. */
 const arrives: Figure = ({ arrival }) => arrival;
-const motors: Figure = ({ motorMs, assistedMs, ms }) => (motorMs + assistedMs) / ms;
+const motors: Figure = ({ sailMs, ms }) => (ms - sailMs) / ms;
 const highest: Figure = ({ waves }) => waves[1];
 const lasts: Figure = ({ ms }) => ms;
 const NAMES: readonly (readonly [string, Figure])[] = [["Arrives first", arrives], ["Most sailing", motors], ["Lowest waves", highest], ["Shortest", lasts]];
@@ -59,8 +61,8 @@ function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] 
   const time = (kind: string) => spread.sail.shares.filter((share) => share.kind === kind).reduce((sum, { ms }) => sum + ms, 0);
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
-  const steep = trace.encounters.flatMap((stretch) => illustrate(stretch)?.steepness ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), assistedMs: time("assisted"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
+  const steep = trace.encounters.flatMap((stretch) => (stretch.waveM === 0 ? 0 : illustrate(stretch)?.steepness) ?? []);
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), assistedMs: time("assisted"), steadiedMs: time("steadied"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {
@@ -77,6 +79,11 @@ export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes
   // Not when all of them are the same in it, and not when two of them share it.
   const leads = (each: Alternative, of: Figure) => of(each) === of(least(of)) && from.some((other) => of(other) > of(each)) && list.every((other) => other === each || of(other) > of(each));
   for (const each of list) each.best = NAMES.filter(([, of]) => leads(each, of)).map(([name]) => name);
+  return { list: paired(list, from), within: inside.length > 0 };
+}
+
+/** Each with the same departure that handles the sails or the engine the other way, when there is one, in the order that they leave. */
+export function paired(list: Alternative[], from: readonly Alternative[]): Alternative[] {
   // Beside one that changes sails on the way stands the same departure without that, when there is one.
   for (const each of [...list]) {
     const without = each.sails?.changes.length ? from.find((other) => other.mark.departure === each.mark.departure && other.mark.candidate.pathId === each.mark.candidate.pathId && other.sails?.changes.length === 0) : undefined;
@@ -91,5 +98,14 @@ export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes
     if (!without.best.includes("Most sailing")) without.best = [...without.best, "No engine"];
     if (!list.includes(without)) list.push(without);
   }
-  return { list: list.sort((a, b) => a.mark.departure - b.mark.departure || a.arrival - b.arrival), within: inside.length > 0 };
+  // And beside one that motors with the sails down the same departure with the main up. They are alike in all that is known.
+  for (const each of [...list]) {
+    const other = each.sails?.first === "down" ? from.find((one) => one.mark.departure === each.mark.departure && one.mark.candidate.pathId === each.mark.candidate.pathId && one.steadiedMs) : undefined;
+    if (!other || list.includes(other)) continue;
+    const both = each.best.length ? each.best : ["Earliest"];
+    other.best = [...both, "Main up"];
+    each.best = [...both, "Sails down"];
+    list.push(other);
+  }
+  return list.sort((a, b) => a.mark.departure - b.mark.departure || a.arrival - b.arrival);
 }

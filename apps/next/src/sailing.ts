@@ -12,16 +12,17 @@ const OUT: Record<string, { main: number; jib: number }> = { Close: { main: 12, 
  * `windDeg` is where the wind comes from against the bow, positive to starboard. The mainsail goes to the other side.
  * Null when nothing is known about how she is sailing.
  */
-export function sailsFor(name: string | null, windDeg: number | null, reefed = false): Sails | null {
+export function sailsFor(name: string | null, windDeg: number | null, reefed: boolean | "main" = false): Sails | null {
   if (name === null) return null;
   const out = OUT[name.split(",")[0]!];
-  if (!out) return { main: null, jib: null };
   const lee = (windDeg ?? 1) >= 0 ? -1 : 1;
-  return { main: out.main * lee, jib: out.jib * lee, ...(reefed ? { reefed } : {}) };
+  // Under engine with the main alone it is hauled in.
+  if (!out) return reefed === "main" ? { main: 8 * lee, jib: null, reefed: true } : { main: null, jib: null };
+  return { main: out.main * lee, jib: out.jib * lee, ...(reefed ? { reefed: true } : {}) };
 }
 
 const SVG = "http://www.w3.org/2000/svg";
-export type Boat = { element: SVGElement; set: (name: string | null, wind: { deg: number; kn: number | null } | null, reefed?: boolean) => void };
+export type Boat = { element: SVGElement; set: (name: string | null, wind: { deg: number; kn: number | null } | null, reefed?: boolean | "main") => void };
 
 export function drawBoat(doc: Document, className: string): Boat {
   const add = (parent: Element, tag: string, attributes: Record<string, string>): SVGElement => {

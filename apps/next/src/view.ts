@@ -77,7 +77,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", reefTrial = "", assistTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", reefTrial = "", assistTrial = "", swellTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -112,7 +112,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   /** The made up weather for routes: in the scenario that is there to try it out, and in tests. */
-  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, reefTrial, assistTrial, sailingTrial?.id].includes(run.scenario.id));
+  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, reefTrial, assistTrial, swellTrial, sailingTrial?.id].includes(run.scenario.id));
   let run: Run = startRun(scenarios[0]!.scenario);
   let session = sessionOf(run.scenario);
   let goals = readGoals(loadGoals(), session);
@@ -797,8 +797,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         ["Sails", (option) => ({ text: !option ? "" : option.sails ? arrangement(option.sails.first) : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ to }) => `then ${arrangement(to).toLowerCase()}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell],
         // Where the question is the engine, there is no change of sails to tell.
         ...(options.some((option) => option?.sails?.engine.length) ? [
-          ["Sails up", (option) => ({ text: !option ? "" : option.sails ? exactly(option.sails.sailsUpMs) : "--" })] as [string, (option: Option | null) => Cell],
-          ["Engine running", (option) => ({ text: !option ? "" : !option.sails ? "--" : option.sails.engine.length ? exactly(engineMs(option.sails)) : "None", ...(option?.sails?.engine.length ? { note: `beside the sails, ${option.sails.engine.map(({ from, until }) => `${when(from).split(" ").at(-1)} to ${when(until).split(" ").at(-1)}`).join(", ")}` } : {}) })] as [string, (option: Option | null) => Cell],
+          ["Sails up", (option) => ({ text: !option ? "" : !option.sails ? "--" : option.sails.sailsUpMs ? exactly(option.sails.sailsUpMs) : "None" })] as [string, (option: Option | null) => Cell],
+          ["Engine running", (option) => ({ text: !option ? "" : !option.sails ? "--" : option.sails.engine.length ? exactly(engineMs(option.sails)) : "None", ...(option?.sails?.engine.length ? { note: option.sails.engine.map(({ from, until }) => `${when(from).split(" ").at(-1)} to ${when(until).split(" ").at(-1)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell],
         ] : [["Sail changes", (option) => ({ text: !option ? "" : option.sails ? `${option.sails.changes.length || "None"}` : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ at, until }) => `${when(at)}, ${exactly(until - at)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell]]),
       ] : []),
       ["Wind", (option) => ({ ...weather(option, ({ sample: { knownMax } }) => `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`), ...(option?.disliked ? { note: "not as you like it" } : {}) })],
@@ -998,7 +998,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return stopSailing();
     }
     get("inspect-sails-note").textContent = moments.some(({ sails }) => sails) ? sailsNote(practiceKind()) : "";
-    const authored = canSail() || practiceKind() === "building" || practiceKind() === "light";
+    const authored = canSail() || ["building", "light", "swell"].includes(practiceKind()!);
     const daylight = calculatedLight() ? lightOn(chart, departure, arrives ? last!.until : null) : authored ? sailingTrial?.daylight ?? null : null;
     simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
@@ -1123,7 +1123,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     list("routes-info", "li", [
       ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
       ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
-      "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
+      ...(samples.some(({ strategy }) => strategy) ? [] : ["Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left."]),
       ...(search?.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       ...(calculatedLight() ? [lightNote] : []),
@@ -1548,7 +1548,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let fan: Sector[] = [];
   let sea: { from: string; around: Sea[] } = { from: "", around: [] };
   const HOUR_MS = 3_600_000;
-  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : reefTrial && run.scenario.id === reefTrial && practising() ? "building" as const : assistTrial && run.scenario.id === assistTrial && practising() ? "light" as const : undefined);
+  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : reefTrial && run.scenario.id === reefTrial && practising() ? "building" as const : assistTrial && run.scenario.id === assistTrial && practising() ? "light" as const : swellTrial && run.scenario.id === swellTrial && practising() ? "swell" as const : undefined);
   const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
   /** From the one point that is set, or else from the yacht. */
   function sailFrom(evidence: Evidence): Point | null {
@@ -1639,7 +1639,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     resetDraft();
     closeSaved();
     sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
-    if (![trial, changingTrial, reefTrial, assistTrial].includes(run.scenario.id) || !practising()) return;
+    if (![trial, changingTrial, reefTrial, assistTrial, swellTrial].includes(run.scenario.id) || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
     calculate();
   }
@@ -1856,13 +1856,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const letterOf = (index: number): string => (index < 26 ? "" : letterOf(Math.floor(index / 26) - 1)) + String.fromCharCode(65 + (index % 26));
   const midnightOf = ({ utcOffsetMinutes }: Evidence) => (time: number) => Math.floor((time + utcOffsetMinutes * 60_000) / DAY) * DAY - utcOffsetMinutes * 60_000;
   const sentence = (parts: readonly string[]) => parts.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(". ");
-  const sailShares = ({ sailMs, motorMs, assistedMs }: Alternative): Share[] => [{ name: "Sail", kind: "sail", colour: "var(--under-sail)", ms: sailMs }, { name: "Sail + engine", kind: "assisted", colour: "var(--under-both)", ms: assistedMs }, { name: "Motor", kind: "motor", colour: "var(--under-motor)", ms: motorMs }];
+  const sailShares = ({ sailMs, motorMs, assistedMs, steadiedMs }: Alternative): Share[] => [{ name: "Sail", kind: "sail", colour: "var(--under-sail)", ms: sailMs }, { name: "Sail + engine", kind: "assisted", colour: "var(--under-both)", ms: assistedMs }, { name: "Motor + reefed main", kind: "steadied", colour: "var(--under-steadied)", ms: steadiedMs }, { name: "Motor", kind: "motor", colour: "var(--under-motor)", ms: motorMs }];
   /** Without the angles, which are in the information and in Compare. */
   const shortly = (range: string) => range.split(",")[0]!;
   /** Of the whole passage, and with a question mark when the waves of a part of it have no known direction. */
   function followingShare({ from }: Alternative): string {
     const total = from.reduce((sum, { ms }) => sum + ms, 0);
     const unknown = from.find(({ kind }) => kind === "unknown")!.ms;
+    if (from.some(({ name, ms }) => name === "No waves" && ms === total)) return "Flat";
     return unknown >= total ? "?" : `${writeShares(from, total, "percent")[0]}${unknown ? "?" : ""}`;
   }
   /** How much of the passage is in each range, from the least at the top and round with the clock. It does not say when. */
@@ -1934,7 +1935,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         donut("Wind", row.wind, row.gustKn === null ? "?" : `${row.gustKn}`, "kn gust", limits.includes("Gust above limit")),
         donut("Waves", row.height, `${row.waves[1]} m`, row.steepness === null ? "steep ?" : `${(100 * row.steepness).toFixed(1)}%`, limits.includes("Wave height above limit")),
         donut("Following", row.from, followingShare(row), "", false, "Waves from"),
-        donut("Sailing", sailShares(row), sailingShare(row.motorMs + row.assistedMs, row.ms), "", false),
+        donut("Sailing", sailShares(row), sailingShare(row.ms - row.sailMs, row.ms), "", false),
       );
       card.append(figures);
     }

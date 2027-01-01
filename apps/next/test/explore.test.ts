@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { ASSISTED, CHANGING, REEF, SAILING, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, reefTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
+import { ASSISTED, CHANGING, REEF, SAILING, SWELL, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -799,7 +799,7 @@ test("in light wind one departure with the engine beside the sails and one witho
   assert.ok(/^2 h/.test(engine[0]!) && engine[1] === "None", engine.join(" | "));
   assert.deepEqual(up, lasts, "the sails are up all the way in both");
   assert.notEqual(lasts[0], lasts[1]);
-  assert.match(fuel[0]!, /^--.*burn not known/i);
+  assert.match(fuel[0]!, /^23–24 L/, "3 L an hour for two hours out of 30, and 3.5 at most");
   assert.match(fuel[1]!, /\d L/);
   app.press("view-simulate");
   const phases = [...app.get("inspect-phases").children] as HTMLElement[];
@@ -807,6 +807,32 @@ test("in light wind one departure with the engine beside the sails and one witho
   assert.match(app.text("inspect-legend"), /Sail \+ engine.*Sail/);
   assert.match(app.text("inspect-figures"), /Boat speed3.8 knassumed with engine, [\d.]+ kn under sail alone/);
   assert.match(app.text("inspect-sails-note"), /^Made up for practice.*None of it was measured/);
+});
+
+test("without wind she motors with the sails down or the reefed main up over swell, and only with them down over flat water", async () => {
+  const app = open("settled-anchorage", false, store(), [swellTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const names = app.options();
+  assert.ok(/^A .*sails down/i.test(names[0]!) && /^B .*main up/i.test(names[1]!), names.join(" | "));
+  assert.ok([...app.get("timeline-chosen").querySelectorAll(".option")].some((card) => /^CLowest waves/.test(card.textContent!) && /Flat/.test(card.textContent!)), "flat water is no beam sea");
+  assert.deepEqual(names.slice(3).map((name) => name.replace(/ [A-Z][a-z]+ \d\d:\d\d$/, "")), ["D Earliest, sails down", "E Earliest, main up"], "wherever there are waves, both are there");
+  app.press("view-compare");
+  for (const index of [0, 1]) app.fire(app.get("compare-which").children[index]!, "click");
+  const [engine, up, lasts, arrive, fuel] = ["Engine running", "Sails up", "Passage", "Arrive", "Fuel left"].map((name) => app.row(name)!) as [string[], string[], string[], string[], string[]];
+  assert.ok(engine[0]!.startsWith(lasts[0]!) && engine[1]!.startsWith(lasts[1]!), engine.join(" | "));
+  assert.deepEqual(up, ["None", lasts[1]]);
+  assert.equal(arrive[0], arrive[1]);
+  assert.equal(fuel[0], fuel[1]);
+  app.press("view-simulate");
+  const phases = () => [...app.get("inspect-phases").children] as HTMLElement[];
+  assert.ok(phases().every((card) => card.dataset.mode === "motor"));
+  assert.match(app.text("inspect-figures"), /Sails setSails down/);
+  app.fire(app.get("inspect-which").children[1]!, "click");
+  assert.ok(phases().every((card) => card.dataset.mode === "steadied"));
+  assert.match(app.text("inspect-legend"), /^Motor \+ reefed main$/);
+  assert.match(app.text("inspect-figures"), /Boat speed6 knassumed.*Sails setMain with first reef/);
+  assert.match(app.text("inspect-sails-note"), /How much it steadies her.*is not known/);
 });
 
 test("one departure with a reef on the way and one reefed before are the same two passages in all three views", async () => {

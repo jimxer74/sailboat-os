@@ -6,7 +6,9 @@
 
 **First sail change, 1 January 2027 (#217):** one SIM scenario compares full sail with a reef on the way against leaving reefed, from v0.1's synthetic catalogue (configurations B and D and the one change between them). No progress is counted during the 9 minutes. It has no engine, no change back to full sail and no workload score. Not validated for any yacht.
 
-**First engine assistance, 1 January 2027 (#221):** one SIM scenario compares full sail alone with the engine beside the sails below 2.5 kn. Together they are assumed to give 3.8 kn. Engine time and time with the sails up overlap. Fuel use, revs and how the sails stand are not known. Stabilizing motorsailing is not modeled.
+**First engine assistance, 1 January 2027 (#221):** one SIM scenario compares full sail alone with the engine beside the sails below 2.5 kn. Together they are assumed to give 3.8 kn. Engine time and time with the sails up overlap. Revs and how the sails stand are not known. Fuel is the owner's rough 3 L an hour.
+
+**Stabilizing motorsailing, 1 January 2027 (#225):** one SIM scenario compares motoring at 6 kn with the sails down and with the main up at its first reef, over swell and over flat water. The main is up when there are waves at departure (owner's habit). The speed is assumed to be the same. No steadying effect, slatting or comfort is modeled.
 
 ## Calculated daylight in Choose when to leave (#223)
 
