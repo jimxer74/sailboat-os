@@ -10,6 +10,12 @@
 
 **Stabilizing motorsailing, 1 January 2027 (#225):** one SIM scenario compares motoring at 6 kn with the sails down and with the main up at its first reef, over swell and over flat water. The main is up when there are waves at departure (owner's habit). The speed is assumed to be the same. No steadying effect, slatting or comfort is modeled.
 
+## Modelled sail changes at night (#227)
+
+**Reef on the way or before** uses the scenario's existing daylight windows. Practice weather revision 6 brings the wind increase one hour earlier. Compare and Simulate use the same timed candidate. Each continuous configuration change counts once, even across weather boundaries. Count starts in darkness separately from minutes overlapping darkness. Sunrise starts daylight and sunset ends it. Simulate marks the start and shows the modelled location where supported. No progress is credited during reefing and actual motion is unknown.
+
+Only the continuous known trace is assessed. Missing configuration, gaps, no arrival or incomplete daylight prevent a whole-passage night total. Leaving reefed describes the initial configuration. No preparation action, recommendation, workload score or safe rest period is inferred.
+
 ## Calculated daylight in Choose when to leave (#223)
 
 Compare shows arrival light and approximate time before or after sunset at the destination. Before dawn it refers to the previous evening. Try B at 17:00 and move it one hour later. Simulate follows the same timed chart positions, interpolating on each step to split phase bands at sunrise and sunset. Missing arrival, gaps or unqualified geography leave daylight unknown. The other scenarios retain their authored windows or unknowns. No change to limits, ranking, crew workload or weather eligibility.
