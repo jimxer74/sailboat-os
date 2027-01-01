@@ -241,10 +241,8 @@
               <ul id="inspect-legend" aria-label="Colours of the route" hidden></ul>
               <h3>Sail plan</h3>
               <div id="inspect-phases" role="group" aria-label="Phases of the passage"></div>
-              <ul id="inspect-events" aria-label="What happens on the way"></ul>
-              <div class="inspect-time"><button type="button" id="inspect-earlier">‹</button><p id="inspect-at"></p><button type="button" id="inspect-later">›</button></div>
+              <div class="inspect-time"><p id="inspect-at"></p><div class="inspect-steps" role="group" aria-label="Move the time"><button type="button" id="inspect-earlier" class="icon-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><button type="button" id="inspect-play" class="icon-button" aria-label="Play the passage" title="Play"><svg aria-hidden="true"><use id="inspect-play-icon" href="#play-hours" /></svg></button><button type="button" id="inspect-later" class="icon-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button></div></div>
               <div class="time-strip" role="group" aria-label="Time on the passage">
-                <button type="button" id="inspect-play" class="icon-button" aria-label="Play the passage" title="Play"><svg aria-hidden="true"><use id="inspect-play-icon" href="#play-hours" /></svg></button>
                 <div id="inspect-strip" class="strip-scroll" role="slider" tabindex="0" aria-label="Time"><div id="inspect-track" class="strip-track"></div></div>
                 <span class="strip-needle" aria-hidden="true"></span>
               </div>

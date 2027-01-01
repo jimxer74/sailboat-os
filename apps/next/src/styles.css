@@ -395,13 +395,11 @@ ul { padding-left: 1.2rem; }
 .phase-light [data-light="light"] { background: var(--sun); }
 .phase-light [data-light="dark"] { background: light-dark(#33415e, #4d6190); }
 .blows { stroke: var(--ink); stroke-width: 0.6; }
-#inspect-events { display: flex; gap: 0.3rem; margin: 0.2rem 0 0; padding: 2px; overflow-x: auto; list-style: none; }
-#inspect-events button { padding: 0 0.6rem; font-size: 0.8125rem; white-space: nowrap; }
-#inspect-events span { color: var(--soft); font-variant-numeric: tabular-nums; }
-#inspect-events [aria-pressed="true"] { border-color: var(--ink); background: var(--wash); }
-#inspect-body .time-strip { grid-template-rows: 0 2.8rem; margin-bottom: 0; }
-#inspect-body .inspect-time { margin-top: 0.3rem; }
-.inspect-time button { flex: none; width: 44px; padding: 0; }
+#inspect-body .time-strip { grid-template: 0 2.8rem / 0 minmax(0, 1fr); border-top: 1px solid var(--line); }
+#inspect-body .inspect-time { min-height: 44px; margin: 0.3rem -0.6rem 0 0; }
+#inspect-at { text-align: left; }
+.inspect-steps { display: flex; flex: none; }
+.inspect-steps button { flex: none; width: 44px; padding: 0; border: 0; background: none; }
 .detail-row { display: flex; align-items: center; gap: 0.9rem; margin-top: 0.3rem; }
 #inspect-yacht { flex: 0 1 11rem; min-width: 7rem; max-width: 36%; }
 .ring { fill: none; stroke: var(--soft); stroke-width: 1; stroke-dasharray: 3 3; }

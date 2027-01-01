@@ -132,6 +132,7 @@ test("one time moves the phases, the detail, the strip and the yacht, and Compar
 
 test("play goes on in steps, stops for a hand and at the arrival, and does not begin again by itself", async (t) => {
   const app = await study();
+  const asked = t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("nothing may be asked for")));
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const playing = () => app.get("inspect-play").getAttribute("aria-label") === "Pause";
   app.press("inspect-play");
@@ -146,6 +147,7 @@ test("play goes on in steps, stops for a hand and at the arrival, and does not b
   assert.deepEqual([playing(), / arrive after /.test(end)], [false, true]);
   t.mock.timers.tick(5000);
   assert.equal(app.text("inspect-at"), end);
+  assert.equal(asked.mock.callCount(), 0);
 });
 
 test("without a route on the coastline there is no map, and the sail plan is there all the same", () => {

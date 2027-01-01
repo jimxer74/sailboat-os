@@ -193,14 +193,6 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
       card.addEventListener("click", () => choose(phase.from));
       return card;
     }));
-    get("inspect-events").replaceChildren(...events.map((event) => {
-      const item = make("li"), button = make("button");
-      button.setAttribute("type", "button");
-      button.append(make("span", when(event.at).slice(-5)), ` ${event.title}`);
-      button.addEventListener("click", () => choose(event.at));
-      item.append(button);
-      return item;
-    }));
     const there = [...new Set(phases.map(modeIn))];
     get("inspect-legend").replaceChildren(...(["motor", "sail", "unknown"] as const).filter((mode) => there.includes(mode)).map((mode) => { const item = make("li", MODES[mode]); item.dataset.mode = mode; return item; }));
   }
@@ -213,7 +205,6 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
     const leg = moment && legAt(legs, moment.from);
     const felt = moment && apparentWind(moment.windKn, leg);
     [...get("inspect-phases").children].forEach((card, each) => card.setAttribute("aria-pressed", String(each === index)));
-    [...get("inspect-events").querySelectorAll("button")].forEach((button, each) => button.setAttribute("aria-pressed", String(events[each]!.at === now)));
     for (const [each, { element }] of eventMarks.entries()) element.dataset.now = String(events[each]!.at === now);
     get("inspect-phase").textContent = `${when(now)} · ${nameOf(phase)}`;
     const light = lightOf(phase.from, phase.until, daylight);
@@ -306,7 +297,7 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
 
   return {
     show(next) {
-      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart !== null, next.daylight !== null, next.utcOffsetMinutes]);
+      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart?.field ?? null, next.daylight !== null, next.utcOffsetMinutes]);
       passage = next;
       if (key === wanted) return;
       key = wanted;
