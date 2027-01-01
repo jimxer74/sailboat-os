@@ -134,6 +134,8 @@ test("without the chart files there are no names, and another file is not read",
   await mkdir(join(folder, "ionian"));
   await writeFile(join(folder, "ionian", "base.pmtiles"), "another");
   assert.equal(await nameStore(folder)(20, 39), none);
+  const late = nameStore(folder);
+  assert.notEqual(late(20, 39), await late(20, 39).then(() => late(20, 39)), "a file that could not be read is tried again");
 });
 
 test("old cells make room, and those in use stay", async (t) => {

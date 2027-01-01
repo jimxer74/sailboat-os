@@ -82,7 +82,10 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     if (mapState !== "not asked") return;
     mapState = "asked";
     const still = () => { map = null; mapState = "still"; showMap(); noMap(); };
-    void openPlanMap(get("inspect-map"), area, showLand, showNames, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
+    void openPlanMap(get("inspect-map"), area, showLand, showNames, { tapped, moved: () => {}, viewed: ({ nearest, farthest, names }) => {
+      const credit = get("inspect-credit");
+      credit.dataset.names = String(names);
+      credit.textContent = credit.textContent!.replace(/(Protomaps · )?© OpenStreetMap/, `${names ? "Protomaps · " : ""}© OpenStreetMap`); get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
       if (!opened) return still();
       map = opened;
       mapState = "moving";

@@ -152,7 +152,7 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
       coast: near() && [...cells.values()].some((cell) => isDrawn(cell) && seen(cell.area)),
       middle: near() && isDrawn(middle) && within([centre.lng, centre.lat], middle.area) ? "coast" : near() && middle instanceof AbortController ? "reading" : map.getZoom() < ROUGH_ZOOM && !near() ? "outline" : typeof middle === "number" ? "unread" : "unknown",
       nearest: map.getZoom() >= map.getMaxZoom() - 0.01, farthest: map.getZoom() <= map.getMinZoom() + 0.01,
-      names: labels.size > 0,
+      names: labels.size > 0 || (map.getZoom() >= ROAD_ZOOM && onLand().some(({ roads }) => roads.length > 0)),
     });
   };
   /** The source is cut at whole degrees, with 0.0005° on both sides in both parts. Those cuts are no shore. */

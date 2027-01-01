@@ -77,9 +77,11 @@ export function nameStore(folder: string, charts = CHARTS) {
   const kept = new Map<string, Promise<string>>();
   async function read(x: number, y: number): Promise<string> {
     const names: PlaceName[] = [], roads: [number, number][][] = [], seen = new Set<string>();
+    let missing = false;
     for (const chart of charts.filter(({ area: [west, south, east, north] }) => west < x + 1 && east > x && south < y + 1 && north > y)) {
       const archive = await (opened.get(chart.name) ?? opened.set(chart.name, openChart(folder, chart)).get(chart.name)!);
-      if (!archive) continue;
+      // It may only have been busy, or come later.
+      if (!archive) { opened.delete(chart.name); missing = true; continue; }
       for (let tx = xOf(x); tx <= xOf(x + 1); tx++) for (let ty = yOf(y + 1); ty <= yOf(y); ty++) {
         // Charts overlap, and a tile is the same in both. Its middle decides for which degree it is.
         const [lon, lat] = [(lonOf(tx) + lonOf(tx + 1)) / 2, (latOf(ty) + latOf(ty + 1)) / 2];
@@ -92,6 +94,7 @@ export function nameStore(folder: string, charts = CHARTS) {
         roads.push(...found.roads);
       }
     }
+    if (missing) kept.delete(`${x}_${y}`);
     return JSON.stringify({ names, roads } satisfies Names);
   }
   return (x: number, y: number): Promise<string> => {
