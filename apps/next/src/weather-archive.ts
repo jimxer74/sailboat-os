@@ -36,7 +36,7 @@ export const localArchive: ArchiveReader = {
 export function checkHour(view: WeatherHour, id: string, at: number, current = false): ArchiveHour | null {
   if (view.routeEligible !== false) throw new ArchiveError("Saved forecasts cannot be read");
   if (view.status === "unavailable") return null;
-  if (current && (view.expired || !(view.acquisition.expiresAt > Date.now()) || at < Date.now())) return null;
+  if (current && (view.expired || !(view.acquisition.expiresAt > view.assessedAt) || at < view.assessedAt)) return null;
   if (view.status !== (current ? "current-forecast" : "archived-forecast") || view.mode !== (current ? "current" : "historical-inspection") || view.validAt !== at || view.acquisition.id !== id) throw new ArchiveError("Saved forecasts cannot be read");
   return view;
 }

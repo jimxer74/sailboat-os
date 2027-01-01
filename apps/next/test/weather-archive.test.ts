@@ -133,7 +133,7 @@ test("current mode checks the fixed batch, actual time, expiry and cache removal
   assert.equal((await get(url)).status, 404);
   rows = [row];
   now.mock.mockImplementation(() => demand.first + 1);
-  assert.equal(checkHour(data, ID, demand.first, true), null);
+  assert.equal(checkHour({ ...data, assessedAt: demand.first + 1 }, ID, demand.first, true), null);
   assert.equal((await get(url)).status, 404);
   now.mock.mockImplementation(() => view.acquisition.expiresAt);
   assert.deepEqual((await get(path + "list")).json.entries, []);

@@ -1210,14 +1210,22 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { id, at, current } = saved;
     void askSaved((signal) => archive!.hour(id, at, signal, current), (view, mine) => {
         if (current && view) {
-          const until = Math.min(at, view.acquisition.expiresAt);
+          const expires = view.acquisition.expiresAt;
+          const until = Math.min(at, expires);
+          const clearReading = () => {
+            if (!saved) return;
+            saved = Date.now() >= expires
+              ? { ...saved, entries: [], view: null, chosen: null, trouble: "Forecast expired. Open Archived forecast to inspect it." }
+              : { ...saved, view: null, chosen: null, trouble: "This hour has passed. Choose a future hour." };
+          };
+          if (!(until > Date.now())) return clearReading();
           const expire = () => {
             if (saved?.view !== view) return;
             if (Date.now() < until) {
               expiry = setTimeout(expire, Math.min(30_000, until - Date.now()));
               return;
             }
-            saved = { ...saved, view: null, chosen: null, trouble: "Forecast or hour expired. Choose a future hour or check the archive." };
+            clearReading();
             render();
           };
           expiry = setTimeout(expire, Math.max(0, Math.min(30_000, until - Date.now())));
