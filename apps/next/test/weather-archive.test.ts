@@ -129,6 +129,18 @@ test("current mode checks the fixed batch, actual time, expiry and cache removal
   assert.equal(spotsOf(view, "waves").length, 0);
   assert.throws(() => checkHour(data, ID, demand.first), ArchiveError);
   assert.equal((await get(url, {}, "POST")).status, 405);
+  const newer = { ...row, id: ID.replace(/1$/, "2"), retrieved: row.retrieved + 1 };
+  const updated = JSON.parse(row.raw);
+  updated.primary = JSON.stringify({ ...JSON.parse(updated.primary), retrieved: newer.retrieved });
+  newer.raw = JSON.stringify(updated);
+  newer.sha256 = createHash("sha256").update(newer.raw).digest("hex");
+  now.mock.mockImplementation(() => newer.retrieved);
+  rows = [row, newer];
+  assert.equal((await get(url)).status, 404, "superseded between list and hour");
+  assert.deepEqual((await get(path + "list")).json.entries.map((e: ArchiveEntry) => e.id), [newer.id]);
+  assert.equal((await get(url)).status, 404, "the older id cannot bypass the list");
+  assert.equal((await get(path + newer.id + "/" + demand.first)).json.status, "current-forecast");
+  assert.equal((await get(archivePath + ID + "/" + demand.first)).json.status, "archived-forecast");
   rows = [];
   assert.equal((await get(url)).status, 404);
   rows = [row];
