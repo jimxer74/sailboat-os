@@ -25,7 +25,7 @@ export type Routes = Omit<RouteProjection, "method" | "coordinates"> & {
 type Sample = RouteProjection["samples"][number];
 
 /** What the crew chose to compare. The words are kept, so that a route that is gone can still be named. */
-export type RouteChoice = { id: string; route: string; departure: number };
+export type RouteChoice = { id: string; route: string; departure: number; /** The option on the map that it was before it was moved to another hour. */ option?: { id: string; departure: number } };
 export type RouteOption = RouteChoice & {
   /** Only for a route that was followed to its end. */
   hour: Judged | null;
@@ -135,7 +135,7 @@ export function stepRoute(routes: Routes, choice: RouteChoice, by: -1 | 1, taken
   if (!now) return null;
   const others = routes.samples.filter(({ id, pathId, departure }) => pathId === now.pathId && id !== taken && (by < 0 ? departure < now.departure : departure > now.departure)).sort((a, b) => a.departure - b.departure);
   const next = by < 0 ? others.at(-1) : others[0];
-  return next ? choiceOf(routes, next) : null;
+  return next ? { ...choiceOf(routes, next), ...(choice.option ? { option: choice.option } : {}) } : null;
 }
 
 const CUT = { paths: "there are more than 12", extensions: "there are too many ways", depth: "some have more than 12 legs" } as const;

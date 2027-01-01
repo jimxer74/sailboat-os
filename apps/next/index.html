@@ -100,11 +100,11 @@
               <div class="component-picture resource">
                 <p id="passage-name"></p>
                 <div class="timeline">
-                  <div id="passage-scale" aria-hidden="true"></div>
-                  <div id="passage-periods" role="group" aria-label="When you could leave"></div>
-                  <span id="passage-way" aria-hidden="true"></span>
+                  <div id="passage-scale" class="timeline-scale" aria-hidden="true"></div>
+                  <div id="passage-periods" class="timeline-periods" role="group" aria-label="When you could leave"></div>
+                  <span id="passage-way" class="timeline-way" aria-hidden="true"></span>
                 </div>
-                <ul id="passage-chosen"></ul>
+                <ul id="passage-chosen" class="timeline-chosen"></ul>
                 <p id="passage-changes" class="aside" hidden></p>
                 <p id="passage-basis" class="read-at"></p>
               </div>
@@ -159,10 +159,13 @@
             </div>
             <div id="explore-form">
               <div id="timeline" hidden>
-                <div id="timeline-strip" role="slider" tabindex="0" aria-label="Departure" aria-valuemin="0"></div>
-                <p id="timeline-search" class="note"></p>
-                <p id="timeline-picked"></p>
-                <ul id="alternatives" aria-label="Departures that differ"></ul>
+                <div class="timeline">
+                  <div id="timeline-scale" class="timeline-scale" aria-hidden="true"></div>
+                  <div id="timeline-periods" class="timeline-periods" role="group" aria-label="When you could leave"></div>
+                  <span id="timeline-way-0" class="timeline-way" aria-hidden="true"></span>
+                  <span id="timeline-way-1" class="timeline-way" aria-hidden="true"></span>
+                </div>
+                <ul id="timeline-chosen" class="timeline-chosen"></ul>
               </div>
             </div>
           </section>
@@ -170,7 +173,7 @@
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
             <p id="routes-state" class="note" role="status" hidden></p>
             <table class="compare" id="compare-table">
-              <thead><tr><td></td><th scope="col"><span id="compare-when-0"></span><select id="compare-route-0" aria-label="First route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-0">−</button><button type="button" id="compare-later-0">+</button></span></th><th scope="col"><span id="compare-when-1"></span><select id="compare-route-1" aria-label="Second route" hidden></select><span class="nudge"><button type="button" id="compare-earlier-1">−</button><button type="button" id="compare-later-1">+</button></span></th></tr></thead>
+              <thead><tr><td></td><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-0">−1h</button><span class="moved"><b id="compare-letter-0" class="letter" hidden></b><span id="compare-when-0"></span></span><button type="button" id="compare-later-0">+1h</button></span><select id="compare-route-0" aria-label="First route" hidden></select></th><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-1">−1h</button><span class="moved"><b id="compare-letter-1" class="letter" hidden></b><span id="compare-when-1"></span></span><button type="button" id="compare-later-1">+1h</button></span><select id="compare-route-1" aria-label="Second route" hidden></select></th></tr></thead>
               <tbody id="compare-rows"></tbody>
               <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-inspect-0" class="choose">Inspect</button><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-inspect-1" class="choose">Inspect</button><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>

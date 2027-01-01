@@ -28,7 +28,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   const [west, south, east, north] = area;
   const box = [[west, south], [east, south], [east, north], [west, north], [west, south]];
   const shape = (coordinates: number[][][][]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiPolygon" as const, coordinates } });
-  const line = (places: readonly Place[] | null) => ({ type: "Feature" as const, properties: {}, geometry: { type: "LineString" as const, coordinates: (places ?? []).map(([x, y]) => [x, y]) } });
+  const lines = (ways: readonly (readonly Place[])[]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiLineString" as const, coordinates: ways.map((places) => places.map(([x, y]) => [x, y])) } });
   const map = createMap({
     container: host, bounds: [west, south, east, north], fitBoundsOptions: { padding: 24 }, minZoom: 1.5, maxZoom: 15, renderWorldCopies: true, doubleClickZoom: false, clickTolerance: HOLD_MOVE_PX,
     style: {
@@ -37,8 +37,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         world: { type: "geojson", data: shape(land as number[][][][]), maxzoom: 5 },
         known: { type: "geojson", data: shape([]) },
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
-        route: { type: "geojson", data: line(null) },
-        other: { type: "geojson", data: line(null) },
+        route: { type: "geojson", data: lines([]) },
+        other: { type: "geojson", data: lines([]) },
       },
       layers: [
         { id: "beyond", type: "background" },
@@ -135,11 +135,11 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         }
       }
     },
-    setRoute(route, other) {
+    setRoutes(routes, others) {
       void loaded.then(() => {
         if (gone) return;
-        map.getSource<GeoJSONSource>("route")!.setData(line(route));
-        map.getSource<GeoJSONSource>("other")!.setData(line(other));
+        map.getSource<GeoJSONSource>("route")!.setData(lines(routes));
+        map.getSource<GeoJSONSource>("other")!.setData(lines(others));
       });
     },
     placeAt(x, y) {

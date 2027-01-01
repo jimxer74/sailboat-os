@@ -78,6 +78,9 @@ export function spreadOf({ departure, arrival, encounters, sailOf }: Omit<Trace,
 
 export type Unit = "hours" | "percent";
 
+/** How much of a passage is under sail. Not all and not nothing unless it really is. */
+export const sailingShare = (motorMs: number, totalMs: number): string => `${motorMs <= 0 ? 100 : motorMs >= totalMs ? 0 : Math.min(99, Math.max(1, Math.round(100 - (100 * motorMs) / totalMs)))}%`;
+
 /** What each share is called, rounded so that together they still make the whole: to a tenth of an hour, or a percent. */
 export function writeShares(shares: readonly Share[], totalMs: number, unit: Unit): string[] {
   const [size, end] = unit === "percent" ? [totalMs / 100, "%"] : [360_000, " h"];

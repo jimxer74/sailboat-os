@@ -33,10 +33,12 @@ function drawLand(land: ChartRoute["land"], at: (place: Place) => [number, numbe
   }).join("");
 }
 
+/** The options that go the same way, side by side. */
+export type OptionsMark = { place: Place; options: readonly { letter: string; label: string; chosen: boolean; press: () => void }[] };
 export type AreaChart = {
   element: SVGElement;
   /** A place that is not known is not drawn. */
-  set: (ends: { name: string; place: Place | null; chosen: boolean }[], route?: readonly Place[] | null, other?: readonly Place[] | null) => void;
+  set: (ends: { name: string; place: Place | null; chosen: boolean }[], routes?: readonly (readonly Place[])[], others?: readonly (readonly Place[])[], options?: readonly OptionsMark[]) => void;
   /** The place at a part of the width and of the height, from the top left. */
   placeOf: (across: number, down: number) => Place;
 };
@@ -66,9 +68,9 @@ export function drawArea(doc: Document, land: ChartRoute["land"], known: readonl
   const marks = add(svg, "g", {});
   return {
     element: svg,
-    set: (ends, route = null, other = null) => {
+    set: (ends, routes = [], others = [], options = []) => {
       marks.replaceChildren();
-      for (const [places, name] of [[other, "route other-route"], [route, "route"]] as const) if (places) add(marks, "path", { class: name, d: `M${places.map((place) => at(place).map((value) => value.toFixed(1)).join(" ")).join("L")}` });
+      for (const [ways, name] of [[others, "route other-route"], [routes, "route"]] as const) for (const places of ways) add(marks, "path", { class: name, d: `M${places.map((place) => at(place).map((value) => value.toFixed(1)).join(" ")).join("L")}` });
       ends.forEach(({ name, place, chosen }, index) => {
         if (!place) return;
         const [left, top] = at(place);
@@ -77,6 +79,14 @@ export function drawArea(doc: Document, land: ChartRoute["land"], known: readonl
         // One name above and one below, so that they stay apart when the places are close.
         const side = left > WIDTH / 2 - 80 ? "end" : left < -WIDTH / 2 + 80 ? "start" : "middle";
         add(mark, "text", { class: "metric", "data-side": side, y: index ? 19 : -10 }).textContent = name;
+      });
+      for (const { place, options: list } of options) list.forEach(({ letter, label, chosen, press }, index) => {
+        const [left, top] = at(place);
+        const mark = add(marks, "g", { class: "option-mark", role: "button", tabindex: 0, "aria-pressed": String(chosen), "aria-label": label, transform: `translate(${(left + (index - (list.length - 1) / 2) * 20).toFixed(1)} ${top.toFixed(1)})` });
+        add(mark, "rect", { x: -8, y: -8, width: 16, height: 16, rx: 3 });
+        add(mark, "text", { class: "metric", "data-side": "middle", y: 4 }).textContent = letter;
+        mark.addEventListener("click", (event) => { event.stopPropagation(); press(); });
+        mark.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); press(); } });
       });
     },
     placeOf: (across, down) => [(across * WIDTH - WIDTH / 2) / scale + centreX, -(down * height - height / 2) / scale + centreY],

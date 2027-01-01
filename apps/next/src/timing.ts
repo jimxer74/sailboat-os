@@ -9,8 +9,9 @@ import { troubleOfOrdered, type Ordered, type Place } from "./explore.js";
 import { clock, day, exactly, readLocal } from "./format.js";
 import { waypointSession, type Draft } from "./passage-draft/index.js";
 import { timingSession, type Constraints, type TimingView } from "./passage-timing/index.js";
+import type { PassageReserves } from "./passage-reserves.js";
 import type { ResourceRules } from "./resources.js";
-import { breaches, choiceOf, lookAtRoute, writeProblem, type Routes } from "./routes.js";
+import { breaches, choiceOf, lookAtRoute, type Routes } from "./routes.js";
 import { openWays, readLand, studyRoutesOf, type StudyRoutes } from "./study.js";
 
 export const TIMES = { earliest: "Earliest departure", latest: "Latest departure", arrival: "Latest arrival" } as const;
@@ -144,8 +145,8 @@ type Candidate = TimingView["candidates"][number];
 /** Outside is outside what the crew asked for, their limits or their arrival. Wind that they only like less is not. It says nothing about safety. */
 export type DepartureMark = { id: string; departure: number; arrival: number | null; kind: "within" | "outside" | "unknown"; candidate: Candidate; judged: Verdict };
 /** As in Compare, with the tanks. The kind above is only about the weather and the arrival. */
-export type Verdict = { level: "good" | "catch" | "none" | "unknown"; notes: readonly string[] };
-const NOT_JUDGED: Verdict = { level: "unknown", notes: [] };
+export type Verdict = { level: "good" | "catch" | "none" | "unknown"; notes: readonly string[]; /** The same for departures that come to the same, without the figures. */ key: string; reserves: PassageReserves | null };
+const NOT_JUDGED: Verdict = { level: "unknown", notes: ["Water and fuel are not worked out"], key: "", reserves: null };
 /** Every way at every departure. */
 export function marksOf(view: TimingView, routes: StudyRoutes | null = null): DepartureMark[] {
   const criteria = criteriaOf(view);
@@ -153,34 +154,23 @@ export function marksOf(view: TimingView, routes: StudyRoutes | null = null): De
     const { id, departure, arrival, sample, unknown, deadlineState } = candidate;
     const sampled = routes?.samples.find((each) => each.id === id);
     const hour = routes && sampled ? lookAtRoute(routes, choiceOf(routes, sampled), String).hour : null;
-    const judged = hour ? { level: hour.level, notes: [...hour.catches.flatMap(({ detail }) => detail ?? []), ...hour.missing] } : NOT_JUDGED;
+    const judged = hour ? { level: hour.level, notes: [...hour.catches.map(({ short, detail }) => detail ?? short), ...hour.missing], key: [hour.level, ...hour.catches.map(({ short }) => short), ...hour.missing].join(), reserves: hour.reserves } : NOT_JUDGED;
     return { id, departure, arrival, candidate, judged, kind: (criteria && breaches(sample, criteria).length) || deadlineState === "missed" ? "outside" : arrival === null || unknown.length ? "unknown" : "within" };
   });
 }
 
-const ORDER = ["within", "unknown", "outside"] as const;
-/** One for each departure: the one that is chosen, or else the way that keeps to the limits and arrives first. */
-export function onePerDeparture(marks: readonly DepartureMark[], chosenId: string | null): DepartureMark[] {
-  const rank = (mark: DepartureMark) => (mark.id === chosenId ? -1 : ORDER.indexOf(mark.kind));
+/** What it comes to on the timeline: none when it is over a limit or late, and unknown before any colour. */
+export const stateOf = ({ kind, judged }: DepartureMark): Verdict["level"] => (kind === "outside" ? "none" : kind === "unknown" ? "unknown" : judged.level);
+const ORDER = ["good", "catch", "unknown", "none"] as const;
+/** One for each departure: the way that comes to the best answer, and of those the one that arrives first. */
+export function onePerDeparture(marks: readonly DepartureMark[]): DepartureMark[] {
+  const rank = (mark: DepartureMark) => ORDER.indexOf(stateOf(mark));
   const best = new Map<number, DepartureMark>();
   for (const mark of marks) {
     const other = best.get(mark.departure);
     if (!other || rank(mark) < rank(other) || (rank(mark) === rank(other) && (mark.arrival ?? Infinity) < (other.arrival ?? Infinity))) best.set(mark.departure, mark);
   }
   return [...best.values()].sort((a, b) => a.departure - b.departure);
-}
-
-/** One departure in a line: when, how long, how it stands to the latest arrival, and the limits it breaks. */
-export function writeMark({ departure, arrival, candidate }: DepartureMark, criteria: Routes["criteria"], when: (time: number) => string): string {
-  const { marginMinutes: spare, failure, sample, unknown, deadlineState } = candidate;
-  return [
-    arrival === null ? when(departure) : `${when(departure)} to ${when(arrival)}`,
-    arrival === null ? writeProblem(failure?.reason ?? "") : exactly(arrival - departure),
-    ...(spare === null ? (deadlineState === "unknown" ? ["arrival in time not known"] : []) : spare < 0 ? [`${exactly(-spare * 60_000)} late`] : [spare === 0 ? "just in time" : `${exactly(spare * 60_000)} to spare`]),
-    ...breaches(sample, criteria),
-    ...(candidate.limits.some((limit) => / outside preference$/.test(limit)) ? ["wind not as you like it"] : []),
-    ...(arrival !== null && unknown.length ? ["not all of the weather is known"] : []),
-  ].join(" · ");
 }
 
 /** How much was looked at. Between the departures and after them nothing is worked out. */
