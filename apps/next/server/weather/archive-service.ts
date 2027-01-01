@@ -5,11 +5,12 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { dirname, join, relative } from "node:path";
 import { weatherSnapshots } from "../../../../scripts/weather-snapshots.mjs";
 import { evictions, limits } from "../../../web/src/voyage-weather-cache.js";
-import { qualifyArchiveHour, type Snapshot } from "../../src/passage-weather/index.js";
+import { expectedSources, qualifyArchiveHour, type Snapshot } from "../../src/passage-weather/index.js";
 import { inspectWeatherHour } from "../../src/passage-weather/projection.js";
 import { archivePath, type ArchiveEntry } from "../../src/weather-archive.js";
 import { localRequest } from "../map/service.js";
 
+const batch = expectedSources([20.03, 20.06].map(longitude => ({ latitude: 39.23, longitude })));
 const hour = 3_600_000;
 type Row = Required<Snapshot>;
 
@@ -29,11 +30,14 @@ export async function readForecasts(root: string): Promise<Row[]> {
 }
 
 /** What can be looked at in one of them: the whole hours that have a value, and the box its points are in. */
-async function summarize(row: Row): Promise<ArchiveEntry | null> {
+async function summarize(row: Row, current: boolean): Promise<ArchiveEntry | null> {
   const result = await qualifyArchiveHour(row, Math.floor(row.retrieved / hour) * hour);
   if (!("basis" in result) || result.basis !== "archive") return null;
+  const now = Date.now();
+  if (current && (row.retrieved > now || result.expiresAt <= now ||
+    !result.evidence.some(e => e.layer === "wind" && e.source === batch.wind || e.layer === "waves" && e.source === batch.waves))) return null;
   const shown = result.evidence.filter(({ layer, source, problems }) => layer !== "currents" && source && !problems.includes("location-count")).flatMap(({ rows }) => rows);
-  const hours = [...new Set(shown.flatMap(({ valid, fields }) => valid.filter((_, i) => fields.some(({ name, values }) => name !== "wind_gusts_10m" && values[i] !== null))))].sort((a, b) => a - b);
+  const hours = [...new Set(shown.flatMap(({ valid, fields }) => valid.filter((at, i) => (!current || at >= now) && fields.some(({ name, values }) => name !== "wind_gusts_10m" && values[i] !== null))))].sort((a, b) => a - b);
   if (!hours.length) return null;
   const [lons, lats] = [shown.map(({ returned }) => returned.longitude), shown.map(({ returned }) => returned.latitude)];
   return { id: row.id, retrieved: row.retrieved, expiresAt: result.expiresAt, hours, bounds: [Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)] };
@@ -57,7 +61,8 @@ export function archiveService(load: () => Promise<Row[]>) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     if (!loopback(req.socket.remoteAddress) || !localRequest(req)) return reject(403);
-    const asked = /^(?:list|([a-f0-9-]{36})\/(\d{13}))$/.exec(path.slice(archivePath.length));
+    const current = path.startsWith(archivePath + "current/");
+    const asked = /^(?:list|([a-f0-9-]{36})\/(\d{13}))$/.exec(path.slice(archivePath.length + (current ? "current/".length : 0)));
     if (!asked || !path.startsWith(archivePath)) return reject(404);
     if (req.method !== "GET") {
       res.setHeader("Allow", "GET");
@@ -70,11 +75,17 @@ export function archiveService(load: () => Promise<Row[]>) {
       if (id === undefined) {
         const rows = await load();
         known = new Map(rows.map((row) => [row.id, row]));
-        const entries = (await Promise.all(rows.map(summarize))).filter((entry) => entry !== null);
-        return send({ version: 1, entries: entries.sort((a, b) => b.retrieved - a.retrieved) });
+        const entries = (await Promise.all(rows.map(row => summarize(row, current)))).filter((entry) => entry !== null);
+        entries.sort((a, b) => b.retrieved - a.retrieved);
+        return send({ version: 1, entries: current ? entries.slice(0, 1) : entries });
       }
       const row = known.get(id);
       if (!row) return reject(404);
+      if (current) {
+        const fresh = (await load()).find(item => item.id === id && item.sha256 === row.sha256);
+        if (!fresh || !(await summarize(fresh, true))?.hours.includes(Number(at))) return reject(404);
+        return send(await inspectWeatherHour(fresh, "current", Number(at)));
+      }
       send(await inspectWeatherHour(row, "historical-inspection", Number(at)));
     } catch { reject(503); } finally { pending -= 1; }
   };
