@@ -43,7 +43,9 @@ import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, typ
 import { follow, lookAlong, momentAt, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
-import { figuresOf, type Alternative } from "./alternatives.js";
+import { forecastPanel, assumptions, source } from "./passage-weather/panel.js";
+import { prepareRoute } from "./passage-weather/presentation.js";
+import { forecastChoices, forecastFigures, figuresOf, type Alternative } from "./alternatives.js";
 import { closestOf, windowsOf, type DepartureWindow } from "./windows.js";
 import { distribute, pointOfSail, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Share, type Spread, type Unit } from "./distribution.js";
 import { arrangement, engineMs, sailWord, storyOf, writeSails, type SailStory } from "./sail-configurations.js";
@@ -157,6 +159,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let letters = new Map<string, string>();
   let drawnLines: { way: string; ids: string[]; places: Point[] } = { way: "", ids: [], places: [] };
   let wishes = new Map<string, { spareMs: number | null; disliked: boolean }>();
+  function clearForecastSelection() {
+    routePairs.explore = [null,null];
+    mapOffers = [];
+    moved.clear();
+    simulated = simulatedChoice = focused = null;
+    windowAt = null;
+    stopSailing();
+    simulation.clear();
+  }
+  const forecast = archive?.passage && forecastPanel<Timed>(get("route-forecast"),archive,() => {
+    clearForecastSelection();
+    render();
+  },render);
   const timed = rememberTiming(() => {
     // A departure stays chosen only while the same one is still worked out.
     const found = applied && timed.read(timedInput(evidenceOf(run)));
@@ -747,9 +762,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
 
   /** Both beside each other. `route` is there for a calculated one, which is known to the minute. */
   const lightNote = "Calculated sunrise and sunset along the route assume a clear sea horizon. Terrain, clouds and visibility are unknown. Daylight does not mean safe arrival.";
-  const calculatedLight = () => current < supplied.length && ((!!trial && run.scenario.id === trial) || (!!wholeTrial && run.scenario.id === wholeTrial));
+  const calculatedLight = () => !!routes?.actual || current < supplied.length && ((!!trial && run.scenario.id === trial) || (!!wholeTrial && run.scenario.id === wholeTrial));
   /** Where the calculation can change the sails under way. */
-  const reefs = () => practiceKind() === "building" || practiceKind() === "whole";
+  const reefs = () => !!routes?.actual || practiceKind() === "building" || practiceKind() === "whole";
   const lightOn = (chart: ChartRoute | null, departure: number, arrival: number | null) =>
     chart && passageLight(chart.steps.map(({ from, until, start, end }) => ({
       from, until, start: chart.frame.geographic(start), end: chart.frame.geographic(end),
@@ -769,7 +784,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return typeof value === "string" ? { text: value } : value ?? { text: option ? "--" : "" };
     };
     /** Weather only when all of it is known. A limit that is known to be broken is said in the first row all the same. */
-    const weather = (option: Option | null, of: (hour: Judged) => string | null) => known(option, (hour) => (hour.sample.unknown.length ? null : of(hour)));
+    const weather = (option: Option | null, of: (hour: Judged) => string | null) => known(option, (hour) => (hour.sample.unknown.length && !routes?.actual ? null : of(hour)));
     const left = (name: "water" | "fuel") => (option: Option | null): Cell => {
       // What is short now is said whatever is known about the arrival.
       if (!option?.hour?.reserves) return option?.low?.[name] ? { text: "--", note: "at or below reserve now", concern: true } : { text: option ? "--" : "" };
@@ -799,7 +814,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const relative = difference < 60_000 ? "Near sunset" : `About ${exactly(difference)} ${arrival < sunset ? "before" : "after"} sunset`;
       return { text, note: `${relative} · ${when(Math.round(sunset / 60_000) * 60_000)}` };
     };
-    const reefing = reefs() && routes?.practice;
+    const reefing = reefs() && routes?.interactive;
     const activityRows: [string, (option: Option | null) => Cell][] = [
       ["Sail changes", (option) => {
         if (!option) return { text: "" };
@@ -822,11 +837,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     ];
     const rows: [string, (option: Option | null) => Cell][] = [
       // Elsewhere the route is chosen right above.
-      ...(routes?.practice ? [["Route", (option) => ({ text: option?.route ?? "" })] as [string, (option: Option | null) => Cell]] : []),
+      ...(routes?.interactive ? [["Route", (option) => ({ text: option?.route ?? "" })] as [string, (option: Option | null) => Cell]] : []),
       ["Limits", limits],
       ["Wait", (option) => ({ text: !option ? "" : option.departure < evidence.now ? "--" : lasting(option.departure - evidence.now) })],
       ["Arrive", (option) => known(option, ({ arrival }) => when(arrival))],
-      ...(calculatedLight() && routes?.practice ? [["Arrival light", arrivalLight] as [string, typeof arrivalLight]] : []),
+      ...(calculatedLight() && routes?.interactive ? [["Arrival light", arrivalLight] as [string, typeof arrivalLight]] : []),
       ...(options.some((option) => option?.spareMs != null) ? [["To spare", (option) => (option?.spareMs == null ? { text: option ? "--" : "" } : option.spareMs < 0 ? { text: `${exactly(-option.spareMs)} late` } : { text: option.spareMs ? exactly(option.spareMs) : "Just in time" })] as [string, (option: Option | null) => Cell]] : []),
       ["Passage", (option) => known(option, ({ departure, arrival }) => lasting(arrival - departure))],
       ...(calculated ? [["Distance", (option) => ({ text: !option ? "" : option.distanceNm == null ? "--" : `${Number(option.distanceNm.toFixed(1))} NM` })] as [string, (option: Option | null) => Cell]] : []),
@@ -1040,7 +1055,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       get("inspect-chart").hidden = true;
       return stopSailing();
     }
-    get("inspect-sails-note").textContent = moments.some(({ sails }) => sails) ? sailsNote(practiceKind()) : "";
+    get("inspect-sails-note").textContent = routes?.actual ? assumptions : moments.some(({ sails }) => sails) ? sailsNote(practiceKind()) : "";
     const authored = canSail() || ["building", "light", "swell", "chop"].includes(practiceKind()!);
     const daylight = calculatedLight() ? lightOn(chart, departure, arrives ? last!.until : null) : authored ? sailingTrial?.daylight ?? null : null;
     simulation.show({ activities, sea: looked, id, title, moments, legs: steps, arrives, chart, daylight, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
@@ -1100,7 +1115,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     });
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
     get("inspect-lanes").setAttribute("aria-valuemax", String((arrival - departure) / 60_000));
-    get("inspect-basis").textContent = basis + (calculatedLight() ? " · " + lightNote : authored ? " · Daylight supplied by the scenario" : "");
+    get("inspect-basis").textContent = basis + (calculatedLight() ? " · " + (daylight ? lightNote : "Daylight unknown here.") : authored ? " · Daylight supplied by the scenario" : "");
     const waveFigures = make("strong");
     get("inspect-waves").hidden = !waveExample;
     get("inspect-waves").replaceChildren(waveFigures, ` ${premise} ${caveat}`);
@@ -1113,7 +1128,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const minutes = Math.round(inspectedMs / 60_000);
       const passed = exactly(inspectedMs);
       const said = now === departure ? "leave" : now === arrival && arrives ? `arrive after ${passed}` : `after ${passed}`;
-      get("inspect-at").replaceChildren(make("strong", when(now)), ` ${said}`);
+      const valid = Math.floor((now === arrival ? now-1 : now)/HOUR_MS)*HOUR_MS;
+      get("inspect-at").replaceChildren(make("strong", when(now)), ` ${said}`, routes?.actual ? " · markers " + inUtc(valid) : "");
       drawn.forEach(({ value, cursor }, index) => {
         value.textContent = lanes[index]!.at(moment);
         cursor.style.setProperty("left", part(now));
@@ -1146,7 +1162,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     // Share each candidate's assessment across Compare and Simulate in this snapshot only.
     const reports = new Map<string, SailActivities>();
     const activitiesFor = (id: string) => {
-      if (working || !found.practice || !reefs()) return undefined;
+      if (working || !found.interactive || !reefs()) return undefined;
       const sample = samples.find((each) => each.id === id);
       if (sample && !reports.has(id)) reports.set(id, sailActivities(sample, calculatedLight() ? lightOn(chartOf(found, id, null), sample.departure, sample.estimate?.arrival ?? null) : sailingTrial?.daylight ?? null));
       return reports.get(id);
@@ -1156,33 +1172,33 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // The earlier figures are not for this time, so only the names stay until the new ones come.
       return option && working ? { ...option, hour: null, problem: "Working it out", over: [], distanceNm: null, trace: null } : option;
     });
-    const waveExample = !!found.practice || !found.notes;
-    const basis = working ? "" : found.practice ? (vintage ? `Practice weather until ${when(vintage.expiresAt)}` : "") : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
+    const waveExample = !found.actual && (!!found.interactive || !found.notes);
+    const basis = working ? "" : found.actual ? [found.actual.basis, zone(evidence.utcOffsetMinutes), source, assumptions].join(" · ") : found.interactive ? (vintage ? `Practice weather until ${when(vintage.expiresAt)}` : "") : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
     get("compare").hidden = planView !== "compare";
     get("inspect").hidden = planView !== "simulate";
     get("compare-title").textContent = "Compare routes";
-    get("compare-which").hidden = !found.practice;
-    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: labelFor(found, each, when), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
+    get("compare-which").hidden = !found.interactive;
+    if (found.interactive && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: labelFor(found, each, when), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
     // A compared route says itself what is wrong with the forecast.
-    const state = found.practice && !working && options.every((option) => !option) ? ["Choose one or two to compare"] : working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
+    const state = found.interactive && !working && options.every((option) => !option) ? ["Choose one or two to compare"] : working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
     get("routes-state").hidden = !state.length;
     // Explore says it above.
     get("sea-filter").hidden = !waveExample || options.every((option) => !option);
-    get("routes-basis").textContent = found.practice ? "" : basis;
-    get("routes-basis").hidden = !!found.practice || !basis;
-    get("compare-table").hidden = (!samples.length || !!found.practice) && options.every((option) => !option);
+    get("routes-basis").textContent = basis;
+    get("routes-basis").hidden = !!found.interactive && !found.actual || !basis;
+    get("compare-table").hidden = (!samples.length || !!found.interactive) && options.every((option) => !option);
     list("routes-info", "li", [
       ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
-      ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
+      ...(found.interactive ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
       ...(samples.some(({ strategy }) => strategy) ? [] : ["Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left."]),
       ...(search?.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       ...(waveExample ? ["The sea to look for is what you choose: height, period and direction at the same time. It is a filter, not a limit of yours, and says nothing about comfort or safety. Other sea is not always easier, and time between two stretches is not always rest. Time that is not known is never counted as other sea."] : []),
       ...(calculatedLight() ? [lightNote] : []),
-      ...(reefs() ? [`Only modelled sail changes underway are counted. ${calculatedLight() ? "Daylight is calculated along the route" : "The scenario supplies daylight"}. A change crossing dusk counts once, with only its dark minutes counted at night. Preparation, other crew work and rest are not assessed.`] : []),
+      ...(reefs() ? [`Only modelled sail changes underway are counted. ${calculatedLight() ? "Daylight is calculated only in supported waters" : "The scenario supplies daylight"}. A change crossing dusk counts once, with only its dark minutes counted at night. Preparation, other crew work and rest are not assessed.`] : []),
       `Not looked at: ${unassessed.map((text) => calculatedLight() && text === "Daylight and traffic" ? "traffic" : text.toLowerCase()).join(", ")}.`,
-      ...(samples.some(({ strategy }) => strategy) ? [sailsNote(practiceKind())] : []),
+      ...(!found.actual && samples.some(({ strategy }) => strategy) ? [sailsNote(practiceKind())] : []),
       "A route cannot be prepared for yet.",
     ]);
     /** The list of all routes, for those that a scenario brings. */
@@ -1217,7 +1233,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     options.forEach((option, side) => {
       const [mine, other] = [routePair[side]!, routePair[1 - side]?.id ?? null];
       // On the map an option is chosen by its letter.
-      if (!found.practice) fillRoutes(side as 0 | 1, option, mine, other);
+      if (!found.interactive) fillRoutes(side as 0 | 1, option, mine, other);
       const letter = get(`compare-letter-${side}`);
       const told = mine ? letterFor(found, mine) : "";
       letter.hidden = !told;
@@ -1232,7 +1248,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       }
       if (!option) return;
     });
-    if (options.some((option) => option)) renderTable(evidence, found.practice ? options.map((option) => option && { ...option, ...wishes.get(option.id), activities: activitiesFor(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
+    if (options.some((option) => option)) renderTable(evidence, found.interactive ? options.map((option) => option && { ...option, ...wishes.get(option.id), activities: activitiesFor(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
     else {
       get("compare-rows").replaceChildren();
       get("compare-unit").hidden = true;
@@ -1241,7 +1257,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const listed = passagesOf(found);
     const chosen = pickPassage(listed.map(keyOf));
     const choice = listed.find((each) => keyOf(each) === chosen) ?? null;
-    if (!choice) return nothingToSimulate(found.practice ? "No option could be worked out on the map" : "Choose a route in Compare first");
+    if (!choice) return nothingToSimulate(found.interactive ? "No option could be worked out on the map" : "Choose a route in Compare first");
     simulatedChoice = choice;
     const option = lookAtRoute(found, choice, when);
     if (working) {
@@ -1266,7 +1282,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       },
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
       chart: chartOf(found, option.id, compared?.id ?? null),
-      basis: found.practice ? basis : `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
+      basis: found.interactive ? basis : `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
     }, when);
   }
 
@@ -1878,6 +1894,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
       ...marked.map(({ id, place, options }) => ({ id: `way-${id}`, element: optionsMark(id, options), place })),
       ...savedMarks(),
+      ...(forecast?.marks() ?? []),
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
     const sailed = renderSail(evidence);
@@ -1885,7 +1902,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       keepingFocus(get("explore-map"), ".option-mark", () => areaChart!.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: inPractice(place) ? ionian.project(place) : null, chosen: selected === index })), lines.map((way) => way.places.map(ionian.project)), behind.map((way) => way.places.map(ionian.project)), marked.map(({ place, options }) => ({ place: ionian.project(place), options })), fanPartsNow(evidence)));
     const criteria = view && criteriaOf(view);
     // Under the window it is said how long it takes.
-    const told = !!criteria && all.some((mark) => figuresOf(mark, criteria));
+    const told = !!view?.actualCriteria || !!criteria && all.some((mark) => figuresOf(mark, criteria));
     const spans = told ? [] : all.filter(({ candidate }) => candidate.pathId === shown?.id).flatMap(({ departure, arrival }) => (arrival === null ? [] : [arrival - departure]));
     const [least, most] = [Math.min(...spans), Math.max(...spans)].map(exactly);
     const status = view && writeStatus(view);
@@ -1900,7 +1917,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : [[...new Set([Math.min(...lines.map(({ nm }) => nm)), Math.max(...lines.map(({ nm }) => nm))].map((nm) => Number(nm.toFixed(1))))].join(" to ") + " NM", ...time, ...(lines.length > 1 || lines[0] !== ways[0] || first || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`]), ...(readTimes(timeTexts, evidence.utcOffsetMinutes).problem ? ["times cannot all be kept"] : [])].join(" · ");
     get("explore-state").textContent = [said, keptTrouble].filter(Boolean).join(" · ");
     renderTimeline(evidence, view, all, times, found?.state === "working");
-    get("explore-no-weather").hidden = practising() || !shown;
+    get("explore-no-weather").hidden = practising() || !shown || !!found?.routes?.actual;
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
@@ -1921,9 +1938,22 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { ranges, gaps, openEnded, constraints: { latestArrival: deadline } } = view.search;
     const begin = midnight(marks.reduce((first, { departure }) => Math.min(first, departure), Infinity));
     const known = ranges.at(-1)!.until;
-    const count = Math.max(2, Math.ceil((Math.max(known, ...gaps.map(({ until }) => until), deadline ?? 0) - begin) / DAY));
+    const count = Math.max(2, Math.ceil((Math.max(known, ...gaps.map(({ until }) => until), view.actualCriteria ? 0 : deadline ?? 0) - begin) / DAY));
     const days = Array.from({ length: count + 1 }, (_, index) => begin + index * DAY);
     const when = count > 7 ? (time: number) => dated(time, evidence.utcOffsetMinutes) : (time: number) => clock(time, evidence.utcOffsetMinutes);
+    if (view.actualCriteria) {
+      const rows = forecastChoices(marks,criteria);
+      for (const mark of marks) {
+        if (!isKept(mark) || rows.some(row => row.mark.id === mark.id)) continue;
+        const row = forecastFigures(mark,criteria);
+        if (row) rows.push(row);
+      }
+      const offers = rows.map((row,index) => ({
+        row,mark:row.mark,open:true,letter:letterOf(index),leave:when(row.mark.departure),
+        name:row.motorMs ? "Motor" : row.sails ? arrangement(row.sails.first) : "Sail",
+      }));
+      return { days,when,offers,windows:[],chosen:undefined,nearest:null };
+    }
     const windows = windowsOf(marks, [...gaps, ...(openEnded && known < days.at(-1)! ? [{ from: known, until: days.at(-1)! }] : [])], criteria);
     const holds = (time: number | null) => (time === null ? undefined : windows.find(({ from, end }) => time >= from && time < end));
     const nearest = windows.some(({ parts }) => parts.some(({ rows }) => rows.length)) ? null : closestOf(marks, criteria);
@@ -2030,7 +2060,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     section.hidden = !marks.length && (!working || section.hidden);
     section.dataset.old = String(!marks.length);
     if (!view || !times || !criteria) return;
-    get("explore-info").append(make("li", `${writeSearch(view, onePerDeparture(marks))}.`));
+    if (!view.actualCriteria) get("explore-info").append(make("li", `${writeSearch(view, onePerDeparture(marks))}.`));
     const { days, when, windows, chosen, nearest, offers } = times;
     const begin = days[0]!;
     const deadline = view.search.constraints.latestArrival;
@@ -2065,6 +2095,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const over = stateOf(offer.mark) === "none";
       tell(stateOf(offer.mark), over ? "Over your limits or late" : "Chosen earlier", [], [optionCard(offer, [...(over ? breaches(offer.mark.candidate.sample, criteria) : []), ...offer.mark.judged.notes], when)]);
     }
+    if (view.actualCriteria) {
+      for (const offer of offers) {
+        const { mark,row } = offer;
+        const late = mark.candidate.deadlineState === "missed";
+        tell(stateOf(mark), (late ? "Late · " : "") + (mark.candidate.pathId === "fixed" ? "Fixed route" : "Detour"),
+          [...(row?.over ?? []), "limits incomplete"],[optionCard(offer,[],when)]);
+      }
+    }
     if (!chosen && nearest) tell("none", "No window within your limits", [], [optionCard(offerOf(nearest.mark), [...nearest.over, ...nearest.mark.judged.notes], when)]);
     for (const { from, until, level, why, rows, skipped } of chosen?.parts ?? [])
       tell(level, `${level === "unknown" ? "Not known" : "Leave"} ${span(from, until, when)}`, [...why, ...skipped.map((hour) => `${when(hour.from)} is not worked out`)], rows.map((row) => optionCard(offerOf(row.mark), row.mark.judged.notes.filter((note) => !why.includes(note)), when)));
@@ -2073,14 +2111,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
   /** The same answer as on the map, and elsewhere that of the Limits row. */
   function levelFor(found: Routes, choice: RouteChoice, when: (time: number) => string): Level {
-    const told = found.practice ? levels.get(choice.id) : undefined;
+    const told = found.interactive ? levels.get(choice.id) : undefined;
     if (told) return told;
     const { over, hour } = lookAtRoute(found, choice, when);
     return over.length ? "none" : hour?.level ?? "unknown";
   }
   /** Two can leave at the same hour with other sails. */
   function labelFor(found: Routes, choice: RouteChoice, when: (time: number) => string): string {
-    if (!found.practice) return `${choice.route} ${when(choice.departure)}`;
+    if (!found.interactive) return `${choice.route} ${when(choice.departure)}`;
     const story = storyOf(found.samples.find(({ id }) => id === choice.id)?.steps ?? []);
     return `${when(choice.departure)}${story ? `, ${sailWord(story)}` : ""}`;
   }
@@ -2088,7 +2126,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const keyOf = (choice: RouteChoice) => choice.option?.id ?? choice.id;
   /** The letter of an option on the map, and how far it was moved. */
   function letterFor(found: Routes, choice: RouteChoice): string {
-    const told = found.practice ? letters.get(choice.option?.id ?? choice.id) : undefined;
+    const told = found.interactive ? letters.get(choice.option?.id ?? choice.id) : undefined;
     if (!told) return "";
     const moved = choice.option ? Math.round((choice.departure - choice.option.departure) / 60_000) : 0;
     return `${told}${moved ? ` ${moved < 0 ? "−" : "+"}${Math.abs(moved) % 60 ? `${Math.abs(moved)} min` : `${Math.abs(moved) / 60}h`}` : ""}`;
@@ -2096,7 +2134,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** Every option of the map, each at the hour it was moved to. Elsewhere those in Compare. */
   function passagesOf(found: Routes): RouteChoice[] {
     const compared = routePair.filter((choice) => choice !== null);
-    if (!found.practice) return compared.filter(({ id }, index) => compared.findIndex((each) => each.id === id) === index);
+    if (!found.interactive) return compared.filter(({ id }, index) => compared.findIndex((each) => each.id === id) === index);
     const all = mapOffers.flatMap(({ mark }) => optionOf(found, mark.id) ?? []);
     const extra = [...compared, ...(simulatedChoice && keyOf(simulatedChoice) === simulated && !entering ? [simulatedChoice] : [])];
     for (const choice of extra) if (!all.some((each) => keyOf(each) === keyOf(choice))) all.push(choice);
@@ -2401,8 +2439,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       input.setAttribute("aria-invalid", String(problem?.field === field));
       // The picker opens at the yacht's own time and not at the computer's.
       const least = writeLocal(field === "earliest" ? evidence.now : Math.max(evidence.now, timeAt("earliest") || 0), evidence.utcOffsetMinutes);
-      if (input.getAttribute("min") !== least) input.setAttribute("min", least);
-      get(`time-${field}-note`).textContent = problem?.field === field ? problem.text : timeAt(field) < evidence.now ? `Before the simulated time, ${day(evidence.now, evidence.utcOffsetMinutes)} ${clock(evidence.now, evidence.utcOffsetMinutes).split(" ")[1]}` : "";
+      if (!practising() && forecast) input.removeAttribute("min");
+      else if (input.getAttribute("min") !== least) input.setAttribute("min", least);
+      get(`time-${field}-note`).textContent = problem?.field === field ? problem.text : (practising() || !forecast) && timeAt(field) < evidence.now ? `Before the simulated time, ${day(evidence.now, evidence.utcOffsetMinutes)} ${clock(evidence.now, evidence.utcOffsetMinutes).split(" ")[1]}` : "";
       doc.querySelector(`label[for="time-${field}"]`)!.textContent = `${TIMES[field]}, ${zone(evidence.utcOffsetMinutes)}`;
       get<HTMLButtonElement>(`time-${field}-clear`).disabled = timeTexts[field] === "";
     }
@@ -2453,11 +2492,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("explore").hidden = planView !== "map" || kind !== "explore";
     if (!planning || (fullOf === "explore" && get("explore").hidden)) setFull(false);
     if (kind === "explore") renderExplore(evidence);
-    const tried = kind === "explore" && applied && stops.length > 1 ? timed.read(timedInput(evidence)) : null;
-    if (!tried) timed.pause();
+    const normal = kind === "explore" && !practising() && !saved && !!forecast;
+    get("route-example").hidden = !normal || !!stops.length;
+    const draft = normal && stops.length > 1 ? applied : null;
+    const estimate = forecast?.read(draft ? JSON.stringify([current,stops,draft.marginM,draft.criteria,timeTexts,evidence.utcOffsetMinutes,landRevision()]) : "",
+      readTimes(timeTexts,evidence.utcOffsetMinutes).constraints,
+      draft ? signal => prepareRoute(stops,draft.marginM,draft.criteria,signal) : null);
+    if (!estimate && routes?.actual) clearForecastSelection();
+    const tried = estimate ?? (kind === "explore" && applied && stops.length > 1 ? timed.read(timedInput(evidence)) : null);
+    if (estimate?.routes) evidence = { ...evidence,now:estimate.routes.asOf };
+    if (!tried || estimate) timed.pause();
     if (kind === "explore") renderDrawn(evidence, tried);
     const worked = kind === "explore" ? tried : kind === "routes" ? studied : null;
-    routes = kind === "routes" ? calculated : tried?.routes ? { ...tried.routes, practice: true } : null;
+    routes = kind === "routes" ? calculated : tried?.routes ? { ...tried.routes, interactive: true } : null;
     routePair = kind === "explore" ? routePairs.explore : routePairs.routes;
     if (planning && kind !== inspectedKind) {
       // What was looked along is of the other kind, or not there any more.
@@ -3382,6 +3429,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("explore-point-remove").addEventListener("click", () => {
     if (selected !== null) draw(stops.filter((_, index) => index !== selected));
     get("explore-add").focus();
+  });
+  get("route-example").addEventListener("click", () => {
+    if (stops.length || practising()) return;
+    draw([[25.22,37.22],[25.22,37.28]]);
+    planMap?.fit(stops);
   });
   get("map-in").addEventListener("click", () => planMap?.zoom(1));
   get("map-out").addEventListener("click", () => planMap?.zoom(-1));

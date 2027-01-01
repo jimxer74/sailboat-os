@@ -20,8 +20,10 @@ export function markers(result: Estimate): SeaAt[] {
       pair.valid.forEach((from,i) => {
         const key = JSON.stringify([place,from]);
         const field = (name:string) => cell.fields.find(f => f.name === name)?.values[i] ?? null;
-        const row = rows.get(key) ?? { place,from,until:from+hour,windKn:null,windFromDeg:null,
+        const row: SeaAt = rows.get(key) ?? { place,from,until:from+hour,windKn:null,windFromDeg:null,
           gustKn:null,waveM:null,waveFromDeg:null,periodS:null };
+        const product = cell === pair.wind ? "wind" : "waves";
+        row.product = row.product && row.product !== product ? "both" : product;
         if (cell === pair.wind) {
           row.windKn = field("wind_speed_10m");
           row.windFromDeg = field("wind_direction_10m");

@@ -14,7 +14,7 @@ const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^
 test("the app has no network or background code, and stores only display choices, simulated goals and one drawn route", () => {
   for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
   assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals,sailboat-next-route");
-  // Only the local forecast bridge. The sole POST requires an explicit quote token.
+  // Only local land and forecast bridges. POST keeps route points out of URLs. Acquisition needs consent.
   assert.deepEqual(files.filter((name) => /\bfetch\b/.test(read(name))).sort(), ["land-source.ts", "weather-archive.ts"]);
   assert.match(read("land-source.ts"), /^const|fetch\(`\$\{landPath\}\$\{SNAPSHOT\}\/\$\{x\}_\$\{y\}`, \{/m, "a cell of land from its own server, and nothing else");
   assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\", ...consent }"]);

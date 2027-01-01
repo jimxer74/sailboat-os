@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { SNAPSHOT, useLand } from "../src/passage-geography/land.js";
+import { mount } from "../src/view.js";
+import { supplied } from "./helpers.js";
 import { parseHTML } from "linkedom";
 import { forecastPanel } from "../src/passage-weather/panel.js";
 import { fixture } from "../src/passage-weather/fixture.js";
@@ -134,6 +138,46 @@ test("the panel waits for selection, clears a result on edits and ignores cancel
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(read("c"),null);
   assert.doesNotMatch(host.textContent!,/Retrospective/);
+});
+
+test("Map, Compare and Simulate share one retrospective estimate until the route changes",async t=>{
+  // Deliberately empty test coastline. No dependency on real cells, snapshots or provider.
+  useLand(async(x,y)=>["sailboat-land-1",SNAPSHOT,x,y,0,createHash("sha256").update("").digest("hex")].join(" ")+"\n");
+  t.after(()=>useLand(null));
+  const {document}=parseHTML(readFileSync(new URL("../index.html",import.meta.url),"utf8")) as unknown as { document:Document };
+  const entry={id,retrieved:now,expiresAt:now+6*hour,bounds:[25,37,26,38] as const,hours:[now]};
+  const check=routeWeather(async()=>[saved()]);
+  mount(document,[supplied("settled-anchorage")],{send(){},listen(){}},()=>{},{
+    archive:{list:async()=>[entry],hour:async()=>null,passage:async (d,signal)=>{
+      assert.equal(d.archive,id);
+      return (await check(d,signal))!;
+    }},
+  });
+  const get=(id:string)=>document.getElementById(id)!;
+  const panel=get("route-forecast");
+  get("page-plan").click();
+  get("route-example").click();
+  panel.querySelectorAll("button")[1]!.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  [...panel.querySelectorAll("button")].at(-1)!.click();
+  for(let n=0;n<150 && get("timeline").hidden;n++) await new Promise(resolve=>setTimeout(resolve,10));
+  assert.match(panel.textContent!,/Retrospective/);
+  assert.ok(get("timeline-chosen").querySelectorAll(".option").length>=3);
+  get("view-compare").click();
+  for(const i of [0,1]) (get("compare-which").children[i] as HTMLElement).click();
+  assert.match(get("compare-rows").textContent!,/gust, wave period/i);
+  assert.match(get("routes-basis").textContent!,/zero current/);
+  const leave=get("compare-when-0").textContent;
+  get("compare-later-0").click();
+  assert.notEqual(get("compare-when-0").textContent,leave);
+  get("view-simulate").click();
+  assert.match(get("inspect-basis").textContent!,/Retrospective/);
+  get("inspect-later").click();
+  assert.match(get("inspect-at").textContent!,/markers .*UTC/);
+  get("view-map").click();
+  get("explore-clear").click();
+  assert.ok(panel.hidden && get("timeline").hidden);
+  assert.doesNotMatch(panel.textContent!,/Retrospective/);
 });
 
 test("route endpoints are loopback-only, reject cross-origin requests and never expose the raw receipt",async()=>{

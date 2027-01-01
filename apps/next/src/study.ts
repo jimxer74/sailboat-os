@@ -26,10 +26,10 @@ export type ChartRoute = {
   /** The one it is compared with, when there is one. */
   other: Place[] | null;
   steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; propulsion: "sail" | "motor" | "assisted" | "steadied" }[];
-  /** The made up weather of the stretches open to her, each in its middle and only for its own time. */
+  /** Simulated stretches or actual point markers, each only for its own time. */
   field: SeaAt[];
 };
-export type SeaAt = { from: number; until: number; place: Position; windKn: number | null; gustKn: number | null; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; periodS: number | null };
+export type SeaAt = { product?: "wind" | "waves" | "both"; from: number; until: number; place: Position; windKn: number | null; gustKn: number | null; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; periodS: number | null };
 export type StudyRoutes = Routes & { study: StudyProjection; land: Land | null };
 
 const NM = 1852;
@@ -170,6 +170,7 @@ export type OrderedMap = Pick<StudyProjection, "edges" | "field"> & { land: Land
 
 /** Null when the route has no arrival now, and the chart is then taken away. */
 export function chartOf(routes: Routes, id: string, otherId: string | null): ChartRoute | null {
+  if (routes.actual) return routes.actual.chart(id,otherId);
   if (routes.ordered) {
     const { land, edges, frame } = routes.ordered;
     const sample = routes.samples.find((each) => each.id === id);
