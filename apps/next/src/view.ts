@@ -24,6 +24,7 @@ import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
 import { ARCHIVE_NOTES, ArchiveError, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
+import { areas, latitudes, demandFor, type Area, type AreaQuote } from "./weather-archive.js";
 import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
 import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
@@ -1185,7 +1186,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let saved: Saved | null = null;
   let asking: AbortController | null = null;
   const savedEntry = () => saved?.entries?.find(({ id }) => id === saved!.id);
+  let region: Area | undefined;
+  let offer: AreaQuote | undefined;
+  let offerTimer: ReturnType<typeof setTimeout> | undefined;
+  let areaMessage = "";
+  function forgetOffer() {
+    clearTimeout(offerTimer);
+    offer = undefined;
+    get<HTMLInputElement>("area-consent").checked = false;
+  }
   function closeSaved(): void {
+    forgetOffer();
+    region = undefined;
+    areaMessage = "";
     asking?.abort();
     clearTimeout(expiry);
     asking = saved = null;
@@ -1201,6 +1214,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     } catch (error) {
       if (signal.aborted || !saved) return;
       asking = null;
+      if (region) areaMessage = "";
       if (saved.current) clearTimeout(expiry);
       saved = { ...saved, entries: saved.current ? [] : saved.entries, view: null, chosen: null,
         trouble: error instanceof ArchiveError ? error.message : "Saved forecasts cannot be read" };
@@ -1239,7 +1253,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const pause = asking ? 80 : 0;
     void askSaved(async (signal) => {
       if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
-      return signal.aborted ? null : archive!.hour(id, at, signal, current);
+      return signal.aborted ? null : archive!.hour(id, at, signal, current, region);
     }, (view, mine) => {
       if (current && view && Math.min(at, view.acquisition.expiresAt) <= Date.now()) {
         clearTimeout(expiry);
@@ -1249,6 +1263,32 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const chosen = view && mine.chosen !== null && mine.chosen < spotsOf(view, mine.layer).length ? mine.chosen : null;
       saved = { ...mine, view, chosen, trouble: view ? "" : "Nothing is known for this hour" };
     });
+    render();
+  }
+  function selectRegion(choice: Area, check = false, token?: string) {
+    if (!saved?.current || !archive?.quote) return;
+    closeSaved();
+    region = choice;
+    saved = { current: true, entries: [], id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
+    if (check) {
+      areaMessage = token ? "Requesting one forecast…" : "Checking saved forecasts and allowance…";
+      void askSaved(signal => archive.quote!(choice, signal, token), (result, mine) => {
+        areaMessage = result.message;
+        if (result.entry) {
+          saved = { ...mine, entries: [result.entry] };
+          if (planMap) keptSight(result.entry);
+          pickSaved(result.entry);
+        } else if (result.token && result.until > Date.now()) {
+          offer = result;
+          areaMessage += ` ${result.covered} of ${demandFor(choice).length} requested points cached · ${result.units} units`;
+          offerTimer = setTimeout(() => {
+            forgetOffer();
+            areaMessage = "Quote expired. Check the area again.";
+            render();
+          }, result.until - Date.now());
+        }
+      });
+    }
     render();
   }
   function openSaved(current = false): void {
@@ -1324,7 +1364,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const what = spot.conflict ? "the forecast has two values here" : layer === "wind"
       ? `Wind ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(1))} kn`} ${from}`
       : `Waves ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(2))} m`} ${from}, period ${spot.periodS === null ? "not known" : `${Number(spot.periodS.toFixed(1))} s`}`;
-    return `${what} · ${position(spot.place[1], spot.place[0])}`;
+    const requests = view!.layers.find(item => item.layer === layer)!.cells[index]!.requests;
+    return `${what} · ${position(spot.place[1], spot.place[0])}` + (region
+      ? ` · ${requests.length} requested position${requests.length === 1 ? "" : "s"}${requests.some(r => r.offset) ? " offset from this point" : ""}` : "");
   }
   const inUtc = (at: number) => `${clock(at, 0).split(" ")[0]} ${day(at, 0)} ${clock(at, 0).split(" ")[1]} UTC`;
   function renderSaved(): void {
@@ -1339,8 +1381,27 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       (option as HTMLOptionElement).selected = option.getAttribute("value") === (saved.current ? "current" : "archive");
     const entry = savedEntry();
     const { entries, layer, at, view, chosen, trouble } = saved;
+    get("weather-area").hidden = !saved.current || !archive?.quote;
+    for (const option of get("area-choice").children)
+      (option as HTMLOptionElement).selected = option.getAttribute("value") === (region ?? "");
+    get("area-check").hidden = !region;
+    get<HTMLButtonElement>("area-check").disabled = !!asking;
+    get("area-demand").textContent = region ? `${demandFor(region).length} requested positions · ${latitudes.join(", ")}° N × ${areas[region].join(", ")}° E` : "";
+    get("area-result").textContent = areaMessage;
+    if (region && view) {
+      const cells = view.layers.find(item => item.layer === layer)!.cells;
+      const matched = cells.reduce((n, cell) => n + cell.requests.length, 0);
+      const missing = cells.filter(cell => cell.limitation).length;
+      get("area-result").textContent = `Saved · 0 units to read · ${cells.length} ${layer} points · ${matched - cells.length} duplicates · ${demandFor(region).length - matched} missing positions · ${missing} incomplete points`;
+    }
+    get("area-offer").hidden = !offer;
+    if (offer) {
+      get("area-terms").textContent = `Open-Meteo · DWD ICON Global 10 m wind speed, direction and bundled gusts, GWAM wave height, direction and period · CC BY 4.0. Hourly ${inUtc(offer.first)} to ${inUtc(offer.last)}. Two free requests, roughly 100 KiB, no hard byte limit. Quote expires within 60 seconds.`;
+      get<HTMLButtonElement>("area-obtain").disabled = !get<HTMLInputElement>("area-consent").checked;
+      get("area-obtain").textContent = `Get forecast · ${offer.units} units`;
+    }
     choices("archive-layer", entry ? [{ value: "wind", label: "Wind, kn" }, { value: "waves", label: "Waves, m" }] : [], layer);
-    get("archive-recheck").hidden = !saved.current || !trouble;
+    get("archive-recheck").hidden = !saved.current || !!region || !trouble;
     get("archive-time").hidden = !entry;
     if (entry) drawTime("archive", entry.hours, at, 0, NaN, inUtc(at), (next) => showSaved({ at: next }));
     // While the next hour is read, the line keeps its place, so that the steps stay under the finger.
@@ -2827,6 +2888,17 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!saved) return openSaved();
     closeSaved();
     render();
+  });
+  get("area-choice").addEventListener("change", () => {
+    const choice = get<HTMLSelectElement>("area-choice").value;
+    if (choice && Object.hasOwn(areas, choice)) selectRegion(choice as Area);
+    else if (saved?.current) openSaved(true);
+  });
+  get("area-check").addEventListener("click", () => { if (region) selectRegion(region, true); });
+  get("area-consent").addEventListener("change", render);
+  get("area-obtain").addEventListener("click", () => {
+    if (region && offer?.area === region && offer.token && offer.until > Date.now() && get<HTMLInputElement>("area-consent").checked)
+      selectRegion(region, true, offer.token);
   });
   get("archive-recheck").addEventListener("click", () => {
     if (saved?.current) openSaved(true);

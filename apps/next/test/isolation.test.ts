@@ -14,9 +14,10 @@ const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^
 test("the app has no network or background code, and stores only display choices, simulated goals and one drawn route", () => {
   for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
   assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals,sailboat-next-route");
-  // One file may ask, and only the server of this page for a saved forecast.
+  // Only the local forecast bridge. The sole POST requires an explicit quote token.
   assert.deepEqual(files.filter((name) => /\bfetch\b/.test(read(name))), ["weather-archive.ts"]);
-  assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\" }"]);
+  assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\", ...consent }"]);
+  assert.match(read("weather-archive.ts"), /const consent = consentToken \? \{ method: "POST", headers: \{ "X-Area-Consent": consentToken, "X-Noncommercial": "yes" \} \} : \{\};/);
   assert.match(read("weather-archive.ts"), /archivePath = "\/weather-archive\/";/);
   assert.deepEqual(files.filter((name) => /localArchive/.test(read(name))).sort(), ["main.ts", "weather-archive.ts"]);
   for (const name of files) assert.doesNotMatch(read(name), /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon|sessionStorage|indexedDB|serviceWorker|Worker)\b|\bNotification\s*[.(]|\bshowNotification\b/, name);

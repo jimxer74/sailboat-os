@@ -164,6 +164,22 @@
             </div>
             <div id="explore-archive" class="map-strip" aria-label="Forecast on the map" role="group" hidden>
               <div id="archive-head"><select id="archive-title" aria-label="Forecast mode"><option value="archive">Archived forecast</option><option value="current">Current forecast</option></select><div class="views" id="archive-layer" role="group" aria-label="What to show"></div></div>
+              <div id="weather-area" hidden>
+                <select id="area-choice" aria-label="Ionian forecast area">
+                  <option value="">Two original points</option>
+                  <option value="west">West Ionian study area</option>
+                  <option value="east">East Ionian study area</option>
+                  <option value="whole">Whole Ionian study area</option>
+                </select>
+                <button id="area-check" type="button" hidden>Check area &amp; cost</button>
+                <span id="area-demand" class="note"></span>
+                <p id="area-result" role="status"></p>
+                <div id="area-offer" hidden>
+                  <p class="note" id="area-terms"></p>
+                  <label><input id="area-consent" type="checkbox" /> I confirm noncommercial use and approve this one transfer.</label>
+                  <button type="button" id="area-obtain" disabled>Get forecast</button>
+                </div>
+              </div>
               <div class="time-control" id="archive-time" role="group" aria-label="Hour of the forecast">
                 <span class="nudge"><button type="button" id="archive-earlier" aria-label="One hour earlier">−1h</button><output id="archive-when"></output><button type="button" id="archive-later" aria-label="One hour later">+1h</button></span>
                 <div class="timeline">

@@ -9,15 +9,30 @@ export const archivePath = "/weather-archive/";
 export type ArchiveEntry = { id: string; retrieved: number; expiresAt: number; /** UTC. */ hours: number[]; bounds: readonly [west: number, south: number, east: number, north: number] };
 export type ArchiveHour = Exclude<WeatherHour, { status: "unavailable" }>;
 export type Layer = "wind" | "waves";
+export const areas = {
+  west: [20.03, 20.18], east: [20.18, 20.33], whole: [20.03, 20.18, 20.33],
+} as const;
+export type Area = keyof typeof areas;
+export const latitudes = [39.11, 39.23, 39.35] as const;
+export const demandFor = (area: Area) => latitudes.flatMap(latitude =>
+  areas[area].map(longitude => ({ latitude, longitude })));
+export type AreaQuote = {
+  area: Area; units: number; covered: number; first: number; last: number;
+  entry: ArchiveEntry | null; message: string; token: string | null; until: number;
+};
 export type ArchiveReader = {
+  quote?: (area: Area, signal: AbortSignal, consentToken?: string) => Promise<AreaQuote>;
   list: (signal: AbortSignal, current?: boolean) => Promise<ArchiveEntry[]>;
   /** Null when nothing is known for that hour. */
-  hour: (id: string, at: number, signal: AbortSignal, current?: boolean) => Promise<ArchiveHour | null>;
+  hour: (id: string, at: number, signal: AbortSignal, current?: boolean, area?: Area) => Promise<ArchiveHour | null>;
 };
 export class ArchiveError extends Error {}
 
-async function ask(path: string, signal: AbortSignal): Promise<unknown> {
-  const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error" });
+async function ask(path: string, signal: AbortSignal, consentToken?: string): Promise<unknown> {
+  const consent = consentToken ? { method: "POST", headers: { "X-Area-Consent": consentToken, "X-Noncommercial": "yes" } } : {};
+  const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error", ...consent });
+  if (!answer.ok && path.startsWith("area/")) throw new ArchiveError(answer.status === 409
+    ? "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
   if (answer.status === 404 && path.startsWith("current/"))
     throw new ArchiveError("This forecast or hour is no longer available. Check for a newer saved forecast.");
   if (answer.status === 403) throw new ArchiveError("Saved forecasts can only be opened on the computer itself");
@@ -26,12 +41,17 @@ async function ask(path: string, signal: AbortSignal): Promise<unknown> {
 }
 
 export const localArchive: ArchiveReader = {
+  async quote(area, signal, token) {
+    const result = await ask(`area/${area}/${token ? "obtain" : "quote"}`, signal, token) as AreaQuote;
+    if (result.area !== area) throw new ArchiveError("Area changed. Check again.");
+    return result;
+  },
   async list(signal, current) {
     const { version, entries } = (await ask(current ? "current/list" : "list", signal)) as { version: unknown; entries: ArchiveEntry[] };
     if (version !== 1 || !Array.isArray(entries)) throw new ArchiveError("Saved forecasts cannot be read");
     return entries;
   },
-  hour: async (id, at, signal, current) => checkHour((await ask(`${current ? "current/" : ""}${id}/${at}`, signal)) as WeatherHour, id, at, current),
+  hour: async (id, at, signal, current, area) => checkHour((await ask(`${area ? "area/" + area + "/" : current ? "current/" : ""}${id}/${at}`, signal)) as WeatherHour, id, at, current),
 };
 
 /** An answer about another hour or another forecast is none. */
@@ -60,7 +80,7 @@ export const spotsOf = (view: ArchiveHour, layer: Layer): Spot[] =>
 
 export const ARCHIVE_NOTES = [
   "This is a real forecast that v0.1 once saved on this computer. It is an old one: not what was measured, not what is expected now, and not part of the simulation, which has a time of its own. Opening it downloads nothing.",
-  "The model was asked for winds 10 m up from ICON Global and for waves from GWAM, both of the German weather service DWD. Which run they came from, and when it was issued, is not known. An arrow points the way the wind or the waves go.",
+  "The model was asked for winds 10 m up from ICON Global and for waves from GWAM, both of the German weather service DWD. Which run they came from, and when it was issued, is not known. An arrow points the way the wind goes, and chevrons the way the waves go: larger for higher waves, further apart for a longer period, and a single one when the period is not known.",
   "Each arrow stands where the forecast is for. Nothing is known between them or close to land. Wave height is the significant one, and single waves are higher. What kind of wave period it is, is not given. A question mark is a missing value.",
   "Gusts and currents are left out. No route, arrival or direction to sail is worked out from this, and it changes no plan, warning or alarm.",
 ];

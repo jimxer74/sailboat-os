@@ -7,7 +7,8 @@ import { weatherSnapshots } from "../../../../scripts/weather-snapshots.mjs";
 import { evictions, limits } from "../../../web/src/voyage-weather-cache.js";
 import { expectedSources, qualifyArchiveHour, type Snapshot } from "../../src/passage-weather/index.js";
 import { inspectWeatherHour } from "../../src/passage-weather/projection.js";
-import { archivePath, type ArchiveEntry } from "../../src/weather-archive.js";
+import { archivePath, demandFor, type Area, type ArchiveEntry } from "../../src/weather-archive.js";
+import { areaWeather } from "./area.js";
 import { localRequest } from "../map/service.js";
 
 const batch = expectedSources([20.03, 20.06].map(longitude => ({ latitude: 39.23, longitude })));
@@ -30,13 +31,15 @@ export async function readForecasts(root: string): Promise<Row[]> {
 }
 
 /** What can be looked at in one of them: the whole hours that have a value, and the box its points are in. */
-async function summarize(row: Row, current: boolean): Promise<ArchiveEntry | null> {
+async function summarize(row: Row, current: boolean, area?: Area): Promise<ArchiveEntry | null> {
   const result = await qualifyArchiveHour(row, Math.floor(row.retrieved / hour) * hour);
   if (!("basis" in result) || result.basis !== "archive") return null;
   const now = Date.now();
   if (current && (row.retrieved > now || result.expiresAt <= now ||
-    !result.evidence.some(e => e.layer === "wind" && e.source === batch.wind || e.layer === "waves" && e.source === batch.waves))) return null;
-  const shown = result.evidence.filter(({ layer, source, problems }) => layer !== "currents" && source && !problems.includes("location-count")).flatMap(({ rows }) => rows);
+    (!area && !result.evidence.some(e => e.layer === "wind" && e.source === batch.wind || e.layer === "waves" && e.source === batch.waves)))) return null;
+  const points = area && demandFor(area);
+  const shown = result.evidence.filter(({ layer, source, problems }) => layer !== "currents" && source && !problems.includes("location-count")).flatMap(({ rows }) => rows)
+    .filter(({ requested }) => !points || points.some(p => p.latitude === requested.latitude && p.longitude === requested.longitude));
   const hours = [...new Set(shown.flatMap(({ valid, fields }) => valid.filter((at, i) => (!current || at > now) && fields.some(({ name, values }) => name !== "wind_gusts_10m" && values[i] !== null))))].sort((a, b) => a - b);
   if (!hours.length) return null;
   const [lons, lats] = [shown.map(({ returned }) => returned.longitude), shown.map(({ returned }) => returned.latitude)];
@@ -53,11 +56,9 @@ async function newestCurrent(rows: Row[]) {
 
 const loopback = (address = "") => /^(::1|(::ffff:)?127(\.\d{1,3}){3})$/.test(address);
 
-/**
- * Two things to ask for, and only on this computer itself: what is saved, and one hour of one of them. The files stay
- * here. Nothing is written, and no provider is asked for anything.
- */
-export function archiveService(load: () => Promise<Row[]>) {
+/** Historical reads stay separate from the owner-only area quote and consent action. */
+export function archiveService(load: () => Promise<Row[]>, weather = areaWeather()) {
+  const pinned = new Map<Area, { id: string; digest: string }>();
   let known = new Map<string, Row>();
   let pending = 0;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -69,6 +70,46 @@ export function archiveService(load: () => Promise<Row[]>) {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     if (!loopback(req.socket.remoteAddress) || !localRequest(req)) return reject(403);
+    const selected = /^\/weather-archive\/area\/(west|east|whole)\/(?:(quote|obtain)|([a-f0-9-]{36})\/(\d{13}))$/.exec(path);
+    if (selected) {
+      const area = selected[1] as Area;
+      const [, , action, id, at] = selected;
+      const obtain = action === "obtain";
+      if (req.method !== (obtain ? "POST" : "GET")) return reject(405);
+      const token = req.headers["x-area-consent"];
+      if (!/^(localhost|127\.0\.0\.1|\[::1\]):5180$/.test(req.headers.host ?? "") || req.socket.localPort !== 5180 ||
+          req.headers["sec-fetch-site"] !== "same-origin" || req.headers.forwarded || req.headers["x-forwarded-host"] ||
+          (obtain && (req.headers.origin !== "http://" + req.headers.host || req.headers["x-noncommercial"] !== "yes" ||
+            typeof token !== "string" || !/^[a-f0-9-]{36}$/.test(token)))) return reject(403);
+      if (pending >= 8) return reject(503);
+      pending++;
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      try {
+        if (action) {
+          const result = await weather.check(area, controller.signal, async (id, digest) => {
+            const row = (await load()).find(r => r.id === id && r.sha256 === digest);
+            const entry = row && await summarize(row, true, area);
+            if (entry) pinned.set(area, { id, digest });
+            return entry ?? null;
+          }, obtain ? token as string : undefined);
+          return result ? send(result) : reject(409);
+        }
+        const pin = pinned.get(area);
+        if (!pin || pin.id !== id) return reject(404);
+        const row = (await load()).find(r => r.id === id && r.sha256 === pin.digest);
+        if (!row) return reject(404);
+        const view = await inspectWeatherHour(row, "current", Number(at));
+        if (view.status === "unavailable") return send(view);
+        const points = demandFor(area);
+        for (const layer of view.layers) {
+          for (const cell of layer.cells) cell.requests = cell.requests.filter(({ requested }) =>
+            points.some(p => p.latitude === requested.latitude && p.longitude === requested.longitude));
+          layer.cells = layer.cells.filter(cell => cell.requests.length);
+        }
+        return send(view);
+      } catch { return reject(503); } finally { pending--; }
+    }
     const current = path.startsWith(archivePath + "current/");
     const asked = /^(?:list|([a-f0-9-]{36})\/(\d{13}))$/.exec(path.slice(archivePath.length + (current ? "current/".length : 0)));
     if (!asked || !path.startsWith(archivePath)) return reject(404);

@@ -482,6 +482,14 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 @media (min-width: 40rem) { #explore-sail { grid-template-columns: auto auto minmax(0, 1fr); } #explore-sail #sail-key { grid-column: auto; justify-content: flex-end; } }
 #archive-spot:empty { display: none; }
 #archive-source { font-size: 0.75rem; }
+#weather-area { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .25rem 0; border-top: 1px solid var(--line); }
+#weather-area select { max-width: 100%; }
+#weather-area select, #weather-area button { font-size: .875rem; min-height: 44px; }
+#area-result { font-size: .85rem; font-weight: 600; }
+#area-result:empty, #area-demand:empty { display: none; }
+#area-offer { flex-basis: 100%; font-size: .875rem; }
+#area-offer label { display: inline-flex; gap: .4rem; align-items: center; min-height: 44px; margin-right: .8rem; }
+#area-consent { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
 #archive-which { margin-top: 0.3rem; font-size: 0.875rem; }
 /* A value of the forecast, where it is for. It is under the points of the route, and a hold goes through it. */
 .weather-spot { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; z-index: 0; line-height: 1; }
