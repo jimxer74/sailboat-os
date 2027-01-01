@@ -31,6 +31,8 @@ export async function projectStudy(evidence: Evidence, rules: ResourceRules,
     ...result, method: "geographic-study" as const, currentTanks,
     crs: geography.crs, coordinates: "WGS84 longitude, latitude in degrees. No navigation clearance.",
     weatherBasis, receivedRevision: forecast?.revision ?? null,
+    // The synthetic rows that the steps were worked out from. None once the vintage cannot be used.
+    field: forecast && !result.forecastIssue ? forecast.intervals : [],
     samples: samples.map(sample => ({
       ...sample,
       // Scope IDs to this study and bind the actual lane geometry as well as

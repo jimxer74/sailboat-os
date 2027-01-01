@@ -23,7 +23,9 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
-import { waveChevrons } from "./wave-mark.js";
+import { mountSimulation, type Simulation } from "./simulate.js";
+import type { Leg } from "./sail-plan.js";
+import { paintSpot } from "./weather-spot.js";
 import { timeStrip } from "./time-strip.js";
 import { ARCHIVE_NOTES, ArchiveError, cellsOf, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
 import { areas, latitudes, demandFor, type Area, type AreaQuote } from "./weather-archive.js";
@@ -33,8 +35,8 @@ import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, read
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
-import { drawArea, drawChart, type AreaChart, type OptionsMark } from "./chart.js";
-import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
+import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
+import { follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { figuresOf, type Alternative } from "./alternatives.js";
@@ -191,9 +193,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let inspectedKind: PlanKind | "none" = "none";
   let inspectedMs = 0;
   let moveInspection: (time: number) => void = () => {};
+  let simulation: Simulation;
   let inspectedFrom = 0;
+  /** Where the crew was on a passage when they went back from it, so that they find the same place again. */
+  let lookedAlong: { id: string; ms: number } | null = null;
   /** The boat sails along by herself only while this is set. */
-  let sailing: number | null = null;
+  let sailing: ReturnType<typeof setTimeout> | null = null;
   /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
@@ -698,7 +703,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       writeStep(later, "+", option.departure, stepFrom(view, option.departure, 1, other), time);
       get(`compare-letter-${side}`).hidden = true;
       get<HTMLButtonElement>(`compare-inspect-${side}`).disabled = !option.hour;
-      get(`compare-inspect-${side}`).setAttribute("aria-label", `Inspect leaving ${time}`);
+      get(`compare-inspect-${side}`).setAttribute("aria-label", `Simulate leaving ${time}`);
       const picked = choice?.departure === option.departure;
       const possible = option.hour?.level === "good" || option.hour?.level === "catch";
       button.disabled = !picked && !possible;
@@ -885,49 +890,48 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function stopSailing(): void {
-    if (sailing !== null) doc.defaultView?.cancelAnimationFrame?.(sailing);
+    if (sailing !== null) clearTimeout(sailing);
     sailing = null;
-    get("inspect-play").setAttribute("aria-pressed", "false");
-    get("inspect-play").setAttribute("aria-label", "Play");
-    get("inspect-play").querySelector("use")!.setAttribute("href", "#start");
+    get("inspect-play-icon").setAttribute("href", "#play-hours");
+    get("inspect-play").setAttribute("aria-label", "Play the passage");
+    get("inspect-play").title = "Play";
   }
-  /** The whole passage in ten seconds, from where the line is. From the start again when it is at the end. */
+  /** From one step to the next as the hours of a forecast, and never past the end. From the start again only when it is pressed there. */
   function startSailing(): void {
-    const view = doc.defaultView;
-    const total = Number(get("inspect-lanes").getAttribute("aria-valuemax")) * 60_000;
-    if (!view?.requestAnimationFrame || inspected === null) return;
-    if (inspectedMs >= total) moveInspection(inspectedStart);
-    get("inspect-play").setAttribute("aria-pressed", "true");
+    const at = () => inspectedStart + inspectedMs;
+    const ahead = () => simulation.stops().find((stop) => stop > at());
+    if (inspected === null || simulation.stops().length < 2) return;
+    get("inspect-play-icon").setAttribute("href", "#pause");
     get("inspect-play").setAttribute("aria-label", "Pause");
-    get("inspect-play").querySelector("use")!.setAttribute("href", "#pause");
-    let last: number | null = null;
-    let along = inspectedMs;
-    const sail = (time: number) => {
-      if (inspected === null || get("inspect-body").hidden || page !== "plan") return stopSailing();
-      along += last === null ? 0 : ((time - last) / 10_000) * total;
-      last = time;
-      moveInspection(inspectedStart + Math.min(total, along));
-      if (along >= total) return stopSailing();
-      sailing = view.requestAnimationFrame(sail);
+    get("inspect-play").title = "Pause";
+    const sail = () => {
+      const next = ahead();
+      if (next === undefined || inspected === null || doc.hidden || get("inspect-body").hidden || page !== "plan") return stopSailing();
+      moveInspection(next);
+      if (ahead() === undefined) return stopSailing();
+      sailing = setTimeout(sail, PLAY_MS);
     };
-    sailing = view.requestAnimationFrame(sail);
+    if (ahead() === undefined) moveInspection(inspectedStart);
+    sailing = setTimeout(sail, PLAY_MS);
   }
 
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
-  type Along = { waveExample?: boolean; title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null };
-  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false }: Along, when: (time: number) => string): void {
+  type Along = { waveExample?: boolean; title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
+  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false, id, legs: steps = [] }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
     choices("inspect-which", labels.flatMap((label, value) => (label === null ? [] : [{ value: String(value), label }])), String(side));
     get("inspect-problem").textContent = problem ?? "";
     get("inspect-problem").hidden = !problem;
     get("inspect-body").hidden = !moments.length;
     get("inspect-body").removeAttribute("aria-busy");
-    const drawnChart = chart && moments.length ? drawChart(doc, chart, `${title} on the coastline, north up`) : null;
-    get("inspect-chart").hidden = !drawnChart;
-    get("inspect-chart").replaceChildren(...(drawnChart ? [drawnChart.element] : []));
     moveInspection = () => {};
     inspectedStart = departure;
-    if (!moments.length) return stopSailing();
+    if (!moments.length) {
+      simulation.clear();
+      get("inspect-chart").hidden = true;
+      return stopSailing();
+    }
+    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() ? sailingTrial!.daylight : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
     const boat = drawBoat(doc, "yacht");
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
@@ -1018,7 +1022,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         cursor.style.setProperty("left", part(now));
       });
       boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn });
-      drawnChart?.set(now, moment);
+      simulation.set(now);
       // Her stern is at the left end when she leaves and her bow at the right end when she arrives.
       boat.element.style.setProperty("left", part(now));
       boat.element.style.setProperty("transform", `translateX(-${part(now)})`);
@@ -1026,12 +1030,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       get("inspect-gaps").hidden = !moment.gaps.length;
       get("inspect-lanes").setAttribute("aria-valuenow", String(minutes));
       get("inspect-lanes").setAttribute("aria-valuetext", [`${when(now)}, ${said}`, ...lanes.map(({ name, at }) => `${name}: ${at(moment).replace("--", "not known")}`), ...moment.gaps].join(". "));
-      for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
-        const next = boundaryFrom(moments, now, by);
-        get<HTMLButtonElement>(`inspect-${name}`).disabled = next === null;
-        get(`inspect-${name}`).onclick = () => {
+      for (const name of ["earlier", "later"] as const) {
+        const stops = simulation.stops();
+        const next = name === "later" ? stops.find((stop) => stop > now) : stops.filter((stop) => stop < now).at(-1);
+        const button = get<HTMLButtonElement>(`inspect-${name}`);
+        button.disabled = next === undefined;
+        button.setAttribute("aria-label", next === undefined ? (name === "later" ? "Later" : "Earlier") : `${name === "later" ? "Later" : "Earlier"}, ${when(next)}`);
+        button.onclick = () => {
           stopSailing();
-          if (next !== null) moveInspection(next);
+          if (next !== undefined) moveInspection(next);
         };
       }
     };
@@ -1121,7 +1128,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       }
       if (!option) return;
       inspect.disabled = !option.trace;
-      inspect.setAttribute("aria-label", `Inspect ${option.route}, leaving ${when(option.departure)}`);
+      inspect.setAttribute("aria-label", `Simulate ${option.route}, leaving ${when(option.departure)}`);
     });
     if (options.some((option) => option)) renderTable(evidence, found.practice ? options.map((option) => option && { ...option, ...wishes.get(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
     else {
@@ -1134,11 +1141,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // Kept in its place but not to be seen, so the page does not jump and the focus stays.
       stopSailing();
       moveInspection = () => {};
-      get("inspect-chart").replaceChildren();
+      simulation.clear();
       return get("inspect-body").setAttribute("aria-busy", "true");
     }
     renderInspection(evidence, {
-      waveExample,
+      waveExample, id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
       title: option.route, labels: options.map((each) => each && `${each.route} ${when(each.departure)}`), side: inspected, departure: option.departure, problem: option.problem, criteria,
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
       chart: "study" in found ? chartOf(found as StudyRoutes, option.id, routePair[1 - inspected]?.id ?? null) : null,
@@ -1384,15 +1391,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           spotMarks[(index + by + count) % count]!.focus();
         });
       }
-      const number = spot.value === null ? "?" : layer !== "waves" ? String(Math.round(spot.value)) : spot.value.toFixed(1);
-      const key = JSON.stringify([layer, number, spot.value, spot.fromDeg, spot.periodS]);
-      if (element.dataset.key !== key) {
-        element.dataset.key = key;
-        element.dataset.layer = layer;
-        element.dataset.known = String(spot.value !== null);
-        element.style.setProperty("--colour", spot.value === null ? "none" : (layer !== "waves" ? windColour : waveColour)(spot.value));
-        element.replaceChildren(...(spot.fromDeg === null ? [] : [layer !== "waves" ? picture("wind-arrow", "", spot.fromDeg) : waveChevrons(doc, spot.value, spot.periodS, spot.fromDeg)]), make("span", number));
-      }
+      paintSpot(doc, element, layer, spot);
       element.setAttribute("aria-label", saySpot(index));
       element.setAttribute("aria-pressed", String(index === chosen));
       // One stop for the Tab key, and the arrow keys go on from there.
@@ -1864,9 +1863,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       tell(level, `${level === "unknown" ? "Not known" : "Leave"} ${span(from, until, when)}`, [...why, ...skipped.map((hour) => `${when(hour.from)} is not worked out`)], rows.map((row) => optionCard(offerOf(row.mark), row.mark.judged.notes.filter((note) => !why.includes(note)), when)));
     keepingFocus(get("timeline-chosen"), "input", () => get("timeline-chosen").replaceChildren(...items));
   }
+  const lookedId = (side: 0 | 1) => (routes ? routePair[side]?.id : pair?.[side]?.toString()) ?? "";
   function openInspection(side: 0 | 1): void {
     inspected = side;
-    inspectedMs = 0;
+    inspectedMs = lookedAlong && lookedAlong.id === lookedId(side) ? lookedAlong.ms : 0;
     inspectedFrom = doc.defaultView?.scrollY ?? 0;
     render();
     get("inspect-title").focus();
@@ -2123,7 +2123,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const departure = viewDeparture(evidence, view);
     const planning = page === "plan";
     get("planning").hidden = !planning;
-    if (inspected === null) get("inspect-chart").replaceChildren();
+    if (inspected === null) simulation.clear();
     get("no-passage").hidden = view !== null;
     get("passage").hidden = !view;
     if (!view) {
@@ -2152,6 +2152,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     ];
     const kind = (kinds.find(({ value }) => value === planKind) ?? kinds[0])?.value ?? "none";
     get("plan-kind").hidden = kinds.length < 2 || inspected !== null;
+    get("inspect-to-map").hidden = kind !== "explore";
     choices("plan-kind", kinds, kind);
     get("explore").hidden = kind !== "explore" || inspected !== null;
     if (!planning || get("explore").hidden) setFull(false);
@@ -2211,7 +2212,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const rows = evidence.passage?.forecasts.find(({ issuedAt, receivedAt, model }) => vintage && issuedAt === vintage.issuedAt && receivedAt === vintage.receivedAt && model === vintage.model)?.intervals;
       if (planning)
         renderInspection(evidence, {
-          title: view.name, labels: (pair ?? []).map((time) => (time === null ? null : when(time))), side, departure, problem, criteria: plan.criteria, arrives: true,
+          id: `${view.name} ${departure}`, title: view.name, labels: (pair ?? []).map((time) => (time === null ? null : when(time))), side, departure, problem, criteria: plan.criteria, arrives: true,
           moments: hour ? lookAlong(hour, plan, rows) : [],
           basis: vintage ? `${vintage.model}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}. Route ${plan.routeRevision}, assumptions ${plan.assumptionsRevision}. Estimated for leaving ${when(departure)} and keeping to the planned times.` : "",
         }, when);
@@ -2943,6 +2944,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (selected === null) tapDirection(place);
     else selectPoint(null);
   };
+  simulation = mountSimulation(doc, { go: (time) => moveInspection(time), touched: stopSailing });
   const strip = timeStrip(get("archive-strip"), get("archive-track"), { pick: (at) => showSaved({ at }), touched: stopPlaying });
   get("archive-play").addEventListener("click", () => (playing === undefined ? playHours() : stopPlaying()));
   get("explore-map").addEventListener("pointerdown", stopPlaying);
@@ -3144,13 +3146,22 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     render();
   });
   get("inspect-close").addEventListener("click", () => {
-    stopSailing();
-    const side = inspected ?? 0;
-    inspected = null;
-    render();
+    const side = closeInspection();
     get(`compare-inspect-${side}`).focus();
     doc.defaultView?.scrollTo?.(0, inspectedFrom);
   });
+  get("inspect-to-map").addEventListener("click", () => {
+    closeInspection();
+    doc.defaultView?.scrollTo?.(0, 0);
+  });
+  function closeInspection(): 0 | 1 {
+    stopSailing();
+    const side = inspected ?? 0;
+    lookedAlong = { id: lookedId(side), ms: inspectedMs };
+    inspected = null;
+    render();
+    return side;
+  }
   {
     const lanes = get("inspect-lanes");
     const point = (event: PointerEvent) => {

@@ -46,7 +46,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "passage.ts" && source === "./weather-window/compare.js") continue;
       if (name === "routes.ts" && source === "./passage-planning/projection.js") continue;
       if (name === "study.ts" && ["./passage-geography/projection.js", "./passage-geography/coast.js"].includes(source)) continue;
-      if (name === "view.ts" && source === "./map/embed.js") continue;
+      if (["view.ts", "simulate.ts"].includes(name) && source === "./map/embed.js") continue;
       if (name === "weather-archive.ts" && source === "./passage-weather/projection.js") {
         assert.match(read(name), /import type \{ WeatherHour \} from/, "the type only");
         continue;
@@ -64,7 +64,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts", "opportunity.ts", "weather-archive.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts", "opportunity.ts", "weather-archive.ts", "sail-plan.ts", "simulate.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });
 
 test("made up weather for routes is only in the scenario that is there to try it out", () => {

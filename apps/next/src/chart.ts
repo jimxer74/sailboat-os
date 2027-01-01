@@ -94,7 +94,7 @@ export function drawArea(doc: Document, land: ChartRoute["land"], known: readonl
   };
 }
 
-export function drawChart(doc: Document, { land, known, route, other, steps }: ChartRoute, description: string): Chart {
+export function drawChart(doc: Document, { land, known, route, other, steps }: ChartRoute, description: string, events: readonly number[] = []): Chart {
   const add = (parent: Element, tag: string, attributes: Record<string, string | number>): SVGElement => {
     const element = doc.createElementNS(SVG, tag) as SVGElement;
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, String(value));
@@ -125,6 +125,9 @@ export function drawChart(doc: Document, { land, known, route, other, steps }: C
   add(svg, "path", { class: "beyond", "fill-rule": "evenodd", d: `M-9999-9999H9999V9999H-9999Z${line(known)}Z` });
   if (other) add(svg, "path", { class: "route other-route", d: line(other) });
   add(svg, "path", { class: "route", d: line(route) });
+  // In the colours of how she goes, as it was worked out.
+  for (const { start, end, propulsion } of steps) add(svg, "path", { class: "way-part", "data-mode": propulsion, d: line([start, end]) });
+  for (const time of events) { const [cx, cy] = at(placeAt(steps, time).place); add(svg, "circle", { class: "event-dot", cx: cx.toFixed(1), cy: cy.toFixed(1), r: 2.6 }); }
   for (const [place, name] of [[route[0]!, "leave"], [route.at(-1)!, "arrive"]] as const) add(svg, "circle", { class: "route-end", "data-end": name, cx: at(place)[0].toFixed(1), cy: at(place)[1].toFixed(1), r: 4 });
 
   const long = [5, 2, 1, 0.5, 0.2].find((miles) => miles * NM * scale <= 70) ?? 0.1;

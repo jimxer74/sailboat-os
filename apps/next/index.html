@@ -221,21 +221,48 @@
             <table class="compare" id="compare-table">
               <thead><tr><td></td><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-0">−1h</button><span class="moved"><b id="compare-letter-0" class="letter" hidden></b><span id="compare-when-0"></span></span><button type="button" id="compare-later-0">+1h</button></span><select id="compare-route-0" aria-label="First route" hidden></select></th><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-1">−1h</button><span class="moved"><b id="compare-letter-1" class="letter" hidden></b><span id="compare-when-1"></span></span><button type="button" id="compare-later-1">+1h</button></span><select id="compare-route-1" aria-label="Second route" hidden></select></th></tr></thead>
               <tbody id="compare-rows"></tbody>
-              <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-inspect-0" class="choose">Inspect</button><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-inspect-1" class="choose">Inspect</button><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
+              <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-inspect-0" class="choose">Simulate</button><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-inspect-1" class="choose">Simulate</button><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>
             <p id="routes-basis" class="note" hidden></p>
             <ul id="routes-info" class="note" hidden></ul>
           </section>
           <section id="inspect" aria-labelledby="inspect-title" hidden>
-            <div class="inspect-head"><button type="button" id="inspect-close" class="icon-button" aria-label="Back to Compare" title="Back to Compare"><svg aria-hidden="true"><use href="#back" /></svg></button><h2 id="inspect-title" tabindex="-1"></h2><div class="views" id="inspect-which" role="group" aria-label="Start time"></div></div>
+            <div class="views" id="plan-views" role="group" aria-label="View"><button type="button" id="inspect-to-map">Map</button><button type="button" id="inspect-close">Compare</button><button type="button" aria-pressed="true">Simulate</button></div>
+            <div class="inspect-head"><h2 id="inspect-title" tabindex="-1"></h2><div class="views" id="inspect-which" role="group" aria-label="Passage"></div></div>
             <p id="inspect-problem" class="note"></p>
             <div id="inspect-body">
-              <div class="inspect-time"><button type="button" id="inspect-play" class="icon-button" aria-label="Play" aria-pressed="false"><svg aria-hidden="true"><use href="#start" /></svg></button><span class="nudge"><button type="button" id="inspect-earlier" aria-label="Previous change">‹</button><p id="inspect-at"></p><button type="button" id="inspect-later" aria-label="Next change">›</button></span></div>
-              <div id="inspect-chart" hidden></div>
-              <div id="inspect-lanes" role="slider" tabindex="0" aria-label="Time on the passage" aria-valuemin="0"></div>
-              <p id="inspect-gaps" class="note"></p>
-              <p id="inspect-waves" class="note"></p>
-              <p id="inspect-basis" class="note"></p>
+              <div id="inspect-frame" hidden>
+                <div id="inspect-chart"></div>
+                <div id="inspect-map"></div>
+                <div class="views" id="inspect-layer" role="group" aria-label="Weather on the map"><button type="button" data-value="wind" aria-pressed="true">Wind, kn</button><button type="button" data-value="gusts" aria-pressed="false">Gusts, kn</button><button type="button" data-value="waves" aria-pressed="false">Waves, m</button></div>
+                <button type="button" id="inspect-fit" class="icon-button" aria-label="Show the whole route" title="Show the whole route" hidden><svg aria-hidden="true"><use href="#fit" /></svg></button>
+                <p id="inspect-credit" hidden>Simulated weather · © OpenStreetMap contributors · Not for navigation</p>
+              </div>
+              <ul id="inspect-legend" aria-label="Colours of the route" hidden></ul>
+              <h3>Sail plan</h3>
+              <div id="inspect-phases" role="group" aria-label="Phases of the passage"></div>
+              <ul id="inspect-events" aria-label="What happens on the way"></ul>
+              <div class="inspect-time"><button type="button" id="inspect-earlier">‹</button><p id="inspect-at"></p><button type="button" id="inspect-later">›</button></div>
+              <div class="time-strip" role="group" aria-label="Time on the passage">
+                <button type="button" id="inspect-play" class="icon-button" aria-label="Play the passage" title="Play"><svg aria-hidden="true"><use id="inspect-play-icon" href="#play-hours" /></svg></button>
+                <div id="inspect-strip" class="strip-scroll" role="slider" tabindex="0" aria-label="Time"><div id="inspect-track" class="strip-track"></div></div>
+                <span class="strip-needle" aria-hidden="true"></span>
+              </div>
+              <div id="inspect-detail">
+                <h3 id="inspect-phase"></h3>
+                <p id="inspect-phase-note" class="note"></p>
+                <div class="detail-row"><svg id="inspect-yacht" viewBox="-70 -70 140 140" aria-hidden="true"></svg><dl id="inspect-figures"></dl></div>
+                <p id="inspect-over" class="note"></p>
+                <p id="inspect-varies" class="note"></p>
+                <p id="inspect-gaps" class="note"></p>
+                <div id="inspect-activity"></div>
+              </div>
+              <details id="inspect-more"><summary>Conditions along the way</summary>
+                <div id="inspect-lanes" role="slider" tabindex="0" aria-label="Time on the passage" aria-valuemin="0"></div>
+                <p id="inspect-waves" class="note"></p>
+                <p id="inspect-basis" class="note"></p>
+                <p class="note">Only sailing and motoring are told apart. Which sails are set, reefs, help from the engine under sail and the work of the crew are not worked out. Apparent wind is calculated from the forecast wind and the speed over the ground.</p>
+              </details>
             </div>
           </section>
           <section id="departure" aria-labelledby="departure-title" hidden>
