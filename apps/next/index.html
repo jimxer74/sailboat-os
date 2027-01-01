@@ -209,8 +209,7 @@
                 <div class="timeline">
                   <div id="timeline-scale" class="timeline-scale" aria-hidden="true"></div>
                   <div id="timeline-periods" class="timeline-periods" role="group" aria-label="When you could leave"></div>
-                  <span id="timeline-way-0" class="timeline-way" aria-hidden="true"></span>
-                  <span id="timeline-way-1" class="timeline-way" aria-hidden="true"></span>
+                  <span id="timeline-way" class="timeline-way" aria-hidden="true"></span>
                 </div>
                 <ul id="timeline-chosen" class="timeline-chosen"></ul>
               </div>
@@ -218,6 +217,7 @@
           </section>
           <section id="compare" aria-labelledby="compare-title">
             <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+            <div id="compare-which" class="option-row" role="group" aria-label="Options to compare" hidden></div>
             <p id="routes-state" class="note" role="status" hidden></p>
             <table class="compare" id="compare-table">
               <thead><tr><td></td><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-0">−1h</button><span class="moved"><b id="compare-letter-0" class="letter" hidden></b><span id="compare-when-0"></span></span><button type="button" id="compare-later-0">+1h</button></span><select id="compare-route-0" aria-label="First route" hidden></select></th><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-1">−1h</button><span class="moved"><b id="compare-letter-1" class="letter" hidden></b><span id="compare-when-1"></span></span><button type="button" id="compare-later-1">+1h</button></span><select id="compare-route-1" aria-label="Second route" hidden></select></th></tr></thead>
@@ -228,15 +228,22 @@
             <ul id="routes-info" class="note" hidden></ul>
           </section>
           <section id="inspect" aria-labelledby="inspect-title" hidden>
-            <div id="inspect-which" role="group" aria-label="Passage"></div>
-            <div class="inspect-head"><h2 id="inspect-title"></h2><p id="inspect-summary"></p></div>
+            <button type="button" id="inspect-attention" class="outlook" hidden></button>
+            <div id="inspect-which" class="option-row" role="group" aria-label="Passage"></div>
+            <div class="inspect-head"><div><h2 id="inspect-title"></h2><p id="inspect-summary"></p></div><div id="inspect-leave" role="group" aria-label="Leave at another hour"><span>Leave</span><button type="button" id="inspect-leave-earlier">−1h</button><button type="button" id="inspect-leave-later">+1h</button></div></div>
             <p id="inspect-problem" class="note"></p>
             <div id="inspect-body">
               <div id="inspect-frame" hidden>
                 <div id="inspect-chart"></div>
                 <div id="inspect-map"></div>
                 <div class="views" id="inspect-layer" role="group" aria-label="Weather on the map"><button type="button" data-value="wind" aria-pressed="true">Wind, kn</button><button type="button" data-value="gusts" aria-pressed="false">Gusts, kn</button><button type="button" data-value="waves" aria-pressed="false">Waves, m</button></div>
-                <button type="button" id="inspect-fit" class="icon-button" aria-label="Show the whole route" title="Show the whole route" hidden><svg aria-hidden="true"><use href="#fit" /></svg></button>
+                <div id="inspect-tools" hidden>
+                  <button type="button" id="inspect-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen"><svg aria-hidden="true"><use id="inspect-full-icon" href="#expand" /></svg></button>
+                  <button type="button" id="inspect-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#zoom-in" /></svg></button>
+                  <button type="button" id="inspect-out" class="icon-button" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#zoom-out" /></svg></button>
+                  <button type="button" id="inspect-fit" class="icon-button" aria-label="Show the whole route" title="Show the whole route"><svg aria-hidden="true"><use href="#fit" /></svg></button>
+                  <button type="button" id="inspect-to-yacht" class="icon-button" aria-label="Go to the yacht" title="Go to the yacht"><svg aria-hidden="true"><use href="#locate" /></svg></button>
+                </div>
                 <p id="inspect-credit" hidden>Simulated weather · © OpenStreetMap contributors · Not for navigation</p>
               </div>
               <ul id="inspect-legend" aria-label="Colours of the route" hidden></ul>

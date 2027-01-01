@@ -131,7 +131,11 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
     told: () => [...get("timeline-chosen").children].map((item) => item.textContent!),
     options: () => [...get("timeline-chosen").querySelectorAll(".option-head")].map((line) => line.children[0]!.textContent + " " + line.children[1]!.textContent),
     /** The box on the card of an option. */
-    pick: (letter: string) => { const box = get("timeline-chosen").querySelectorAll("input")[app.options().findIndex((text) => text.startsWith(letter + " "))]!; box.checked = !box.checked; fire(box, "change"); },
+    /** Into Compare or out of it, in Compare itself. */
+    pick: (letter: string) => { const back = get("compare").hidden; if (back) fire(get("view-compare"), "click"); fire([...get("compare-which").children].find((each) => (each as HTMLElement).dataset.letter?.split(" ")[0] === letter)!, "click"); if (back) fire(get("view-map"), "click"); },
+    card: (letter: string) => fire(get("timeline-chosen").querySelectorAll(".option")[app.options().findIndex((text) => text.startsWith(letter + " "))]!, "click"),
+    chosen: () => [...get("timeline-chosen").querySelectorAll(".option")].map((card) => card.getAttribute("aria-pressed")),
+    picked: () => [...get("compare-which").children].map((each) => (each as HTMLElement).dataset.letter + (each.getAttribute("aria-pressed") === "true" ? "*" : "")),
     /** The letters on the map, and which of them are compared. */
     marks: () => [...get("explore-map").querySelectorAll(".option-mark")].map((mark) => mark.textContent + (mark.getAttribute("aria-pressed") === "true" ? "*" : "")),
     mark: (letter: string) => fire([...get("explore-map").querySelectorAll(".option-mark")].find((mark) => mark.textContent === letter)!, "click"),
@@ -166,7 +170,7 @@ test("two points are a route, which is worked out by itself, compared, looked al
   assert.ok(app.line()!.split("L").length > 2, "the way goes round the land and not straight across it");
   assert.equal(app.get("compare").hidden, true, "nothing to compare before one is chosen");
   app.press("view-compare");
-  assert.deepEqual([app.get("compare").hidden, app.get("compare-table").hidden, app.text("routes-state")], [false, true, "Tick one or two options under the map to compare them"]);
+  assert.deepEqual([app.get("compare").hidden, app.get("compare-table").hidden, app.text("routes-state")], [false, true, "Choose one or two to compare"]);
   app.press("view-map");
   assert.equal(app.get("compare-rows").children.length, 0, "nothing is chosen for the crew");
   app.pick("A");
@@ -478,7 +482,6 @@ test("with no times set the windows come by themselves, and a departure is the s
   app.pick("A");
   assert.ok(app.options()[0]!.includes(app.text("compare-when-0")), "the same departure");
   assert.match(app.row("Limits")![0]!, /^Not known/);
-  assert.equal(app.get("timeline-way-0").hidden, false);
   assert.equal(app.text("explore-state").split(" · ")[0], app.row("Distance")![0]);
   app.press("view-simulate");
   assert.equal(app.get("inspect-chart").hidden, false);
@@ -495,7 +498,6 @@ test("each time counts by itself and together, the way stays, and what is compar
   app.pick("A");
   for (let n = 0; n < 4; n += 1) app.press("compare-later-0");
   assert.match(app.compared()[0]!, /^A \+4h /, "it says from which option it was moved, and how far");
-  assert.equal(app.get("timeline-chosen").querySelectorAll('[data-compared="true"]').length, 1, "and the option stays marked");
   const line = app.line();
   assert.equal(app.text("compare-when-0"), depart(4));
   app.time("latest", 6);
@@ -756,35 +758,69 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.deepEqual(app.options(), ["A Arrives first Mon 05:00", "B Most sailing Mon 17:00", "C Earliest Tue 21:00"]);
   assert.match(app.told()[0]!, /Tue \d\d:00 is not worked out/, "an hour without an answer is not green");
   assert.equal(app.get("timeline-periods").querySelectorAll(".skipped").length, 1);
-  assert.match(app.told()[0]!, /BMost sailing Mon 17:00CompareWaves1 m, \d\.\d% steepPassage3 h 16 minSailing100%$/, "waves, time and sailing at a glance");
+  assert.match(app.told()[0]!, /BMost sailing Mon 17:00Waves1 m, \d\.\d% steepPassage3 h 16 minSailing100%$/, "waves, time and sailing at a glance");
   assert.equal(app.get("timeline-periods").querySelectorAll(".dot").length, 3);
   assert.deepEqual(app.marks().sort(), ["A", "B", "C"]);
-  app.pick("B");
-  assert.deepEqual([app.compared(), app.text("view-compare"), app.get("compare").hidden, app.get("timeline-way-1").hidden], [["B Mon 17:00", ""], "Compare (1)", true, true]);
-  assert.deepEqual([app.get("compare-route-0").hidden, app.get("compare-route-0").children.length], [true, 0], "no lists to choose from");
-  app.mark("A");
-  assert.deepEqual([app.compared(), app.get("timeline-way-1").hidden], [["B Mon 17:00", "A Mon 05:00"], false], "from the map as well");
-  assert.deepEqual([...app.get("timeline-chosen").querySelectorAll(".option")].map((card) => (card as HTMLElement).dataset.compared), ["true", "true", "false"]);
+  assert.equal(app.get("timeline-chosen").querySelectorAll("input").length, 0, "nothing is compared from the map");
+  app.card("B");
+  assert.deepEqual([app.chosen(), app.marks().sort(), app.get("timeline-way").hidden, app.text("view-compare")], [["false", "true", "false"], ["A", "B*", "C"], false, "Compare"], "a card shows its way on the map");
   app.mark("C");
-  assert.deepEqual([app.compared(), app.marks().sort()], [["B Mon 17:00", "C Tue 21:00"], ["A", "B*", "C*"]], "the first one stays");
+  assert.deepEqual([app.chosen(), app.marks().sort()], [["false", "false", "true"], ["A", "B", "C*"]], "and so does its letter");
+  app.mark("C");
+  assert.deepEqual([app.chosen(), app.get("timeline-way").hidden], [["false", "false", "false"], true], "and away again");
+  app.press("view-compare");
+  assert.deepEqual(app.picked(), ["A", "B", "C"], "every option, and none is compared yet");
+  app.pick("B");
+  assert.deepEqual([app.compared(), app.text("view-compare")], [["B Mon 17:00", ""], "Compare (1)"]);
+  assert.deepEqual([app.get("compare-route-0").hidden, app.get("compare-route-0").children.length], [true, 0], "no lists to choose from");
+  app.pick("A");
+  assert.deepEqual(app.compared(), ["B Mon 17:00", "A Mon 05:00"]);
+  app.pick("C");
+  assert.deepEqual([app.compared(), app.picked()], [["B Mon 17:00", "C Tue 21:00"], ["A", "B*", "C*"]], "the first one stays");
   assert.deepEqual(["earlier", "later"].map((name) => app.text(`compare-${name}-0`)), ["−1h", "+1h"]);
   app.press("compare-later-0");
-  assert.deepEqual([app.compared()[0], app.marks().includes("B*")], ["B +1h Mon 18:00", true]);
-  app.press("compare-earlier-0");
-  assert.equal(app.compared()[0], "B Mon 17:00");
+  assert.deepEqual([app.compared()[0], app.picked()], ["B +1h Mon 18:00", ["A", "B +1h*", "C*"]]);
+  app.press("view-simulate");
+  app.fire(app.get("inspect-which").children[1]!, "click");
+  assert.match(app.text("inspect-at"), /^Mon 18:00/, "moved here as well");
+  app.press("inspect-leave-earlier");
+  assert.match(app.text("inspect-at"), /^Mon 17:00/);
+  assert.equal(app.compared()[0], "B Mon 17:00", "and back in both");
+  app.fire(app.get("inspect-which").children[0]!, "click");
+  app.press("inspect-later");
+  const along = app.text("inspect-at").replace(/^.* after/, "after");
+  app.press("inspect-leave-later");
+  assert.match(app.text("inspect-at"), /^Mon 06:/);
+  assert.ok(app.text("inspect-at").endsWith(along), "as far along as before");
+  assert.equal((app.get("inspect-which").children[0] as HTMLElement).dataset.letter, "A +1h");
+  app.press("inspect-leave-earlier");
+  app.fire(app.get("inspect-which").children[1]!, "click");
   app.press("view-simulate");
   assert.equal(app.get("inspect").hidden, false);
   const passages = () => [...app.get("inspect-which").children].map((button) => [(button as HTMLElement).dataset.letter, button.textContent, button.getAttribute("aria-pressed")]);
   assert.deepEqual(passages(), [["A", "Mon 05:00", "false"], ["B", "Mon 17:00", "true"], ["C", "Tue 21:00", "false"]], "every option, and the first that is compared");
   app.fire(app.get("inspect-which").children[0]!, "click");
-  assert.match(app.text("inspect-at"), /^Mon 05:00/);
+  assert.match(app.text("inspect-at"), /^Mon 05:10/, "as far along the other one");
   app.press("view-map");
   assert.deepEqual([app.get("explore").hidden, app.get("compare").hidden, app.get("inspect").hidden, app.compared()], [false, true, true, ["B Mon 17:00", "C Tue 21:00"]], "looking at another one compares nothing");
   app.press("view-simulate");
   assert.deepEqual(passages().map(([, , pressed]) => pressed), ["true", "false", "false"], "the one that was looked at last");
+  app.press("view-map");
+  app.card("C");
+  app.press("view-simulate");
+  assert.deepEqual(passages().map(([, , pressed]) => pressed), ["false", "false", "true"], "or the one that was chosen on the map");
   app.press("view-compare");
   app.pick("B");
   assert.deepEqual(app.compared(), ["C Tue 21:00", ""], "and away again");
+  app.pick("C");
+  app.pick("B");
+  app.press("view-simulate");
+  app.fire(app.get("inspect-which").children[0]!, "click");
+  for (let n = 0; n < 20 && !/^Mon 17:/.test(app.get("inspect-which").children[0]!.textContent!); n += 1) app.press("inspect-leave-later");
+  assert.match(app.get("inspect-which").children[0]!.textContent!, /^Mon 17:/);
+  app.press("view-compare");
+  app.pick("A");
+  assert.deepEqual(app.compared(), ["B Mon 17:00", "A Mon 05:00"], "never the same departure twice");
   assert.equal(app.run().reports.length, 0);
   assert.equal(browser.kept.get(KEY), kept, "the route to try is not kept");
 

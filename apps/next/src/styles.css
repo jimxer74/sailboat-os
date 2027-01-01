@@ -351,28 +351,35 @@ ul { padding-left: 1.2rem; }
 .acts { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0 0; }
 /* One passage along its time. The lanes share one line, which is moved by hand. */
 #planning > #inspect { margin-top: 0; padding: 0 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
-.inspect-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.8rem; padding: 0.5rem 0; }
+.inspect-head { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; padding: 0.5rem 0; }
+.inspect-head > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.8rem; min-width: 0; }
+#inspect-leave { display: flex; flex: none; align-items: center; gap: 0.3rem; }
+#inspect-leave[hidden] { display: none; }
+#inspect-leave span { color: var(--soft); font-size: 0.875rem; }
+#inspect-leave button { min-width: 44px; padding: 0 0.4rem; font-size: 0.8125rem; font-weight: 600; }
 .inspect-head h2 { margin: 0; }
 #inspect-summary { margin: 0; color: var(--soft); }
-#inspect-which { display: flex; flex-wrap: wrap; gap: 0.4rem; padding-top: 0.6rem; }
-#inspect-which:empty { display: none; }
-#inspect-which button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.6rem; font-size: 0.875rem; }
-#inspect-which [data-letter]::before { content: attr(data-letter); box-sizing: border-box; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 0.25rem; border: 2px solid var(--ink); border-radius: 4px; font-weight: 700; line-height: 1; }
-#inspect-which [aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
-#inspect-which [aria-pressed="true"]::before { background: var(--ink); color: var(--paper); }
+.option-row { display: flex; flex-wrap: wrap; gap: 0.4rem; padding-top: 0.6rem; }
+.option-row:empty, .option-row[hidden] { display: none; }
+.option-row button { display: inline-flex; align-items: center; gap: 0.4rem; min-height: 44px; padding: 0 0.6rem; font-size: 0.875rem; }
+.option-row [data-letter]::before { content: attr(data-letter); box-sizing: border-box; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 0.25rem; border: 2px solid var(--ink); border-radius: 4px; font-weight: 700; line-height: 1; }
+.option-row [aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.option-row [aria-pressed="true"]::before { background: var(--ink); color: var(--paper); }
 .inspect-time { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
 .inspect-time p { margin: 0; }
 .inspect-time button { font-size: 1.5rem; line-height: 1; }
 #inspect-lanes ~ .note { margin: 0.5rem 0 0; }
 #routes-info { overflow-wrap: anywhere; }
 /* Where the route goes, in the same greys as the other maps. */
-#inspect-frame { position: relative; height: clamp(15rem, 44vh, 30rem); margin: 0.4rem -0.6rem 0; overflow: hidden; border-block: 1px solid var(--line); background: var(--sea); }
+#inspect-frame { position: relative; height: clamp(17rem, 44vh, 30rem); margin: 0.4rem -0.6rem 0; overflow: hidden; border-block: 1px solid var(--line); background: var(--sea); }
 #inspect-frame > :is(#inspect-chart, #inspect-map) { position: absolute; inset: 0; font: inherit; }
 /* The still chart is there until the map is, and stays where there is none. */
 #inspect-frame[data-moving="true"] #inspect-chart, #inspect-frame:not([data-moving="true"]) :is(#inspect-map, #inspect-layer) { visibility: hidden; }
 #inspect-chart .scene { display: block; width: 100%; height: 100%; }
 #inspect-layer { position: absolute; top: 0.4rem; left: 0.4rem; z-index: 1; margin: 0; border: 1px solid var(--line); background: var(--raised); }
-#inspect-fit { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; border: 1px solid var(--line); background: var(--raised); }
+#inspect-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
+#inspect-tools[hidden] { display: none; }
+#inspect-full[aria-pressed="true"] { background: none; }
 #inspect-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); text-align: right; padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; pointer-events: none; }
 [data-mode] { --mode: var(--soft); }
 [data-mode="sail"] { --mode: var(--under-sail); }
@@ -437,7 +444,7 @@ ul { padding-left: 1.2rem; }
 #explore-title + .note { margin: 0; }
 #planning #explore-full { margin-right: -0.6rem; }
 #explore-full[aria-pressed="true"] { background: none; }
-#explore-attention { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
+:is(#explore-attention, #inspect-attention) { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
 #explore-info { margin-top: 0; }
 #explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--line); }
 #explore-map { position: absolute; inset: 0; font: inherit; }
@@ -494,8 +501,15 @@ ul { padding-left: 1.2rem; }
 .map-yacht { width: 44px; height: 44px; pointer-events: none; }
 .map-yacht svg { display: block; width: 100%; height: 100%; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
-html:has(#explore[data-full="true"]) { overflow: hidden; }
-#front:has(#explore[data-full="true"]) { visibility: hidden; }
+html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
+#front:has(:is(#explore, #inspect)[data-full="true"]) { visibility: hidden; }
+/* The map of Simulate with the time under it. */
+#planning > #inspect[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; visibility: visible; display: flex; flex-direction: column; padding: 0 0.6rem env(safe-area-inset-bottom, 0px); border: 0; }
+#inspect[data-full="true"] > :not(#inspect-attention, #inspect-body), [data-full="true"] > #inspect-body > :not(#inspect-frame, .inspect-time, .time-strip) { display: none; }
+[data-full="true"] > #inspect-attention { align-self: stretch; width: auto; max-width: none; margin: 0 -0.6rem; }
+[data-full="true"] > #inspect-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+[data-full="true"] #inspect-frame { flex: 1; height: auto; min-height: 0; margin-top: 0; border-top: 0; }
+@media (max-height: 34rem) { [data-full="true"] #inspect-tools { grid-auto-flow: column; } }
 #planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; border: 0; }
 [data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
 [data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
@@ -627,8 +641,6 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 /* The same timeline as for a passage idea. Its place stays while it is worked out again, so nothing jumps under a finger. */
 #timeline[data-old="true"] { visibility: hidden; }
 .timeline-way[hidden] { display: none; }
-#timeline-way-1 { bottom: 0.1rem; background: var(--soft); }
-#timeline-way-1::after { background: var(--soft); }
 .timeline-scale .deadline { position: absolute; top: 1.25rem; bottom: 0; border-left: 2px dashed var(--ink); }
 /* A departure that is told about under the line. */
 .period .dot { position: absolute; z-index: 3; top: 50%; display: grid; place-items: center; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 3px; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1px var(--raised); font-size: 0.6875rem; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; }
@@ -638,7 +650,7 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 /* The letter of an option: the same on its card, on the timeline, on the map and in Compare. */
 .letter { display: inline-grid; place-items: center; flex: none; min-width: 24px; height: 24px; padding: 0 0.25rem; border: 2px solid var(--ink); border-radius: 4px; background: var(--raised); color: var(--ink); font-size: 0.875rem; font-weight: 700; line-height: 1; white-space: nowrap; }
 .letter[hidden] { display: none; }
-[data-compared="true"] .letter, [aria-pressed="true"] > .letter, .compare .letter { background: var(--ink); color: var(--paper); }
+.option[aria-pressed="true"] .letter, [aria-pressed="true"] > .letter, .compare .letter { background: var(--ink); color: var(--paper); }
 /* The time stands between what moves it earlier and later. */
 .compare thead th { padding-left: 0.3rem; }
 .compare .nudge { justify-content: space-between; align-items: center; gap: 2px; margin: 0; }
@@ -659,15 +671,13 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 .option-mark rect { fill: var(--raised); stroke: var(--ink); stroke-width: 1.5; }
 .option-mark[aria-pressed="true"] rect { fill: var(--ink); }
 .option-mark[aria-pressed="true"] text { fill: var(--paper); stroke: none; }
-.option { margin-top: 0.5rem; padding: 0 0.6rem 0.5rem; border: 1px solid var(--line); border-radius: 3px; }
-.option[data-compared="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--raised); }
+.option { display: block; width: 100%; margin-top: 0.5rem; padding: 0 0.6rem 0.5rem; border: 1px solid var(--line); border-radius: 3px; background: none; text-align: left; }
+.option[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--raised); }
 .option-head { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
 .option-name { flex: 1; min-width: 0; margin: 0; }
 .figures { display: flex; justify-content: space-between; gap: 0.2rem 0.6rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
 .figures > span { display: grid; }
 .figures small { font-size: 0.8125rem; color: var(--soft); }
-.pick { display: flex; align-items: center; gap: 0.4rem; min-height: 44px; font-size: 0.875rem; cursor: pointer; }
-.pick input { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); }
 #explore-weather:not(:empty) { margin-left: 0.6rem; }
 #explore-point input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }

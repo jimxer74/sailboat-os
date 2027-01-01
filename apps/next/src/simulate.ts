@@ -36,7 +36,7 @@ export type Simulation = {
 };
 
 /** `go` is for a time that is chosen by hand, and `touched` for the moment a hand is laid on the time or the map. */
-export function mountSimulation(doc: Document, { go, touched }: { go: (time: number) => void; touched: () => void }): Simulation {
+export function mountSimulation(doc: Document, { go, touched, still: noMap }: { go: (time: number) => void; touched: () => void; /** There is no map to fill the window with. */ still: () => void }): Simulation {
   const get = <T extends HTMLElement>(id: string): T => doc.getElementById(id) as T;
   const make = (tag: string, text = "", className = ""): HTMLElement => {
     const element = doc.createElement(tag);
@@ -75,8 +75,8 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
   function openMap(): void {
     if (mapState !== "not asked") return;
     mapState = "asked";
-    const still = () => { map = null; mapState = "still"; coast = null; showMap(); };
-    void openPlanMap(get("inspect-map"), area, { tapped, moved: () => {}, viewed: () => {}, failed: still }).then((opened) => {
+    const still = () => { map = null; mapState = "still"; coast = null; showMap(); noMap(); };
+    void openPlanMap(get("inspect-map"), area, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
       if (!opened) return still();
       map = opened;
       mapState = "moving";
@@ -102,7 +102,7 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
     const route = passage?.chart ?? null;
     get("inspect-frame").hidden = get("inspect-legend").hidden = !route;
     get("inspect-frame").dataset.moving = String(mapState === "moving");
-    get("inspect-fit").hidden = get("inspect-credit").hidden = mapState !== "moving";
+    get("inspect-tools").hidden = get("inspect-credit").hidden = mapState !== "moving";
     if (!route || !map) return;
     if (coast !== route.land) {
       coast = route.land;
@@ -286,7 +286,10 @@ export function mountSimulation(doc: Document, { go, touched }: { go: (time: num
     }
   }
 
+  get("inspect-in").addEventListener("click", () => map?.zoom(1));
+  get("inspect-out").addEventListener("click", () => map?.zoom(-1));
   get("inspect-fit").addEventListener("click", fit);
+  get("inspect-to-yacht").addEventListener("click", () => { if (passage?.chart) map?.fit([lonLat(placeNow().place)]); });
   get("inspect-layer").addEventListener("click", (event) => {
     const value = (event.target as HTMLElement).dataset.value as Layer | undefined;
     if (!value) return;

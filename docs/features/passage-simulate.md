@@ -2,7 +2,7 @@
 
 1 January 2027 · Owner-approved UX direction and initial implementation authorization. This is the detailed feature reference for [Plan](passage-planning-next.md#agreed-map-compare-and-simulate-workspace); [visual reference](../ux/reference-designs/passage-simulate.html). It supersedes the older Inspect-first presentation and the temporary Simulate hold. It does not authorize operational deployment, new provider access, or unqualified route predictions. See [SAFETY](../../SAFETY.md), [AGENTS](../../AGENTS.md) and [weather qualification](../../apps/next/src/passage-weather/README.md).
 
-**Owner direction, 1 January 2027, after trying it:** Map, Compare and Simulate are three fixed views of Plan. Compare keeps two at most. Simulate offers every option of the map by its letter, and Compare has no Simulate buttons of its own.
+**Owner direction, 1 January 2027, after trying it:** Map, Compare and Simulate are three fixed views of Plan. Compare keeps two at most. On the map an option is only highlighted, by its letter or its card. Compare and Simulate both offer every option of the map by its letter. Simulate can move the one that is shown by an hour and has the controls of the map, without those for drawing a route.
 
 ## Skipper's journey and purpose
 
