@@ -454,12 +454,36 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 [data-full="true"] .map-strip { grid-area: 4 / 1; }
 #explore-archive { padding: 0 0.6rem 0.5rem; background: var(--raised); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
 #archive-title { font-size: 0.875rem; font-weight: 650; width: auto; min-width: 0; padding-inline: 0.25rem; }
-#archive-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-#archive-head .views { margin: 0; }
-@media (max-width: 24rem) {
-  #archive-head { flex-wrap: wrap; }
-  #archive-layer button { padding-inline: 0.3rem; }
-}
+#archive-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.6rem; min-height: 44px; }
+#archive-head select { max-width: 100%; }
+#archive-source { flex: 1 1 14rem; margin: 0; }
+/* What the weather button offers, beside it on the map. */
+#weather-menu { position: relative; }
+#weather-menu[hidden] { display: none; }
+#weather-menu > [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+#weather-menu .views { position: absolute; top: -1px; left: calc(100% + 1px); width: max-content; margin: 0; border: 1px solid var(--line); background: var(--raised); white-space: nowrap; }
+#weather-menu .views[hidden] { display: none; }
+#weather-menu .views button { min-height: 44px; padding: 0 0.55rem; color: var(--ink); }
+@media (max-width: 24rem) { #weather-menu .views:not([hidden]) { display: grid; } }
+/* The days go under a needle that stays in the middle. */
+.time-strip { position: relative; display: grid; grid-template: 1.6rem 2.8rem / 44px minmax(0, 1fr); margin: 0 -0.6rem; border-bottom: 1px solid var(--line); }
+.time-strip[hidden] { display: none; }
+.time-strip > .icon-button { grid-area: 1 / 1 / 3 / 2; height: 100%; border-right: 1px solid var(--line); }
+.time-strip output { grid-area: 1 / 2; justify-self: center; align-self: center; font-size: 0.875rem; font-weight: 650; white-space: nowrap; }
+.strip-scroll { grid-area: 2 / 2; overflow: auto hidden; scrollbar-width: none; cursor: grab; touch-action: pan-x pan-y; overscroll-behavior-x: contain; user-select: none; -webkit-user-select: none; }
+.strip-scroll::-webkit-scrollbar { display: none; }
+.strip-scroll:active { cursor: grabbing; }
+.strip-scroll:focus-visible { outline-offset: -2px; }
+.strip-track { position: relative; box-sizing: content-box; height: 100%; padding-inline: 50%; }
+.strip-days { position: relative; height: 100%; }
+.strip-day { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--soft); }
+.strip-day b { position: sticky; left: 0; display: inline-block; max-width: 100%; overflow: hidden; padding: 0 0.3rem; font-size: 0.8125rem; font-weight: 600; line-height: 1.3rem; white-space: nowrap; vertical-align: top; }
+.strip-day i { position: absolute; bottom: 0; width: 2rem; height: 1.45rem; margin-left: -1rem; padding-top: 0.55rem; font-size: 0.6875rem; font-style: normal; line-height: 0.9rem; text-align: center; color: var(--soft); }
+.strip-day i::before { content: ""; position: absolute; top: 0; left: 50%; height: 4px; border-left: 1px solid var(--soft); }
+.strip-day i:not(:empty)::before { height: 8px; border-color: var(--ink); }
+.strip-day i[data-missing="true"] { opacity: 0.35; }
+.strip-needle { grid-area: 2 / 2; justify-self: center; width: 2px; background: var(--ink); pointer-events: none; }
+.strip-needle::before { content: ""; position: absolute; margin: -1px 0 0 -4px; border: 5px solid transparent; border-top-color: var(--ink); }
 /* The time between its two steps, and the days under them. The same for every hour that is looked at. */
 .time-control { min-width: 0; }
 .time-control[hidden] { display: none; }
@@ -473,14 +497,19 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
   .time-control { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 0 1.2rem; align-items: center; }
 }
 @media (max-width: 359px) { .time-control output { font-size: 0.875rem; } }
-#archive-spot[data-old="true"] { visibility: hidden; }
+/* The arrows may be of the hour before for a moment, and the time above the strip is theirs. When the next hour is slow they turn pale and it is named. */
+#archive-next { grid-area: 1 / 2; justify-self: end; align-self: center; padding-right: 0.4rem; font-size: 0.75rem; color: var(--soft); opacity: 0; transition: opacity 0s; }
+#explore:has(#explore-map[data-old="true"]) #archive-next { opacity: 1; transition-delay: 0.25s; }
+/* The map sets the opacity of a marker itself, so it is what is in it that turns pale. */
+#archive-spot, .weather-spot > * { transition: opacity 0s; }
+#archive-spot[data-old="true"], #explore-map[data-old="true"] .weather-spot > * { opacity: 0.3; transition-delay: 0.25s; }
+#archive-spot { min-height: 1.5rem; }
 /* With the time under a small full map its buttons lie down, and the other saved forecasts are on the usual page. */
 @media (max-height: 40rem) and (max-width: 39.99rem) {
   [data-full="true"]:has(> .map-strip:not([hidden])) #explore-tools { display: flex; flex-direction: row; }
-  [data-full="true"] #archive-which { display: none; }
 }
+@media (max-width: 39.99rem) { [data-full="true"] #archive-which { display: none; } }
 @media (min-width: 40rem) { #explore-sail { grid-template-columns: auto auto minmax(0, 1fr); } #explore-sail #sail-key { grid-column: auto; justify-content: flex-end; } }
-#archive-spot:empty { display: none; }
 #archive-source { font-size: 0.75rem; }
 #weather-area { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .25rem 0; border-top: 1px solid var(--line); }
 #weather-area select { max-width: 100%; }
@@ -490,7 +519,7 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #area-offer { flex-basis: 100%; font-size: .875rem; }
 #area-offer label { display: inline-flex; gap: .4rem; align-items: center; min-height: 44px; margin-right: .8rem; }
 #area-consent { width: 1.15rem; height: 1.15rem; flex-shrink: 0; }
-#archive-which { margin-top: 0.3rem; font-size: 0.875rem; }
+#archive-which { font-size: 0.875rem; }
 /* A value of the forecast, where it is for. It is under the points of the route, and a hold goes through it. */
 .weather-spot { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; z-index: 0; line-height: 1; }
 .weather-spot svg { width: 22px; height: 22px; fill: var(--colour); stroke: var(--ink); stroke-width: 1; }
@@ -502,14 +531,6 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 .weather-spot[aria-pressed="true"] span { background: var(--ink); color: var(--paper); }
 [data-far="true"] .weather-spot:not([aria-pressed="true"]) span { display: none; }
 .map-end, .map-options, .map-yacht { z-index: 1; }
-@media (min-width: 40rem) {
-  #explore-archive { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.2rem; align-items: center; }
-  #archive-head { gap: 1.2rem; }
-  #archive-time { grid-column: 1 / -1; }
-  #archive-which { grid-area: 1 / 2; justify-self: end; margin: 0.2rem 0 0; }
-  #archive-spot, #archive-source { grid-column: 1 / -1; }
-}
-@media (min-width: 40rem) and (max-height: 34rem) { #archive-spot { grid-column: 1; } #archive-source { grid-area: 3 / 2; text-align: right; } }
 #explore-sail .time-control { grid-column: 1 / -1; }
 #explore-sail .views { margin: 0 0 0 -0.6rem; }
 /* A direction is tapped on the map. With a keyboard it is turned here, and then this shows. */
