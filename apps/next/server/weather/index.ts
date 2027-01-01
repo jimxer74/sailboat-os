@@ -125,5 +125,10 @@ export function weatherSession(cache: CacheReader) {
     active = { key,controller,result };
     return result;
   }
-  return { inspect,cancel };
+  // An area has no route edges and asks only for the two descriptive layers.
+  function inspectPoints(points: WeatherRequest["points"], first: number, last: number, signal: AbortSignal) {
+    return lookup(cache, { request: { points, currents: false, ensemble: false, window: true },
+      first, last, edges: [], marginM: 150 }, signal);
+  }
+  return { inspect, inspectPoints, cancel };
 }

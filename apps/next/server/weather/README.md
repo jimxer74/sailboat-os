@@ -1,8 +1,18 @@
-# Offline planning weather inspection
+# Planning weather inspection
+
+## #206 · Explicit Ionian area trial
+
+This supersedes the two-point-only limit for the new area control. In the normal local app, select all nine combinations of 39.11°, 39.23°, 39.35° N and 20.03°, 20.18°, 20.33° E, or either six-point half sharing the middle meridian. These are sample requests roughly 13 km apart within the study box. They establish no native resolution or coverage.
+
+The loopback-only area bridge on 5180 calls the existing owner playback service on 8080. Check uses its quote and a pinned read on a hit. It verifies the local file digest, limits the projection to requested positions and keeps the original returned coordinates. Partial matches from different acquisitions are never stitched. Opening a layer, moving the map or changing the hour cannot dispatch. If the service is absent use archived inspection.
+
+On a miss the owner can explicitly approve two five-day hourly sea requests after seeing the exact points, time span, estimated quota units and transfer terms. One short-lived quote, a same-origin confirmation and a fresh budget, backoff and cache check precede a batch. One fixed trial receipt is shared across areas for ledger deduplication. No retry, new provider runtime, second cache or hard byte ceiling. Only use free noncommercial access under [Open-Meteo terms](https://open-meteo.com/en/terms). Credit Open-Meteo and DWD ICON/GWAM under CC BY 4.0.
+
+For #207, valid hours and returned wind vectors are descriptive only. Issue, run, native cadence and cell support remain unverified. Offsets, missing samples and shared returned points prevent inferring a continuous wind field from the request box. No route, fan, ETA or window input is authorized. Keep `routeEligible=false`.
 
 ## #202 · Current forecast on the Plan map
 
-In Plan, open the wind button, then change Archived forecast to Current forecast. This reads the existing playback cache on this computer. The owner approved one ordinary batch on 1 January 2027 for noncommercial use. The shared playback service quoted four units and received two successful responses. That approval is spent. The map has no download action or provider connection.
+In Plan, open the wind button, then change Archived forecast to Current forecast. The original two-point option reads the existing playback cache on this computer. The owner approved one ordinary batch on 1 January 2027 for noncommercial use. The shared playback service quoted four units and received two successful responses. That approval is spent.
 
 GET `/weather-archive/current/list` selects the two-point request below and future whole UTC hours of unexpired acquisitions. GET `/weather-archive/current/<id>/<UTC ms>` rechecks the verified file and its eligibility at read time. A missing layer stays unknown. The display clears at the earlier of the selected hour and six-hour acquisition expiry. Only returned points appear, even when both requests resolve to the same point. No routing or simulation input. The historical endpoints below remain available after expiry.
 
