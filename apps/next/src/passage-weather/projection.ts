@@ -11,11 +11,12 @@ function sample(layer: "wind" | "waves", row: Row, at: number) {
     layer, heightM:value("wave_height"), fromDeg:value("wave_direction"),
     periodS:value("wave_period"), periodType:null,
   };
-  const speedKn = value("wind_speed_10m"), fromDeg = value("wind_direction_10m");
+  // As reported. The time it is the maximum of is not verified for the run.
+  const speedKn = value("wind_speed_10m"), fromDeg = value("wind_direction_10m"), gustKn = value("wind_gusts_10m");
   const radians = fromDeg === null ? null : fromDeg*Math.PI/180;
   const vector = radians === null || speedKn === null ? null :
     { eastKn:-speedKn*Math.sin(radians), northKn:-speedKn*Math.cos(radians) };
-  return { layer,speedKn,fromDeg,vector };
+  return { layer,speedKn,fromDeg,vector,gustKn };
 }
 
 type Cell = {

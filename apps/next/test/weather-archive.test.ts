@@ -52,7 +52,10 @@ test("one hour of a saved forecast is given, and never the file", async (t) => {
   const next = checkHour((await get(archivePath + ID + "/" + demand.last)).json, ID, demand.last)!;
   assert.notDeepEqual(spotsOf(view, "wind"), spotsOf(next, "wind"), "another hour has other values");
   assert.ok(view.expired && !JSON.stringify([json, view]).includes("hourly"));
-  assert.deepEqual(spotsOf(view, "waves")[0], { place: [demand.points[0]!.longitude, demand.points[0]!.latitude], value: 1, fromDeg: 90, periodS: 6, conflict: false });
+  assert.deepEqual(spotsOf(view, "waves")[0], { place: [demand.points[0]!.longitude, demand.points[0]!.latitude], value: 1, fromDeg: 90, periodS: 6, windKn: null, conflict: false });
+  const [wind, gust] = [spotsOf(view, "wind")[0]!, spotsOf(view, "gusts")[0]!];
+  assert.ok(gust.value !== null && gust.value !== wind.value, "a gust is not the wind");
+  assert.deepEqual([gust.windKn, gust.fromDeg, gust.place], [wind.value, wind.fromDeg, wind.place]);
   assert.equal((await get(archivePath + ID + "/" + (demand.first + 30 * 86_400_000))).json.status, "unavailable");
   assert.equal((await get(archivePath + ID + "/" + (demand.first + 60_000))).json.status, "unavailable", "whole hours only");
 });
@@ -91,13 +94,13 @@ test("what is damaged, simulated, missing or unreadable is not offered", async (
 
 test("an answer about something else is refused, and a missing value is no zero", () => {
   const view = { status: "archived-forecast", mode: "historical-inspection", validAt: 5, routeEligible: false, acquisition: { id: "a" }, layers: [
-    { layer: "wind", cells: [{ returned: { longitude: 20, latitude: 39 }, sample: { layer: "wind", speedKn: null, fromDeg: 10 }, limitation: "partial" }, { returned: { longitude: 21, latitude: 39 }, sample: null, limitation: "conflict" }] }, { layer: "waves", cells: [] }] } as unknown as ArchiveHour;
+    { layer: "wind", cells: [{ returned: { longitude: 20, latitude: 39 }, sample: { layer: "wind", speedKn: 9, gustKn: null, fromDeg: 10 }, limitation: "partial" }, { returned: { longitude: 21, latitude: 39 }, sample: null, limitation: "conflict" }] }, { layer: "waves", cells: [] }] } as unknown as ArchiveHour;
   assert.equal(checkHour(view, "a", 5), view);
   for (const [id, at] of [["b", 5], ["a", 6]] as const) assert.throws(() => checkHour(view, id, at), ArchiveError);
   assert.throws(() => checkHour({ ...view, mode: "current" } as WeatherHour, "a", 5), ArchiveError);
   assert.throws(() => checkHour({ ...view, routeEligible: true } as never, "a", 5), ArchiveError);
   assert.equal(checkHour({ status: "unavailable", reason: "x", routeEligible: false }, "a", 5), null);
-  assert.deepEqual(spotsOf(view, "wind").map(({ value, conflict }) => [value, conflict]), [[null, false], [null, true]]);
+  assert.deepEqual(spotsOf(view, "gusts").map(({ value, windKn, conflict }) => [value, windKn, conflict]), [[null, 9, false], [null, null, true]], "a missing gust is not the wind");
   assert.deepEqual(spotsOf(view, "waves"), []);
 });
 

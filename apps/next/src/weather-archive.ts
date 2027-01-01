@@ -8,7 +8,9 @@ import type { WeatherHour } from "./passage-weather/projection.js";
 export const archivePath = "/weather-archive/";
 export type ArchiveEntry = { id: string; retrieved: number; expiresAt: number; /** UTC. */ hours: number[]; bounds: readonly [west: number, south: number, east: number, north: number] };
 export type ArchiveHour = Exclude<WeatherHour, { status: "unavailable" }>;
-export type Layer = "wind" | "waves";
+/** Gusts come with the wind and have its direction. */
+export type Layer = "wind" | "gusts" | "waves";
+export const cellsOf = (view: ArchiveHour, layer: Layer) => view.layers.find((each) => each.layer === (layer === "waves" ? "waves" : "wind"))!.cells;
 export const areas = {
   west: [20.03, 20.18], east: [20.18, 20.33], whole: [20.03, 20.18, 20.33],
 } as const;
@@ -68,13 +70,14 @@ export const firstOf = (entries: readonly ArchiveEntry[], [west, south, east, no
   entries.find(({ bounds }) => bounds[0] <= west && bounds[1] <= south && bounds[2] >= east && bounds[3] >= north) ?? entries[0];
 
 /** What is at one point of the map. Null is not known, and never zero. */
-export type Spot = { place: readonly [lon: number, lat: number]; value: number | null; fromDeg: number | null; periodS: number | null; conflict: boolean };
+export type Spot = { place: readonly [lon: number, lat: number]; value: number | null; fromDeg: number | null; periodS: number | null; /** The sustained wind, beside a gust. */ windKn: number | null; conflict: boolean };
 export const spotsOf = (view: ArchiveHour, layer: Layer): Spot[] =>
-  view.layers.find((each) => each.layer === layer)!.cells.map(({ returned, sample, limitation }) => ({
+  cellsOf(view, layer).map(({ returned, sample, limitation }) => ({
     place: [returned.longitude, returned.latitude],
-    value: !sample ? null : sample.layer === "wind" ? sample.speedKn : sample.heightM,
+    value: !sample ? null : sample.layer === "waves" ? sample.heightM : layer === "gusts" ? sample.gustKn : sample.speedKn,
     fromDeg: sample?.fromDeg ?? null,
     periodS: sample?.layer === "waves" ? sample.periodS : null,
+    windKn: layer === "gusts" && sample?.layer === "wind" ? sample.speedKn : null,
     conflict: limitation === "conflict",
   }));
 
@@ -82,5 +85,6 @@ export const ARCHIVE_NOTES = [
   "This is a real forecast that v0.1 once saved on this computer. It is an old one: not what was measured, not what is expected now, and not part of the simulation, which has a time of its own. Opening it downloads nothing.",
   "The model was asked for winds 10 m up from ICON Global and for waves from GWAM, both of the German weather service DWD. Which run they came from, and when it was issued, is not known. An arrow points the way the wind goes, and chevrons the way the waves go: larger for higher waves, further apart for a longer period, and a single one when the period is not known.",
   "Each arrow stands where the forecast is for. Nothing is known between them or close to land. Wave height is the significant one, and single waves are higher. What kind of wave period it is, is not given. A question mark is a missing value.",
-  "Gusts and currents are left out. No route, arrival or direction to sail is worked out from this, and it changes no plan, warning or alarm.",
+  "Gusts replace the wind on the arrows, which keep the direction of the wind. A gust is meant to be the strongest one in the hour before the time shown, but from about three days ahead that is not known, and it is never a limit of what can come.",
+  "Currents are left out. No route, arrival or direction to sail is worked out from this, and it changes no plan, warning or alarm.",
 ];
