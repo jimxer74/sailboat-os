@@ -1,24 +1,28 @@
 /**
  * The map in Plan. Everything on it is in the page already: the bundled world outline, and the checked coastline that
- * the routes are worked out on. It opens no connection, and it reports nothing but a tap and what is in view.
+ * the routes are worked out on, which is handed to it. It opens no connection, and it reports nothing but a tap and what
+ * is in view.
  */
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Marker, type GeoJSONSource } from "maplibre-gl";
 import { HOLD_MOVE_PX } from "../hold.js";
 import { clip } from "./clip.js";
-import type { Bounds, Coast, Hooks, Mark, PlanMap, Place } from "./embed.js";
+import type { Bounds, Hooks, LandCell, Mark, ReadCell, PlanMap, Place } from "./embed.js";
 import land from "./land.json";
 import { createMap } from "./renderer.js";
 
 const LOAD_MS = 10_000;
 /** The world outline is up to tens of kilometres off. Closer than this it would only mislead, so nothing is drawn instead. */
 const ROUGH_ZOOM = 9;
-/** From here the detailed coastline is large enough to see. */
-const FAR_ZOOM = 7;
-/** From here the edges of the areas are there, so that one can be found from another. */
-const EDGE_ZOOM = 4;
+/** From here the detailed coastline is large enough to see, and few enough cells are in sight. */
+const NEAR_ZOOM = 7.5;
+/** In sight at once, the nearest to the middle first, and drawn at once. */
+const MAX_ASKED = 40, MAX_DRAWN = 70;
+/** Not while the map is still moving. */
+const SETTLE_MS = 150;
+const AGAIN_MS = 30_000;
 
-export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapped, moved, viewed, failed }: Hooks): PlanMap {
+export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCell, { tapped, moved, viewed, failed }: Hooks): PlanMap {
   const probe = document.createElement("span");
   probe.hidden = true;
   host.after(probe);
@@ -27,7 +31,7 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
     probe.style.color = `var(--${name})`;
     return getComputedStyle(probe).color;
   };
-  const [west, south, east, north] = areas[0]!;
+  const [west, south, east, north] = first;
   const boxOf = ([west, south, east, north]: Bounds) => [[west, south], [east, south], [east, north], [west, north], [west, south]];
   const shape = (coordinates: number[][][][]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiPolygon" as const, coordinates } });
   const lines = (ways: readonly (readonly Place[])[]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiLineString" as const, coordinates: ways.map((places) => places.map(([x, y]) => [x, y])) } });
@@ -37,9 +41,9 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
       version: 8,
       sources: {
         world: { type: "geojson", data: shape(land as number[][][][]), maxzoom: 5 },
-        areas: { type: "geojson", data: shape(areas.map((area) => [boxOf(area)])) },
         known: { type: "geojson", data: shape([]) },
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
+        shore: { type: "geojson", data: lines([]), maxzoom: 14, tolerance: 0.2 },
         route: { type: "geojson", data: lines([]) },
         other: { type: "geojson", data: lines([]) },
         track: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -48,9 +52,9 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
       layers: [
         { id: "beyond", type: "background" },
         { id: "world", type: "fill", source: "world", maxzoom: ROUGH_ZOOM, paint: { "fill-opacity": 0.5 } },
-        { id: "known", type: "fill", source: "known", minzoom: FAR_ZOOM },
-        { id: "coast", type: "fill", source: "coast", minzoom: FAR_ZOOM },
-        { id: "edge", type: "line", source: "areas", minzoom: EDGE_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
+        { id: "known", type: "fill", source: "known", minzoom: NEAR_ZOOM, paint: { "fill-antialias": false } },
+        { id: "coast", type: "fill", source: "coast", minzoom: NEAR_ZOOM, paint: { "fill-antialias": false } },
+        { id: "shore", type: "line", source: "shore", minzoom: NEAR_ZOOM, paint: { "line-width": 0.8 } },
         { id: "fan", type: "fill", source: "fan", filter: ["!", ["get", "chosen"]], paint: { "fill-antialias": false, "fill-opacity": ["match", ["get", "level"], "good", 0.5, "less", 0.2, 0.4] } },
         { id: "fan-chosen", type: "line", source: "fan", filter: ["get", "chosen"], paint: { "line-width": 2 } },
         { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
@@ -66,12 +70,17 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
 
   const within = ([lng, lat]: Place, [west, south, east, north]: Bounds) => lng >= west && lng <= east && lat >= south && lat <= north;
   let gone = false;
-  /** On the map, and those that are there as soon as it has loaded. */
-  let drawn: readonly Bounds[] = [], coming: readonly Bounds[] = [];
+  /** By cell: on the map, asked for, or when it could not be read. */
+  const cells = new Map<string, LandCell | AbortController | number>();
+  const isDrawn = (cell: LandCell | AbortController | number | undefined): cell is LandCell => typeof cell === "object" && "rings" in cell;
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  const keyAt = ({ lng, lat }: { lng: number; lat: number }) => `${Math.floor(lng)}_${Math.floor(lat)}`;
   const remove = () => {
     if (gone) return;
     gone = true;
     clearTimeout(timer);
+    clearTimeout(settling);
+    for (const cell of cells.values()) if (cell instanceof AbortController) cell.abort();
     dark.removeEventListener("change", paint);
     probe.remove();
     map.remove();
@@ -90,8 +99,7 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
     map.setPaintProperty("world", "fill-color", grey("soft"));
     map.setPaintProperty("known", "fill-color", grey("sea"));
     map.setPaintProperty("coast", "fill-color", grey("land"));
-    map.setPaintProperty("coast", "fill-outline-color", grey("soft"));
-    map.setPaintProperty("edge", "line-color", grey("soft"));
+    map.setPaintProperty("shore", "line-color", grey("soft"));
     map.setPaintProperty("fan", "fill-color", ["match", ["get", "level"], ["good", "less"], grey("active"), "over", grey("alert"), grey("soft")]);
     map.setPaintProperty("fan-chosen", "line-color", grey("ink"));
     map.setPaintProperty("other", "line-color", grey("soft"));
@@ -102,24 +110,73 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
   };
   const dark = matchMedia("(prefers-color-scheme: dark)");
   dark.addEventListener("change", paint);
+  const near = () => map.getZoom() >= NEAR_ZOOM;
   const look = () => {
-    const [view, { lng, lat }] = [map.getBounds(), map.getCenter()];
-    const near = map.getZoom() >= FAR_ZOOM;
-    const seen = ([west, south, east, north]: Bounds) => near && view.getWest() < east && view.getEast() > west && view.getSouth() < north && view.getNorth() > south;
+    const [view, centre] = [map.getBounds(), map.getCenter().wrap()];
+    const seen = ([west, south, east, north]: Bounds) => view.getWest() < east && view.getEast() > west && view.getSouth() < north && view.getNorth() > south;
+    const middle = cells.get(keyAt(centre));
     viewed({
-      sight: areas.flatMap((area, index) => (seen(area) ? [index] : [])),
-      coast: drawn.some(seen),
-      middle: near && drawn.some((area) => within([lng, lat], area)) ? "coast" : map.getZoom() < ROUGH_ZOOM ? "outline" : "unknown",
+      coast: near() && [...cells.values()].some((cell) => isDrawn(cell) && seen(cell.area)),
+      middle: near() && isDrawn(middle) && within([centre.lng, centre.lat], middle.area) ? "coast" : near() && middle instanceof AbortController ? "reading" : map.getZoom() < ROUGH_ZOOM && !near() ? "outline" : typeof middle === "number" ? "unread" : "unknown",
       nearest: map.getZoom() >= map.getMaxZoom() - 0.01, farthest: map.getZoom() <= map.getMinZoom() + 0.01,
     });
   };
+  /** The source is cut at whole degrees, with 0.0005° on both sides in both parts. Those cuts are no shore. */
+  const isCut = (value: number) => Math.abs(value - Math.round(value)) < 0.0006;
+  const shoresOf = ({ area: [west, south, east, north], rings }: LandCell) => rings.flatMap((ring) => {
+    const parts: Place[][] = [[]];
+    ring.forEach((place, index) => {
+      const before = ring[index - 1];
+      if (before && ([0, 1] as const).some((axis) => before[axis] === place[axis] && isCut(place[axis]))) parts.push([]);
+      else if (before && ([[0, west], [0, east], [1, south], [1, north]] as const).some(([axis, limit]) => before[axis] === limit && place[axis] === limit)) parts.push([]);
+      parts.at(-1)!.push(place);
+    });
+    return parts.filter((part) => part.length > 1);
+  });
+  const draw = () => {
+    const drawn = [...cells.values()].filter(isDrawn);
+    map.getSource<GeoJSONSource>("known")!.setData(shape(drawn.map(({ area }) => [boxOf(area)])));
+    map.getSource<GeoJSONSource>("coast")!.setData(shape(drawn.flatMap(({ rings }) => rings.map((ring) => [ring.map(([x, y]) => [x, y])]))));
+    map.getSource<GeoJSONSource>("shore")!.setData(lines(drawn.flatMap(shoresOf)));
+  };
+  /** Cells come one by one, and are drawn together. */
+  let drawing: ReturnType<typeof setTimeout> | undefined;
+  const drawSoon = () => { clearTimeout(drawing); drawing = setTimeout(() => { if (!gone) { draw(); look(); } }, 60); };
+  const ask = () => {
+    if (gone) return;
+    const [view, { lng, lat }] = [map.getBounds(), map.getCenter().wrap()];
+    const shift = map.getCenter().lng - lng;
+    const wanted: { key: string; x: number; y: number; away: number }[] = [];
+    if (near()) for (let y = Math.floor(view.getSouth()); y < view.getNorth(); y += 1) for (let x = Math.floor(view.getWest() - shift); x < view.getEast() - shift; x += 1)
+      wanted.push({ key: `${x}_${y}`, x, y, away: Math.hypot(x + 0.5 - lng, y + 0.5 - lat) });
+    wanted.sort((a, b) => a.away - b.away).splice(MAX_ASKED);
+    const keys = new Set(wanted.map(({ key }) => key));
+    for (const [key, cell] of cells) if (cell instanceof AbortController && !keys.has(key)) { cell.abort(); cells.delete(key); }
+    for (const { key, x, y } of wanted) {
+      const there = cells.get(key);
+      if (there !== undefined && !(typeof there === "number" && Date.now() - there > AGAIN_MS)) continue;
+      const request = new AbortController();
+      cells.set(key, request);
+      void readCell(x, y, request.signal).then((cell) => {
+        if (gone || cells.get(key) !== request) return;
+        cells.set(key, cell ? { area: cell.area, rings: cell.rings.map((ring) => clip(ring, cell.area)).filter((ring) => ring.length) } : Date.now());
+        for (const [old, kept] of cells) { if ([...cells.values()].filter(isDrawn).length <= MAX_DRAWN) break; if (isDrawn(kept) && !keys.has(old)) cells.delete(old); }
+        drawSoon();
+      });
+    }
+    look();
+  };
+  const settle = () => { look(); clearTimeout(settling); settling = setTimeout(ask, SETTLE_MS); };
   const loaded = new Promise<void>((resolve) => map.once("load", () => {
     clearTimeout(timer);
     paint();
     resolve();
+    ask();
   }));
-  map.on("moveend", look);
-  map.on("resize", look);
+  // Before it has loaded there is nothing to draw on.
+  const settled = () => { if (map.isStyleLoaded() || cells.size) settle(); };
+  map.on("moveend", settled);
+  map.on("resize", settled);
   map.on("error", fail);
   map.on("webglcontextlost", fail);
   map.on("movestart", moved);
@@ -128,16 +185,6 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
 
   const markers = new Map<string, Marker>();
   return {
-    setCoasts(coasts: readonly Coast[]) {
-      coming = coasts.map(({ area }) => area);
-      void loaded.then(() => {
-        if (gone) return;
-        drawn = coasts.map(({ area }) => area);
-        map.getSource<GeoJSONSource>("known")!.setData(shape(drawn.map((area) => [boxOf(area)])));
-        map.getSource<GeoJSONSource>("coast")!.setData(shape(coasts.flatMap(({ area, rings }) => rings.map((ring) => clip(ring, area))).filter((ring) => ring.length).map((ring) => [ring.map(([x, y]) => [x, y])])));
-        look();
-      });
-    },
     set(marks: Mark[]) {
       for (const [id, marker] of markers) if (!marks.some((mark) => mark.id === id)) {
         marker.remove();
@@ -185,7 +232,7 @@ export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapp
       map.resize();
       const range = (axis: 0 | 1) => [Math.min(...places.map((place) => place[axis])), Math.max(...places.map((place) => place[axis]))] as const;
       const [[left, right], [bottom, top]] = [range(0), range(1)];
-      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: coming.some((area) => places.every((place) => within(place, area))) ? 13 : FAR_ZOOM, duration: 0 });
+      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: 13, duration: 0 });
     },
     zoom: (by) => void map.zoomTo(map.getZoom() + by, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 }),
     camera: () => ({ centre: map.getCenter().toArray(), zoom: map.getZoom() }),

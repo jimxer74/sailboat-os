@@ -79,7 +79,7 @@ test("no extension past field, no results from blocked origin or unsupported edi
   const land = await calculate({ ...practice,origin:[20.17,39.2] });
   assert.equal(land.endpoints.origin,"blocked");
   assert.ok(!land.samples.some(s => s.estimate));
-  const invalid: Partial<Draft>[] = [{ origin:[19,39.2] },{ marginM:2001 },{ departures:[1] },
+  const invalid: Partial<Draft>[] = [{ origin:[19,78] },{ marginM:2001 },{ departures:[1] },
     { departures:[e.now,e.now] },{ departures:Array.from({ length:49 },(_,i) => e.now+i*60000) },
     { criteria:{ ...west.criteria,minPeriodS:NaN } },{ current:{ speedKn:0,towardDeg:360 } },
     { propulsion:{ kind:"motor-fallback",motorKn:12 } }];

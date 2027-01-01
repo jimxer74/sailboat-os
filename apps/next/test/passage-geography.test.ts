@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { intersects, loadCoast, area } from "../src/passage-geography/coast.js";
-import { candidates, explore, project, geographic, type Bounds, type Position } from "../src/passage-geography/index.js";
+import { intersects, ionian, loadCoast, area } from "../src/passage-geography/coast.js";
+const { project, geographic } = ionian;
+import { candidates, explore, type Bounds, type Position } from "../src/passage-geography/index.js";
 import { studyExample } from "../src/passage-geography/example.js";
 import land from "../../web/src/voyage-ionian-land.js";
 

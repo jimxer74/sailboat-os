@@ -672,9 +672,6 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .map-options { display: flex; }
 .map-options button { display: grid; place-items: center; width: 36px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; }
 .option-mark { cursor: pointer; }
-/* The names of the areas are there only from far away, where one cannot see what they hold. */
-.area-mark { display: none; z-index: 1; padding: 0 0.6rem; white-space: nowrap; font-size: 0.8125rem; font-weight: 600; }
-[data-far="true"] > .maplibregl-canvas-container .area-mark:not([hidden]) { display: block; }
 .option-mark rect { fill: var(--raised); stroke: var(--ink); stroke-width: 1.5; }
 .option-mark[aria-pressed="true"] rect { fill: var(--ink); }
 .option-mark[aria-pressed="true"] text { fill: var(--paper); stroke: none; }

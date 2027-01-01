@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { practiceQuestion } from "../src/explore.js";
 import { MAX_HOURS, SECTORS, lightAt, lookAround, placeAt, ringOf, seaAround, sectorOf, shapesOf, spanOf, type Question, type Sea, type Weather } from "../src/opportunity.js";
 import { boxOf } from "../src/study.js";
-import { area, intersects, loadCoast, project } from "../src/passage-geography/coast.js";
+import { area, intersects, ionian, loadCoast } from "../src/passage-geography/coast.js";
+const { project } = ionian;
 import { SAILING_LIGHT } from "../src/trial.js";
 
 const H = 3_600_000;

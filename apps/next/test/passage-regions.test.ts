@@ -1,88 +1,167 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { readDraft, practiceNotes, textsOf } from "../src/explore.js";
-import { geographic, loadCoast, project, regionAt, regions, type Position } from "../src/passage-geography/coast.js";
+import { createHash } from "node:crypto";
+import { afterEach, test } from "node:test";
+import { COAST_NOTE, readDraft, textsOf } from "../src/explore.js";
+import { bowM, frameFor, ionian, landFrame, loadLand, type Position } from "../src/passage-geography/coast.js";
 import { candidates, explore, orderedRoute } from "../src/passage-geography/index.js";
+import { LAND, SNAPSHOT, landCell, landRevision, useLand } from "../src/passage-geography/land.js";
 import { studyExample } from "../src/passage-geography/example.js";
-import { chartOf, readLand } from "../src/study.js";
 import { draftSession, practiceDraft } from "../src/passage-draft/index.js";
+import aegean from "../../web/src/voyage-coasts/med-24_36-0.js";
 
-const [ionian, cyclades] = regions as [typeof regions[0], typeof regions[0]];
+/** Cells as the server cuts them, here from a text of the same snapshot that is in the repository. It has every outline that begins in 24 to 26°E, 36 to 38°N. */
+const lines = aegean.split("\n");
+const cellText = (x: number, y: number, from = lines) => {
+  const body = from.filter((line) => { const [w, s, e, n] = line.split(",").map(Number); return w! <= x + 1 && e! >= x && s! <= y + 1 && n! >= y; });
+  const text = body.join("\n");
+  return `sailboat-land-1 ${SNAPSHOT} ${x} ${y} ${body.length} ${createHash("sha256").update(text).digest("hex")}\n${text}`;
+};
+const asked: string[] = [];
+const serve = (missing: string[] = []) => { asked.length = 0; useLand(async (x, y) => { asked.push(`${x}_${y}`); return missing.includes(`${x}_${y}`) ? null : cellText(x, y); }); };
+afterEach(() => useLand(null));
+
 const paros: Position = [25.2, 37.2], mykonos: Position = [25.28, 37.43];
-const metres = (a: Position, b: Position) => { const [p, q] = [project(a), project(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1]); };
-/** On the ellipsoid, by its two radii in the middle of a short line. */
+/** South of Paros and north of Ios: 37°N, where cells meet, is between them. */
+const south: Position = [25.3, 36.8], north: Position = [25.32, 37.2];
 function ellipsoid([x1, y1]: Position, [x2, y2]: Position) {
   const rad = Math.PI / 180, phi = (y1 + y2) / 2 * rad, e2 = 0.0066943799901413165, d = 1 - e2 * Math.sin(phi) ** 2;
   return Math.hypot((x2 - x1) * rad * 6378137 * Math.cos(phi) / Math.sqrt(d), (y2 - y1) * rad * 6378137 * (1 - e2) / d ** 1.5);
 }
 
-test("each region has its own metric map, and places go there and back", () => {
-  for (const { area: [w, s, e, n] } of regions) for (const corner of [[w, s], [w, n], [e, s], [e, n]] as Position[]) {
-    const back = geographic(project(corner));
-    assert.ok(Math.abs(back[0] - corner[0]) < 1e-9 && Math.abs(back[1] - corner[1]) < 1e-9, `${corner}`);
-    for (const step of [[0.01, 0], [0, 0.01], [0.007, 0.007]] as const) {
-      const next: Position = [corner[0] + step[0], corner[1] + step[1]];
-      assert.ok(Math.abs(metres(corner, next) / ellipsoid(corner, next) - 1) < 0.005, `scale at ${corner}`);
+test("a route has one flat map of its own, no larger than its distances allow", () => {
+  assert.equal(frameFor([[20.075, 39.2], [20.285, 39.2]]), ionian, "the practice area keeps its own");
+  for (const points of [[paros, mykonos], [[5.2, 59.9], [5.3, 60.3]], [[-16.3, 28.6], [-15.4, 28.2]], [[151.3, -33.8], [151.5, -33.5]]] as Position[][]) {
+    const frame = frameFor(points)!;
+    assert.equal(frame, frameFor(points), "the same for the same points");
+    const [w, s, e, n] = frame.area;
+    for (const corner of [[w, s], [w, n], [e, s], [e, n]] as Position[]) {
+      const back = frame.geographic(frame.project(corner));
+      assert.ok(Math.abs(back[0] - corner[0]) < 1e-9 && Math.abs(back[1] - corner[1]) < 1e-9);
+      for (const step of [[0.01, 0], [0, 0.01], [0.007, 0.007]] as const) {
+        const next: Position = [corner[0] + step[0], corner[1] + step[1]];
+        const [a, b] = [frame.project(corner), frame.project(next)];
+        assert.ok(Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1]) / ellipsoid(corner, next) - 1) <= frame.stretch + 0.002, `${corner}`);
+      }
     }
   }
-  for (const lon of [22.74, 22.76]) assert.ok(Math.abs(geographic(project([lon, 38.2]))[0] - lon) < 1e-9, "also halfway between them");
-  // A line that leaves a region stays on the map of it.
-  assert.ok(Math.abs(metres([25.59, 37.3], [25.62, 37.3]) - ellipsoid([25.59, 37.3], [25.62, 37.3])) < 15);
-  assert.deepEqual([regionAt([20.1, 39.2])?.id, regionAt(paros)?.id, regionAt([22.7, 38.2])], ["ionian", "cyclades", null]);
+  assert.equal(frameFor([[24, 36], [24, 41]]), null, "too far apart");
+  assert.equal(frameFor([[15, 78], [15.2, 78.1]]), null, "too far north");
+  assert.equal(frameFor([[179.9, 0], [-179.9, 0]]), null, "the dateline");
+  assert.equal(landFrame([24, 36, 40, 37]), null, "too many cells");
 });
 
-test("the coastline of the second region is verified, and neither text passes for the other", async () => {
-  assert.equal((await loadCoast(undefined, cyclades))!.length, 786);
-  const [west, east] = [(await ionian.load()).default, (await cyclades.load()).default];
-  assert.equal(await loadCoast(west, cyclades), null);
-  assert.equal(await loadCoast(east, ionian), null);
-  assert.equal(await loadCoast("X" + east.slice(1), cyclades), null, "same size");
-  assert.notEqual(await readLand(cyclades), await readLand());
+test("the line that is seen stays as near to the one that is looked at as the margin allows for", () => {
+  const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360)), back = (y: number) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
+  for (const [a, b] of [[[24, 36.5], [25, 37.6]], [[5, 59.8], [5.6, 60.4]], [[10, -40], [11, -39]]] as [Position, Position][]) {
+    const frame = frameFor([a, b])!, [p, q] = [frame.project(a), frame.project(b)], length = Math.hypot(q[0] - p[0], q[1] - p[1]);
+    for (let part = 0.1; part < 1; part += 0.1) {
+      const [x, y] = frame.project([a[0] + (b[0] - a[0]) * part, back(mercator(a[1]) + (mercator(b[1]) - mercator(a[1])) * part)]);
+      const away = Math.abs((q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0])) / length;
+      assert.ok(away <= bowM(a, b) * 1.03, `${away} within ${bowM(a, b)}`);
+    }
+  }
 });
 
-test("a route in the second region goes round its islands, also through points on the way", async () => {
+test("a cell is read only when it is whole, of this snapshot and of this place", async () => {
+  const good = cellText(25, 37);
+  for (const text of [good.replace("sailboat-land-1", "sailboat-land-2"), good.replace(SNAPSHOT, "0".repeat(64)), good.slice(0, -1), good.replace(/.$/, (last) => (last === "A" ? "B" : "A")), cellText(25, 36), "", "<html>"]) {
+    useLand(async () => text);
+    assert.equal(await landCell(25, 37), null);
+  }
+  useLand(async () => good);
+  assert.ok((await landCell(25, 37))!.outlines.length > 100);
+  useLand(async (x, y) => cellText(x, y, []));
+  assert.deepEqual((await landCell(30, 33))!.outlines, [], "a cell without land is known to have none");
+});
+
+test("one request for a cell, which ends when nobody waits for it, and a failed one is not asked for again at once", async () => {
+  let ended = 0;
+  useLand((x, y, signal) => new Promise((resolve) => { asked.push(`${x}`); signal.addEventListener("abort", () => { ended++; resolve(null); }); }));
+  asked.length = 0;
+  const [one, two] = [new AbortController(), new AbortController()];
+  const both = [landCell(25, 37, one.signal), landCell(25, 37, two.signal)];
+  assert.equal(asked.length, 1);
+  one.abort();
+  assert.equal(ended, 0);
+  two.abort();
+  assert.deepEqual([await Promise.all(both), ended], [[null, null], 1]);
+  serve(["25_37"]);
+  assert.equal(await landCell(25, 37), null);
+  assert.equal(await landCell(25, 37), null);
+  assert.deepEqual(asked, ["25_37"]);
+});
+
+test("a route in new waters goes round the islands, also where two cells meet", async () => {
+  serve();
   const view = await orderedRoute([paros, mykonos], 150);
-  assert.equal(view.status, "connected");
-  assert.equal(view.dataset, cyclades.dataset);
+  assert.deepEqual([view.status, view.dataset], ["connected", LAND]);
   assert.ok(view.route!.distanceNm >= ellipsoid(paros, mykonos) / 1852 - 0.1);
-  // From one side of Mykonos to the other the straight line is over land.
-  const round = await orderedRoute([[25.28, 37.43], [25.47, 37.5]], 150);
-  assert.equal(round.legs[0]!.status, "connected");
-  assert.equal((round.legs[0] as { direct?: string }).direct, "blocked");
-  assert.ok(round.route!.distanceNm > ellipsoid([25.28, 37.43], [25.47, 37.5]) / 1852);
-  const inland = await orderedRoute([paros, [25.5, 37.05]], 150);
-  assert.deepEqual([inland.route, inland.legs[0]!.status], [null, "blocked-endpoint"], "Naxos");
-  const edge = await orderedRoute([paros, [25.0405, 37.3]], 150);
-  assert.deepEqual([edge.route, edge.eligibility[1]], [null, "unknown"], "too near the edge of what is known");
-  const gone = await orderedRoute([paros, mykonos], 150, { asset: null });
-  assert.deepEqual([gone.route, gone.legs[0]!.status], [null, "unknown-coverage"]);
+  const round = (await orderedRoute([[25.28, 37.43], [25.47, 37.5]], 150)).legs[0]!;
+  assert.deepEqual([round.status, (round as { direct?: string }).direct], ["connected", "blocked"], "Mykonos is between them");
+  const across = await orderedRoute([south, north], 150);
+  assert.ok(asked.includes("25_36") && asked.includes("25_37"));
+  assert.equal(across.status, "connected");
+  assert.ok(across.route!.edges.some(({ from, to }) => (from[1] - 37) * (to[1] - 37) < 0));
+  // Paros and Naxos go on through 37°N. A line along it, and short ones through it, are on land and not in a gap.
+  for (const line of [[[25.1, 37], [25.3, 37]], [[25.2, 36.999], [25.2, 37.001]], [[25.5, 36.9995], [25.5, 37.0005]], [[25.45, 37], [25.5, 37]]] as Position[][]) {
+    const frame = frameFor(line)!, coast = (await loadLand(frame))!;
+    assert.deepEqual(coast.missing, []);
+    const leg = (await orderedRoute(line, 0)).legs[0]!;
+    assert.ok(leg.status === "blocked-endpoint" || (leg as { direct?: string }).direct === "blocked" || leg.endpoints.origin === "blocked", JSON.stringify(line));
+  }
+  assert.equal((await orderedRoute([paros, [25.5, 37.05]], 150)).legs[0]!.status, "blocked-endpoint", "Naxos");
 });
 
-test("there is no route from one region to the other, and a dataset counts only in its own", async () => {
-  const across = await orderedRoute([[20.075, 39.2], paros], 150);
-  assert.deepEqual([across.status, across.route, across.legs[0]!.status], ["failed", null, "outside-area"]);
-  assert.deepEqual(across.eligibility, ["allowed", "allowed"], "each is at sea where it is");
-  const between = await orderedRoute([paros, [22.7, 38.2]], 150);
-  assert.deepEqual([between.route, between.eligibility[1]], [null, "unknown"]);
-  const start = Date.UTC(2026, 8, 14);
-  const read = readDraft(start, [[20.075, 39.2], paros], textsOf(start));
-  assert.equal(read.problem?.text, "The coastline between points 1 and 2 is not known");
+test("a chain of islands is passed with more turns, and every part is clear of land", async () => {
+  serve();
+  // From west of Paros to east of Naxos: round one of them is not enough.
+  const ends: Position[] = [[25.08, 37.1], [25.63, 37.0]];
+  const view = await orderedRoute(ends, 150);
+  assert.equal(view.status, "connected");
+  const { edges } = view.route!;
+  assert.ok(edges.length > 2 && edges.length <= 12);
+  for (const { from, to, eligibility } of edges) {
+    assert.equal(eligibility, "allowed");
+    if (Math.hypot(from[0] - to[0], from[1] - to[1]) > 0.01) assert.deepEqual((await orderedRoute([from, to], 150)).route?.edges.length, 1, "clear by itself");
+  }
+});
+
+test("a cell that is missing is unknown and never water, and its coming changes the route", async () => {
+  serve();
+  const whole = await orderedRoute([south, north], 150);
+  const before = landRevision();
+  serve(["25_36"]);
+  const half = await orderedRoute([south, north], 150);
+  assert.deepEqual([half.route, half.eligibility], [null, ["unknown", "allowed"]]);
+  assert.notEqual(half.revision, whole.revision);
+  assert.equal((await orderedRoute([paros, mykonos], 150)).status, "connected", "it is not near this one");
+  assert.equal(landRevision(), before);
+  useLand(null);
+  const none = await orderedRoute([paros, mykonos], 150);
+  assert.deepEqual([none.route, none.legs[0]!.status], [null, "unknown-coverage"]);
+});
+
+test("what cannot be worked out is said, and a dataset counts only for its own box", async () => {
+  const start = Date.UTC(2026, 8, 14), read = (points: Position[]) => readDraft(start, points, textsOf(start)).problem?.text;
+  assert.equal(read([[20.075, 39.2], [25, 45]]), "The points are too far apart for one route");
+  assert.match(read([paros, [15, 78]])!, /^Point 2 is farther north or south than 66°/);
+  assert.equal(read([paros, mykonos]), undefined);
+  const far = await orderedRoute([[20.075, 39.2], [25, 45]], 150);
+  assert.deepEqual([far.status, far.route, far.legs[0]!.status, far.supported], ["failed", null, "outside-area", true]);
   const { geography } = studyExample();
-  assert.throws(() => candidates({ ...geography, bounds: [20.1, 37.1, 25.5, 39.3] }), RangeError, "a box over both");
-  const study = studyExample();
-  study.geography = { ...study.geography, origin: paros, destination: mykonos, bounds: cyclades.area };
-  const wrong = await explore(study);
-  assert.deepEqual([wrong.coverage.issue, wrong.samples.length], ["unsupported-dataset", 0]);
+  assert.throws(() => candidates({ ...geography, bounds: [25, 37, 25.6, 37.6] }), RangeError);
+  serve();
+  const study = { ...studyExample(), geography: { ...geography, origin: [20.1, 39.2] as Position, destination: [20.25, 39.2] as Position, dataset: "coarse-world" } };
+  assert.equal((await explore(study)).coverage.issue, "unsupported-dataset");
+  assert.match(COAST_NOTE, /Depth, rocks, bridges and restricted waters are not in it/);
 });
 
-test("practice weather and times work in the second region, and the first one is as it was", async () => {
+test("practice weather and times work in new waters", async () => {
+  serve();
   const now = Date.UTC(2026, 8, 14);
   const evidence = { now, resources: { water: null, fuel: null, energy: null } } as never;
-  const draft = { ...practiceDraft(now), origin: paros, destination: mykonos };
-  const study = (await draftSession().calculate(evidence, { } as never, draft))!;
-  assert.equal(study.geography.dataset, cyclades.dataset);
+  const study = (await draftSession().calculate(evidence, {} as never, { ...practiceDraft(now), origin: paros, destination: mykonos }))!;
+  assert.equal(study.geography.dataset, LAND);
   assert.ok(study.samples.some(({ estimate }) => estimate));
-  for (const { steps } of study.samples) for (const { startWgs84 } of steps) assert.equal(regionAt(startWgs84), cyclades);
-  assert.match(practiceNotes(now, String).join(), /two areas, Paxos and Antipaxos, and Mykonos, Paros and Naxos/);
-  assert.equal(typeof chartOf, "function");
+  for (const { steps } of study.samples) for (const { startWgs84: [lon, lat] } of steps) assert.ok(lon > 25 && lon < 26 && lat > 37 && lat < 38);
 });
