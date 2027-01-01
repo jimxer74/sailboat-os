@@ -12,6 +12,8 @@
 - [Interactive reference UX-01/02](reference-designs/context-lab.html): standalone offline HTML; download or open from a local checkout in a browser. No npm, build, server, credentials or provider requests. Not part of the production app.
 - [Design journal](DESIGN-JOURNAL.md): decisions, experiments and unresolved questions.
 
+**Current Simulate design (1 January 2027):** [owner-approved feature specification](../features/passage-simulate.md) and [visual reference](reference-designs/passage-simulate.html). Use the visual structure directly as the implementation target, preserving the selectable sail plan and in-place detail; not a new dashboard.
+
 ## Lean handoff
 Explore → prototype → iterate → agree → implement a small slice in the normal app → experience and refine. A design artifact is not an agent assignment. Once a scenario is agreed, link its narrative, exact reference revision and acceptance examples in the one implementation task. Read only the relevant artifacts; no duplicate governance or separate deployment. See [AGENTS](../../AGENTS.md), [DELIVERY](../../DELIVERY.md), [SAFETY](../../SAFETY.md), [VISION](../../VISION.md).
 
