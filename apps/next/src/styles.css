@@ -452,7 +452,31 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 #explore[data-full="true"] > #explore-info { grid-area: 3 / 1; align-self: end; z-index: 3; max-height: 45vh; margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.8rem; overflow-y: auto; border-top: 1px solid var(--line); background: var(--raised); }
 [data-full="true"] #explore-form { display: none; }
 #explore-sail { position: relative; display: grid; grid-template-columns: auto auto minmax(6rem, 1fr); gap: 0 0.5rem; align-items: center; padding: 0.2rem 0.6rem 0.5rem; background: var(--raised); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
-[data-full="true"] #explore-sail { grid-area: 4 / 1; }
+[data-full="true"] .map-strip { grid-area: 4 / 1; }
+#explore-archive { padding: 0 0.6rem 0.5rem; background: var(--raised); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+#archive-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+#archive-head .views { margin: 0 -0.6rem 0 0; }
+#archive-time { display: grid; grid-template-columns: auto minmax(5rem, 1fr); gap: 0.6rem; align-items: center; }
+#archive-time:has([hidden]) { min-height: 0; }
+#archive-when { min-width: 11.2rem; font-weight: 650; }
+#archive-hour { width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--ink); }
+#archive-spot:empty { display: none; }
+#archive-source { font-size: 0.75rem; }
+#archive-which { margin-top: 0.3rem; font-size: 0.875rem; }
+/* A value of the forecast, where it is for. It is under the points of the route, and a hold goes through it. */
+.weather-spot { display: grid; justify-items: center; align-content: center; width: 44px; height: 44px; min-height: 0; padding: 0; border: 0; background: none; z-index: 0; line-height: 1; }
+.weather-spot svg { width: 22px; height: 22px; fill: var(--colour); stroke: var(--ink); stroke-width: 1; }
+.weather-spot[data-known="false"] svg { fill: none; stroke: var(--soft); }
+.weather-spot span { padding: 0 0.15rem; border-radius: 2px; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.75rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.weather-spot[aria-pressed="true"] span { background: var(--ink); color: var(--paper); }
+[data-far="true"] .weather-spot:not([aria-pressed="true"]) span { display: none; }
+.map-end, .map-options, .map-yacht { z-index: 1; }
+@media (min-width: 52rem) {
+  #explore-archive { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 1.2rem; align-items: center; }
+  #archive-head { gap: 1.2rem; }
+  #archive-spot { grid-column: 1 / -1; grid-row: 3; }
+  #archive-which { grid-column: 1; grid-row: 2; margin: 0; }
+}
 #explore-sail label { color: var(--soft); font-size: 0.875rem; }
 #sail-when { min-width: 8.6rem; font-weight: 650; }
 #sail-leave { width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--ink); }

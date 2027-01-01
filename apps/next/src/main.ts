@@ -14,6 +14,7 @@ import { parseScenario } from "./scenario.js";
 import { linkOver, type Command, type Report } from "./link.js";
 import { SAILING, SAILING_LIGHT, TRIAL, sailingTrialOf, trialOf } from "./trial.js";
 import { mount } from "./view.js";
+import { localArchive } from "./weather-archive.js";
 
 // The tab's name stays through a reload, so controls that are already open keep working.
 // Not randomUUID, which browsers refuse on a phone that opens the app over plain Wi-Fi.
@@ -35,5 +36,5 @@ mount(
   }),
   link,
   openControls,
-  { trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT } },
+  { trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive: localArchive },
 );

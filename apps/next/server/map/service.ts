@@ -42,7 +42,7 @@ export async function readArchive(root: string) {
   return bytes;
 }
 
-function localRequest(req: IncomingMessage) {
+export function localRequest(req: IncomingMessage) {
   const { host, origin, "sec-fetch-site": site } = req.headers;
   if (!host || (site && site !== "same-origin" && site !== "none")) return false;
   const name = host.replace(/:\d+$/, "");

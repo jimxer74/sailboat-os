@@ -39,6 +39,7 @@
       <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9.500 12h5" /></symbol>
       <symbol id="map" viewBox="0 0 24 24"><path d="M3.5 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500L3.500 20zM9 4v13.500M15 6.500V20" /></symbol>
       <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></symbol>
+      <symbol id="wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.500 2.500" /></symbol>
       <symbol id="fan" viewBox="0 0 24 24"><path d="M12 20 4 7a15 15 0 0 1 16 0ZM12 20V5" /></symbol>
       <symbol id="locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" /><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5" /></symbol>
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
@@ -146,6 +147,7 @@
                 <button type="button" id="explore-add" class="icon-button" aria-label="Add a point in the middle of the map" title="Add a point in the middle of the map"><svg aria-hidden="true"><use href="#add-point" /></svg></button>
                 <button type="button" id="explore-from-yacht" class="icon-button" aria-label="Start from the yacht" title="Start from the yacht" hidden><svg aria-hidden="true"><use href="#from-yacht" /></svg></button>
                 <button type="button" id="explore-sail-toggle" class="icon-button" aria-pressed="false" aria-controls="explore-sail" aria-label="Show where you could sail" title="Where you could sail" hidden><svg aria-hidden="true"><use href="#fan" /></svg></button>
+                <button type="button" id="explore-archive-toggle" class="icon-button" aria-pressed="false" aria-controls="explore-archive" aria-label="Show a saved forecast" title="Saved forecast" hidden><svg aria-hidden="true"><use href="#wind" /></svg></button>
                 <button type="button" id="explore-undo" class="icon-button" aria-label="Undo" title="Undo" hidden><svg aria-hidden="true"><use href="#undo" /></svg></button>
                 <button type="button" id="explore-clear" class="icon-button" aria-label="Clear the route" title="Clear the route" hidden><svg aria-hidden="true"><use href="#remove" /></svg></button>
               </div>
@@ -159,7 +161,14 @@
               <div id="explore-say"><p id="explore-state" role="status"></p><p id="explore-practice" class="note"></p><p id="explore-no-weather" hidden>No weather for departures yet</p></div>
               <p id="explore-credit"></p>
             </div>
-            <div id="explore-sail" hidden>
+            <div id="explore-archive" class="map-strip" aria-labelledby="archive-title" role="group" hidden>
+              <div id="archive-head"><b id="archive-title">Archived forecast</b><div class="views" id="archive-layer" role="group" aria-label="What to show"></div></div>
+              <div id="archive-time"><output id="archive-when" for="archive-hour"></output><input type="range" id="archive-hour" min="0" step="1" aria-label="Hour of the forecast" /></div>
+              <p id="archive-spot" role="status"></p>
+              <p id="archive-source" class="note"></p>
+              <select id="archive-which" aria-label="Saved forecast" hidden></select>
+            </div>
+            <div id="explore-sail" class="map-strip" hidden>
               <label for="sail-leave">Leave</label><output id="sail-when" for="sail-leave"></output><input type="range" id="sail-leave" step="1" />
               <div class="views" id="sail-length" role="group" aria-label="How long to sail"></div>
               <div id="sail-step"><button type="button" id="sail-less" aria-label="One hour less">−1h</button><b id="sail-hours"></b><button type="button" id="sail-more" aria-label="One hour more">+1h</button></div>

@@ -30,6 +30,8 @@ test("historical cursor preserves returned cells, signed wind and unknown semant
   assert.equal(result.validAt,at);
   assert.equal(result.expired,true);
   assert.equal(result.acquisition.run,null);
+  assert.match(result.attribution,/Open-Meteo.*DWD.*CC BY 4\.0/);
+  assert.ok(result.reasons.includes("expired") && result.reasons.includes("no-verified-provider-run-contract"));
   assert.equal(result.acquisition.issuedAt,null);
   assert.equal(result.acquisition.sha256,input.sha256);
   assert.equal(result.layers[0]!.requestedModel,"icon_global");
@@ -71,7 +73,7 @@ test("current inspection requires a fresh acquisition and an upcoming valid hour
   t.mock.timers.enable({ apis:["Date"],now:snapshot.retrieved });
   const input = row(p => { delete p.waves; });
   const result = await inspectWeatherHour(input,"current",at);
-  assert.equal(result.status,"archived-forecast");
+  assert.equal(result.status,"current-forecast");
   assert.equal(result.expired,false);
   assert.equal(result.layers[1]!.cells.length,0);
   t.mock.timers.tick(3600001);
