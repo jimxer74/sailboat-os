@@ -395,7 +395,7 @@ test("the page has no made up weather, and nothing that would need weather", asy
   assert.equal(app.get("explore-no-weather").hidden, true);
   await app.draw(WEST, EAST);
   assert.match(app.text("explore-state"), /^10\.9 NM$/, "a distance and no time");
-  assert.deepEqual([app.text("explore-no-weather"), app.get("explore-no-weather").hidden, app.text("explore-weather")], ["No weather for departures yet", false, ""]);
+  assert.deepEqual([app.text("explore-no-weather"), app.get("explore-no-weather").hidden, app.text("explore-practice")], ["No weather for departures yet", false, ""]);
   nothing();
   const line = app.line();
   assert.ok(line);
@@ -746,10 +746,10 @@ test("the scenario to try it out has its route and one window, and the same depa
   const app = open("settled-anchorage", false, browser, [trialOf(supplied("passage-reserves"))]);
   await app.draw(WEST, EAST);
   const kept = browser.kept.get(KEY);
-  assert.deepEqual([app.get("timeline").hidden, app.text("explore-weather")], [true, ""], "the usual map has none of it");
+  assert.deepEqual([app.get("timeline").hidden, app.text("explore-practice")], [true, ""], "the usual map has none of it");
   app.send({ kind: "scenario", index: 2 });
   await app.settle();
-  assert.match(app.text("explore-weather"), /^Practice weather until/);
+  assert.match(app.text("explore-practice"), /^Practice weather until/);
   assert.deepEqual([app.count(), app.get("compare").hidden, app.get("inspect").hidden], [2, true, true]);
   assert.deepEqual(app.blocks(), ["Possible Mon 05:00–Wed 01:00", "Not known Wed 02:00–Thu 00:00"]);
   const levels = (id: string) => [...app.get(id).querySelectorAll("[data-level]")].map((part) => (part as HTMLElement).dataset.level);
@@ -770,6 +770,8 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.deepEqual([app.chosen(), app.get("timeline-way").hidden], [["false", "false", "false"], true], "and away again");
   app.press("view-compare");
   assert.deepEqual(app.picked(), ["A", "B", "C"], "every option, and none is compared yet");
+  const limits = (id: string) => [...app.get(id).children].map((each) => (each as HTMLElement).dataset.level);
+  assert.deepEqual(limits("compare-which"), ["good", "good", "catch"], "the same colours as on the map");
   app.pick("B");
   assert.deepEqual([app.compared(), app.text("view-compare")], [["B Mon 17:00", ""], "Compare (1)"]);
   assert.deepEqual([app.get("compare-route-0").hidden, app.get("compare-route-0").children.length], [true, 0], "no lists to choose from");
@@ -781,6 +783,12 @@ test("the scenario to try it out has its route and one window, and the same depa
   app.press("compare-later-0");
   assert.deepEqual([app.compared()[0], app.picked()], ["B +1h Mon 18:00", ["A", "B +1h*", "C*"]]);
   app.press("view-simulate");
+  assert.deepEqual(limits("inspect-which"), ["good", "good", "catch"]);
+  const names = () => [...app.get("inspect-lanes").querySelectorAll(".along-head")].map((head) => head.children[0]!.textContent);
+  assert.ok(names().includes("Apparent wind angle"));
+  app.fire(app.get("inspect-from").children[1]!, "click");
+  assert.ok(names().includes("Wind from, true") && names().includes("Waves from, true"));
+  assert.match([...app.get("inspect-lanes").querySelectorAll(".value")][2]!.textContent!, /^\d{3}°$/);
   app.fire(app.get("inspect-which").children[1]!, "click");
   assert.match(app.text("inspect-at"), /^Mon 18:00/, "moved here as well");
   app.press("inspect-leave-earlier");
@@ -826,10 +834,10 @@ test("the scenario to try it out has its route and one window, and the same depa
 
   app.send({ kind: "scenario", index: 0 });
   await app.settle();
-  assert.deepEqual([app.count(), app.get("timeline").hidden, app.get("compare").hidden, app.text("explore-weather")], [2, true, true, ""]);
+  assert.deepEqual([app.count(), app.get("timeline").hidden, app.get("compare").hidden, app.text("explore-practice")], [2, true, true, ""]);
   assert.equal(browser.kept.get(KEY), kept);
   app.send({ kind: "import", text: JSON.stringify({ ...JSON.parse(scenarioText("passage-idea")), id: TRIAL }) });
-  assert.deepEqual([app.count(), app.text("explore-weather")], [0, ""], "an imported file cannot turn it on");
+  assert.deepEqual([app.count(), app.text("explore-practice")], [0, ""], "an imported file cannot turn it on");
 });
 
 test("without a window the closest departure is told, with what it breaks, and no colour", async () => {

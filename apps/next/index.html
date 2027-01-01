@@ -134,22 +134,23 @@
             </div>
           </section>
           <section id="explore" aria-labelledby="explore-title" hidden>
-            <div class="compare-head"><h2 id="explore-title">Map</h2><p id="explore-weather" class="note"></p><button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about the map" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button><button type="button" id="explore-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen" hidden><svg aria-hidden="true"><use id="explore-full-icon" href="#expand" /></svg></button></div>
+            <h2 id="explore-title" class="hidden-text">Map</h2>
             <button type="button" id="explore-attention" class="outlook" hidden></button>
-            <ul id="explore-info" class="note" hidden></ul>
             <div id="explore-frame">
               <div id="explore-map"></div>
-              <div id="explore-tools" hidden>
+              <div id="explore-tools" class="map-tools" data-still="true">
+                <button type="button" id="explore-info-toggle" class="icon-button" aria-expanded="false" aria-controls="explore-info" aria-label="Information about the map" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
+                <button type="button" id="explore-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen"><svg aria-hidden="true"><use id="explore-full-icon" href="#expand" /></svg></button>
                 <button type="button" id="map-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#zoom-in" /></svg></button>
                 <button type="button" id="map-out" class="icon-button" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#zoom-out" /></svg></button>
                 <button type="button" id="map-fit" class="icon-button" aria-label="Show the whole route" title="Show the whole route"><svg aria-hidden="true"><use href="#fit" /></svg></button>
                 <button type="button" id="map-yacht" class="icon-button" aria-label="Go to the yacht" title="Go to the yacht" hidden><svg aria-hidden="true"><use href="#locate" /></svg></button>
               </div>
               <div id="explore-edit">
+                <div id="weather-menu" class="weather-menu" hidden><button type="button" id="explore-archive-toggle" class="icon-button" aria-pressed="false" aria-controls="explore-archive archive-layer" aria-label="Weather" title="Weather"><svg aria-hidden="true"><use href="#wind" /></svg></button><div class="views" id="archive-layer" role="group" aria-label="Weather on the map" hidden></div></div>
                 <button type="button" id="explore-add" class="icon-button" aria-label="Add a point in the middle of the map" title="Add a point in the middle of the map"><svg aria-hidden="true"><use href="#add-point" /></svg></button>
                 <button type="button" id="explore-from-yacht" class="icon-button" aria-label="Start from the yacht" title="Start from the yacht" hidden><svg aria-hidden="true"><use href="#from-yacht" /></svg></button>
                 <button type="button" id="explore-sail-toggle" class="icon-button" aria-pressed="false" aria-controls="explore-sail" aria-label="Show where you could sail" title="Where you could sail" hidden><svg aria-hidden="true"><use href="#fan" /></svg></button>
-                <div id="weather-menu" hidden><button type="button" id="explore-archive-toggle" class="icon-button" aria-pressed="false" aria-controls="explore-archive archive-layer" aria-label="Weather" title="Weather"><svg aria-hidden="true"><use href="#wind" /></svg></button><div class="views" id="archive-layer" role="group" aria-label="Weather on the map" hidden></div></div>
                 <button type="button" id="explore-undo" class="icon-button" aria-label="Undo" title="Undo" hidden><svg aria-hidden="true"><use href="#undo" /></svg></button>
                 <button type="button" id="explore-clear" class="icon-button" aria-label="Clear the route" title="Clear the route" hidden><svg aria-hidden="true"><use href="#remove" /></svg></button>
               </div>
@@ -163,6 +164,7 @@
               <div id="explore-say"><p id="explore-state" role="status"></p><p id="explore-practice" class="note"></p><p id="explore-no-weather" hidden>No weather for departures yet</p></div>
               <p id="explore-credit"></p>
             </div>
+            <ul id="explore-info" class="note" hidden></ul>
             <div id="explore-archive" class="map-strip" aria-label="Forecast on the map" role="group" hidden>
               <div id="archive-time" class="time-strip" role="group" aria-label="Hour of the forecast">
                 <button type="button" id="archive-play" class="icon-button" aria-label="Play through the hours" title="Play"><svg aria-hidden="true"><use id="archive-play-icon" href="#play-hours" /></svg></button>
@@ -216,8 +218,10 @@
             </div>
           </section>
           <section id="compare" aria-labelledby="compare-title">
-            <div class="compare-head"><h2 id="compare-title">Compare</h2><div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
-            <div id="compare-which" class="option-row" role="group" aria-label="Options to compare" hidden></div>
+            <h2 id="compare-title" class="hidden-text">Compare</h2>
+            <div class="compare-head"><div id="compare-which" class="option-row" role="group" aria-label="Options to compare" hidden></div><button type="button" id="routes-info-toggle" class="icon-button" aria-expanded="false" aria-controls="routes-info" aria-label="Information about the routes" title="Information" hidden><svg aria-hidden="true"><use href="#information" /></svg></button></div>
+            <ul id="routes-info" class="note" hidden></ul>
+            <div class="views" id="compare-unit" role="group" aria-label="Show the spread in" hidden></div>
             <p id="routes-state" class="note" role="status" hidden></p>
             <table class="compare" id="compare-table">
               <thead><tr><td></td><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-0">−1h</button><span class="moved"><b id="compare-letter-0" class="letter" hidden></b><span id="compare-when-0"></span></span><button type="button" id="compare-later-0">+1h</button></span><select id="compare-route-0" aria-label="First route" hidden></select></th><th scope="col"><span class="nudge"><button type="button" id="compare-earlier-1">−1h</button><span class="moved"><b id="compare-letter-1" class="letter" hidden></b><span id="compare-when-1"></span></span><button type="button" id="compare-later-1">+1h</button></span><select id="compare-route-1" aria-label="Second route" hidden></select></th></tr></thead>
@@ -225,7 +229,6 @@
               <tfoot><tr><td></td><td><span class="acts"><button type="button" id="compare-choose-0" class="choose"></button></span></td><td><span class="acts"><button type="button" id="compare-choose-1" class="choose"></button></span></td></tr></tfoot>
             </table>
             <p id="routes-basis" class="note" hidden></p>
-            <ul id="routes-info" class="note" hidden></ul>
           </section>
           <section id="inspect" aria-labelledby="inspect-title" hidden>
             <button type="button" id="inspect-attention" class="outlook" hidden></button>
@@ -236,8 +239,9 @@
               <div id="inspect-frame" hidden>
                 <div id="inspect-chart"></div>
                 <div id="inspect-map"></div>
-                <div class="views" id="inspect-layer" role="group" aria-label="Weather on the map"><button type="button" data-value="wind" aria-pressed="true">Wind, kn</button><button type="button" data-value="gusts" aria-pressed="false">Gusts, kn</button><button type="button" data-value="waves" aria-pressed="false">Waves, m</button></div>
-                <div id="inspect-tools" hidden>
+                <div id="inspect-weather" class="weather-menu"><button type="button" id="inspect-weather-toggle" class="icon-button" aria-pressed="true" aria-controls="inspect-layer" aria-label="Weather" title="Weather"><svg aria-hidden="true"><use href="#wind" /></svg></button><div class="views" id="inspect-layer" role="group" aria-label="Weather on the map"><button type="button" data-value="wind" aria-pressed="true">Wind, kn</button><button type="button" data-value="gusts" aria-pressed="false">Gusts, kn</button><button type="button" data-value="waves" aria-pressed="false">Waves, m</button></div></div>
+                <div id="inspect-tools" class="map-tools" data-still="true">
+                  <button type="button" id="inspect-info-toggle" class="icon-button" aria-expanded="false" aria-controls="inspect-info" aria-label="Information about the simulation" title="Information"><svg aria-hidden="true"><use href="#information" /></svg></button>
                   <button type="button" id="inspect-full" class="icon-button" aria-pressed="false" aria-label="Fill the screen with the map" title="Fill the screen"><svg aria-hidden="true"><use id="inspect-full-icon" href="#expand" /></svg></button>
                   <button type="button" id="inspect-in" class="icon-button" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#zoom-in" /></svg></button>
                   <button type="button" id="inspect-out" class="icon-button" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#zoom-out" /></svg></button>
@@ -245,6 +249,10 @@
                   <button type="button" id="inspect-to-yacht" class="icon-button" aria-label="Go to the yacht" title="Go to the yacht"><svg aria-hidden="true"><use href="#locate" /></svg></button>
                 </div>
                 <p id="inspect-credit" hidden>Simulated weather · © OpenStreetMap contributors · Not for navigation</p>
+              </div>
+              <div id="inspect-info" class="note" hidden>
+                <p id="inspect-basis"></p>
+                <p>Only sailing and motoring are told apart. Which sails are set, reefs, help from the engine under sail and the work of the crew are not worked out. Apparent wind is calculated from the forecast wind and the speed over the ground.</p>
               </div>
               <ul id="inspect-legend" aria-label="Colours of the route" hidden></ul>
               <h3>Sail plan</h3>
@@ -263,11 +271,11 @@
                 <p id="inspect-gaps" class="note"></p>
                 <div id="inspect-activity"></div>
               </div>
-              <details id="inspect-more"><summary>Conditions along the way</summary>
+              <details id="inspect-more"><summary>Condition details</summary>
+                <div class="views" id="inspect-from" role="group" aria-label="Directions of wind and waves"></div>
                 <div id="inspect-lanes" role="slider" tabindex="0" aria-label="Time on the passage" aria-valuemin="0"></div>
                 <p id="inspect-waves" class="note"></p>
-                <p id="inspect-basis" class="note"></p>
-                <p class="note">Only sailing and motoring are told apart. Which sails are set, reefs, help from the engine under sail and the work of the crew are not worked out. Apparent wind is calculated from the forecast wind and the speed over the ground.</p>
+                <p class="note">A cell has the strongest wind, the highest waves or the shortest period of its time, and ? where part of it is not known. Angles are off the bow, P to port and S to starboard.</p>
               </details>
             </div>
           </section>

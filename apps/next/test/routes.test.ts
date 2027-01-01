@@ -157,7 +157,7 @@ test("two routes at one time are looked along, and nothing is reported by it", (
   app.choose(1, 0, 1);
   const before = [app.said(), app.run(), app.get("compare-rows").textContent];
   app.press("view-simulate");
-  assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-at").textContent, app.lanes()["Sail / Motor"], app.lanes()["Over your limits"]], ["north", "Mon 06:00 leave", "Motor, calculated", "Gusts 23 kn, limit 20"]);
+  assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-at").textContent, app.get("inspect-phase").textContent, app.lanes()["Over your limits"]], ["north", "Mon 06:00 leave", "Mon 06:00 · Motor", "Gusts 23 kn, limit 20"]);
   app.key("End");
   assert.equal(app.get("inspect-at").textContent, "Mon 07:00 arrive after 1 h");
   app.press("inspect-later");
@@ -166,7 +166,7 @@ test("two routes at one time are looked along, and nothing is reported by it", (
   event.initEvent("click", true, true);
   second!.dispatchEvent(event);
   assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-at").textContent], ["out → back", "Mon 07:00 after 1 h"]);
-  assert.match(app.lanes()["Sail / Motor"]!, /^(Close|Beam|Downwind), \d+°$/);
+  assert.match(app.get("inspect-phase").textContent!, / · (Close|Beam|Downwind)/);
   app.press("view-compare");
   assert.deepEqual([app.said(), app.run(), app.get("compare-rows").textContent], before);
 });

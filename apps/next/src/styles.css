@@ -314,7 +314,7 @@ ul { padding-left: 1.2rem; }
 #planning > section:first-of-type { margin-top: 0; }
 #passage-title:focus { outline: none; }
 /* Two start times beside each other. What is the same in both steps back. */
-#compare { padding: 0.5rem 0.6rem 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
+#compare { padding: 0.6rem; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
 .compare { width: 100%; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9375rem; line-height: 1.3; }
 .compare :is(th, td) { border: 0; padding: 0.25rem 0 0.25rem 0.5rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .compare tr > :first-child { width: 4.6rem; padding-left: 0; font-weight: 400; font-size: 0.875rem; color: var(--soft); }
@@ -328,12 +328,13 @@ ul { padding-left: 1.2rem; }
 .compare .within { border-left: 5px solid var(--line); padding-left: 0.4rem; display: block; }
 .compare .within[data-level="good"] { border-color: var(--active); }
 .compare .within[data-level="catch"] { border-color: var(--warning); }
+.compare .within[data-level="none"] { border-color: var(--alert); }
 .compare select { display: block; width: 100%; margin-top: 0.2rem; padding: 0 0.15rem; font-size: 0.875rem; text-overflow: ellipsis; }
 #routes-basis, #routes-state { margin: 0.4rem 0 0; }
 #planning .icon-button#routes-info-toggle { margin-right: -0.6rem; }
-.compare-head h2 { flex: 1; }
-.compare-head { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
-.compare-head .views { margin: 0 -0.6rem 0 0; }
+.compare-head { display: flex; justify-content: flex-end; align-items: flex-start; }
+.compare-head .option-row { flex: 1; padding-top: 0; }
+#compare-unit { justify-content: flex-end; }
 .unfold { display: flex; align-items: center; justify-content: space-between; gap: 0.2rem; width: 100%; padding: 0; border: 0; background: none; text-align: left; font-size: 0.875rem; line-height: 1.2; color: var(--ink); }
 .unfold .action { flex: none; width: 1rem; height: 1rem; }
 .unfold[aria-expanded="true"] .action { transform: rotate(180deg); }
@@ -365,20 +366,27 @@ ul { padding-left: 1.2rem; }
 .option-row [data-letter]::before { content: attr(data-letter); box-sizing: border-box; display: grid; place-items: center; min-width: 24px; height: 24px; padding: 0 0.25rem; border: 2px solid var(--ink); border-radius: 4px; font-weight: 700; line-height: 1; }
 .option-row [aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
 .option-row [aria-pressed="true"]::before { background: var(--ink); color: var(--paper); }
+/* The same strip as on the cards of the map and in the Limits row. */
+.option-row button[data-level] { border-left: 5px solid var(--line); }
+.option-row button[data-level="good"] { border-left-color: var(--active); }
+.option-row button[data-level="catch"] { border-left-color: var(--warning); }
+.option-row button[data-level="none"] { border-left-color: var(--alert); }
 .inspect-time { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-variant-numeric: tabular-nums; }
 .inspect-time p { margin: 0; }
 .inspect-time button { font-size: 1.5rem; line-height: 1; }
 #inspect-lanes ~ .note { margin: 0.5rem 0 0; }
 #routes-info { overflow-wrap: anywhere; }
 /* Where the route goes, in the same greys as the other maps. */
-#inspect-frame { position: relative; height: clamp(17rem, 44vh, 30rem); margin: 0.4rem -0.6rem 0; overflow: hidden; border-block: 1px solid var(--line); background: var(--sea); }
+#inspect-frame { position: relative; height: clamp(19.5rem, 44vh, 30rem); margin: 0.4rem -0.6rem 0; overflow: hidden; border-block: 1px solid var(--line); background: var(--sea); }
 #inspect-frame > :is(#inspect-chart, #inspect-map) { position: absolute; inset: 0; font: inherit; }
 /* The still chart is there until the map is, and stays where there is none. */
-#inspect-frame[data-moving="true"] #inspect-chart, #inspect-frame:not([data-moving="true"]) :is(#inspect-map, #inspect-layer) { visibility: hidden; }
+#inspect-frame[data-moving="true"] #inspect-chart, #inspect-frame:not([data-moving="true"]) :is(#inspect-map, #inspect-weather) { visibility: hidden; }
+#inspect-info p { margin: 0.4rem 0; }
+/* Without a map there is no button for it, so it is read at the end. */
+#inspect-body:has(> #inspect-frame[hidden]) { display: flex; flex-direction: column; }
+#inspect-frame[hidden] ~ #inspect-info { display: block; order: 1; }
 #inspect-chart .scene { display: block; width: 100%; height: 100%; }
-#inspect-layer { position: absolute; top: 0.4rem; left: 0.4rem; z-index: 1; margin: 0; border: 1px solid var(--line); background: var(--raised); }
-#inspect-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
-#inspect-tools[hidden] { display: none; }
+#inspect-weather { position: absolute; top: 0.4rem; left: 0.4rem; z-index: 1; border: 1px solid var(--line); background: var(--raised); }
 #inspect-full[aria-pressed="true"] { background: none; }
 #inspect-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); text-align: right; padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; pointer-events: none; }
 [data-mode] { --mode: var(--soft); }
@@ -441,18 +449,19 @@ ul { padding-left: 1.2rem; }
 .beyond { fill: var(--line); }
 /* Places, times and limits to try out. The map is as wide as it can be without filling the screen. */
 #planning > #explore { padding: 0; border: 1px solid var(--line); border-radius: 2px; background: var(--sea); }
-#explore-title + .note { margin: 0; }
-#planning #explore-full { margin-right: -0.6rem; }
 #explore-full[aria-pressed="true"] { background: none; }
 :is(#explore-attention, #inspect-attention) { display: flex; align-items: center; gap: 0.5rem; width: 100%; margin-bottom: 0.4rem; padding-block: 0.3rem; border-width: 0 0 0 6px; text-align: left; font-weight: 650; }
 #explore-info { margin-top: 0; }
-#explore-frame { position: relative; height: clamp(17rem, 58vh, 42rem); margin: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--line); }
+#explore-frame { position: relative; height: clamp(19.5rem, 58vh, 42rem); margin: 0; overflow: hidden; border-top: 1px solid var(--line); background: var(--line); }
 #explore-map { position: absolute; inset: 0; font: inherit; }
-#explore-map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
-#explore-map .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
-#explore-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
+:is(#explore-map, #inspect-map) .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -3px; }
+:is(#explore-map, #inspect-map) .maplibregl-ctrl-scale { background: none; border-color: var(--ink); color: var(--ink); font-size: 0.75rem; text-transform: uppercase; }
+.map-tools { position: absolute; top: 0.4rem; right: 0.4rem; z-index: 1; display: grid; border: 1px solid var(--line); background: var(--raised); }
 #explore-credit { position: absolute; right: 0; bottom: 0; z-index: 1; max-width: calc(100% - 6.5rem); padding: 0.1rem 0.4rem; background: color-mix(in srgb, var(--raised) 80%, transparent); font-size: 0.6875rem; line-height: 1.3; text-align: right; pointer-events: none; }
-@media (max-height: 34rem) { [data-full="true"] :is(#explore-tools, #explore-edit) { grid-auto-flow: column; } }
+@media (max-height: 34rem) { [data-full="true"] :is(.map-tools, #explore-edit) { grid-auto-flow: column; } }
+/* A map that stands still cannot be moved, and what it is about can be read all the same. */
+.map-tools[data-still="true"] > :not(:first-child) { display: none; }
+.map-tools > [aria-expanded="true"] { background: var(--ink); color: var(--paper); }
 /* Without the moving map there is the coastline itself, to tap on. */
 #explore-frame[data-still="true"] { height: auto; max-width: 30rem; margin-inline: auto; }
 #explore-frame[data-still="true"] #explore-map { position: static; touch-action: pan-y; }
@@ -481,16 +490,16 @@ ul { padding-left: 1.2rem; }
 #explore-centre { position: absolute; z-index: 1; top: 50%; left: 50%; width: 22px; height: 22px; transform: translate(-50%, -50%); pointer-events: none; visibility: hidden; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat, linear-gradient(var(--ink), var(--ink)) center / 100% 2px no-repeat; }
 #explore-frame:has(#explore-add:hover, #explore-add:focus-visible, .maplibregl-canvas:focus-visible) #explore-centre { visibility: visible; }
 /* The map goes to the edges, and what is beside it keeps its distance. */
-#explore > .compare-head { padding: 0 0.2rem 0 0.6rem; }
 #explore > #explore-info { margin-inline: 0.6rem; }
 #explore-form:has(> #timeline:not([hidden])) { padding: 0.6rem; }
 /* On the map, so that the map keeps its size when a point is opened. */
 /* On the map between the buttons, so that nothing under it is empty and the map never changes its size. A hold goes through it. */
 #explore-say { position: absolute; top: 0.4rem; left: 50%; z-index: 1; width: max-content; max-width: min(24rem, calc(100% - 7.2rem)); transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--line); background: var(--raised); text-align: center; pointer-events: none; }
-#explore-say:has(#explore-state:empty):has(#explore-no-weather[hidden]) { visibility: hidden; }
-#explore-practice { display: none; }
-[data-full="true"] #explore-practice:not(:empty) { display: block; margin: 0; padding: 0 0.4rem; background: var(--raised); visibility: visible; }
-[data-full="true"] #explore-say:has(#explore-practice:not(:empty)) { visibility: visible; }
+#explore-say:has(#explore-state:empty):has(#explore-practice:empty):has(#explore-no-weather[hidden]) { visibility: hidden; }
+#explore-practice { font-size: 0.8125rem; }
+#explore-practice:empty { display: none; }
+/* Under the choices of the weather, which begin at the same height. */
+#explore-frame:has(#archive-layer:not([hidden])) #explore-say { top: calc(0.8rem + 46px); }
 #explore-say p { margin: 0; }
 #explore-state { font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 #explore-no-weather { font-size: 0.75rem; color: var(--soft); }
@@ -505,25 +514,17 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 #front:has(:is(#explore, #inspect)[data-full="true"]) { visibility: hidden; }
 /* The map of Simulate with the time under it. */
 #planning > #inspect[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; visibility: visible; display: flex; flex-direction: column; padding: 0 0.6rem env(safe-area-inset-bottom, 0px); border: 0; }
-#inspect[data-full="true"] > :not(#inspect-attention, #inspect-body), [data-full="true"] > #inspect-body > :not(#inspect-frame, .inspect-time, .time-strip) { display: none; }
+#inspect[data-full="true"] > :not(#inspect-attention, #inspect-body), [data-full="true"] > #inspect-body > :not(#inspect-frame, #inspect-info, .inspect-time, .time-strip) { display: none; }
+[data-full="true"] #inspect-info { max-height: 40vh; overflow-y: auto; }
 [data-full="true"] > #inspect-attention { align-self: stretch; width: auto; max-width: none; margin: 0 -0.6rem; }
 [data-full="true"] > #inspect-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 [data-full="true"] #inspect-frame { flex: 1; height: auto; min-height: 0; margin-top: 0; border-top: 0; }
-@media (max-height: 34rem) { [data-full="true"] #inspect-tools { grid-auto-flow: column; } }
 #planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; border: 0; }
 [data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
 [data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
-/* No heading on the full map. Its two buttons stand in the corner, above those that move the map. */
-#explore[data-full="true"] > .compare-head { grid-area: 3 / 1; align-self: start; justify-self: end; z-index: 3; display: grid; gap: 0; margin: 0.4rem; padding: 0; border: 1px solid var(--line); background: var(--raised); }
-[data-full="true"] :is(#explore-title, #explore-weather) { display: none; }
-#planning [data-full="true"] #explore-full { order: -1; margin: 0; }
-[data-full="true"] #explore-tools { top: calc(0.8rem + 90px); }
 @media (max-height: 34rem) {
-  #explore[data-full="true"] > .compare-head { grid-auto-flow: column; }
-  [data-full="true"] #explore-tools { top: 0.4rem; right: calc(0.8rem + 90px); }
-  [data-full="true"] #explore-say { left: calc(0.8rem + 178px); max-width: calc(100% - 1.6rem - 178px - 0.8rem - 90px - 178px - 0.4rem); transform: none; }
+  [data-full="true"] #explore-say { left: calc(0.8rem + 178px); max-width: calc(100% - 2.4rem - 178px - 268px); transform: none; }
 }
-@media (max-height: 40rem) { #explore[data-full="true"]:has(#explore-point:not([hidden])) > .compare-head { grid-auto-flow: column; } }
 /* Over the lower part of the map, which stays as it is. */
 #explore[data-full="true"] > #explore-info { grid-area: 3 / 1; align-self: end; z-index: 3; max-height: 45vh; margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.8rem; overflow-y: auto; border-top: 1px solid var(--line); background: var(--raised); }
 [data-full="true"] #explore-form { display: none; }
@@ -535,13 +536,13 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 #archive-head select { max-width: 100%; }
 #archive-source { flex: 1 1 14rem; margin: 0; }
 /* What the weather button offers, beside it on the map. */
-#weather-menu { position: relative; }
-#weather-menu[hidden] { display: none; }
-#weather-menu > [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
-#weather-menu .views { position: absolute; top: -1px; left: calc(100% + 1px); width: max-content; margin: 0; border: 1px solid var(--line); background: var(--raised); white-space: nowrap; }
-#weather-menu .views[hidden] { display: none; }
-#weather-menu .views button { min-height: 44px; padding: 0 0.55rem; color: var(--ink); }
-@media (max-width: 24rem) { #weather-menu .views:not([hidden]) { display: grid; } }
+.weather-menu { position: relative; }
+.weather-menu[hidden] { display: none; }
+.weather-menu > [aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.weather-menu .views { position: absolute; top: -1px; left: calc(100% + 1px); width: max-content; margin: 0; border: 1px solid var(--line); background: var(--raised); white-space: nowrap; }
+.weather-menu .views[hidden] { display: none; }
+.weather-menu .views button { min-height: 44px; padding: 0 0.55rem; color: var(--ink); }
+@media (max-width: 24rem) { .weather-menu .views:not([hidden]) { display: grid; } }
 /* The days go under a needle that stays in the middle. */
 .time-strip { position: relative; display: grid; grid-template: 1.6rem 2.8rem / 44px minmax(0, 1fr); margin: 0 -0.6rem; border-bottom: 1px solid var(--line); }
 .time-strip[hidden] { display: none; }
@@ -678,7 +679,6 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .figures { display: flex; justify-content: space-between; gap: 0.2rem 0.6rem; max-width: 26rem; font-variant-numeric: tabular-nums; }
 .figures > span { display: grid; }
 .figures small { font-size: 0.8125rem; color: var(--soft); }
-#explore-weather:not(:empty) { margin-left: 0.6rem; }
 #explore-point input[aria-invalid="true"] { border: 2px solid var(--alert, var(--ink)); }
 .scale-bar { fill: none; stroke: var(--ink); stroke-width: 1.2; }
 .metric.credit { fill: var(--soft); font-size: 7.5px; font-weight: 400; text-anchor: end; }
@@ -687,28 +687,21 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .along { padding-bottom: 0.6rem; }
 .along-head { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.875rem; color: var(--soft); }
 .along-head .value { font-weight: 600; color: var(--ink); text-align: right; font-variant-numeric: tabular-nums; }
-.ribbon { position: relative; height: 1.5rem; overflow: hidden; background: var(--raised); }
-.ribbon.tall { height: 3.5rem; }
+.ribbon { position: relative; height: 1.9rem; overflow: hidden; background: var(--raised); }
+.ribbon.low { height: 0.9rem; }
 .stretch { position: absolute; bottom: 0; height: 100%; box-sizing: border-box; overflow: hidden; container-type: inline-size; border-left: 1px solid var(--raised); }
-.stretch b { display: none; padding-left: 0.3rem; font-size: 0.8125rem; font-weight: 400; line-height: 1.5rem; white-space: nowrap; }
-@container (min-width: 4.4rem) { .stretch:not([data-kind="leg"]) b { display: block; } }
-@container (min-width: 6.6rem) { .stretch[data-kind="leg"] b { display: block; } }
-.stretch[data-kind="leg"] { display: flex; align-items: center; border-left-color: var(--soft); }
-.stretch[data-kind="leg"]:first-child { border-left: 0; }
-.water { position: relative; height: 6.5rem; background: var(--raised); }
+.stretch { display: flex; align-items: center; justify-content: center; gap: 0.1rem; }
+.stretch b { font-size: 0.8125rem; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.from-arrow { flex: none; width: 0.9rem; height: 0.9rem; }
 .yacht { position: absolute; top: 0; width: 6.5rem; height: 6.5rem; }
 .yacht.on-route { position: static; width: 52px; height: 52px; overflow: visible; }
-.yacht.small { position: static; flex: none; width: 2.1rem; height: 1.5rem; margin-left: 0.2rem; }
 .yacht[data-known="false"], .yacht [data-known="false"] { visibility: hidden; }
 .yacht-wind path { stroke: var(--soft); stroke-width: 0.6; }
 @media (prefers-reduced-motion: reduce) { .sail { transition: none; } }
-@container (max-width: 2.3rem) { .yacht.small { display: none; } }
+@container (max-width: 2.9rem) { .from-arrow { display: none; } }
 .stretch[data-kind="direction"] { background: color-mix(in srgb, var(--soft) 22%, var(--raised)); }
 .stretch[data-kind="over"] { background: var(--ink); color: var(--paper); }
-.stretch[data-kind="magnitude"] { border: 0; }
-.stretch[data-kind="peak"] { height: 4px; border: 0; }
 .stretch[data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 6px); }
-.ribbon .limit { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--ink); }
 .ribbon .cursor { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--ink); outline: 1px solid var(--raised); }
 .scale { position: relative; height: 1.3rem; font-size: 0.8125rem; color: var(--soft); }
 .scale span { position: absolute; top: 0; height: 100%; padding-left: 0.25rem; border-left: 1px solid var(--soft); white-space: nowrap; }
@@ -736,6 +729,7 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .timeline-chosen li { border-left: 5px solid var(--line); padding-left: 0.6rem; }
 .timeline-chosen [data-level="good"] { border-color: var(--active); }
 .timeline-chosen [data-level="catch"] { border-color: var(--warning); }
+.timeline-chosen [data-level="none"] { border-color: var(--alert); }
 .leave { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 0.6rem; }
 .aside { margin-top: 0.4rem; font-size: 0.875rem; color: var(--soft); }
 .catch { font-size: 0.875rem; }

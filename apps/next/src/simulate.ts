@@ -102,7 +102,8 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     const route = passage?.chart ?? null;
     get("inspect-frame").hidden = get("inspect-legend").hidden = !route;
     get("inspect-frame").dataset.moving = String(mapState === "moving");
-    get("inspect-tools").hidden = get("inspect-credit").hidden = mapState !== "moving";
+    get("inspect-credit").hidden = mapState !== "moving";
+    get("inspect-tools").dataset.still = String(mapState !== "moving");
     if (!route || !map) return;
     if (coast !== route.land) {
       coast = route.land;
@@ -129,6 +130,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
   const fit = () => { const route = passage?.chart; if (route) map?.fit([...route.route, ...(route.other ?? [])].map(lonLat)); };
   /** Only what the made up forecast says for this very time, so there is none when it says nothing. */
   function seaNow(): Spot[] {
+    if (get("inspect-layer").hidden) return [];
     const last = passage!.moments.at(-1)!.until;
     // The arrival belongs to the stretch that it ends.
     const at = now === last ? now - 1 : now;
@@ -286,6 +288,12 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     }
   }
 
+  get("inspect-weather-toggle").addEventListener("click", () => {
+    const off = !get("inspect-layer").hidden;
+    get("inspect-layer").hidden = off;
+    get("inspect-weather-toggle").setAttribute("aria-pressed", String(!off));
+    drawMarks();
+  });
   get("inspect-in").addEventListener("click", () => map?.zoom(1));
   get("inspect-out").addEventListener("click", () => map?.zoom(-1));
   get("inspect-fit").addEventListener("click", fit);

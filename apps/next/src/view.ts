@@ -24,7 +24,7 @@ import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
 import { mountSimulation, type Simulation } from "./simulate.js";
-import type { Leg } from "./sail-plan.js";
+import { legAt, type Leg } from "./sail-plan.js";
 import { paintSpot } from "./weather-spot.js";
 import { timeStrip } from "./time-strip.js";
 import { ARCHIVE_NOTES, ArchiveError, cellsOf, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
@@ -36,7 +36,8 @@ import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
 import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
-import { follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
+import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, type Cell, type From, type Slot } from "./details.js";
+import { follow, lookAlong, momentAt, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { figuresOf, type Alternative } from "./alternatives.js";
@@ -201,6 +202,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let simulatedChoice: RouteChoice | null = null;
   let entering = false;
   let mapOffers: Offer[] = [];
+  /** What the map says of each departure: within the limits, close to one, over one or not known. */
+  let levels = new Map<string, Level>();
+  /** Where wind and waves come from in the details: against the bow, or against north. */
+  let detailsFrom: "relative" | "true" = "relative";
   /** The option whose way stands out on the map. It is only looked at there, and not compared by it. */
   let focused: string | null = null;
   /** Options that leave at another hour than on the map, by their own id. The same in Compare and in Simulate. */
@@ -930,7 +935,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
-  type Along = { waveExample?: boolean; title: string; /** Those to choose from, and the one that is shown. */ passages: { id: string; letter: string; label: string }[]; chosen: string; /** When it would leave one step earlier or later, and to do so. */ leave: (by: -1 | 1) => number | null; move: (by: -1 | 1) => void; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
+  type Level = ReturnType<typeof stateOf>;
+  const LIMIT_WORDS: Record<Level, string> = { good: "Within your limits", catch: "Close to a limit or reserve", none: "Over your limits or late", unknown: "Not known" };
+  type Option = { id: string; letter: string; label: string; level: Level };
+  type Along = { waveExample?: boolean; title: string; /** Those to choose from, and the one that is shown. */ passages: Option[]; chosen: string; /** When it would leave one step earlier or later, and to do so. */ leave: (by: -1 | 1) => number | null; move: (by: -1 | 1) => void; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
   function renderInspection(evidence: Evidence, { title, passages, chosen, leave, move, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false, id, legs: steps = [] }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
     drawOptions("inspect-which", passages, [chosen]);
@@ -945,7 +953,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       };
     }
     const last = moments.at(-1);
-    get("inspect-summary").textContent = last ? `${arrives ? `Arrive ${when(last.until)}` : "Arrival not known"} · ${exactly(last.until - departure)}` : "";
+    get("inspect-summary").textContent = last ? `${arrives ? `Arrive ${when(last.until)} · ` : "Arrival not known, calculated for "}${exactly(last.until - departure)}` : "";
     get("inspect-problem").textContent = problem ?? "";
     get("inspect-problem").hidden = !problem;
     get("inspect-body").hidden = !moments.length;
@@ -959,7 +967,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() ? sailingTrial!.daylight : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
-    const boat = drawBoat(doc, "yacht");
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
       const element = make("span", "", "stretch");
@@ -969,46 +976,34 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       if (text) element.append(make("b", text));
       return element;
     };
-    const short = (name: string) => (name.startsWith("Motor") ? "Motor" : name.split(",")[0]!);
-    const named = (nameOf: (moment: Moment) => string | null, kindOf: (name: string) => string) => runs(moments, nameOf).map(({ from, until, name }) => block(from, until, name === null ? "unknown" : kindOf(name), name === null ? "" : short(name)));
-    /** A small boat for each part that is sailed the same way, in the order they come. */
-    const legs = runs(moments, ({ sail, windFromBowDeg }) => (sail === null ? null : `${sail}|${windFromBowDeg !== null && windFromBowDeg < 0 ? -1 : 1}`)).map(({ from, until, name }) => {
-      if (name === null) return block(from, until, "unknown");
-      const [sail, side] = name.split("|") as [string, string];
-      const leg = block(from, until, "leg", short(sail));
-      const small = drawBoat(doc, "yacht small");
-      small.set(sail, { deg: Number(side), kn: null });
-      leg.prepend(small.element);
-      return leg;
-    });
-    /** As high as the value, on one scale for the whole passage, with a dashed line at the crew's limit. */
-    const levels = (valueOf: (moment: Moment) => number | null, peakOf: (moment: Moment) => number | null, limit: number, colour: (value: number) => string) => {
-      const top = Math.max(limit, ...moments.flatMap((moment) => [valueOf(moment) ?? 0, peakOf(moment) ?? 0])) * 1.08 || 1;
-      const height = (value: number) => `${((value / top) * 100).toFixed(2)}%`;
-      const line = make("span", "", "limit");
-      line.style.setProperty("bottom", height(limit));
-      return [...moments.flatMap((moment) => {
-        const [value, peak] = [valueOf(moment), peakOf(moment)];
-        const bar = block(moment.from, moment.until, value === null ? "unknown" : "magnitude");
-        if (value !== null) {
-          bar.style.setProperty("height", height(value));
-          bar.style.setProperty("background-color", colour(value));
-        }
-        if (peak === null) return [bar];
-        const cap = block(moment.from, moment.until, "peak");
-        cap.style.setProperty("bottom", height(peak));
-        cap.style.setProperty("background-color", colour(peak));
-        return [bar, cap];
-      }), line];
+    const slots = slotsOf(moments, steps);
+    // Without a course there is no apparent wind and no north to go by.
+    const courses = steps.length > 0;
+    const relative = !courses || detailsFrom === "relative";
+    get("inspect-from").hidden = !courses;
+    choices("inspect-from", [{ value: "relative", label: "Relative" }, { value: "true", label: "True" }], detailsFrom);
+    const felt = courses && relative;
+    const cell = ({ from, until }: Slot, text: string | null, partly: boolean, colour: string | null, fromDeg: number | null = null) => {
+      const element = block(from, until, text === null ? "unknown" : colour ? "magnitude" : "direction");
+      if (colour && text !== null) {
+        element.style.setProperty("background-color", colour);
+        element.style.setProperty("color", inkOn(colour));
+      }
+      if (fromDeg !== null && text !== null) element.append(picture("wind-arrow", "from-arrow", fromDeg));
+      element.append(make("b", text === null ? "--" : `${text}${partly ? "?" : ""}`));
+      return element;
     };
-    const angle = (name: string | null, deg: number | null) => (name === null ? "--" : name.startsWith("Motor") || deg === null ? name : `${short(name)}, ${Math.round(deg)}°`);
-    const some = (value: number | null, unit: string) => (value === null ? "--" : `${value} ${unit}`);
-    const lanes: { name: string; tall?: boolean; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
-      { name: "Sail / Motor", blocks: legs, at: ({ sail, windAngleDeg }) => angle(sail, windAngleDeg) },
-      { name: `Wind (gusts), limit ${criteria.maxGustKn}`, tall: true, blocks: levels(({ windKn }) => windKn, ({ gustKn }) => gustKn, criteria.maxGustKn, windColour), at: ({ windKn, gustKn }) => (windKn === null && gustKn === null ? "--" : `${strength({ speedKn: windKn, gustKn })} kn`) },
-      { name: `Waves, limit ${criteria.maxWaveM}`, tall: true, blocks: levels(({ waveM }) => waveM, () => null, criteria.maxWaveM, waveColour), at: ({ waveM }) => some(waveM, "m") },
-      { name: "Waves from", blocks: named(({ waveSide }) => waveSide, () => "direction"), at: ({ waveSide, waveAngleDeg }) => angle(waveSide, waveAngleDeg) },
-      { name: "Wave period", blocks: named(({ periodS }) => (periodS === null ? null : `${periodS} s`), () => "direction"), at: ({ periodS }) => some(periodS, "s") },
+    const values = (of: (slot: Slot) => Cell, digits: number, colour: ((value: number) => string) | null) => slots.map((slot) => { const { value, partly } = of(slot); return cell(slot, value === null ? null : String(Number(value.toFixed(digits))), partly, value === null || !colour ? null : colour(value)); });
+    const sides = (of: (slot: Slot) => From) => slots.map((slot) => { const from = of(slot); return cell(slot, writeFrom(from, relative), false, null, relative ? from.bow : from.north); });
+    const some = (value: number | null | undefined, unit: string, digits = 1) => (value == null ? "--" : `${Number(value.toFixed(digits))} ${unit}`);
+    const at = (moment: Moment) => legAt(steps, moment.from);
+    const lanes: { name: string; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
+      { name: felt ? "Apparent wind, kn" : "Wind, kn", blocks: values((slot) => (felt ? slot.apparent : slot.wind), 0, windColour), at: (moment) => some(felt ? feltAt(moment, at(moment))?.kn : moment.windKn, "kn", 0) },
+      { name: `${felt ? "True gusts" : "Gusts"}, kn, limit ${criteria.maxGustKn}`, blocks: values(({ gust }) => gust, 0, windColour), at: ({ gustKn }) => some(gustKn, "kn", 0) },
+      { name: felt ? "Apparent wind angle" : relative ? "Wind angle" : "Wind from, true", blocks: sides((slot) => (felt ? slot.apparentFrom : slot.windFrom)), at: (moment) => writeFrom(felt ? feltAt(moment, at(moment))?.from ?? NOWHERE : windFromAt(moment, at(moment)), relative, true) ?? "--" },
+      { name: `Wave height, m, limit ${criteria.maxWaveM}`, blocks: values(({ wave }) => wave, 1, waveColour), at: ({ waveM }) => some(waveM, "m", 2) },
+      { name: "Wave period, s", blocks: values(({ period }) => period, 1, null), at: ({ periodS }) => some(periodS, "s") },
+      { name: relative ? "Wave angle" : "Waves from, true", blocks: sides(({ waveFrom }) => waveFrom), at: (moment) => writeFrom(waveFromAt(moment, at(moment)), relative, true) ?? "--" },
       ...(moments.some(({ over }) => over.length) ? [{ name: "Over your limits", blocks: moments.filter((moment) => writeOverAt(moment) !== "No").map((moment) => block(moment.from, moment.until, moment.over.length ? "over" : "unknown")), at: (moment: Moment) => writeOverAt(moment) ?? "--" }] : []),
     ];
     const scale = make("div", "", "scale");
@@ -1017,14 +1012,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       mark.style.setProperty("left", part(at));
       return mark;
     }));
-    const water = make("div", "", "water");
-    water.append(boat.element);
-    const drawn = lanes.map(({ name, tall, blocks }) => {
-      const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", tall ? "ribbon tall" : "ribbon"), make("span", "", "cursor")];
+    const drawn = lanes.map(({ name, blocks }) => {
+      const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", name === "Over your limits" ? "ribbon low" : "ribbon"), make("span", "", "cursor")];
       strip.append(...blocks, cursor);
       const head = make("div", "", "along-head");
       head.append(make("span", name), value);
-      lane.append(head, ...(blocks === legs ? [water] : []), strip);
+      lane.append(head, strip);
       return { lane, value, cursor };
     });
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
@@ -1047,11 +1040,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         value.textContent = lanes[index]!.at(moment);
         cursor.style.setProperty("left", part(now));
       });
-      boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn });
       simulation.set(now);
-      // Her stern is at the left end when she leaves and her bow at the right end when she arrives.
-      boat.element.style.setProperty("left", part(now));
-      boat.element.style.setProperty("transform", `translateX(-${part(now)})`);
       get("inspect-gaps").textContent = moment.gaps.join(". ");
       get("inspect-gaps").hidden = !moment.gaps.length;
       get("inspect-lanes").setAttribute("aria-valuenow", String(minutes));
@@ -1087,7 +1076,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect").hidden = planView !== "simulate";
     get("compare-title").textContent = "Compare routes";
     get("compare-which").hidden = !found.practice;
-    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: when(each.departure) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
+    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: when(each.departure), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
     // A compared route says itself what is wrong with the forecast.
     const state = found.practice && !working && options.every((option) => !option) ? ["Choose one or two to compare"] : working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
@@ -1175,7 +1164,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const compared = routePair.some((each) => each?.id === option.id) ? routePair.find((each) => each && each.id !== option.id) : null;
     renderInspection(evidence, {
       waveExample, id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
-      title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: found.practice ? when(each.departure) : `${each.route} ${when(each.departure)}` })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
+      title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: found.practice ? when(each.departure) : `${each.route} ${when(each.departure)}`, level: levelFor(found, each, when) })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
       leave: (by) => stepRoute(found, choice, by, taken)?.departure ?? null,
       move: (by) => {
         const next = stepRoute(found, choice, by, taken);
@@ -1719,6 +1708,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const all = view && shown ? marksOf(view, found?.routes) : [];
     const times = view && lookAtTimes(evidence, view, all);
     if (times) mapOffers = times.offers;
+    if (times) levels = new Map(all.map((mark) => [mark.id, stateOf(mark)]));
     if (times) letters = new Map(times.offers.map(({ mark, letter }) => [mark.id, letter]));
     wishes = new Map(all.map(({ id, candidate: { marginMinutes, limits } }) => [id, { spareMs: marginMinutes === null ? null : marginMinutes * 60_000, disliked: limits.some((limit) => / outside preference$/.test(limit)) }]));
     // Each way of the open window has the letters of its options on it. Once one is chosen, the others step back.
@@ -1897,6 +1887,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       tell(level, `${level === "unknown" ? "Not known" : "Leave"} ${span(from, until, when)}`, [...why, ...skipped.map((hour) => `${when(hour.from)} is not worked out`)], rows.map((row) => optionCard(offerOf(row.mark), row.mark.judged.notes.filter((note) => !why.includes(note)), when)));
     keepingFocus(get("timeline-chosen"), ".option", () => get("timeline-chosen").replaceChildren(...items));
   }
+  /** The same answer as on the map, and elsewhere that of the Limits row. */
+  function levelFor(found: Routes, choice: RouteChoice, when: (time: number) => string): Level {
+    const told = found.practice ? levels.get(choice.id) : undefined;
+    if (told) return told;
+    const { over, hour } = lookAtRoute(found, choice, when);
+    return over.length ? "none" : hour?.level ?? "unknown";
+  }
   /** An option is the same one at whatever hour it leaves. */
   const keyOf = (choice: RouteChoice) => choice.option?.id ?? choice.id;
   /** The letter of an option on the map, and how far it was moved. */
@@ -1927,14 +1924,16 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (next.option) moved.set(next.option.id, next);
     routePair.forEach((each, side) => { if (each && keyOf(each) === keyOf(from)) routePair[side] = next; });
   }
-  function drawOptions(id: string, passages: readonly { id: string; letter: string; label: string }[], chosen: readonly string[]): void {
+  function drawOptions(id: string, passages: readonly Option[], chosen: readonly string[]): void {
     choices(id, passages.map(({ id: value, label }) => ({ value, label })), "");
-    passages.forEach(({ id: value, letter, label }, index) => {
+    passages.forEach(({ id: value, letter, label, level }, index) => {
       const button = get(id).children[index] as HTMLElement;
       if (letter) button.dataset.letter = letter;
       else delete button.dataset.letter;
       button.setAttribute("aria-pressed", String(chosen.includes(value)));
-      button.setAttribute("aria-label", `${letter ? `${letter}, leaving ` : ""}${label}`);
+      button.dataset.level = level;
+      button.title = LIMIT_WORDS[level];
+      button.setAttribute("aria-label", `${letter ? `${letter}, leaving ` : ""}${label}, ${LIMIT_WORDS[level].toLowerCase()}`);
     });
   }
   /** The one that was looked at last, or else the first that is compared, or else the first. */
@@ -2202,7 +2201,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       });
     }
     get("explore-frame").dataset.still = String(mapState === "still");
-    get("explore-tools").hidden = get("explore-full").hidden = mapState !== "moving";
+    get("explore-tools").dataset.still = String(mapState !== "moving");
     if (mapState === "still" && !areaChart && land !== "asked") {
       if (land) {
         areaChart = drawArea(doc, land, boxOf(area), "The known coastline, north up");
@@ -2211,8 +2210,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     renderSaved();
     writeCredit();
-    // The full map has no heading, so there it is said on the map.
-    get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
+    get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
     list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved?.current ? ["Current Open-Meteo forecast from the local cache. Forecast points only, independent of the simulation. No automatic download.", ...ARCHIVE_NOTES.slice(1), ...NO_WEATHER] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
@@ -2356,7 +2354,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         const { vintage, plan } = view;
         const rows = evidence.passage?.forecasts.find(({ issuedAt, receivedAt, model }) => vintage && issuedAt === vintage.issuedAt && receivedAt === vintage.receivedAt && model === vintage.model)?.intervals;
         renderInspection(evidence, {
-          id: `${view.name} ${departure}`, title: view.name, passages: times.map((time) => ({ id: String(time), letter: "", label: when(time) })), chosen: chosen!, leave, move: (by) => {
+          id: `${view.name} ${departure}`, title: view.name, passages: times.map((time) => ({ id: String(time), letter: "", label: when(time), level: lookAt(view, time, evidence.now).hour?.level ?? "unknown" })), chosen: chosen!, leave, move: (by) => {
             const next = leave(by);
             if (next === null) return;
             pair = side === 0 ? [next, other] : [other!, next];
@@ -3095,6 +3093,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (planView === "map") planView = "compare";
   });
   opens("explore-info-toggle", "explore-info");
+  opens("inspect-info-toggle", "inspect-info");
   const tapped = (place: readonly [number, number]) => {
     if (hold.spent()) return;
     if (selected === null) tapDirection(place);
@@ -3297,6 +3296,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   };
   get("inspect-play").addEventListener("click", () => (sailing === null ? startSailing() : stopSailing()));
   onChoice("compare-which", toggleOption);
+  onChoice("inspect-from", (value) => (detailsFrom = value === "true" ? "true" : "relative"));
   onChoice("inspect-which", (value) => {
     stopSailing();
     // As far along the other one, so that the same part of both can be looked at.
