@@ -161,7 +161,7 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
     const parts: Place[][] = [[]];
     ring.forEach((place, index) => {
       const before = ring[index - 1];
-      if (before && ([0, 1] as const).some((axis) => before[axis] === place[axis] && isCut(place[axis]))) parts.push([]);
+      if (before && ([0, 1] as const).some((axis) => isCut(place[axis]) && isCut(before[axis]) && Math.round(place[axis]) === Math.round(before[axis]))) parts.push([]);
       else if (before && ([[0, west], [0, east], [1, south], [1, north]] as const).some(([axis, limit]) => before[axis] === limit && place[axis] === limit)) parts.push([]);
       parts.at(-1)!.push(place);
     });
