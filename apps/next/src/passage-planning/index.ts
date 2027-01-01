@@ -1,5 +1,5 @@
 import { bearingDeg, distanceM, turnDeg, type Place } from "../angle.js";
-import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
+import { assessDepartures, encounter, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
 import { atSpeed, progress, validPolar, withEngine, type Model } from "./performance.js";
 import { CONFIGURATIONS, TRANSITIONS, within, type SailInput, type SailsSet, type Strategy } from "../sail-configurations.js";
 import { discover, summarize, type SearchInput } from "./search.js";
@@ -33,13 +33,20 @@ export interface Planning {
   sails?: SailInput;
 }
 
-function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Planning, searching = false) {
+type Experimental = Omit<Planning, "forecast" | "corridor"> & {
+  corridor: Omit<Planning["corridor"], "kind"> & { kind: "checked-geography" };
+  forecast: { kind: "experimental-point-estimate"; routeRevision: string; receivedAt: number;
+    expiresAt: number; intervals: Conditions[]; routeEligible: false };
+};
+type Calculation = Planning | Experimental;
+
+function validate({ now, departures, corridor: c, model, forecast: f, criteria }: Calculation, searching = false, actual = false) {
   const point = (p: Place) => p.length === 2 && Number.isFinite(p[0]) && Number.isFinite(p[1]) &&
     Math.max(Math.abs(p[0]),Math.abs(p[1])) <= 1_000_000;
-  if (!clock(now) || !departures.length || departures.length > 48 || c.kind !== "fictional" ||
+  if (!clock(now) || !departures.length || departures.length > 48 || c.kind !== (actual ? "checked-geography" : "fictional") ||
       (!searching && (!c.paths.length || c.paths.length > 4 || !c.edges.length)) || c.edges.length > 48 ||
       !point(c.origin) || !point(c.destination) || !distanceM(c.origin,c.destination) ||
-      ![c.revision,model.revision,criteria.revision].every(label) || (f && f.intervals.length > 256))
+      ![c.revision,model.revision,criteria.revision].every(label) || (f && f.intervals.length > (actual ? 48 * 120 : 256)))
     throw RangeError("Invalid fictional comparison or size");
   let previous = -1;
   for (const at of departures) {
@@ -82,9 +89,11 @@ type Encounter = ReturnType<typeof assessDepartures>["samples"][number]["encount
 
 // Adapt a single uniform encounter to WINDOW-01. For a stalled calculation
 // inspect just the first covered minute for known breaches, never add it to travel.
-function inspect(p: Planning, id: string, row: Conditions, at: number, minutes: number, track?: Track) {
+function inspect(p: Calculation, id: string, row: Conditions, at: number, minutes: number, track?: Track) {
   const segment = { id: row.segmentId, durationMinutes: minutes, headingDeg: track?.headingDeg ?? null,
     assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion === "motor" || track?.propulsion === "steadied" ? "motor" as const : "sail" as const };
+  if (p.forecast?.kind === "experimental-point-estimate")
+    return encounter(segment, p.criteria, at, at + minutes * minute, row);
   const result = assessDepartures({
     candidate: { id, routeRevision: p.corridor.revision, assumptionsRevision: p.model.revision, segments: [segment] },
     forecast: { ...p.forecast!, candidateId: id, intervals: [row] },
@@ -101,7 +110,7 @@ type Step = Encounter & Track & {
 /** `at` is when the change begins. */
 type Handling = Strategy & { at: number | null };
 
-function evaluate(p: Planning, path: Path, departure: number, issue: string | null, handling?: Handling) {
+function evaluate(p: Calculation, path: Path, departure: number, issue: string | null, handling?: Handling) {
   const { corridor, forecast } = p;
   const steps: Step[] = [];
   const limits = new Set<string>();
@@ -201,7 +210,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
 }
 
 /** First without a change. Only when that leaves the range of the sails is it worked out again, with the change done by then. */
-function evaluateSails(p: Planning, path: Path, departure: number, issue: string | null, asked: Strategy) {
+function evaluateSails(p: Calculation, path: Path, departure: number, issue: string | null, asked: Strategy) {
   const plain = evaluate(p,path,departure,issue,{ ...asked, at: null });
   const waves = plain.steps[0]?.waveM;
   // Whether there are any decides what is set, so without knowing it nothing can be said of this way.
@@ -220,6 +229,21 @@ function evaluateSails(p: Planning, path: Path, departure: number, issue: string
   // Time is not what is missing when the other sails have no speeds there either.
   const other = evaluate(p,path,departure,issue,{ ...strategy, from: strategy.to, to: null, at: null });
   return other.failure?.reason === "outside-sails" && other.failure.at === failure.at ? first : fail("no-time-to-change");
+}
+
+/** Only the experimental adapter supplies these bounded point estimates. No
+ * simulated vintage, operational eligibility or synthetic issuance is created. */
+export function estimatePaths(p: Experimental) {
+  validate(p, false, true);
+  const f = p.forecast;
+  if (f.kind !== "experimental-point-estimate" || f.routeEligible !== false ||
+      f.routeRevision !== p.corridor.revision || !clock(f.receivedAt) || !clock(f.expiresAt) ||
+      p.now < f.receivedAt || p.now >= f.expiresAt || !p.sails?.strategies.length || p.sails.strategies.length > 3 ||
+      f.intervals.some(r => !clock(r.from) || !clock(r.until) || r.from % 3600000 || r.until - r.from !== 3600000 ||
+        r.gustKn !== null || r.periodS !== null || r.windKn === null || r.windFromDeg === null ||
+        r.waveM === null || r.waveFromDeg === null)) throw RangeError("Invalid experimental field");
+  return p.departures.flatMap(at => p.corridor.paths.flatMap(path =>
+    p.sails!.strategies.map(strategy => evaluateSails(p, path, at, null, strategy))));
 }
 
 /** Conditional fictional samples only. No ranking or operational ETA. */

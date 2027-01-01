@@ -55,6 +55,16 @@ function grid(ranges: Interval[]) {
 
 /** Expiry gates the assessment, validity gates encounters. No wall clock. */
 export function schedule(now:number, forecast:Forecast|null|"unsupported-ordered", input:Constraints = flexible) {
+  if (forecast && forecast !== "unsupported-ordered" && !instant(forecast.issuedAt)) throw RangeError("Invalid forecast vintage");
+  return scheduleBasis(now,forecast,input);
+}
+
+/** Ordinary cached forecasts have no issue timestamp. Only the separate
+ * experimental assessment accepts that case, never the entered/SIM path. */
+export function estimateSchedule(now:number, forecast:Omit<Forecast,"issuedAt">, input:Constraints) {
+  return scheduleBasis(now,{ ...forecast, issuedAt:null },input);
+}
+function scheduleBasis(now:number, forecast:(Omit<Forecast,"issuedAt"> & {issuedAt:number|null})|null|"unsupported-ordered", input:Constraints) {
   if (!instant(now) || now > maxTime) throw RangeError("Invalid assessment clock");
   const { earliestDeparture:earliest,latestDeparture:latest,latestArrival:deadline } = input;
   for (const t of [earliest,latest,deadline])
@@ -70,8 +80,8 @@ export function schedule(now:number, forecast:Forecast|null|"unsupported-ordered
   const base = { now,constraints:{ ...input },from,last:latest === null && deadline === null ? null : last,
     earliestPast:earliest !== null && earliest < now,gridMinutes:60,sampleLimit };
   const unsupported = forecast === "unsupported-ordered";
-  if (forecast && !unsupported && (![forecast.issuedAt,forecast.receivedAt,forecast.expiresAt].every(instant) ||
-      forecast.issuedAt > forecast.receivedAt || forecast.receivedAt >= forecast.expiresAt))
+  if (forecast && !unsupported && (![forecast.receivedAt,forecast.expiresAt].every(instant) ||
+      (forecast.issuedAt !== null && (!instant(forecast.issuedAt) || forecast.issuedAt > forecast.receivedAt)) || forecast.receivedAt >= forecast.expiresAt))
     throw RangeError("Invalid forecast vintage");
   const received = forecast && !unsupported && forecast.receivedAt <= now ? forecast : null;
   const valid = received ? coverage(received.intervals) : [];

@@ -3,6 +3,7 @@
  * asks for these forecasts, only after the crew has opened them. Current and historical readings stay separate
  * from observations and simulation. No route, time or advice is worked out from them.
  */
+import type { Demand, Quote } from "./passage-weather/cohort.js";
 import type { WeatherHour } from "./passage-weather/projection.js";
 
 export const archivePath = "/weather-archive/";
@@ -23,6 +24,7 @@ export type AreaQuote = {
   entry: ArchiveEntry | null; message: string; token: string | null; until: number;
 };
 export type ArchiveReader = {
+  passage?: (demand: Demand, signal: AbortSignal, consentToken?: string) => Promise<Quote>;
   quote?: (area: Area, signal: AbortSignal, consentToken?: string) => Promise<AreaQuote>;
   list: (signal: AbortSignal, current?: boolean) => Promise<ArchiveEntry[]>;
   /** Null when nothing is known for that hour. */
@@ -30,10 +32,13 @@ export type ArchiveReader = {
 };
 export class ArchiveError extends Error {}
 
-async function ask(path: string, signal: AbortSignal, consentToken?: string): Promise<unknown> {
-  const consent = consentToken ? { method: "POST", headers: { "X-Area-Consent": consentToken, "X-Noncommercial": "yes" } } : {};
+async function ask(path: string, signal: AbortSignal, consentToken?: string, demand?: Demand): Promise<unknown> {
+  const consent = demand || consentToken ? { method: "POST",
+    headers: { ...(demand ? { "Content-Type": "application/json" } : {}),
+      ...(consentToken ? { "X-Area-Consent": consentToken, "X-Noncommercial": "yes" } : {}) },
+    body: demand ? JSON.stringify(demand) : undefined } : {};
   const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error", ...consent });
-  if (!answer.ok && path.startsWith("area/")) throw new ArchiveError(answer.status === 409
+  if (!answer.ok && (path.startsWith("area/") || demand)) throw new ArchiveError(answer.status === 409
     ? "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
   if (answer.status === 404 && path.startsWith("current/"))
     throw new ArchiveError("This forecast or hour is no longer available. Check for a newer saved forecast.");
@@ -43,6 +48,13 @@ async function ask(path: string, signal: AbortSignal, consentToken?: string): Pr
 }
 
 export const localArchive: ArchiveReader = {
+  async passage(demand, signal, token) {
+    const result = await ask("route/" + (token ? "obtain" : "check"), signal, token, demand) as Quote;
+    if (result.cohort && (result.cohort.routeEligible !== false || result.cohort.basis !== "experimental-point-estimate" ||
+        result.cohort.historical !== !!demand.archive || (demand.archive && result.cohort.id !== demand.archive)))
+      throw new ArchiveError("Wrong forecast basis");
+    return result;
+  },
   async quote(area, signal, token) {
     const result = await ask(`area/${area}/${token ? "obtain" : "quote"}`, signal, token) as AreaQuote;
     if (result.area !== area) throw new ArchiveError("Area changed. Check again.");

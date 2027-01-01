@@ -7,7 +7,7 @@ const origin = "http://127.0.0.1:8080";
 const hour = 3600000;
 // One trial receipt across tabs, repeated clicks and Next restarts. The shared ledger owns deduplication.
 const receipt = "12c3a9e3-7ab4-45f2-8d0b-a67f57a4a206";
-type Playback = CacheReader & {
+export type Playback = CacheReader & {
   access(): Promise<Access>;
   acquire(input: WeatherRequest & { id: string; kind: "batch"; maxUnits: number; known: number }): Promise<AcquireResult>;
 };
@@ -21,7 +21,7 @@ async function call<T>(action: string, input?: unknown): Promise<T> {
   if (!response.ok) throw Error("Playback unavailable");
   return response.json();
 }
-const playback: Playback = {
+export const playback: Playback = {
   access: () => call("capability"), quote: input => call("quote", input),
   read: input => call("read", input), acquire: input => call("acquire", input),
 };
