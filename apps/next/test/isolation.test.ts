@@ -16,7 +16,9 @@ test("the app has no network or background code, and stores only display choices
   assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals,sailboat-next-route");
   // Only local land and forecast bridges. POST keeps route points out of URLs. Acquisition needs consent.
   assert.deepEqual(files.filter((name) => /\bfetch\b/.test(read(name))).sort(), ["land-source.ts", "weather-archive.ts"]);
-  assert.match(read("land-source.ts"), /^const|fetch\(`\$\{landPath\}\$\{SNAPSHOT\}\/\$\{x\}_\$\{y\}`, \{/m, "a cell of land from its own server, and nothing else");
+  assert.equal(read("land-source.ts").split("fetch(").length, 3);
+  assert.match(read("land-source.ts"), /fetch\(`\$\{landPath\}names\/\$\{x\}_\$\{y\}`, \{/);
+  assert.match(read("land-source.ts"), /fetch\(`\$\{landPath\}\$\{SNAPSHOT\}\/\$\{x\}_\$\{y\}`, \{/m, "a cell of land from its own server, and nothing else");
   assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\", ...consent }"]);
   assert.match(read("weather-archive.ts"), /consentToken \? \{ "X-Area-Consent": consentToken, "X-Noncommercial": "yes" \} : \{\}/);
   assert.match(read("weather-archive.ts"), /"route\/" \+ \(token \? "obtain" : "check"\)/);

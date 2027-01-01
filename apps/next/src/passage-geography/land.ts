@@ -16,6 +16,9 @@ export type Outline = { line: string; box: Bounds; points: readonly Position[] }
 export type Cell = { x: number; y: number; outlines: readonly Outline[] };
 /** The text of a cell, or null when it cannot be had now. */
 export type LandSource = (x: number, y: number, signal: AbortSignal) => Promise<string | null>;
+/** Only to look at on the map. The higher the rank, the larger the place. */
+export type PlaceName = [lon: number, lat: number, name: string, rank: number];
+export type Names = { names: PlaceName[]; roads: [number, number][][] };
 export const cellArea = (x: number, y: number): Bounds => [x, y, x + 1, y + 1];
 export function cellsIn([west, south, east, north]: Bounds): [number, number][] {
   const cells: [number, number][] = [];
@@ -58,6 +61,11 @@ export async function readCell(text: string, x: number, y: number): Promise<Cell
   const outlines = body ? body.split("\n").map((line) => { const { box, encoded } = encodedOf(line); return { line, box, points: decode(encoded) }; }) : [];
   return outlines.length === Number(count) ? { x, y, outlines } : null;
 }
+
+export type NameSource = (x: number, y: number, signal: AbortSignal) => Promise<Names>;
+let nameSource: NameSource | null = null;
+export const useNames = (next: NameSource | null): void => { nameSource = next; };
+export const namesAt = async (x: number, y: number, signal: AbortSignal): Promise<Names> => (await nameSource?.(x, y, signal)) ?? { names: [], roads: [] };
 
 let source: LandSource | null = null;
 type Kept = { promise: Promise<Cell | null>; request: AbortController; waiting: number; done: boolean };

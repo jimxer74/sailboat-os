@@ -12,6 +12,7 @@ import { landPath } from "../../src/land-source.js";
 import { MAX_LAT, MAX_LON, SNAPSHOT } from "../../src/passage-geography/land.js";
 import { localRequest } from "../map/service.js";
 import { digestOf, extract } from "./archive.js";
+import { nameStore, type NameStore } from "./names.js";
 
 type Cell = readonly [x: number, y: number];
 const keyOf = ([x, y]: Cell) => `${x}_${y}`;
@@ -37,7 +38,10 @@ export function landStore({ archive, folder, snapshot = SNAPSHOT, maxBytes = 300
   const waiting = new Map<string, { cell: Cell; waiters: Set<() => void> }>();
   /** Since the server started. They stay when room is made. */
   const used = new Set<string>();
-  let verified: Promise<boolean> | null = null;
+  /** Too large to keep, so they are not cut again and again. */
+  const refused = new Set<string>();
+  /** The archive as it was when its digest was right. Another file in its place is checked again. */
+  let verified: { file: string; right: Promise<boolean> } | null = null;
   let running = false;
   let restUntil = 0;
   let passes = 0;
@@ -59,7 +63,7 @@ export function landStore({ archive, folder, snapshot = SNAPSHOT, maxBytes = 300
   }
   async function write(cell: Cell, lines: readonly string[]): Promise<void> {
     const body = lines.join("\n");
-    if (body.length > MAX_CELL_BYTES) return;
+    if (body.length > MAX_CELL_BYTES) { refused.add(keyOf(cell)); return; }
     const text = `sailboat-land-1 ${snapshot} ${cell[0]} ${cell[1]} ${lines.length} ${createHash("sha256").update(body).digest("hex")}\n${body}`;
     // Whole or not at all, also when the computer stops in the middle.
     const staged = `${pathOf(cell)}.${process.pid}.tmp`;
@@ -86,9 +90,12 @@ export function landStore({ archive, folder, snapshot = SNAPSHOT, maxBytes = 300
       if (batch.size < MAX_CELLS && isCell(near) && !there.has(`${keyOf(near)}.txt`)) batch.set(keyOf(near), near);
     }
     const signal = AbortSignal.timeout(PASS_MS);
-    // Once while the server runs. Nothing is kept of an archive that is not the one that was checked.
-    const [known, found] = await Promise.all([verified ??= digestOf(archive, signal).then((digest) => digest === snapshot), extract(archive, [...batch.values()], signal)]);
-    if (!known) throw Error("Another land archive");
+    // Nothing is kept of an archive that is not the one that was checked.
+    const fileNow = () => stat(archive).then(({ size, mtimeMs, ino }) => `${size} ${mtimeMs} ${ino}`);
+    const file = await fileNow();
+    if (verified?.file !== file) verified = { file, right: digestOf(archive, signal).then((digest) => digest === snapshot) };
+    const [known, found] = await Promise.all([verified.right, extract(archive, [...batch.values()], signal)]);
+    if (!known || (await fileNow()) !== file) throw Error("Another land archive");
     passes++;
     await mkdir(place, { recursive: true });
     for (const [key, cell] of batch) await write(cell, found.get(key)!);
@@ -117,7 +124,7 @@ export function landStore({ archive, folder, snapshot = SNAPSHOT, maxBytes = 300
   return {
     passes: () => passes,
     async cell(cell: Cell, signal: AbortSignal): Promise<Buffer | null> {
-      if (!isCell(cell)) return null;
+      if (!isCell(cell) || refused.has(keyOf(cell))) return null;
       const kept = await read(cell);
       if (kept || signal.aborted || Date.now() < restUntil) return kept;
       await new Promise<void>((resolve) => {
@@ -143,9 +150,12 @@ export const localStore = (root: string): LandStore => {
   return landStore({ archive: join(data, "land-polygons-split-4326-20261214.zip"), folder: join(data, "land-cells") });
 };
 
-export function landService(store: () => LandStore) {
+export const localNameStore = (root: string): NameStore => nameStore(join(dataRoot(root), "data", "charts"));
+
+export function landService(store: () => LandStore, names: () => NameStore) {
   let pending = 0;
   let opened: LandStore | undefined;
+  let named: NameStore | undefined;
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const path = req.url ?? "";
     if (!path.startsWith(landPath.slice(0, -1))) return next();
@@ -153,18 +163,20 @@ export function landService(store: () => LandStore) {
     res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
-    const asked = new RegExp(`^${landPath}${SNAPSHOT}/(-?\\d{1,3})_(-?\\d{1,2})$`).exec(path);
-    if (!asked || !isCell([Number(asked[1]), Number(asked[2])])) return reject(404);
+    const asked = new RegExp(`^${landPath}(${SNAPSHOT}|names)/(-?\\d{1,3})_(-?\\d{1,2})$`).exec(path);
+    const cell: Cell = [Number(asked?.[2]), Number(asked?.[3])];
+    if (!asked || !isCell(cell)) return reject(404);
     if (!localRequest(req)) return reject(403);
     if (req.method !== "GET") { res.setHeader("Allow", "GET"); return reject(405); }
     if (pending >= 64) return reject(503);
     pending++;
     const gone = new AbortController();
     res.once("close", () => { pending--; gone.abort(); });
-    const bytes = await (opened ??= store()).cell([Number(asked[1]), Number(asked[2])], gone.signal).catch(() => null);
+    const isNames = asked[1] === "names";
+    const bytes = await (isNames ? (named ??= names())(...cell).then((text) => Buffer.from(text)) : (opened ??= store()).cell(cell, gone.signal)).catch(() => null);
     if (res.destroyed) return;
     if (!bytes) return reject(503);
-    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Content-Length": bytes.length });
+    res.writeHead(200, { "Content-Type": isNames ? "application/json" : "text/plain; charset=utf-8", "Content-Length": bytes.length });
     res.end(bytes);
   };
 }

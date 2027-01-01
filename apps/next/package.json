@@ -12,8 +12,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@mapbox/vector-tile": "3.0.0",
     "@sailboat/data-quality": "*",
     "maplibre-gl": "6.21.0",
+    "pbf": "5.2.1",
     "pmtiles": "4.5.0"
   },
   "devDependencies": {

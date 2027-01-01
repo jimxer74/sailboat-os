@@ -7,7 +7,7 @@
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
 import { frameFor, ionian, landFrame, loadCoast, loadLand, within, type Bounds, type Frame, type Position } from "./passage-geography/coast.js";
-import { cellArea, landCell } from "./passage-geography/land.js";
+import { cellArea, landCell, namesAt } from "./passage-geography/land.js";
 export { area, frameFor, ionian, type Frame } from "./passage-geography/coast.js";
 export { landRevision, supported } from "./passage-geography/land.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
@@ -47,6 +47,7 @@ export function frameAround(place: Position): Frame | null {
   const [lon, lat] = place.map((value) => Math.round(value * 10) / 10) as [number, number];
   return landFrame([lon - 0.7, lat - 0.5, lon + 0.7, lat + 0.5]);
 }
+export const showNames = namesAt;
 /** One cell as the map draws it. Around the practice area the bundled coastline is there without the server. */
 export async function showLand(x: number, y: number, signal: AbortSignal): Promise<{ area: Bounds; rings: readonly (readonly Position[])[] } | null> {
   const cell = await landCell(x, y, signal);

@@ -17,7 +17,7 @@ import { waveColour, windColour } from "./ramp.js";
 import { apparentWind, eventsOf, legAt, lightOf, nameOf, phaseAt, phasesOf, sideOf, stepFor, stopsOf, writeLight, type Leg, type PassageEvent, type Phase } from "./sail-plan.js";
 import { arrangement, cutOf, setWord } from "./sail-configurations.js";
 import { drawBoat, sailsFor } from "./sailing.js";
-import { area, showLand, type ChartRoute } from "./study.js";
+import { area, showLand, showNames, type ChartRoute } from "./study.js";
 import { timeStrip } from "./time-strip.js";
 import { paintSpot } from "./weather-spot.js";
 import type { Layer, Spot } from "./weather-archive.js";
@@ -82,7 +82,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     if (mapState !== "not asked") return;
     mapState = "asked";
     const still = () => { map = null; mapState = "still"; showMap(); noMap(); };
-    void openPlanMap(get("inspect-map"), area, showLand, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
+    void openPlanMap(get("inspect-map"), area, showLand, showNames, { tapped, moved: () => {}, viewed: ({ nearest, farthest }) => { get<HTMLButtonElement>("inspect-in").disabled = nearest; get<HTMLButtonElement>("inspect-out").disabled = farthest; }, failed: still }).then((opened) => {
       if (!opened) return still();
       map = opened;
       mapState = "moving";

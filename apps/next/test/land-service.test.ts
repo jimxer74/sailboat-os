@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { deflateRawSync } from "node:zlib";
 import { landService, landStore } from "../server/land/service.js";
+import { PbfWriter } from "pbf";
+import { nameStore, readTile } from "../server/land/names.js";
 import { landPath } from "../src/land-source.js";
 import { SNAPSHOT, decode, encodedOf } from "../src/passage-geography/land.js";
 
@@ -116,6 +118,24 @@ test("nothing is kept of another archive, or of one that is cut short", async (t
   assert.equal(snapshot.length, 64);
 });
 
+test("an archive that is exchanged while the server runs is checked again", async (t) => {
+  const { open, archive } = await setUp(t);
+  const store = open();
+  assert.ok(await store.cell([5, 50], signal));
+  await writeFile(archive, zip([[box(40, 10, 40.2, 10.2)]]));
+  assert.equal(await store.cell([40, 10], signal), null);
+});
+
+test("without the chart files there are no names, and another file is not read", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "sailboat-names-"));
+  t.after(() => rm(folder, { recursive: true, force: true }));
+  const none = JSON.stringify({ names: [], roads: [] });
+  assert.equal(await nameStore(folder)(20, 39), none);
+  await mkdir(join(folder, "ionian"));
+  await writeFile(join(folder, "ionian", "base.pmtiles"), "another");
+  assert.equal(await nameStore(folder)(20, 39), none);
+});
+
 test("old cells make room, and those in use stay", async (t) => {
   const { open, place } = await setUp(t, { maxBytes: 900 });
   const store = open();
@@ -141,7 +161,7 @@ test("nobody waits, nothing is read", async (t) => {
 
 test("the server answers only for cells, to this computer's own pages", async (t) => {
   let asked = 0;
-  const handle = landService(() => ({ passes: () => 0, cell: async ([x]) => { asked++; return x === 5 ? Buffer.from("cell") : null; } }));
+  const handle = landService(() => ({ passes: () => 0, cell: async ([x]) => { asked++; return x === 5 ? Buffer.from("cell") : null; } }), () => async (x) => { asked++; if (x === 7) throw Error("no"); return "{}"; });
   const server = createServer((req, res) => void handle(req, res, () => { res.statusCode = 418; res.end(); }));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(() => server.close());
@@ -149,10 +169,34 @@ test("the server answers only for cells, to this computer's own pages", async (t
   const cell = `${landPath}${SNAPSHOT}/`;
   assert.deepEqual(await ask(cell + "5_50"), [200, "cell"]);
   assert.deepEqual(await ask(cell + "6_50"), [503, ""]);
+  assert.deepEqual(await ask(`${landPath}names/5_50`), [200, "{}"]);
+  assert.deepEqual(await ask(`${landPath}names/7_50`), [503, ""]);
   const before = asked;
-  for (const path of [cell + "5_50/../x", cell + "500_50", cell + "5_80", cell + "5_50?x=1", cell + "5.5_50", landPath + "0".repeat(64) + "/5_50", landPath]) assert.equal((await ask(path))[0], 404, path);
+  for (const path of [cell + "5_50/../x", cell + "500_50", cell + "5_80", cell + "5_50?x=1", cell + "5.5_50", landPath + "0".repeat(64) + "/5_50", landPath + "names/5_80", landPath + "names/../x", landPath]) assert.equal((await ask(path))[0], 404, path);
   assert.equal((await ask(cell + "5_50", { headers: { Origin: "http://example.invalid" } }))[0], 403);
   assert.equal((await ask(cell + "5_50", { method: "POST" }))[0], 405);
   assert.equal(asked, before);
   assert.equal((await ask("/other"))[0], 418);
+});
+
+test("a tile gives its towns, islands and main roads, and not what belongs to its neighbour", () => {
+  const key = (pbf: PbfWriter, tag: number, values: [string, string | number][]) => values.forEach(([name]) => pbf.writeStringField(tag, name));
+  const layer = (name: string, type: number, properties: [string, string | number][], geometry: number[]) => (_: unknown, pbf: PbfWriter) => {
+    pbf.writeVarintField(15, 2);
+    pbf.writeStringField(1, name);
+    pbf.writeMessage(2, (_feature: unknown, feature: PbfWriter) => { feature.writePackedVarint(2, properties.flatMap((_each, at) => [at, at])); feature.writeVarintField(3, type); feature.writePackedVarint(4, geometry); }, null);
+    key(pbf, 3, properties);
+    for (const [, value] of properties) pbf.writeMessage(4, (_value: unknown, each: PbfWriter) => { if (typeof value === "string") each.writeStringField(1, value); else each.writeVarintField(4, value); }, null);
+    pbf.writeVarintField(5, 4096);
+  };
+  const zig = (value: number) => (value << 1) ^ (value >> 31), tile = new PbfWriter();
+  const point = (x: number, y: number) => [9, zig(x), zig(y)];
+  tile.writeMessage(3, layer("places", 1, [["kind", "locality"], ["name", "Γάιος"], ["name:en", "Gaios"], ["population_rank", 2]], point(2048, 2048)), null);
+  tile.writeMessage(3, layer("earth", 1, [["kind", "island"], ["name", "Next door"]], point(4200, 10)), null);
+  tile.writeMessage(3, layer("roads", 2, [["kind", "major_road"]], [9, zig(0), zig(0), 10, zig(4096), zig(0)]), null);
+  const bytes = tile.finish(), { names, roads } = readTile(Uint8Array.from(bytes).buffer, 569, 391);
+  assert.deepEqual(names.map(([, , name, rank]) => [name, rank]), [["Gaios", 2]]);
+  const [lon, lat] = names[0]!;
+  assert.ok(lon > 20.03 && lon < 20.39 && lat > 38 && lat < 40);
+  assert.deepEqual([roads.length, roads[0]!.length, roads[0]![0]![0]], [1, 2, Math.round((569 / 1024 * 360 - 180) * 1e5) / 1e5]);
 });
