@@ -14,11 +14,12 @@ const importsOf = (name: string) => [...read(name).matchAll(/^import\b[^;]*?"([^
 test("the app has no network or background code, and stores only display choices, simulated goals and one drawn route", () => {
   for (const name of files.filter((file) => file !== "preferences.ts")) assert.doesNotMatch(read(name), /\blocalStorage\b/, name);
   assert.equal([...read("preferences.ts").matchAll(/"(sailboat[^"]*)"/g)].map((match) => match[1]).join(), "sailboat-next-header,sailboat-next-energy,sailboat-next-layout,sailboat-next-goals,sailboat-next-route");
-  // Only the local forecast bridge. The sole POST requires an explicit quote token.
+  // Only local land and forecast bridges. POST keeps route points out of URLs. Acquisition needs consent.
   assert.deepEqual(files.filter((name) => /\bfetch\b/.test(read(name))).sort(), ["land-source.ts", "weather-archive.ts"]);
   assert.match(read("land-source.ts"), /^const|fetch\(`\$\{landPath\}\$\{SNAPSHOT\}\/\$\{x\}_\$\{y\}`, \{/m, "a cell of land from its own server, and nothing else");
   assert.deepEqual(read("weather-archive.ts").match(/\bfetch\([^)]*/g), ["fetch(archivePath + path, { signal, cache: \"no-store\", credentials: \"omit\", redirect: \"error\", ...consent }"]);
-  assert.match(read("weather-archive.ts"), /const consent = consentToken \? \{ method: "POST", headers: \{ "X-Area-Consent": consentToken, "X-Noncommercial": "yes" \} \} : \{\};/);
+  assert.match(read("weather-archive.ts"), /consentToken \? \{ "X-Area-Consent": consentToken, "X-Noncommercial": "yes" \} : \{\}/);
+  assert.match(read("weather-archive.ts"), /"route\/" \+ \(token \? "obtain" : "check"\)/);
   assert.match(read("weather-archive.ts"), /archivePath = "\/weather-archive\/";/);
   assert.deepEqual(files.filter((name) => /localArchive/.test(read(name))).sort(), ["main.ts", "weather-archive.ts"]);
   for (const name of files) assert.doesNotMatch(read(name), /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon|sessionStorage|indexedDB|serviceWorker|Worker)\b|\bNotification\s*[.(]|\bshowNotification\b/, name);
@@ -49,6 +50,11 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "study.ts" && ["./passage-geography/projection.js", "./passage-geography/coast.js", "./passage-geography/land.js"].includes(source)) continue;
       if (["main.ts", "land-source.ts"].includes(name) && source === "./passage-geography/land.js") continue;
       if (["view.ts", "simulate.ts"].includes(name) && source === "./map/embed.js") continue;
+      if (name === "view.ts" && ["./passage-weather/panel.js","./passage-weather/presentation.js"].includes(source)) continue;
+      if (name === "weather-archive.ts" && source === "./passage-weather/cohort.js") {
+        assert.match(read(name),/import type \{ Demand, Quote \} from/);
+        continue;
+      }
       if (name === "weather-archive.ts" && source === "./passage-weather/projection.js") {
         assert.match(read(name), /import type \{ WeatherHour \} from/, "the type only");
         continue;

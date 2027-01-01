@@ -133,13 +133,14 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     drawMarks();
   }
   const fit = () => { const route = passage?.chart; if (route) map?.fit([...route.route, ...(route.other ?? [])].map(lonLat)); };
-  /** Only what the made up forecast says for this very time, so there is none when it says nothing. */
+  /** Show markers for this hour and layer at their own coordinates. */
   function seaNow(): Spot[] {
     if (get("inspect-layer").hidden) return [];
     const last = passage!.moments.at(-1)!.until;
     // The arrival belongs to the stretch that it ends.
     const at = now === last ? now - 1 : now;
-    return passage!.chart!.field.filter(({ from, until }) => at >= from && at < until).map(({ place, windKn, gustKn, windFromDeg, waveM, waveFromDeg, periodS }) => ({
+    return passage!.chart!.field.filter(({ from, until, product }) => at >= from && at < until &&
+      (!product || product === "both" || product === (layer === "waves" ? "waves" : "wind"))).map(({ place, windKn, gustKn, windFromDeg, waveM, waveFromDeg, periodS }) => ({
       place: [place[0], place[1]], value: layer === "waves" ? waveM : layer === "gusts" ? gustKn : windKn, fromDeg: layer === "waves" ? waveFromDeg : windFromDeg,
       periodS: layer === "waves" ? periodS : null, windKn: layer === "gusts" ? windKn : null, conflict: false,
     }));

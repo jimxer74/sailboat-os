@@ -497,6 +497,12 @@ ul { padding-left: 1.2rem; }
 #explore-frame:has(#explore-add:hover, #explore-add:focus-visible, .maplibregl-canvas:focus-visible) #explore-centre { visibility: visible; }
 /* The map goes to the edges, and what is beside it keeps its distance. */
 #explore > #explore-info { margin-inline: 0.6rem; }
+#route-example { margin: .6rem; justify-self: start; }
+#route-forecast { background: var(--raised); padding: .65rem; overflow-wrap: anywhere; }
+#route-forecast > div, #route-forecast > div > div { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+#route-forecast :is(p,details) { margin: .4rem 0; width: 100%; }
+#route-forecast :is(button,select) { max-width: 100%; min-height: 44px; white-space: normal; }
+#route-forecast summary { cursor: pointer; font-weight: bold; }
 #explore-form:has(> #timeline:not([hidden])) { padding: 0.6rem; }
 /* On the map, so that the map keeps its size when a point is opened. */
 /* On the map between the buttons, so that nothing under it is empty and the map never changes its size. A hold goes through it. */

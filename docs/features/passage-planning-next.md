@@ -2,6 +2,8 @@
 
 30 December 2026 · Owner-approved product direction. Builds on the [collaborative passage exploration](../ux/scenarios/collaborative-passage-exploration.md), [weather-window awareness](../ux/scenarios/weather-window-awareness.md), [cruising intent](../ux/scenarios/cruising-intent.md) and [map architecture](map-architecture-proposal.md). The screen designs are proposals to explore in actual UI, not prescribed layouts. Existing [SAFETY](../../SAFETY.md) applies.
 
+**Experimental estimates (#238).** [Method, limits and owner workflow](../../apps/next/src/passage-weather/README.md) supersede earlier geometry-only guidance for explicit desktop route estimates. The point inspector stays separate. Strict forecast qualification and operational restrictions are unchanged.
+
 **Delivery update, 1 Jan 2027, 21:48:** [M1 #237](https://github.com/jimxer74/sailboat-os/issues/237) and [M2 #238](https://github.com/jimxer74/sailboat-os/issues/238) are authorized end to end under the [current roadmap](../../ROADMAP.md#current-plan-priority--1-january-2027-latest-owner-decision). No intermediate owner test or signoff; agents integrate and verify both before combined owner evaluation. Preserve the established Plan UX; actual-forecast experimental estimates require a distinct transparent bounded evidence basis, not operational qualification. Other analytical/UX expansion remains parked.
 
 ## Purpose

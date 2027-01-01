@@ -158,7 +158,7 @@ export function rememberTiming(done: () => void) {
   };
 }
 
-export const criteriaOf = ({ study, ordered }: TimingView): Routes["criteria"] | null => study?.criteria ?? ordered?.comparison?.criteria ?? null;
+export const criteriaOf = ({ study, ordered, actualCriteria }: TimingView): Routes["criteria"] | null => actualCriteria ?? study?.criteria ?? ordered?.comparison?.criteria ?? null;
 type Candidate = TimingView["candidates"][number];
 /** Outside is outside what the crew asked for, their limits or their arrival. Wind that they only like less is not. It says nothing about safety. */
 export type DepartureMark = { id: string; departure: number; arrival: number | null; kind: "within" | "outside" | "unknown"; candidate: Candidate; judged: Verdict };

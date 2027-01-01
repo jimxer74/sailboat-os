@@ -109,7 +109,7 @@ function unavailable({ candidate, forecast: f }: Screening, now: number) {
   return null;
 }
 
-function encounter(leg: Segment, p: Criteria, from: number, until: number, row?: Conditions, gap?: string) {
+export function encounter(leg: Segment, p: Criteria, from: number, until: number, row?: Conditions, gap?: string) {
   const unknown: string[] = [];
   const limits: string[] = [];
   const angle = (direction: unknown) => bearing(leg.headingDeg) && bearing(direction)

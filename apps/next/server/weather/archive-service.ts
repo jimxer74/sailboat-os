@@ -8,6 +8,7 @@ import { evictions, limits } from "../../../web/src/voyage-weather-cache.js";
 import { expectedSources, qualifyArchiveHour, type Snapshot } from "../../src/passage-weather/index.js";
 import { inspectWeatherHour } from "../../src/passage-weather/projection.js";
 import { archivePath, demandFor, type Area, type ArchiveEntry } from "../../src/weather-archive.js";
+import { routeWeather } from "./route.js";
 import { areaWeather } from "./area.js";
 import { localRequest } from "../map/service.js";
 
@@ -57,7 +58,7 @@ async function newestCurrent(rows: Row[]) {
 const loopback = (address = "") => /^(::1|(::ffff:)?127(\.\d{1,3}){3})$/.test(address);
 
 /** Historical reads stay separate from the owner-only area quote and consent action. */
-export function archiveService(load: () => Promise<Row[]>, weather = areaWeather()) {
+export function archiveService(load: () => Promise<Row[]>, weather = areaWeather(), route = routeWeather(load)) {
   const pinned = new Map<Area, { id: string; digest: string }>();
   let known = new Map<string, Row>();
   let pending = 0;
@@ -70,6 +71,30 @@ export function archiveService(load: () => Promise<Row[]>, weather = areaWeather
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
     if (!loopback(req.socket.remoteAddress) || !localRequest(req)) return reject(403);
+    if (path === archivePath + "route/check" || path === archivePath + "route/obtain") {
+      const obtain = path.endsWith("/obtain");
+      const token = req.headers["x-area-consent"];
+      if (req.method !== "POST" || req.headers["content-type"] !== "application/json" ||
+          !/^(localhost|127\.0\.0\.1|\[::1\]):5180$/.test(req.headers.host ?? "") || req.socket.localPort !== 5180 ||
+          req.headers.origin !== "http://" + req.headers.host || req.headers["sec-fetch-site"] !== "same-origin" ||
+          req.headers.forwarded || req.headers["x-forwarded-host"] ||
+          (obtain && (req.headers["x-noncommercial"] !== "yes" || typeof token !== "string" ||
+            !/^[a-f0-9-]{36}$/.test(token)))) return reject(403);
+      if (pending >= 8) return reject(503);
+      pending++;
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      try {
+        let body = "";
+        req.setEncoding("utf8");
+        for await (const chunk of req) {
+          body += chunk;
+          if (body.length > 8192) return reject(413);
+        }
+        const result = await route(JSON.parse(body), controller.signal, obtain ? token as string : undefined);
+        return result ? send(result) : reject(409);
+      } catch { return reject(503); } finally { pending--; }
+    }
     const selected = /^\/weather-archive\/area\/(west|east|whole)\/(?:(quote|obtain)|([a-f0-9-]{36})\/(\d{13}))$/.exec(path);
     if (selected) {
       const area = selected[1] as Area;

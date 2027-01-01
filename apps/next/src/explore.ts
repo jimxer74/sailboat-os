@@ -139,7 +139,7 @@ export const NO_WEATHER = [
   "Tap the first point for the earliest and latest departure, and the last one for the latest arrival. None of them is needed.",
   "The way goes round the land and its distance is measured along it. It keeps at least 150 m from land. ",
   COAST_NOTE,
-  "There is no weather for routes yet, so no departures are worked out, and how long it takes, your limits and the tanks are not looked at.",
+  "For experimental departures, close the point inspector and check the route forecast or replay one saved receipt. Tank reserves, gust and period limits remain unknown.",
   "Your route and its times are kept in this browser until you clear them. In another scenario or a replay they are put aside, and what you draw there is not kept.",
   "Watch for opportunities needs a service that runs on board when this page is closed.",
   "Nothing here is reported, and it changes no warning, alarm or plan.",
