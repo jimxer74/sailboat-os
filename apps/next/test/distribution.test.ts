@@ -37,7 +37,7 @@ test("a range starts at its lower end and stops before its upper one", () => {
   const sail = (angle: number) => Object.keys(minutes(distribute(passage([60, { windAngleDeg: angle }]), { ...plan, criteria: { ...plan.criteria, preferredAngleMinDeg: 0 } }).sail))[0];
   assert.deepEqual([0, 59.9, 60, 119.9, 120, 180].map(sail), ["Close, under 60°", "Close, under 60°", "Beam, 60–120°", "Beam, 60–120°", "Downwind, 120–180°", "Downwind, 120–180°"]);
   const waves = (angle: number) => Object.keys(minutes(distribute(passage([60, { waveAngleDeg: angle }]), plan).direction))[0];
-  assert.deepEqual([44.9, 45, 90, 135, 180].map(waves), ["Ahead, under 45°", "Beam, 45–90°", "Quarter, 90–135°", "Astern, 135–180°", "Astern, 135–180°"]);
+  assert.deepEqual([44.9, 45, 90, 135, 180].map(waves), ["Head, under 45°", "Beam, 45–90°", "Quartering, 90–135°", "Following, 135–180°", "Following, 135–180°"]);
 });
 
 test("a range has the colour of its middle on the shared scale, or of its lower end when it is open", () => {
@@ -49,7 +49,8 @@ test("what is not known is its own part of the whole, never sailing, calm or lef
   const met = distribute(passage([60], [60, { windKn: null }], [60, { windAngleDeg: null }], [60, { waveM: null, waveAngleDeg: null, gustKn: null, periodS: null }]), plan);
   assert.deepEqual(minutes(met.sail), { "Beam, 60–120°": 120, "Not known": 120 });
   assert.deepEqual(minutes(met.wind), { "10–20 kn": 180, "Not known": 60 });
-  assert.deepEqual([minutes(met.height), minutes(met.direction)], [{ "0.5–1 m": 180, "Not known": 60 }, { "Quarter, 90–135°": 180, "Not known": 60 }]);
+  assert.deepEqual([minutes(met.height), minutes(met.direction)], [{ "0.5–1 m": 180, "Not known": 60 }, { "Quartering, 90–135°": 180, "Not known": 60 }]);
+  assert.deepEqual(met.direction.shares.map(({ colour }) => colour), [0.25, 0.75, 1.25, 2].map(waveColour).concat(null as never), "following is the best and head the worst, in the colours of the heights");
   assert.deepEqual([met.gust, met.period], [{ value: 18, pastMs: 0, partly: true }, { value: 6, pastMs: 0, partly: true }]);
   for (const { shares } of [met.sail, met.wind, met.height, met.direction]) assert.equal(shares.reduce((sum, { ms }) => sum + ms, 0), met.totalMs);
   assert.deepEqual(minutes(distribute(passage([60, { gustKn: 10, unknown: ["Inconsistent gust"] }]), plan).wind), { "Not known": 60 });

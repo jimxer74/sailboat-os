@@ -22,6 +22,8 @@ export type Alternative = {
   /** How much of the time is in each range of wind and of waves. */
   wind: readonly Share[];
   height: readonly Share[];
+  /** Where the waves come from against the heading, following seas first. */
+  from: readonly Share[];
   /** The strongest. Null when it is not known for all of the way. */
   gustKn: number | null;
   over: string[];
@@ -53,7 +55,7 @@ function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] 
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
   const steep = trace.encounters.flatMap((stretch) => illustrate(stretch)?.steepness ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, gustKn: spread.gust.partly ? null : spread.gust.value, over: breaches(sample, criteria), best: [] }];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {

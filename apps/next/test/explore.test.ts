@@ -752,7 +752,7 @@ test("in changing weather the rings of the options differ, add up, and name a li
   assert.ok(windows >= 2, "one before the strong wind and one after it");
   for (let index = 0; index < windows; index++) {
     app.open(index);
-    for (const ring of [...rings("Wind"), ...rings("Waves"), ...rings("Sailing")]) {
+    for (const ring of [...rings("Wind"), ...rings("Waves:"), ...rings("Waves from"), ...rings("Sailing")]) {
       seen.add(ring.getAttribute("title")!);
       assert.equal([...ring.getAttribute("title")!.matchAll(/ (\d+)%/g)].reduce((sum, [, part]) => sum + Number(part), 0), 100);
       assert.equal(ring.querySelector(".donut-over"), null, "none in a window is over a limit");
@@ -760,10 +760,15 @@ test("in changing weather the rings of the options differ, add up, and name a li
       assert.equal(arcs.length, ring.getAttribute("title")!.split(", ").length);
       assert.ok(arcs.every((arc) => (arc as unknown as SVGElement).style.getPropertyValue("stroke") && !/^\s*$/.test(arc.getAttribute("data-kind")!)));
       mixed ||= arcs.length > 1;
+      const [, following] = /^Waves from.*Following (\d+%)/.exec(ring.getAttribute("title")!) ?? [];
+      if (ring.getAttribute("title")!.startsWith("Waves from")) assert.equal(ring.querySelector(".donut-most")!.textContent, following ?? "0%");
     }
     const key = app.text("timeline-key");
     for (const ring of rings("Wind")) for (const [, range] of ring.getAttribute("title")!.matchAll(/([\d–+]+ kn) /g)) assert.ok(key.includes(range!), "every colour is in the key");
   }
+  app.press("view-compare");
+  const offered = [...app.get("compare-which").children].map((each) => (each as HTMLElement).dataset.letter + " " + each.textContent);
+  assert.equal(new Set(offered.map((each) => each.slice(2))).size, offered.length, "each departure once, with one letter");
   assert.ok(mixed && seen.size > 6, [...seen].join(" | "));
 
 });
@@ -785,7 +790,7 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.deepEqual(app.options(), ["A Arrives first Mon 05:00", "B Most sailing Mon 17:00", "C Earliest Tue 21:00"]);
   assert.match(app.told()[0]!, /Tue \d\d:00 is not worked out/, "an hour without an answer is not green");
   assert.equal(app.get("timeline-periods").querySelectorAll(".skipped").length, 1);
-  assert.match(app.told()[0]!, /BMost sailing Mon 17:003 h 16 min15kn gustWind: 10–20 kn 100%1 m\d\.\d%Waves: 1–1\.5 m 100%100%Sailing: Sail 100%$/, "waves, time and sailing at a glance");
+  assert.match(app.told()[0]!, /BMost sailing Mon 17:003 h 16 min15kn gustWind: 10–20 kn 100%1 m\d\.\d%Waves: 1–1\.5 m 100%0%Following\. Waves from: Beam 100%100%Sailing: Sail 100%$/, "waves, time and sailing at a glance");
   assert.equal(app.get("timeline-periods").querySelectorAll(".dot").length, 3);
   assert.deepEqual(app.marks().sort(), ["A", "B", "C"]);
   assert.equal(app.get("timeline-chosen").querySelectorAll("input").length, 0, "nothing is compared from the map");

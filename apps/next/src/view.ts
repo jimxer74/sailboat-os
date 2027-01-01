@@ -1820,8 +1820,16 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const midnightOf = ({ utcOffsetMinutes }: Evidence) => (time: number) => Math.floor((time + utcOffsetMinutes * 60_000) / DAY) * DAY - utcOffsetMinutes * 60_000;
   const sentence = (parts: readonly string[]) => parts.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(". ");
   const sailShares = ({ sailMs, motorMs }: Alternative): Share[] => [{ name: "Sail", kind: "sail", colour: "var(--under-sail)", ms: sailMs }, { name: "Motor", kind: "motor", colour: "var(--under-motor)", ms: motorMs }];
+  /** Without the angles, which are in the information and in Compare. */
+  const shortly = (range: string) => range.split(",")[0]!;
+  /** Of the whole passage, and with a question mark when the waves of a part of it have no known direction. */
+  function followingShare({ from }: Alternative): string {
+    const total = from.reduce((sum, { ms }) => sum + ms, 0);
+    const unknown = from.find(({ kind }) => kind === "unknown")!.ms;
+    return unknown >= total ? "?" : `${writeShares(from, total, "percent")[0]}${unknown ? "?" : ""}`;
+  }
   /** How much of the passage is in each range, from the least at the top and round with the clock. It does not say when. */
-  function donut(name: string, shares: readonly Share[], most: string, more: string, over: boolean): HTMLElement {
+  function donut(name: string, shares: readonly Share[], most: string, more: string, over: boolean, title = name): HTMLElement {
     const figure = make("span", "", "donut");
     const total = shares.reduce((sum, { ms }) => sum + ms, 0);
     const ring = doc.createElementNS(SVG, "svg");
@@ -1841,22 +1849,22 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const inside = make("span", "", "donut-most");
     inside.append(make("strong", most), ...(more ? [make("small", more)] : []));
     const parts = writeShares(shares, total, "percent");
-    const told = shares.flatMap(({ name: range, ms }, index) => (ms > 0 ? [`${range} ${parts[index]}`] : [])).join(", ");
-    figure.title = `${name}: ${told}`;
+    const told = shares.flatMap(({ name: range, ms }, index) => (ms > 0 ? [`${shortly(range)} ${parts[index]}`] : [])).join(", ");
+    figure.title = `${title}: ${told}`;
     const label = make("small", name, "donut-name");
-    label.append(make("span", `: ${told}`, "hidden-text"));
+    label.append(make("span", `${title === name ? "" : `. ${title}`}: ${told}`, "hidden-text"));
     figure.append(ring, inside, label, ...(over ? [make("small", "Over limit", "donut-over")] : []));
     return figure;
   }
   /** The ranges that are in the rings on the page, and no others. */
   function drawKey(rows: readonly Alternative[]): void {
-    const groups = ([["Wind", ({ wind }) => wind], ["Waves", ({ height }) => height], ["Sailing", sailShares]] as [string, (row: Alternative) => readonly Share[]][]).flatMap(([name, of]) => {
+    const groups = ([["Wind", ({ wind }) => wind], ["Waves", ({ height }) => height], ["Waves from", ({ from }) => from], ["Sailing", sailShares]] as [string, (row: Alternative) => readonly Share[]][]).flatMap(([name, of]) => {
       const first = rows[0] ? of(rows[0]) : [];
       const there = first.filter((_, index) => rows.some((row) => of(row)[index]!.ms > 0));
       if (!there.length) return [];
       const item = make("li");
       item.append(make("span", name), ...there.map(({ name: range, colour }) => {
-        const entry = make("span", range);
+        const entry = make("span", shortly(range));
         const swatch = make("i", "", "swatch");
         if (colour) swatch.style.setProperty("background", colour);
         entry.prepend(swatch);
@@ -1890,6 +1898,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       figures.append(
         donut("Wind", row.wind, row.gustKn === null ? "?" : `${row.gustKn}`, "kn gust", limits.includes("Gust above limit")),
         donut("Waves", row.height, `${row.waves[1]} m`, row.steepness === null ? "steep ?" : `${(100 * row.steepness).toFixed(1)}%`, limits.includes("Wave height above limit")),
+        donut("Following", row.from, followingShare(row), "", false, "Waves from"),
         donut("Sailing", sailShares(row), sailingShare(row.motorMs, row.ms), "", false),
       );
       card.append(figures);

@@ -62,11 +62,12 @@ export function windowsOf(marks: readonly DepartureMark[], dark: readonly Gap[],
       Object.assign(last, { until: times.until, end: times.end });
     } else windows.push({ kind, ...times, parts: [part] });
   }
-  for (const { from, until, parts } of windows) {
-    const inside = marks.filter((mark) => mark.departure >= from && mark.departure <= until && stateOf(mark) !== "none");
+  for (const { from, end, parts } of windows) {
+    // What begins at the end belongs to the next one, or an option would stand in both.
+    const inside = marks.filter((mark) => mark.departure >= from && mark.departure < end && stateOf(mark) !== "none");
     const { list: different, within } = alternativesOf(inside, criteria);
     for (const part of parts) {
-      const here = ({ departure }: DepartureMark) => departure >= part.from && departure <= part.until;
+      const here = ({ departure }: DepartureMark) => departure >= part.from && departure < part.end;
       part.rows = within ? different.filter(({ mark }) => here(mark)) : [];
       // Each part says what it is like, also when nothing in it stands out.
       if (!part.rows.length) part.rows = list.filter((mark) => here(mark) && stateOf(mark) === part.level).flatMap((mark) => figuresOf(mark, criteria) ?? []).sort((a, b) => a.arrival - b.arrival).slice(0, 1);
