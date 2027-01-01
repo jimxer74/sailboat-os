@@ -17,6 +17,8 @@ export type Alternative = {
   nm: number | null;
   sailMs: number;
   motorMs: number;
+  /** With the engine beside the sails. In neither of the other two. */
+  assistedMs: number;
   waves: readonly [least: number, most: number];
   /** Of the steepest waves on the way, in deep water without a current. Null when it cannot be told for all of them. */
   steepness: number | null;
@@ -41,7 +43,7 @@ const DISTINCT = 0.1;
 type Figure = (each: Alternative) => number;
 /** Less is better in each of them. */
 const arrives: Figure = ({ arrival }) => arrival;
-const motors: Figure = ({ motorMs, ms }) => motorMs / ms;
+const motors: Figure = ({ motorMs, assistedMs, ms }) => (motorMs + assistedMs) / ms;
 const highest: Figure = ({ waves }) => waves[1];
 const lasts: Figure = ({ ms }) => ms;
 const NAMES: readonly (readonly [string, Figure])[] = [["Arrives first", arrives], ["Most sailing", motors], ["Lowest waves", highest], ["Shortest", lasts]];
@@ -58,7 +60,7 @@ function read(mark: DepartureMark, criteria: Routes["criteria"]): Alternative[] 
   const waves = trace.encounters.flatMap(({ waveM }) => waveM ?? []);
   if (time("unknown") || waves.length !== trace.encounters.length) return [];
   const steep = trace.encounters.flatMap((stretch) => illustrate(stretch)?.steepness ?? []);
-  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
+  return [{ mark, arrival: estimate.arrival, ms: estimate.arrival - mark.departure, nm: estimate.distanceNm, sailMs: time("sail"), motorMs: time("motor"), assistedMs: time("assisted"), waves: [Math.min(...waves), Math.max(...waves)], steepness: steep.length === trace.encounters.length ? Math.max(...steep) : null, wind: spread.wind.shares, height: spread.height.shares, from: spread.direction.shares, gustKn: spread.gust.partly ? null : spread.gust.value, sails: storyOf(sample.steps), over: breaches(sample, criteria), best: [] }];
 }
 
 export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes["criteria"]): Alternatives {
@@ -80,6 +82,13 @@ export function alternativesOf(marks: readonly DepartureMark[], criteria: Routes
     const without = each.sails?.changes.length ? from.find((other) => other.mark.departure === each.mark.departure && other.mark.candidate.pathId === each.mark.candidate.pathId && other.sails?.changes.length === 0) : undefined;
     if (!without) continue;
     without.best = [...without.best, "No sail change"];
+    if (!list.includes(without)) list.push(without);
+  }
+  // And beside one with the engine the same departure under sail alone.
+  for (const each of [...list]) {
+    const without = each.assistedMs ? from.find((other) => other.mark.departure === each.mark.departure && other.mark.candidate.pathId === each.mark.candidate.pathId && !other.assistedMs && !other.motorMs) : undefined;
+    if (!without) continue;
+    if (!without.best.includes("Most sailing")) without.best = [...without.best, "No engine"];
     if (!list.includes(without)) list.push(without);
   }
   return { list: list.sort((a, b) => a.mark.departure - b.mark.departure || a.arrival - b.arrival), within: inside.length > 0 };

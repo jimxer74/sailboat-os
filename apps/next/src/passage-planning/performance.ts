@@ -1,4 +1,5 @@
 import { turnDeg } from "../angle.js";
+import type { Assist } from "../sail-configurations.js";
 import type { Conditions } from "../weather-window/index.js";
 
 export type Polar = {
@@ -64,4 +65,16 @@ export function progress(course: number, { windKn, windFromDeg }: Conditions, mo
     heading = headingDeg;
   }
   return "heading-unresolved";
+}
+
+/** With the engine beside the sails, when these alone are slow. What she makes under sail decides it, never the result. */
+export function withEngine(course: number, track: ReturnType<typeof progress>, { current }: Model, { belowKn, kn }: Assist) {
+  if (typeof track === "string" || track.propulsion !== "sail" || track.stwKn >= belowKn || !current) return track;
+  const angle = (current.towardDeg - course) * Math.PI / 180;
+  const across = current.speedKn * Math.sin(angle);
+  if (Math.abs(across) > kn) return "track-infeasible";
+  const sogKn = Math.sqrt(kn ** 2 - across ** 2) + current.speedKn * Math.cos(angle);
+  if (!(sogKn > 1e-8)) return "track-infeasible";
+  return { headingDeg: (course - Math.asin(across / kn) * 180 / Math.PI + 360) % 360, stwKn: kn, sogKn,
+    propulsion: "assisted" as const, sailOnlyKn: track.stwKn };
 }
