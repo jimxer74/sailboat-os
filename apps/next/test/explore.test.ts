@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { CHANGING, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
+import { CHANGING, REEF, SAILING, SAILING_LIGHT, TRIAL, changingTrialOf, reefTrialOf, sailingTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -771,6 +771,36 @@ test("in changing weather the rings of the options differ, add up, and name a li
   assert.equal(new Set(offered.map((each) => each.slice(2))).size, offered.length, "each departure once, with one letter");
   assert.ok(mixed && seen.size > 6, [...seen].join(" | "));
 
+});
+
+test("one departure with a reef on the way and one reefed before are the same two passages in all three views", async () => {
+  const app = open("settled-anchorage", false, store(), [reefTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const names = app.options();
+  assert.ok(/^A Arrives first/.test(names[0]!) && /^B No sail change/.test(names[1]!), names.join(" | "));
+  const lines = [...app.get("timeline-chosen").querySelectorAll(".option-sails")].map((line) => line.textContent);
+  assert.match(lines[0]!, /^Full main and genoa, then first reef and reduced genoa from \d\d:\d\d$/);
+  assert.equal(lines[1], "First reef and reduced genoa all the way");
+  assert.ok(app.get("timeline-periods").querySelector('[data-letter="A B"]'), "neither covers the other");
+  app.pick("A");
+  app.pick("B");
+  app.press("view-compare");
+  assert.deepEqual([...app.get("compare-which").children].slice(0, 2).map((each) => each.textContent!.replace(/^.*, /, "")), ["reefs later", "reefed"]);
+  const [changes, lasts] = [app.row("Sail changes")!, app.row("Passage")!];
+  const from = lines[0]!.slice(-5);
+  assert.ok(changes[0]!.includes(from) && /9 min/.test(changes[0]!) && changes[1] === "None", changes.join(" | "));
+  assert.notEqual(lasts[0], lasts[1], "each has its own time");
+  app.press("view-simulate");
+  const phases = () => [...app.get("inspect-phases").children];
+  const reef = phases().find((card) => /^Reefing/.test(card.getAttribute("aria-label")!))!;
+  app.fire(reef, "click");
+  assert.ok(app.text("inspect-at").includes(from), "the same minute as on the card and in Compare");
+  assert.match(app.text("inspect-figures"), /Boat speedNot counted.*Sails setFull main and genoachanging to first reef and reduced genoa/);
+  assert.match(app.text("inspect-sails-note"), /^Made up for practice.*no advice/);
+  app.fire(app.get("inspect-which").children[1]!, "click");
+  assert.ok(phases().every((card) => !/^Reefing/.test(card.getAttribute("aria-label")!)));
+  assert.match(app.text("inspect-figures"), /Sails setFirst reef and reduced genoa/);
 });
 
 test("the scenario to try it out has its route and one window, and the same departure all the way to Inspect", async () => {

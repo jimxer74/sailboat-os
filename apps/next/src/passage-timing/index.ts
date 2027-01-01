@@ -56,7 +56,7 @@ function project(search:ReturnType<typeof schedule>, study:StudyProjection|null,
   const comparison = ordered?.comparison;
   const candidates = study ? study.samples.map(s => candidate(s,s.id,deadline)) :
     comparison ? comparison.samples.map(s => candidate(s,JSON.stringify([comparison.routeRevision,
-      comparison.model.revision,comparison.criteria.revision,s.pathId,s.departure]),deadline)) : [];
+      comparison.model.revision,comparison.criteria.revision,s.pathId,s.departure,...(s.strategy ? [s.strategy] : [])]),deadline)) : [];
   const issue = search.unavailable === "unsupported-ordered" ? "timing-unsupported" :
     ordered?.reason ?? (study && !study.samples.length ? "no-eligible-path" : null);
   return { search,study,ordered,issue,candidates,evaluated:candidates.length ? search.searched : null,

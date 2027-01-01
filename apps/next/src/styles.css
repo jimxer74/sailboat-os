@@ -644,8 +644,8 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .timeline-way[hidden] { display: none; }
 .timeline-scale .deadline { position: absolute; top: 1.25rem; bottom: 0; border-left: 2px dashed var(--ink); }
 /* A departure that is told about under the line. */
-.period .dot { position: absolute; z-index: 3; top: 50%; display: grid; place-items: center; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 3px; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1px var(--raised); font-size: 0.6875rem; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; }
-.period .dot[data-letter=""] { width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; }
+.period .dot { position: absolute; z-index: 3; top: 50%; display: grid; place-items: center; box-sizing: border-box; min-width: 16px; height: 16px; padding: 0 3px; transform: translate(-50%, -50%); white-space: nowrap; border-radius: 3px; background: var(--ink); color: var(--paper); box-shadow: 0 0 0 1px var(--raised); font-size: 0.6875rem; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; }
+.period .dot[data-letter=""] { min-width: 12px; width: 12px; height: 12px; padding: 0; border-radius: 50%; }
 .period .dot::after { content: attr(data-letter); }
 .block .skipped { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--soft) 0 2px, var(--raised) 2px 5px); }
 /* The letter of an option: the same on its card, on the timeline, on the map and in Compare. */
@@ -686,6 +686,9 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .donut .donut-most small { font-size: 0.75rem; }
 .donut .donut-over { color: var(--alert); font-weight: 650; }
 .option-time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#inspect-sails-note:empty { display: none; }
+.event-mark[hidden] { display: none; }
+.option-sails { margin: 0 0 0.4rem; font-size: 0.875rem; }
 #timeline-key { display: grid; gap: 0.15rem; margin: 0.7rem 0 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 #timeline-key:empty { display: none; }
 #timeline-key li { display: flex; flex-wrap: wrap; gap: 0 0.8rem; }

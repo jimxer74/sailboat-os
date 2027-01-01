@@ -30,7 +30,7 @@ import { timeStrip } from "./time-strip.js";
 import { ARCHIVE_NOTES, ArchiveError, cellsOf, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
 import { areas, latitudes, demandFor, type Area, type AreaQuote } from "./weather-archive.js";
 import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
-import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
+import { MAX_POINTS, NO_WEATHER, SAILS_NOTE, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
@@ -43,6 +43,7 @@ import { exposure, illustrate, illustration, premise, caveat } from "./wave-expo
 import { figuresOf, type Alternative } from "./alternatives.js";
 import { closestOf, windowsOf, type DepartureWindow } from "./windows.js";
 import { distribute, pointOfSail, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Share, type Spread, type Unit } from "./distribution.js";
+import { arrangement, sailWord, storyOf, writeSails, type SailStory } from "./sail-configurations.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
@@ -75,7 +76,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", reefTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -110,7 +111,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   /** The made up weather for routes: in the scenario that is there to try it out, and in tests. */
-  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, sailingTrial?.id].includes(run.scenario.id));
+  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, reefTrial, sailingTrial?.id].includes(run.scenario.id));
   let run: Run = startRun(scenarios[0]!.scenario);
   let session = sessionOf(run.scenario);
   let goals = readGoals(loadGoals(), session);
@@ -731,7 +732,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** Both beside each other. `route` is there for a calculated one, which is known to the minute. */
-  type Compared = { departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean };
+  type Compared = { departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean; sails?: SailStory | null };
   function renderTable(evidence: Evidence, options: (Compared | null)[], criteria: PassageView["plan"]["criteria"], spreads: (Distribution | null)[], when: (time: number) => string, waveExample = false): void {
     const calculated = options.some((option) => option?.route !== undefined);
     const lasting = calculated ? exactly : duration;
@@ -769,6 +770,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(calculated ? [["Distance", (option) => ({ text: !option ? "" : option.distanceNm == null ? "--" : `${Number(option.distanceNm.toFixed(1))} NM` })] as [string, (option: Option | null) => Cell]] : []),
       // Motoring is in the row when it is open.
       ["Sailing", (option) => (calculated ? known : weather)(option, ({ departure, arrival, motoringMs }) => sailingShare(motoringMs, arrival - departure))],
+      ...(options.some((option) => option?.sails) ? [
+        ["Sails", (option) => ({ text: !option ? "" : option.sails ? arrangement(option.sails.first) : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ to }) => `then ${arrangement(to).toLowerCase()}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell],
+        ["Sail changes", (option) => ({ text: !option ? "" : option.sails ? `${option.sails.changes.length || "None"}` : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ at, until }) => `${when(at)}, ${exactly(until - at)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell],
+      ] : []),
       ["Wind", (option) => ({ ...weather(option, ({ sample: { knownMax } }) => `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`), ...(option?.disliked ? { note: "not as you like it" } : {}) })],
       ["Waves", (option) => weather(option, ({ sample: { knownMax } }) => `${knownMax.waveM ?? "?"} m`)],
       ["Water left", left("water")],
@@ -965,7 +970,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       get("inspect-chart").hidden = true;
       return stopSailing();
     }
-    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() ? sailingTrial!.daylight : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
+    get("inspect-sails-note").textContent = moments.some(({ sails }) => sails) ? SAILS_NOTE : "";
+    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() || practiceKind() === "building" ? sailingTrial?.daylight ?? null : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
@@ -1076,7 +1082,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect").hidden = planView !== "simulate";
     get("compare-title").textContent = "Compare routes";
     get("compare-which").hidden = !found.practice;
-    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: when(each.departure), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
+    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: labelFor(found, each, when), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
     // A compared route says itself what is wrong with the forecast.
     const state = found.practice && !working && options.every((option) => !option) ? ["Choose one or two to compare"] : working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
@@ -1092,6 +1098,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(search.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
+      ...(samples.some(({ strategy }) => strategy) ? [SAILS_NOTE] : []),
       "A route cannot be prepared for yet.",
     ]);
     /** The list of all routes, for those that a scenario brings. */
@@ -1164,7 +1171,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const compared = routePair.some((each) => each?.id === option.id) ? routePair.find((each) => each && each.id !== option.id) : null;
     renderInspection(evidence, {
       waveExample, id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
-      title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: found.practice ? when(each.departure) : `${each.route} ${when(each.departure)}`, level: levelFor(found, each, when) })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
+      title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: labelFor(found, each, when), level: levelFor(found, each, when) })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
       leave: (by) => stepRoute(found, choice, by, taken)?.departure ?? null,
       move: (by) => {
         const next = stepRoute(found, choice, by, taken);
@@ -1511,7 +1518,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let fan: Sector[] = [];
   let sea: { from: string; around: Sea[] } = { from: "", around: [] };
   const HOUR_MS = 3_600_000;
-  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : undefined);
+  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : reefTrial && run.scenario.id === reefTrial && practising() ? "building" as const : undefined);
   const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
   /** From the one point that is set, or else from the yacht. */
   function sailFrom(evidence: Evidence): Point | null {
@@ -1602,7 +1609,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     resetDraft();
     closeSaved();
     sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
-    if (![trial, changingTrial].includes(run.scenario.id) || !practising()) return;
+    if (![trial, changingTrial, reefTrial].includes(run.scenario.id) || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
     calculate();
   }
@@ -1692,7 +1699,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (stops.length < 2) return;
     const start = practiceStart(run.scenario.start);
     // The limits are not on the page yet, so they are those the draft starts with.
-    const { draft, problem } = readDraft(start, stops, textsOf(start), practiceKind());
+    const { draft, problem } = readDraft(start, stops, textsOf(start, practiceKind()), practiceKind());
     applied = draft;
     if (problem) drawnProblem = problem.text;
   }
@@ -1886,6 +1893,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const head = make("div", "", "option-head");
     head.append(make("b", letter, "letter"), make("p", `${name} ${leave}`, "option-name"), ...(row ? [make("strong", exactly(row.ms), "option-time")] : []));
     card.append(head);
+    if (row?.sails) card.append(make("p", writeSails(row.sails, when), "option-sails"));
     const { spareMs: spare, disliked } = wishes.get(mark.id) ?? { spareMs: null, disliked: false };
     const alone = stops.length > 2;
     const said = [...notes, ...(spare !== null && spare < 0 ? [`${exactly(-spare)} late`] : []), ...(alone && row ? [
@@ -1918,7 +1926,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const offerOf = (mark: DepartureMark) => offers.find((offer) => offer.mark.id === mark.id)!;
     drawTimeline("timeline", days, midnightOf(evidence)(evidence.now), when, windows.map((window) => ({
       kind: window.kind, from: window.from, end: window.end, label: span(window.from, window.until, when), pressed: window === chosen, parts: window.parts,
-      dots: window === chosen ? window.parts.flatMap(({ rows }) => rows.map(({ mark }) => ({ at: mark.departure, letter: offerOf(mark).letter }))) : [],
+      dots: window === chosen ? window.parts.flatMap(({ rows }) => [...new Set(rows.map(({ mark }) => mark.departure))].map((at) => ({ at, letter: rows.filter(({ mark }) => mark.departure === at).map(({ mark }) => offerOf(mark).letter).join(" ") }))) : [],
       open: () => { windowAt = window.from; focused = null; },
     })));
     if (deadline !== null && deadline >= begin && deadline <= days.at(-1)!) {
@@ -1952,6 +1960,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (told) return told;
     const { over, hour } = lookAtRoute(found, choice, when);
     return over.length ? "none" : hour?.level ?? "unknown";
+  }
+  /** Two can leave at the same hour with other sails. */
+  function labelFor(found: Routes, choice: RouteChoice, when: (time: number) => string): string {
+    if (!found.practice) return `${choice.route} ${when(choice.departure)}`;
+    const story = storyOf(found.samples.find(({ id }) => id === choice.id)?.steps ?? []);
+    return `${when(choice.departure)}${story ? `, ${sailWord(story)}` : ""}`;
   }
   /** An option is the same one at whatever hour it leaves. */
   const keyOf = (choice: RouteChoice) => choice.option?.id ?? choice.id;

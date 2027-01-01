@@ -23,6 +23,15 @@ export const changingTrialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. A route is drawn, and its made up weather goes from calm to more than the limits and back. Compare the rings of the options, and tap another window for more of them.",
 });
 
+export const REEF = "reef-trial";
+/** The same route with more wind on the way, and two ways of handling the sails for it. */
+export const reefTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: REEF,
+  title: "Reef on the way or before",
+  description: "Open Plan. The wind gets stronger on the way. Option A leaves under full sail and reefs in time for it, and B leaves at the same hour with the reef already in. Compare them, and see the reef in Simulate.",
+});
+
 export const SAILING = "sailing-trial";
 /** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
 export const sailingTrialOf = (scenario: Scenario): Scenario => ({

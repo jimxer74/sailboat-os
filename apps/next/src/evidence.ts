@@ -1,3 +1,4 @@
+import type { SailInput } from "./sail-configurations.js";
 import type { Scenario } from "./scenario.js";
 import type { AnchorageMap, AnchorWatch, EnergyInputs, Forecast, FuelInputs, FuelReport, HarvestReading, Intention, PassageIdea, PhysicalContext, Sector, SolarCheck, SourceKind, SunReading, WaterInputs } from "./scenario.js";
 import type { ElectricalEvidence } from "./telemetry/index.js";
@@ -71,7 +72,8 @@ export type Evidence = {
   /** An idea for a passage, with only what had been entered and received by now, the goal the crew linked it to and the start time they chose. */
   passage?: (PassageIdea & { goalId: string | null; chosen: DepartureChoice | null }) | null;
   routePlanning?: Scenario["routePlanning"];
-  geographicStudy?: Scenario["geographicStudy"];
+  /** `sails` comes only from a practice scenario of the app, never from a file. */
+  geographicStudy?: NonNullable<Scenario["geographicStudy"]> & { sails?: SailInput };
   /** Null when nothing is known about them. */
   resources: { energy: EnergyEvidence | null; water: WaterEvidence | null; fuel?: FuelEvidence | null };
 };

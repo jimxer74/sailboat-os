@@ -57,7 +57,7 @@ function qualify(a: Position,b: Position,coast: Coast,pad: number): "unknown" | 
 /** Optional in-memory asset must pass the same pin. Null means missing. */
 export async function explore(input: Study, asset?: string | null, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const { forecast, model, criteria, now, departures } = input;
+  const { forecast, model, criteria, now, departures, sails } = input;
   const g = structuredClone(input.geography);
   const raw = candidates(g);
   if (forecast && (forecast.basis !== "synthetic-whole-edge" || forecast.kind !== "simulated-forecast"))
@@ -66,7 +66,7 @@ export async function explore(input: Study, asset?: string | null, signal?: Abor
   const coast = compatible ? await loadCoast(asset) : null;
   signal?.throwIfAborted();
   const { corridor, ...geometry } = assess(g,raw,coast);
-  const comparison = searchPaths({ corridor, forecast, model, criteria, now, departures });
+  const comparison = searchPaths({ corridor, forecast, model, criteria, now, departures, ...(sails ? { sails } : {}) });
   return {
     kind: "offline-geography-experiment" as const, geography: g, ...geometry,
     weather: "Synthetic only, constant over each named WGS84 edge and validity interval",

@@ -6,6 +6,7 @@
  */
 import { propulsionOf, type PassageHour } from "./passage.js";
 import { bandOf, WAVE_BANDS, waveColour, WIND_BANDS, type Band } from "./ramp.js";
+import type { SailsSet } from "./sail-configurations.js";
 import type { PassagePlan } from "./scenario.js";
 
 export type Share = { name: string; ms: number; kind: "sail" | "motor" | "direction" | "magnitude" | "unknown"; colour: string | null };
@@ -26,6 +27,8 @@ export type Trace = {
   sailOf: (met: Encounter) => string | null;
   /** Where the wind comes from against the bow, positive to starboard. Null when the side is not known. */
   windFromBowOf: (met: Encounter) => number | null;
+  /** Only where the sails were part of the calculation. */
+  sailsOf?: (met: Encounter) => SailsSet | null;
 };
 
 /** Lower ends belong to a category and upper ends do not, except that the last one takes 180°. */

@@ -37,10 +37,12 @@ export const practiceStart = (scenarioStart: number): number => Math.floor(scena
 export const practiceRoute = (start: number): Place[] => { const { origin, destination } = practiceDraft(start); return [origin, destination]; };
 export const writePlace = ([lon, lat]: Place): string => position(lat, lon);
 
-export function textsOf(start: number): Texts {
+/** The gust limit goes with the scenario whose wind is about reefing. It is no limit of the yacht's. */
+const GUST_LIMIT: Partial<Record<PracticeKind, number>> = { building: 26 };
+export function textsOf(start: number, weather?: PracticeKind): Texts {
   const { marginM, criteria, current, propulsion } = practiceDraft(start);
   return {
-    gust: `${criteria.maxGustKn}`, wave: `${criteria.maxWaveM}`, period: `${criteria.minPeriodS}`,
+    gust: `${(weather && GUST_LIMIT[weather]) ?? criteria.maxGustKn}`, wave: `${criteria.maxWaveM}`, period: `${criteria.minPeriodS}`,
     "wind-min": `${criteria.preferredWindMinKn}`, "wind-max": `${criteria.preferredWindMaxKn}`, "angle-min": `${criteria.preferredAngleMinDeg}`, "angle-max": `${criteria.preferredAngleMaxDeg}`,
     margin: `${marginM}`, current: current ? `${current.speedKn}` : "", toward: `${current?.towardDeg ?? 0}`, motor: propulsion.kind === "motor-fallback" ? `${propulsion.motorKn}` : "",
   };
@@ -92,10 +94,13 @@ export const SAILING_NOTES = [
   "Tap a direction to read it and why it ends, or reach it with the Tab key after the hours and turn it with the arrow keys. Press and hold on a place to draw a route there. The time chosen here is not taken over to the route.",
 ];
 
+/** What the sail plan rests on, wherever it is shown. */
+export const SAILS_NOTE = "Made up for practice: the speeds with each set of sails, the 18 kn up to which full sail has any, and the 9 minutes for a reef, in which no progress is counted. Nothing of it was measured on your yacht, and it is no advice on when to reef.";
 export function practiceNotes(start: number, when: (time: number) => string, weather?: PracticeKind): string[] {
   const { turn, until, supplies: { water } } = practiceCoverage(start);
   return [
-    weather === "changing" ? `The weather is made up: ${changingWeather(start, area[0]).map(({ from, windKn, gustKn, waveM }) => `from ${when(from)} ${windKn} kn with gusts of ${gustKn} kn and waves of ${waveM} m`).join(", ")}. East of ${SHELTER.eastOfDeg}°E it is sheltered, with ${100 * SHELTER.part}% of each. It ends ${when(until)}.` : `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
+    weather ? `The weather is made up: ${changingWeather(start, area[0], weather).map(({ from, windKn, gustKn, waveM }) => `from ${when(from)} ${windKn} kn with gusts of ${gustKn} kn and waves of ${waveM} m`).join(", ")}. ${weather === "changing" ? `East of ${SHELTER.eastOfDeg}°E it is sheltered, with ${100 * SHELTER.part}% of each. ` : ""}It ends ${when(until)}.` : `The weather is made up: 10 kn from the north until ${when(turn)}, then from the east until ${when(until)}. South of 39°11.4′N there are gusts of 23 kn and waves of 1.5 m, and elsewhere 15 kn and 1 m.`,
+    ...(weather === "building" ? [SAILS_NOTE, "Each departure is worked out twice: with full sail, reefing in time for wind above 18 kn when there is any, and with the first reef from the start. There is no engine in it. The catalogue has no change back to full sail, so a reef stays in."] : []),
     `So are the boat's speeds, and the ${water.usualLPerDay} to ${water.higherLPerDay} L of water a day under way. The tanks are as they are now.`,
     "Places are used as they are given. Beyond the grey edge the coastline is not known.",
     "Each block under the map is a time when you could leave, checked at every full hour. Green is within your limits and your latest arrival. Amber is close to a limit, or water or fuel may fall to your reserve. Where nothing is shown, a limit is broken or you would be late. Grey stripes are not known. Green does not mean safe. Time to spare is on paper: it is not a margin for bad weather.",
