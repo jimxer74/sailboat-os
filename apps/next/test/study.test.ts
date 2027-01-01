@@ -71,7 +71,7 @@ test("without an arrival there is no chart", async () => {
 test("a coastline that could not be checked is said, and is not a closed route", async () => {
   const { routes } = await routesAt(2, undefined, (evidence, rules, options) => projectStudy(evidence, rules, { ...options, asset: null }));
   assert.equal(routes!.samples.length, 0);
-  assert.match(routes!.trouble!, /coastline could not be checked/);
+  assert.match(routes!.trouble!, /coastline could not be read here/);
 });
 
 test("a newer time cancels the work, and a late result is not used", async () => {

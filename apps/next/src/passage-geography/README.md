@@ -50,24 +50,17 @@ node --import tsx --input-type=module -e "import {studyExample} from './apps/nex
 
 The example checks 29 directed edges. Both endpoints pass the model and the direct segment intersects mapped land. Three two-leg alternatives remain. With the synthetic north wind, the shortest timed sample covers 10.93 NM in 136 minutes sailing with an above-limit gust. Under the east-wind revision the same geometry needs 110 modeled motor minutes. The longer 16.24 NM alternative then takes 196 minutes sailing without that gust breach. These calculations are for comparing methods only.
 
-## Land evidence
+## Coverage: frames and cells (#237)
 
-© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), modified database under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep attribution, licence and access to the modified database with any redistribution. This code reads the existing [Ionian database](../../../web/src/voyage-ionian-land.ts) directly. No additional land data is packaged. See [source notes](../../../../docs/voyage-demo.md), [generator](../../../../scripts/voyage-ionian.mjs) and [coverage index](../../../web/src/voyage-coast-index.ts).
+There are no regions in the code. `frameFor(points)` gives one flat map in metres for a whole route.
 
-- Source is the split WGS84 OSM land polygon snapshot dated 13 December 2026 15:00 UTC. Verified local `data/land-polygons-split-4326-20261214.zip` SHA-256 `59d3c0484ce5d5efae805d4b79a50076634e7858f77e351d2cec0c6ee1a63d52`. The archive is unnecessary at runtime. The generator assigns every record intersecting 14–24°E and 35–41.5°N to one Ionian module. It retains complete rings rounded to 0.00001° (roughly a metre of coordinate precision, without a surveyed accuracy guarantee).
-- The study box is 20.02–20.34°E, 39.10–39.36°N, inside one source degree cell and away from split boundaries. A local streaming audit checked 878,795 source records, independently encoded the applicable parts at the generator precision and matched all 213 intersecting rings including duplicates against the module. No unmatched rings. All 18,794 vertices are retained. Treat each ring as solid, conservatively including holes. No clipping, tile stitching, display data or world fallback.
-- The lazy read checks the exact exported string length and SHA-256 `f3f260a2b7428c3b871dba3cc9dd9a089dcb4e9884fd923614808e12a775144d` before decoding and caching frozen rings. Unavailable Web Crypto, failed import, corrupt content or incompatible identity leaves edges unknown. The source module must exist at build time. For fault tests pass null or an in-memory string as the second argument to explore. No alternate URL or automatic acquisition.
+- **Ionian frame**: when all points are at least 800 m inside 20.02–20.34°E, 39.10–39.36°N. Bundled text, dataset `osm-ionian-2026-12-13-1500-1e5`, unchanged results. Entered studies and practice scenarios use it.
+- **Any other frame**: the box of the points with room for every way that is looked at. Dataset `osm-land-2026-12-13-1500-1e5`, WGS84 scale at its middle latitude. Refused (null) when the scale is off by more than 2% at an edge, above 30 cells, beyond 66° latitude, or at the dateline.
+- **Cells** (land.ts): one degree each, whole outlines from the split land polygons (SHA-256 `59d3c048…63d52`), ODbL. Header with snapshot, place, count and digest, checked by the server on every read and again by the page. A cell without land is known to have none. A missing cell is `unknown`, never water, and is part of the route revision.
+- **Land check**: margin × (1 + scale error) + 2 m + the distance between a straight line on this map and on the map that is seen. Pieces overlap by 0.0005° in the source, so there is no gap at a seam. A hole counts as land. An islet that the 1 m rounding would collapse is a box around it.
+- **Ways**: straight, or one turn on lanes of 1.5–3 km. When none is clear, around.ts proposes a way on a grid that is more cautious than the land check, and every part must then pass the land check itself. It can miss a narrow channel. At most 12 parts.
 
-### Second region, 1 January 2027 (#233)
-
-`regions` in coast.ts lists the supported boxes. Each has its own module text with length, SHA-256 and ring count, dataset ID, projection centre and extent. Both come from the snapshot above.
-
-- `osm-cyclades-2026-12-13-1500-1e5`: 25.04–25.60°E, 37.02–37.58°N, inside one source degree cell. Module `voyage-coasts/med-24_36-0`, 845,815 characters, SHA-256 `57275b4be64b05f97dbdd8e259d62c6a5d9bd1c9fcdda2f75e943ebe8fa0f32a`. A separate reader of the source archive went through all 878,795 records, and its 786 intersecting rings with 44,771 vertices equal those of the module, duplicates included.
-- A region's metres begin at its own easting, 500 km apart, so `geographic` finds the region back from a place in metres. Distances hold only inside one region. Scale variation stays below 0.5%, which the margin allows for.
-- A leg with its ends in two regions, or with one in none, has status `outside-area`. Nothing is assumed about the sea between them. A dataset ID is accepted only in its own box.
-- Entered studies in a scenario file are still limited to the Ionian box. Calculated daylight is still limited to 19–21°E, 39–40°N, so it is not known in the second region.
-
-To add another: check the box against the source in the same way, and add a row. Boxes more than 5° apart in longitude need a larger easting, and the planner takes at most 1,000 km.
+None of this is clearance: depth, rocks, bridges, traffic and restricted waters are not in the data.
 
 ## Geometry and handoff
 

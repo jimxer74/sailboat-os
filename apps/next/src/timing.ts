@@ -12,7 +12,7 @@ import { timingSession, type Constraints, type TimingView } from "./passage-timi
 import type { PassageReserves } from "./passage-reserves.js";
 import type { ResourceRules } from "./resources.js";
 import { breaches, choiceOf, lookAtRoute, type Routes } from "./routes.js";
-import { type Land, openWays, readLand, regionAt, studyRoutesOf } from "./study.js";
+import { type Land, openWays, landRevision, readLand, studyRoutesOf } from "./study.js";
 
 /** Ordered steps are already in chart metres. Use their occurrence IDs for the weather field. */
 export function orderedRoutesOf(view: TimingView, land: Land | null): Routes | null {
@@ -24,7 +24,7 @@ export function orderedRoutesOf(view: TimingView, land: Land | null): Routes | n
     ...comparison, samples, names: { ordered: "Via waypoints" },
     currentTanks: { water: null, fuel: null }, receivedRevision: comparison.vintage?.revision ?? null,
     notes: ["One continuous passage through the points in order. Water, fuel and arrival reserves are unavailable."],
-    ordered: { land, edges, field },
+    ordered: { land, edges, field, frame: ordered.geometry.frame! },
   };
 }
 
@@ -113,20 +113,23 @@ export function rememberTiming(done: () => void) {
         throw error;
       });
     }
+    // More turns in one leg are only looked for when nothing simpler is clear. From then on it is as a longer route.
+    if (view?.study && !view.study.samples.length && constraints && (await plain.calculate(points, draft.marginM)).geometry.route)
+      view = await timing.calculate({ evidence, rules, draft, constraints: fromFullHour(constraints, evidence.now, evidence.utcOffsetMinutes), points });
     if (view?.study) {
-      const routes = studyRoutesOf(view.study, await readLand(regionAt(points[0]!)));
+      const routes = studyRoutesOf(view.study, await readLand(view.study.frame));
       const { origin, destination } = view.study.endpoints;
       return { view, routes, ordered: null, drawn: { ways: openWays(routes), states: [origin, destination], trouble: routes.trouble ?? null } };
     }
     const ordered = view?.ordered ?? (await plain.calculate(points, draft.marginM));
     const { route, eligibility } = ordered.geometry;
-    const routes = view && ordered.comparison ? orderedRoutesOf(view, await readLand(regionAt(points[0]!))) : null;
+    const routes = view && ordered.comparison ? orderedRoutesOf(view, await readLand(ordered.geometry.frame ?? undefined)) : null;
     return { view, routes, ordered, drawn: { ways: route ? [{ id: "ordered", places: [route.edges[0]!.from, ...route.edges.map(({ to }) => to)], nm: route.distanceNm }] : [], states: eligibility, trouble: troubleOfOrdered(ordered) } };
   }
   return {
     read(input: TimedInput): Timed {
       const { evidence, rules, points, draft, constraints } = input;
-      const way = JSON.stringify([points, draft.marginM]);
+      const way = JSON.stringify([points, draft.marginM, landRevision()]);
       const key = JSON.stringify([way, draft, constraints, evidence.now, evidence.resources.water, evidence.resources.fuel, rules]);
       if (last?.key === key) return last;
       cancel();
