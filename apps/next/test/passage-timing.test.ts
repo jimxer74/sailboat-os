@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { flexible, schedule, selectedTiming, timingSession } from "../src/passage-timing/index.js";
 import { enteredDraft, practiceDraft, studyOverlay } from "../src/passage-draft/index.js";
 import { evidenceOf, startRun, step } from "../src/run.js";
+import { orderedRoutesOf } from "../src/timing.js";
+import { chartOf } from "../src/study.js";
 import { supplied } from "./helpers.js";
 
 const minute = 60000, hour = 60*minute;
@@ -155,9 +157,18 @@ test("practice uses continuous ordered timing, cancels obsolete edits and keeps 
   assert.equal(result.candidates[0]!.marginMinutes,0);
   assert.equal(result.candidates[0]!.sample.steps.length,2);
   assert.equal(result.candidates[0]!.pathId,"ordered");
+  const routes = orderedRoutesOf(result, [])!;
+  const chart = chartOf(routes, result.candidates[0]!.id, null)!;
+  assert.equal(chart.route.length, 3);
+  assert.deepEqual(chart.steps[0]!.end, chart.route[1]);
+  assert.deepEqual(chart.steps[1]!.start, chart.route[1]);
+  assert.equal(chart.steps[0]!.until, chart.steps[1]!.from);
+  assert.equal(new Set(chart.field.map(row => String(row.place))).size, 2);
+  assert.equal(chartOf(routes, "obsolete", null), null);
   const long = await session.calculate({ ...request,points:Array.from({ length:8 },(_,i) =>
     i%2 ? draft.destination : draft.origin) });
   assert.equal(long.issue,"edge-bound");
+  assert.equal(orderedRoutesOf(long, []), null);
   assert.equal(long.evaluated,null);
   assert.ok(long.ordered!.geometry.route);
   assert.deepEqual(long.candidates,[]);

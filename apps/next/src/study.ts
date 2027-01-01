@@ -6,7 +6,7 @@
  */
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
-import { geographic, loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
+import { area, geographic, loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
 export { area, geographic, project } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
 import type { ResourceRules } from "./resources.js";
@@ -131,7 +131,7 @@ export function openWays({ study }: StudyRoutes): { id: string; places: readonly
 }
 
 /** Its own stretches first, and then others that leave room between them, so that the marks can be read. */
-function fieldOf({ edges, field }: StudyProjection, mine: Path): SeaAt[] {
+function fieldOf({ edges, field }: Pick<StudyProjection, "edges" | "field">, mine: Path): SeaAt[] {
   const open = [...mine, ...edges.filter((edge) => edge.eligibility === "allowed" && !mine.some(({ id }) => id === edge.id))];
   const middle = ({ from, to }: Path[number]): Place => { const [a, b] = [project(from), project(to)]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
   const ends = placesOf(mine);
@@ -144,8 +144,19 @@ function fieldOf({ edges, field }: StudyProjection, mine: Path): SeaAt[] {
   return kept.flatMap(({ id, at }) => field.filter((row) => row.segmentId === id).map(({ segmentId, ...row }) => ({ ...row, place: geographic(at) })));
 }
 
+export type OrderedMap = Pick<StudyProjection, "edges" | "field"> & { land: Land | null };
+
 /** Null when the route has no arrival now, and the chart is then taken away. */
-export function chartOf({ study, land }: StudyRoutes, id: string, otherId: string | null): ChartRoute | null {
+export function chartOf(routes: Routes, id: string, otherId: string | null): ChartRoute | null {
+  if (routes.ordered) {
+    const { land, edges } = routes.ordered;
+    const sample = routes.samples.find((each) => each.id === id);
+    if (!land || !routes.vintage || !sample?.estimate) return null;
+    return { land, known: boxOf(area), route: placesOf(edges), other: null,
+      steps: sample.steps, field: fieldOf(routes.ordered, edges) };
+  }
+  if (!("study" in routes)) return null;
+  const { study, land } = routes as StudyRoutes;
   const overlay = studyOverlay(study, id);
   if (!overlay || !land) return null;
   const other = study.samples.find((sample) => sample.id === otherId && sample.path !== overlay.edges);

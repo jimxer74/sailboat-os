@@ -204,13 +204,14 @@ export function waypointSession() {
     signal.throwIfAborted();
     const revision = "ordered-"+Array.from(new Uint8Array(digest),n => n.toString(16).padStart(2,"0")).join("");
     const edges = route.edges.map((edge,i) => ({ ...edge,id:String(i) }));
+    const forecast = practiceField(revision,edges,start,weather);
     const comparison = comparePaths({ now,...(weather === "building" ? { sails:REEFING } : {}),departures:draft.departures,
       criteria:{ ...draft.criteria,revision:revisions.criteria },
       model:{ revision:revisions.model,polar:polarOf(weather),current:draft.current,propulsion:draft.propulsion },
-      forecast:practiceField(revision,edges,start,weather),
+      forecast,
       corridor:{ kind:"fictional", revision, origin:project(edges[0]!.from),destination:project(edges.at(-1)!.to),
         edges:edges.map(e => ({ ...e,from:project(e.from),to:project(e.to) })),
         paths:[{ id:"ordered",edges:edges.map(e => e.id) }] } });
-    return { geometry,comparison,reason:null };
+    return { geometry,comparison,edges,field:comparison.forecastIssue ? [] : forecast.intervals,reason:null };
   } };
 }

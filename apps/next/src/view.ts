@@ -34,7 +34,7 @@ import { MAX_POINTS, NO_WEATHER, SAILS_NOTE, SAILING_NOTES, practiceMargin, prac
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
-import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
+import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land } from "./study.js";
 import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
 import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, type Cell, type From, type Slot } from "./details.js";
 import { follow, lookAlong, momentAt, ticks, writeOverAt, type Moment } from "./inspect.js";
@@ -158,7 +158,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     // A departure stays chosen only while the same one is still worked out.
     const found = applied && timed.read(timedInput(evidenceOf(run)));
     if (found && found.state === "ready") {
-      if (stops.length === 2 && found.view) routePairs.explore.forEach((choice, side) => { 
+      if (found.view) routePairs.explore.forEach((choice, side) => {
         const there = (wanted: string) => found.view!.candidates.some(({ id }) => id === wanted);
         if (choice && !there(choice.id)) routePairs.explore[side] = null;
         else if (choice?.option && !there(choice.option.id)) delete choice.option;
@@ -1095,7 +1095,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
       ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
       "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
-      ...(search.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
+      ...(search?.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
       ...(samples.some(({ strategy }) => strategy) ? [SAILS_NOTE] : []),
@@ -1181,7 +1181,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         simulatedChoice = next;
       },
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
-      chart: "study" in found ? chartOf(found as StudyRoutes, option.id, compared?.id ?? null) : null,
+      chart: chartOf(found, option.id, compared?.id ?? null),
       basis: found.practice ? basis : `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
     }, when);
   }
@@ -1708,7 +1708,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const drawn = found?.drawn ?? null;
     get("explore").setAttribute("aria-busy", String(found?.state === "working"));
     const ways = drawn?.ways ?? [];
-    const sample = stops.length === 2 && focused ? found?.routes?.samples.find((each) => each.id === focused) : undefined;
+    const sample = focused ? found?.routes?.samples.find((each) => each.id === focused) : undefined;
     // The one that is chosen, or else the shortest.
     const first = ways.find((way) => way.id === sample?.pathId) ?? null;
     const shown = first ?? ways[0] ?? null;
@@ -1720,7 +1720,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (times) letters = new Map(times.offers.map(({ mark, letter }) => [mark.id, letter]));
     wishes = new Map(all.map(({ id, candidate: { marginMinutes, limits } }) => [id, { spareMs: marginMinutes === null ? null : marginMinutes * 60_000, disliked: limits.some((limit) => / outside preference$/.test(limit)) }]));
     // Each way of the open window has the letters of its options on it. Once one is chosen, the others step back.
-    const offers = stops.length === 2 ? (times?.offers ?? []).filter(({ mark, open }) => open || mark.id === focused) : [];
+    const offers = (times?.offers ?? []).filter(({ mark, open }) => open || mark.id === focused);
     const [front, offered] = [first ? [first] : [], ways.filter(({ id }) => offers.some(({ mark }) => mark.candidate.pathId === id))];
     // While only the times change, the ways that were there stay.
     const stayed = found?.state === "working" && found.way === drawnLines.way ? ways.filter(({ id }) => drawnLines.ids.includes(id)) : [];
@@ -1883,13 +1883,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
   /** One option: what matters at a glance. The rest is in Compare, or on the card when there is nothing to compare with. */
   function optionCard({ mark, row, letter, name, leave }: Offer, notes: readonly string[], when: (time: number) => string): HTMLElement {
-    const choosable = stops.length === 2;
-    const card = make(choosable ? "button" : "div", "", "option");
-    if (choosable) {
-      card.setAttribute("type", "button");
-      card.setAttribute("aria-pressed", String(mark.id === focused));
-      card.addEventListener("click", () => focusOption(mark.id));
-    }
+    const card = make("button", "", "option");
+    card.setAttribute("type", "button");
+    card.setAttribute("aria-pressed", String(mark.id === focused));
+    card.addEventListener("click", () => focusOption(mark.id));
     const head = make("div", "", "option-head");
     head.append(make("b", letter, "letter"), make("p", `${name} ${leave}`, "option-name"), ...(row ? [make("strong", exactly(row.ms), "option-time")] : []));
     card.append(head);
@@ -1934,7 +1931,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       line.style.setProperty("left", `${(((deadline - begin) / (days.at(-1)! - begin)) * 100).toFixed(2)}%`);
       get("timeline-scale").append(line);
     }
-    const way = stops.length === 2 ? marks.find(({ id }) => id === focused) : undefined;
+    const way = marks.find(({ id }) => id === focused);
     drawWay(get("timeline-way"), way && way.arrival !== null ? { departure: way.departure, arrival: way.arrival } : null, days);
     const items: HTMLElement[] = [];
     const tell = (level: string, title: string, why: readonly string[], options: HTMLElement[] = []) => {
@@ -2055,9 +2052,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("planning").style.setProperty("--below", `${headerHeight()}px`);
   }
   /** Where an option is in Compare, also when it was moved to another hour. */
-  const sideOf = (id: string) => (stops.length === 2 ? routePairs.explore.findIndex((choice) => choice && keyOf(choice) === id) : -1);
+  const sideOf = (id: string) => routePairs.explore.findIndex((choice) => choice && keyOf(choice) === id);
   /** One that is compared or chosen does not lose its letter without a word. */
-  const isKept = ({ id }: DepartureMark) => sideOf(id) >= 0 || (stops.length === 2 && id === focused);
+  const isKept = ({ id }: DepartureMark) => sideOf(id) >= 0 || id === focused;
   /** Its way stands out on the map until it is pressed again, and it is the one that Simulate opens with. */
   function focusOption(id: string): void {
     focused = focused === id ? null : id;
@@ -2377,7 +2374,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     for (const id of ["routes-info-toggle", "routes-basis", "routes-state"]) get(id).hidden = !routes;
     for (const id of ["compare-route-0", "compare-route-1"]) get(id).hidden = kind !== "routes" || !routes;
     // On the map its own line says what is going on, so there is nothing to compare until there are routes.
-    canCompare = kind === "explore" && stops.length === 2 && !!routes && !routes.trouble;
+    canCompare = kind === "explore" && !!routes && !routes.trouble;
     if (kind === "explore" && !canCompare) {
       stopSailing();
       simulation.clear();

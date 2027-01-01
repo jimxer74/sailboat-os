@@ -109,7 +109,7 @@ export function practiceNotes(start: number, when: (time: number) => string, wea
     `Inside the rings are the strongest gust, the highest waves and the steepest ones, which need not be the same, the part with following seas, and the part under sail. Steepness is the height divided by the distance between crests. ${illustration} ${caveat}`,
     "Departures are looked at from the next full hour, unless you set an earliest departure.",
     "Watch for opportunities is not available yet. It needs a service that runs on board when this page is closed.",
-    "Water and fuel are worked out, and routes compared, only between two points.",
+    "Water and fuel reserves are unavailable on routes with intermediate points.",
     "Nothing here is reported, and it changes no warning, alarm or plan.",
   ];
 }
