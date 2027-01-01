@@ -104,7 +104,7 @@ test("the contrast is in the open Waves row and in Inspect, with its condition, 
   assert.match(app.get("routes-info").textContent!, /types unspecified.*200 m depth and no current.*HR38 response are unknown/);
   app.press("compare-open-waves");
   assert.equal(app.row("Steepness"), null, "folded with its row");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.get("inspect-waves").hidden, false);
   assert.match(app.get("inspect-waves").textContent!, /^Crest spacing 25 m, steepness 6\.0%, for 1 h\. If the water is deep.*unknown\.$/);
 });
@@ -113,6 +113,6 @@ test("other comparisons do not look as if their waves had been assessed", async 
   const app = await open("ionian-study");
   assert.ok(app.row("Shortest period"), "the row is open");
   assert.equal(app.row("Steepness"), null);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.get("inspect-waves").hidden, true);
 });

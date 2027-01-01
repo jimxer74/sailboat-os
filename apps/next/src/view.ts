@@ -23,7 +23,9 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
-import { waveChevrons } from "./wave-mark.js";
+import { mountSimulation, type Simulation } from "./simulate.js";
+import { legAt, type Leg } from "./sail-plan.js";
+import { paintSpot } from "./weather-spot.js";
 import { timeStrip } from "./time-strip.js";
 import { ARCHIVE_NOTES, ArchiveError, cellsOf, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
 import { areas, latitudes, demandFor, type Area, type AreaQuote } from "./weather-archive.js";
@@ -33,8 +35,9 @@ import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, read
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land, type StudyRoutes } from "./study.js";
-import { drawArea, drawChart, type AreaChart, type OptionsMark } from "./chart.js";
-import { boundaryFrom, follow, lookAlong, momentAt, runs, ticks, writeOverAt, type Moment } from "./inspect.js";
+import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
+import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, type Cell, type From, type Slot } from "./details.js";
+import { follow, lookAlong, momentAt, ticks, writeOverAt, type Moment } from "./inspect.js";
 import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { figuresOf, type Alternative } from "./alternatives.js";
@@ -138,7 +141,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let routes: Routes | null = null;
   /** Routes on a real coastline take a moment, and the page is drawn again when they come. */
   const study = rememberStudy(() => render());
+  type PlanView = "map" | "compare" | "simulate";
   let planKind: PlanKind = "explore";
+  /** What else than the route on the map there is to compare, and whether that one can be. */
+  let others: PlanKind[] = [];
+  let canCompare = false;
   /** What is tried out on Plan. It is only on this page: never reported, and gone with the scenario. */
   /** A moment in the window that is explained under the map. The first one until the crew chooses another. */
   let windowAt: number | null = null;
@@ -183,17 +190,33 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let mapState: "not asked" | "asked" | "moving" | "still" = "not asked";
   let inView: InView | null = null;
   let mapFull = false;
+  /** Whose map fills the window, or did last. */
+  let fullOf: "explore" | "inspect" = "explore";
   let fullFrom = 0;
   let areaChart: AreaChart | null = null;
-  /** Which of the two is looked along, from when, and how far along it. Only what is looked at, like the comparison. */
-  let inspected: 0 | 1 | null = null;
+  /** Map, Compare and Simulate are the same three everywhere on Plan. */
+  let planView: PlanView = "map";
+  /** The passage in Simulate by its id. It stays when the crew looks at something else. */
+  let simulated: string | null = null;
+  /** The same as it was chosen on the map, so that it is still named when it is not told there any more. */
+  let simulatedChoice: RouteChoice | null = null;
+  let entering = false;
+  let mapOffers: Offer[] = [];
+  /** What the map says of each departure: within the limits, close to one, over one or not known. */
+  let levels = new Map<string, Level>();
+  /** Where wind and waves come from in the details: against the bow, or against north. */
+  let detailsFrom: "relative" | "true" = "relative";
+  /** The option whose way stands out on the map. It is only looked at there, and not compared by it. */
+  let focused: string | null = null;
+  /** Options that leave at another hour than on the map, by their own id. The same in Compare and in Simulate. */
+  const moved = new Map<string, RouteChoice>();
   let inspectedStart = 0;
   let inspectedKind: PlanKind | "none" = "none";
   let inspectedMs = 0;
   let moveInspection: (time: number) => void = () => {};
-  let inspectedFrom = 0;
+  let simulation: Simulation;
   /** The boat sails along by herself only while this is set. */
-  let sailing: number | null = null;
+  let sailing: ReturnType<typeof setTimeout> | null = null;
   /** What the crew last saw of the passage idea, on Plan. */
   let suggestionSeen: Seen | null = null;
   /** A moment in the period of the timeline that is explained. The best window until the crew chooses another. */
@@ -244,6 +267,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderAhead(evidence, result);
     renderAnchor(evidence);
     renderPassage(evidence);
+    renderViews();
     renderResources(evidence);
     renderWeather(evidence, result);
     showArrangement(LAYOUT_OF[page]);
@@ -692,13 +716,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const time = option ? when(option.departure) : "";
       get(`compare-when-${side}`).textContent = time;
       const other = pair![1 - side as 0 | 1] ?? null;
-      earlier.hidden = later.hidden = button.hidden = get(`compare-inspect-${side}`).hidden = !option;
+      earlier.hidden = later.hidden = button.hidden = !option;
       if (!option) return;
       writeStep(earlier, "−", option.departure, stepFrom(view, option.departure, -1, other), time);
       writeStep(later, "+", option.departure, stepFrom(view, option.departure, 1, other), time);
       get(`compare-letter-${side}`).hidden = true;
-      get<HTMLButtonElement>(`compare-inspect-${side}`).disabled = !option.hour;
-      get(`compare-inspect-${side}`).setAttribute("aria-label", `Inspect leaving ${time}`);
       const picked = choice?.departure === option.departure;
       const possible = option.hour?.level === "good" || option.hour?.level === "catch";
       button.disabled = !picked && !possible;
@@ -737,6 +759,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return { text: { good: "Within", catch: "Close", none: "Over", unknown: "Not known" }[level], note: [...over.map(({ text }) => text), ...catches.flatMap(({ detail }) => detail ?? []), ...missing, ...gaps].join(". "), level };
     };
     const rows: [string, (option: Option | null) => Cell][] = [
+      // Elsewhere the route is chosen right above.
+      ...(routes?.practice ? [["Route", (option) => ({ text: option?.route ?? "" })] as [string, (option: Option | null) => Cell]] : []),
       ["Limits", limits],
       ["Wait", (option) => ({ text: !option ? "" : option.departure < evidence.now ? "--" : lasting(option.departure - evidence.now) })],
       ["Arrive", (option) => known(option, ({ arrival }) => when(arrival))],
@@ -885,51 +909,64 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   function stopSailing(): void {
-    if (sailing !== null) doc.defaultView?.cancelAnimationFrame?.(sailing);
+    if (sailing !== null) clearTimeout(sailing);
     sailing = null;
-    get("inspect-play").setAttribute("aria-pressed", "false");
-    get("inspect-play").setAttribute("aria-label", "Play");
-    get("inspect-play").querySelector("use")!.setAttribute("href", "#start");
+    get("inspect-play-icon").setAttribute("href", "#play-hours");
+    get("inspect-play").setAttribute("aria-label", "Play the passage");
+    get("inspect-play").title = "Play";
   }
-  /** The whole passage in ten seconds, from where the line is. From the start again when it is at the end. */
+  /** From one step to the next as the hours of a forecast, and never past the end. From the start again only when it is pressed there. */
   function startSailing(): void {
-    const view = doc.defaultView;
-    const total = Number(get("inspect-lanes").getAttribute("aria-valuemax")) * 60_000;
-    if (!view?.requestAnimationFrame || inspected === null) return;
-    if (inspectedMs >= total) moveInspection(inspectedStart);
-    get("inspect-play").setAttribute("aria-pressed", "true");
+    const at = () => inspectedStart + inspectedMs;
+    const ahead = () => simulation.stops().find((stop) => stop > at());
+    if (planView !== "simulate" || simulation.stops().length < 2) return;
+    get("inspect-play-icon").setAttribute("href", "#pause");
     get("inspect-play").setAttribute("aria-label", "Pause");
-    get("inspect-play").querySelector("use")!.setAttribute("href", "#pause");
-    let last: number | null = null;
-    let along = inspectedMs;
-    const sail = (time: number) => {
-      if (inspected === null || get("inspect-body").hidden || page !== "plan") return stopSailing();
-      along += last === null ? 0 : ((time - last) / 10_000) * total;
-      last = time;
-      moveInspection(inspectedStart + Math.min(total, along));
-      if (along >= total) return stopSailing();
-      sailing = view.requestAnimationFrame(sail);
+    get("inspect-play").title = "Pause";
+    const sail = () => {
+      const next = ahead();
+      if (next === undefined || planView !== "simulate" || doc.hidden || get("inspect-body").hidden || page !== "plan") return stopSailing();
+      moveInspection(next);
+      if (ahead() === undefined) return stopSailing();
+      sailing = setTimeout(sail, PLAY_MS);
     };
-    sailing = view.requestAnimationFrame(sail);
+    if (ahead() === undefined) moveInspection(inspectedStart);
+    sailing = setTimeout(sail, PLAY_MS);
   }
 
   /** One of the compared passages along its time. Each lane says what it comes to at the line. */
-  type Along = { waveExample?: boolean; title: string; labels: (string | null)[]; side: 0 | 1; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null };
-  function renderInspection(evidence: Evidence, { title, labels, side, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false }: Along, when: (time: number) => string): void {
+  type Level = ReturnType<typeof stateOf>;
+  const LIMIT_WORDS: Record<Level, string> = { good: "Within your limits", catch: "Close to a limit or reserve", none: "Over your limits or late", unknown: "Not known" };
+  type Option = { id: string; letter: string; label: string; level: Level };
+  type Along = { waveExample?: boolean; title: string; /** Those to choose from, and the one that is shown. */ passages: Option[]; chosen: string; /** When it would leave one step earlier or later, and to do so. */ leave: (by: -1 | 1) => number | null; move: (by: -1 | 1) => void; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
+  function renderInspection(evidence: Evidence, { title, passages, chosen, leave, move, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false, id, legs: steps = [] }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
-    choices("inspect-which", labels.flatMap((label, value) => (label === null ? [] : [{ value: String(value), label }])), String(side));
+    drawOptions("inspect-which", passages, [chosen]);
+    get("inspect-leave").hidden = false;
+    for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
+      const button = get<HTMLButtonElement>(`inspect-leave-${name}`);
+      writeStep(button, by < 0 ? "−" : "+", departure, leave(by), when(departure));
+      button.onclick = () => {
+        stopSailing();
+        move(by);
+        render();
+      };
+    }
+    const last = moments.at(-1);
+    get("inspect-summary").textContent = last ? `${arrives ? `Arrive ${when(last.until)} · ` : "Arrival not known, calculated for "}${exactly(last.until - departure)}` : "";
     get("inspect-problem").textContent = problem ?? "";
     get("inspect-problem").hidden = !problem;
     get("inspect-body").hidden = !moments.length;
     get("inspect-body").removeAttribute("aria-busy");
-    const drawnChart = chart && moments.length ? drawChart(doc, chart, `${title} on the coastline, north up`) : null;
-    get("inspect-chart").hidden = !drawnChart;
-    get("inspect-chart").replaceChildren(...(drawnChart ? [drawnChart.element] : []));
     moveInspection = () => {};
     inspectedStart = departure;
-    if (!moments.length) return stopSailing();
+    if (!moments.length) {
+      simulation.clear();
+      get("inspect-chart").hidden = true;
+      return stopSailing();
+    }
+    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() ? sailingTrial!.daylight : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
-    const boat = drawBoat(doc, "yacht");
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
       const element = make("span", "", "stretch");
@@ -939,46 +976,34 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       if (text) element.append(make("b", text));
       return element;
     };
-    const short = (name: string) => (name.startsWith("Motor") ? "Motor" : name.split(",")[0]!);
-    const named = (nameOf: (moment: Moment) => string | null, kindOf: (name: string) => string) => runs(moments, nameOf).map(({ from, until, name }) => block(from, until, name === null ? "unknown" : kindOf(name), name === null ? "" : short(name)));
-    /** A small boat for each part that is sailed the same way, in the order they come. */
-    const legs = runs(moments, ({ sail, windFromBowDeg }) => (sail === null ? null : `${sail}|${windFromBowDeg !== null && windFromBowDeg < 0 ? -1 : 1}`)).map(({ from, until, name }) => {
-      if (name === null) return block(from, until, "unknown");
-      const [sail, side] = name.split("|") as [string, string];
-      const leg = block(from, until, "leg", short(sail));
-      const small = drawBoat(doc, "yacht small");
-      small.set(sail, { deg: Number(side), kn: null });
-      leg.prepend(small.element);
-      return leg;
-    });
-    /** As high as the value, on one scale for the whole passage, with a dashed line at the crew's limit. */
-    const levels = (valueOf: (moment: Moment) => number | null, peakOf: (moment: Moment) => number | null, limit: number, colour: (value: number) => string) => {
-      const top = Math.max(limit, ...moments.flatMap((moment) => [valueOf(moment) ?? 0, peakOf(moment) ?? 0])) * 1.08 || 1;
-      const height = (value: number) => `${((value / top) * 100).toFixed(2)}%`;
-      const line = make("span", "", "limit");
-      line.style.setProperty("bottom", height(limit));
-      return [...moments.flatMap((moment) => {
-        const [value, peak] = [valueOf(moment), peakOf(moment)];
-        const bar = block(moment.from, moment.until, value === null ? "unknown" : "magnitude");
-        if (value !== null) {
-          bar.style.setProperty("height", height(value));
-          bar.style.setProperty("background-color", colour(value));
-        }
-        if (peak === null) return [bar];
-        const cap = block(moment.from, moment.until, "peak");
-        cap.style.setProperty("bottom", height(peak));
-        cap.style.setProperty("background-color", colour(peak));
-        return [bar, cap];
-      }), line];
+    const slots = slotsOf(moments, steps);
+    // Without a course there is no apparent wind and no north to go by.
+    const courses = steps.length > 0;
+    const relative = !courses || detailsFrom === "relative";
+    get("inspect-from").hidden = !courses;
+    choices("inspect-from", [{ value: "relative", label: "Relative" }, { value: "true", label: "True" }], detailsFrom);
+    const felt = courses && relative;
+    const cell = ({ from, until }: Slot, text: string | null, partly: boolean, colour: string | null, fromDeg: number | null = null) => {
+      const element = block(from, until, text === null ? "unknown" : colour ? "magnitude" : "direction");
+      if (colour && text !== null) {
+        element.style.setProperty("background-color", colour);
+        element.style.setProperty("color", inkOn(colour));
+      }
+      if (fromDeg !== null && text !== null) element.append(picture("wind-arrow", "from-arrow", fromDeg));
+      element.append(make("b", text === null ? "--" : `${text}${partly ? "?" : ""}`));
+      return element;
     };
-    const angle = (name: string | null, deg: number | null) => (name === null ? "--" : name.startsWith("Motor") || deg === null ? name : `${short(name)}, ${Math.round(deg)}°`);
-    const some = (value: number | null, unit: string) => (value === null ? "--" : `${value} ${unit}`);
-    const lanes: { name: string; tall?: boolean; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
-      { name: "Sail / Motor", blocks: legs, at: ({ sail, windAngleDeg }) => angle(sail, windAngleDeg) },
-      { name: `Wind (gusts), limit ${criteria.maxGustKn}`, tall: true, blocks: levels(({ windKn }) => windKn, ({ gustKn }) => gustKn, criteria.maxGustKn, windColour), at: ({ windKn, gustKn }) => (windKn === null && gustKn === null ? "--" : `${strength({ speedKn: windKn, gustKn })} kn`) },
-      { name: `Waves, limit ${criteria.maxWaveM}`, tall: true, blocks: levels(({ waveM }) => waveM, () => null, criteria.maxWaveM, waveColour), at: ({ waveM }) => some(waveM, "m") },
-      { name: "Waves from", blocks: named(({ waveSide }) => waveSide, () => "direction"), at: ({ waveSide, waveAngleDeg }) => angle(waveSide, waveAngleDeg) },
-      { name: "Wave period", blocks: named(({ periodS }) => (periodS === null ? null : `${periodS} s`), () => "direction"), at: ({ periodS }) => some(periodS, "s") },
+    const values = (of: (slot: Slot) => Cell, digits: number, colour: ((value: number) => string) | null) => slots.map((slot) => { const { value, partly } = of(slot); return cell(slot, value === null ? null : String(Number(value.toFixed(digits))), partly, value === null || !colour ? null : colour(value)); });
+    const sides = (of: (slot: Slot) => From) => slots.map((slot) => { const from = of(slot); return cell(slot, writeFrom(from, relative), false, null, relative ? from.bow : from.north); });
+    const some = (value: number | null | undefined, unit: string, digits = 1) => (value == null ? "--" : `${Number(value.toFixed(digits))} ${unit}`);
+    const at = (moment: Moment) => legAt(steps, moment.from);
+    const lanes: { name: string; blocks: HTMLElement[]; at: (moment: Moment) => string }[] = [
+      { name: felt ? "Apparent wind, kn" : "Wind, kn", blocks: values((slot) => (felt ? slot.apparent : slot.wind), 0, windColour), at: (moment) => some(felt ? feltAt(moment, at(moment))?.kn : moment.windKn, "kn", 0) },
+      { name: `${felt ? "True gusts" : "Gusts"}, kn, limit ${criteria.maxGustKn}`, blocks: values(({ gust }) => gust, 0, windColour), at: ({ gustKn }) => some(gustKn, "kn", 0) },
+      { name: felt ? "Apparent wind angle" : relative ? "Wind angle" : "Wind from, true", blocks: sides((slot) => (felt ? slot.apparentFrom : slot.windFrom)), at: (moment) => writeFrom(felt ? feltAt(moment, at(moment))?.from ?? NOWHERE : windFromAt(moment, at(moment)), relative, true) ?? "--" },
+      { name: `Wave height, m, limit ${criteria.maxWaveM}`, blocks: values(({ wave }) => wave, 1, waveColour), at: ({ waveM }) => some(waveM, "m", 2) },
+      { name: "Wave period, s", blocks: values(({ period }) => period, 1, null), at: ({ periodS }) => some(periodS, "s") },
+      { name: relative ? "Wave angle" : "Waves from, true", blocks: sides(({ waveFrom }) => waveFrom), at: (moment) => writeFrom(waveFromAt(moment, at(moment)), relative, true) ?? "--" },
       ...(moments.some(({ over }) => over.length) ? [{ name: "Over your limits", blocks: moments.filter((moment) => writeOverAt(moment) !== "No").map((moment) => block(moment.from, moment.until, moment.over.length ? "over" : "unknown")), at: (moment: Moment) => writeOverAt(moment) ?? "--" }] : []),
     ];
     const scale = make("div", "", "scale");
@@ -987,14 +1012,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       mark.style.setProperty("left", part(at));
       return mark;
     }));
-    const water = make("div", "", "water");
-    water.append(boat.element);
-    const drawn = lanes.map(({ name, tall, blocks }) => {
-      const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", tall ? "ribbon tall" : "ribbon"), make("span", "", "cursor")];
+    const drawn = lanes.map(({ name, blocks }) => {
+      const [lane, value, strip, cursor] = [make("div", "", "along"), make("span", "", "value"), make("div", "", name === "Over your limits" ? "ribbon low" : "ribbon"), make("span", "", "cursor")];
       strip.append(...blocks, cursor);
       const head = make("div", "", "along-head");
       head.append(make("span", name), value);
-      lane.append(head, ...(blocks === legs ? [water] : []), strip);
+      lane.append(head, strip);
       return { lane, value, cursor };
     });
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
@@ -1017,21 +1040,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         value.textContent = lanes[index]!.at(moment);
         cursor.style.setProperty("left", part(now));
       });
-      boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn });
-      drawnChart?.set(now, moment);
-      // Her stern is at the left end when she leaves and her bow at the right end when she arrives.
-      boat.element.style.setProperty("left", part(now));
-      boat.element.style.setProperty("transform", `translateX(-${part(now)})`);
+      simulation.set(now);
       get("inspect-gaps").textContent = moment.gaps.join(". ");
       get("inspect-gaps").hidden = !moment.gaps.length;
       get("inspect-lanes").setAttribute("aria-valuenow", String(minutes));
       get("inspect-lanes").setAttribute("aria-valuetext", [`${when(now)}, ${said}`, ...lanes.map(({ name, at }) => `${name}: ${at(moment).replace("--", "not known")}`), ...moment.gaps].join(". "));
-      for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
-        const next = boundaryFrom(moments, now, by);
-        get<HTMLButtonElement>(`inspect-${name}`).disabled = next === null;
-        get(`inspect-${name}`).onclick = () => {
+      for (const name of ["earlier", "later"] as const) {
+        const stops = simulation.stops();
+        const next = name === "later" ? stops.find((stop) => stop > now) : stops.filter((stop) => stop < now).at(-1);
+        const button = get<HTMLButtonElement>(`inspect-${name}`);
+        button.disabled = next === undefined;
+        button.setAttribute("aria-label", next === undefined ? (name === "later" ? "Later" : "Earlier") : `${name === "later" ? "Later" : "Earlier"}, ${when(next)}`);
+        button.onclick = () => {
           stopSailing();
-          if (next !== null) moveInspection(next);
+          if (next !== undefined) moveInspection(next);
         };
       }
     };
@@ -1050,18 +1072,19 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     });
     const waveExample = !!found.practice || !found.notes;
     const basis = working ? "" : found.practice ? (vintage ? `Practice weather until ${when(vintage.expiresAt)}` : "") : vintage ? `${vintage.model} ${vintage.revision}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}` : found.receivedRevision ? `Last forecast ${found.receivedRevision}` : "";
-    // On the map there is nothing to compare before one is chosen.
-    get("compare").hidden = inspected !== null || (!!found.practice && !routePair[0] && !routePair[1]);
-    get("inspect").hidden = inspected === null;
+    get("compare").hidden = planView !== "compare";
+    get("inspect").hidden = planView !== "simulate";
     get("compare-title").textContent = "Compare routes";
+    get("compare-which").hidden = !found.practice;
+    if (found.practice && !working) drawOptions("compare-which", passagesOf(found).map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: when(each.departure), level: levelFor(found, each, when) })), routePair.flatMap((each) => (each ? [keyOf(each)] : [])));
     // A compared route says itself what is wrong with the forecast.
-    const state = working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
+    const state = found.practice && !working && options.every((option) => !option) ? ["Choose one or two to compare"] : working ? (options.some((option) => option) ? [] : ["Working out the routes"]) : writeRoutesState(found, options.every((option) => !option));
     get("routes-state").textContent = state.join(". ");
     get("routes-state").hidden = !state.length;
     // Explore says it above.
     get("routes-basis").textContent = found.practice ? "" : basis;
     get("routes-basis").hidden = !!found.practice || !basis;
-    get("compare-table").hidden = !samples.length && options.every((option) => !option);
+    get("compare-table").hidden = (!samples.length || !!found.practice) && options.every((option) => !option);
     list("routes-info", "li", [
       ...(found.notes ?? ["Every way through a simulated stretch of water that is open to the yacht, with the time each one takes at her simulated speeds in the forecast wind. None is recommended."]),
       ...(found.practice ? [] : [`Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. A new forecast changes the figures and never the routes you compare.`]),
@@ -1105,13 +1128,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       // On the map an option is chosen by its letter.
       if (!found.practice) fillRoutes(side as 0 | 1, option, mine, other);
       const letter = get(`compare-letter-${side}`);
-      const told = found.practice && mine ? letters.get(mine.option?.id ?? mine.id) : undefined;
-      const moved = mine?.option ? Math.round((mine.departure - mine.option.departure) / 60_000) : 0;
+      const told = mine ? letterFor(found, mine) : "";
       letter.hidden = !told;
-      letter.textContent = told ? `${told}${moved ? ` ${moved < 0 ? "−" : "+"}${Math.abs(moved) % 60 ? `${Math.abs(moved)} min` : `${Math.abs(moved) / 60}h`}` : ""}` : "";
+      letter.textContent = told;
       get(`compare-when-${side}`).textContent = option ? when(option.departure) : "";
-      const inspect = get<HTMLButtonElement>(`compare-inspect-${side}`);
-      inspect.hidden = !option;
       get(`compare-choose-${side}`).hidden = true;
       for (const [name, by] of [["earlier", -1], ["later", 1]] as const) {
         const button = get<HTMLButtonElement>(`compare-${name}-${side}`);
@@ -1120,28 +1140,41 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         writeStep(button, by < 0 ? "−" : "+", option.departure, stepRoute(found, option, by, other)?.departure ?? null, `${when(option.departure)}, ${option.route}`);
       }
       if (!option) return;
-      inspect.disabled = !option.trace;
-      inspect.setAttribute("aria-label", `Inspect ${option.route}, leaving ${when(option.departure)}`);
     });
     if (options.some((option) => option)) renderTable(evidence, found.practice ? options.map((option) => option && { ...option, ...wishes.get(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
     else {
       get("compare-rows").replaceChildren();
       get("compare-unit").hidden = true;
     }
-    if (inspected === null) return;
-    const option = options[inspected]!;
+    if (planView !== "simulate") return;
+    const listed = passagesOf(found);
+    const chosen = pickPassage(listed.map(keyOf));
+    const choice = listed.find((each) => keyOf(each) === chosen) ?? null;
+    if (!choice) return nothingToSimulate(found.practice ? "No option could be worked out on the map" : "Choose a route in Compare first");
+    simulatedChoice = choice;
+    const option = lookAtRoute(found, choice, when);
     if (working) {
       // Kept in its place but not to be seen, so the page does not jump and the focus stays.
       stopSailing();
       moveInspection = () => {};
-      get("inspect-chart").replaceChildren();
+      simulation.clear();
       return get("inspect-body").setAttribute("aria-busy", "true");
     }
+    const taken = routePair.some((each) => each && keyOf(each) === chosen) ? routePair.find((each) => each && keyOf(each) !== chosen)?.id ?? null : null;
+    const compared = routePair.some((each) => each?.id === option.id) ? routePair.find((each) => each && each.id !== option.id) : null;
     renderInspection(evidence, {
-      waveExample,
-      title: option.route, labels: options.map((each) => each && `${each.route} ${when(each.departure)}`), side: inspected, departure: option.departure, problem: option.problem, criteria,
+      waveExample, id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
+      title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: found.practice ? when(each.departure) : `${each.route} ${when(each.departure)}`, level: levelFor(found, each, when) })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
+      leave: (by) => stepRoute(found, choice, by, taken)?.departure ?? null,
+      move: (by) => {
+        const next = stepRoute(found, choice, by, taken);
+        if (!next) return;
+        moveOption(choice, next);
+        simulated = keyOf(next);
+        simulatedChoice = next;
+      },
       moments: option.trace ? follow(option.trace, criteria) : [], arrives: option.hour !== null,
-      chart: "study" in found ? chartOf(found as StudyRoutes, option.id, routePair[1 - inspected]?.id ?? null) : null,
+      chart: "study" in found ? chartOf(found as StudyRoutes, option.id, compared?.id ?? null) : null,
       basis: found.practice ? basis : `${basis}. Route version ${routeRevision}, boat ${model.revision}, limits ${criteria.revision}. Calculated for leaving ${when(option.departure)}, at the yacht's simulated speeds.`,
     }, when);
   }
@@ -1149,6 +1182,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** What was calculated is no longer about what is written, so it goes at once. */
   function changeDraft(): void {
     applied = null;
+    mapOffers = [];
     drawnProblem = "";
   }
   /** As the app opens, and not looking back. */
@@ -1384,15 +1418,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
           spotMarks[(index + by + count) % count]!.focus();
         });
       }
-      const number = spot.value === null ? "?" : layer !== "waves" ? String(Math.round(spot.value)) : spot.value.toFixed(1);
-      const key = JSON.stringify([layer, number, spot.value, spot.fromDeg, spot.periodS]);
-      if (element.dataset.key !== key) {
-        element.dataset.key = key;
-        element.dataset.layer = layer;
-        element.dataset.known = String(spot.value !== null);
-        element.style.setProperty("--colour", spot.value === null ? "none" : (layer !== "waves" ? windColour : waveColour)(spot.value));
-        element.replaceChildren(...(spot.fromDeg === null ? [] : [layer !== "waves" ? picture("wind-arrow", "", spot.fromDeg) : waveChevrons(doc, spot.value, spot.periodS, spot.fromDeg)]), make("span", number));
-      }
+      paintSpot(doc, element, layer, spot);
       element.setAttribute("aria-label", saySpot(index));
       element.setAttribute("aria-pressed", String(index === chosen));
       // One stop for the Tab key, and the arrow keys go on from there.
@@ -1585,6 +1611,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     keptTrouble = "";
     changeDraft();
     routePairs.explore = [null, null];
+    focused = null;
+    moved.clear();
     timed.forget();
     setTimes(FLEXIBLE);
     windowAt = null;
@@ -1672,18 +1700,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const drawn = found?.drawn ?? null;
     get("explore").setAttribute("aria-busy", String(found?.state === "working"));
     const ways = drawn?.ways ?? [];
-    const wayOf = (side: 0 | 1) => { const id = stops.length === 2 ? routePairs.explore[side]?.id : null; const sample = found?.routes?.samples.find((each) => each.id === id); return ways.find((way) => way.id === sample?.pathId) ?? null; };
-    // Those that are compared, or else the shortest one.
-    const [first, second] = [wayOf(0), wayOf(1)];
-    const shown = first ?? second ?? ways[0] ?? null;
+    const sample = stops.length === 2 && focused ? found?.routes?.samples.find((each) => each.id === focused) : undefined;
+    // The one that is chosen, or else the shortest.
+    const first = ways.find((way) => way.id === sample?.pathId) ?? null;
+    const shown = first ?? ways[0] ?? null;
     const view = found?.state === "ready" ? found.view : null;
     const all = view && shown ? marksOf(view, found?.routes) : [];
     const times = view && lookAtTimes(evidence, view, all);
+    if (times) mapOffers = times.offers;
+    if (times) levels = new Map(all.map((mark) => [mark.id, stateOf(mark)]));
     if (times) letters = new Map(times.offers.map(({ mark, letter }) => [mark.id, letter]));
     wishes = new Map(all.map(({ id, candidate: { marginMinutes, limits } }) => [id, { spareMs: marginMinutes === null ? null : marginMinutes * 60_000, disliked: limits.some((limit) => / outside preference$/.test(limit)) }]));
-    // Each way of the open window has the letters of its options on it. Once some are compared, the others step back.
-    const offers = stops.length === 2 ? (times?.offers ?? []).filter(({ mark, open }) => open || sideOf(mark) >= 0) : [];
-    const [front, offered] = [[...new Set([first, second])].flatMap((way) => way ?? []), ways.filter(({ id }) => offers.some(({ mark }) => mark.candidate.pathId === id))];
+    // Each way of the open window has the letters of its options on it. Once one is chosen, the others step back.
+    const offers = stops.length === 2 ? (times?.offers ?? []).filter(({ mark, open }) => open || mark.id === focused) : [];
+    const [front, offered] = [first ? [first] : [], ways.filter(({ id }) => offers.some(({ mark }) => mark.candidate.pathId === id))];
     // While only the times change, the ways that were there stay.
     const stayed = found?.state === "working" && found.way === drawnLines.way ? ways.filter(({ id }) => drawnLines.ids.includes(id)) : [];
     const lines = front.length ? front : offered.length ? offered : stayed.length ? stayed : shown ? [shown] : [];
@@ -1692,7 +1722,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const places = placesOnWays(offered.map((way) => way.places));
     const marked = offered.map((way, index) => ({
       id: way.id, place: places[index]!,
-      options: offers.filter(({ mark }) => mark.candidate.pathId === way.id).map(({ mark, letter, name, leave }) => ({ letter, label: `${letter}, ${name} ${leave}, compare`, chosen: sideOf(mark) >= 0, press: () => { if (!hold.spent()) { toggleOption(mark); render(); } } })),
+      options: offers.filter(({ mark }) => mark.candidate.pathId === way.id).map(({ mark, letter, name, leave }) => ({ letter, label: `${letter}, ${name} ${leave}`, chosen: mark.id === focused, press: () => { if (!hold.spent()) focusOption(mark.id); } })),
     }));
     planMap?.setRoutes(lines.map((way) => way.places), behind.map((way) => way.places));
     const states = drawn?.states ?? [];
@@ -1746,7 +1776,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       : !drawn ? "Working out the route"
       : drawn.trouble ? drawn.trouble
       : !shown ? "No way clear of land was found"
-      : [[...new Set([Math.min(...lines.map(({ nm }) => nm)), Math.max(...lines.map(({ nm }) => nm))].map((nm) => Number(nm.toFixed(1))))].join(" to ") + " NM", ...time, ...(lines.length > 1 || lines[0] !== ways[0] || first || second || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`]), ...(readTimes(timeTexts, evidence.utcOffsetMinutes).problem ? ["times cannot all be kept"] : [])].join(" · ");
+      : [[...new Set([Math.min(...lines.map(({ nm }) => nm)), Math.max(...lines.map(({ nm }) => nm))].map((nm) => Number(nm.toFixed(1))))].join(" to ") + " NM", ...time, ...(lines.length > 1 || lines[0] !== ways[0] || first || ways.length < 2 ? [] : [`shortest of ${ways.length} ways`]), ...(readTimes(timeTexts, evidence.utcOffsetMinutes).problem ? ["times cannot all be kept"] : [])].join(" · ");
     get("explore-state").textContent = [said, keptTrouble].filter(Boolean).join(" · ");
     renderTimeline(evidence, view, all, times, found?.state === "working");
     get("explore-no-weather").hidden = practising() || !shown;
@@ -1781,7 +1811,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const told = windows.flatMap((window) => window.parts.flatMap(({ rows }) => rows.map((row) => ({ mark: row.mark, row, open: window === chosen, name: row.best.length ? row.best.map((name, index) => (index ? name.toLowerCase() : name)).join(", ") : "Earliest" }))));
     const more: Omit<Offer, "letter" | "leave">[] = nearest ? [{ mark: nearest.mark, row: nearest, open: !chosen, name: "Closest" }] : [];
     // One that is compared does not lose its letter without a word when it is no longer told.
-    for (const mark of marks) if (sideOf(mark) >= 0 && ![...told, ...more].some((each) => each.mark.id === mark.id)) more.push({ mark, row: figuresOf(mark, criteria), open: true, name: "Leave" });
+    for (const mark of marks) if (isKept(mark) && ![...told, ...more].some((each) => each.mark.id === mark.id)) more.push({ mark, row: figuresOf(mark, criteria), open: true, name: "Leave" });
     const offers = [...told, ...more].sort((a, b) => a.mark.departure - b.mark.departure || (a.mark.arrival ?? Infinity) - (b.mark.arrival ?? Infinity)).map((each, index) => ({ ...each, letter: letterOf(index), leave: when(each.mark.departure) }));
     return { days, when, windows, chosen, nearest, offers };
   }
@@ -1790,20 +1820,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const sentence = (parts: readonly string[]) => parts.map((part) => part[0]!.toUpperCase() + part.slice(1)).join(". ");
   /** One option: what matters at a glance. The rest is in Compare, or on the card when there is nothing to compare with. */
   function optionCard({ mark, row, letter, name, leave }: Offer, notes: readonly string[], when: (time: number) => string): HTMLElement {
-    const card = make("div", "", "option");
-    const compared = sideOf(mark) >= 0;
-    card.dataset.compared = String(compared);
+    const choosable = stops.length === 2;
+    const card = make(choosable ? "button" : "div", "", "option");
+    if (choosable) {
+      card.setAttribute("type", "button");
+      card.setAttribute("aria-pressed", String(mark.id === focused));
+      card.addEventListener("click", () => focusOption(mark.id));
+    }
     const head = make("div", "", "option-head");
     head.append(make("b", letter, "letter"), make("p", `${name} ${leave}`, "option-name"));
-    if (stops.length === 2) {
-      const [pick, box] = [make("label", "", "pick"), make("input")];
-      box.setAttribute("type", "checkbox");
-      box.setAttribute("aria-label", `Compare ${letter}, leaving ${leave}`);
-      (box as HTMLInputElement).checked = compared;
-      box.addEventListener("change", () => { toggleOption(mark); render(); });
-      pick.append("Compare", box);
-      head.append(pick);
-    }
     card.append(head);
     const { spareMs: spare, disliked } = wishes.get(mark.id) ?? { spareMs: null, disliked: false };
     const alone = stops.length > 2;
@@ -1836,17 +1861,15 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     drawTimeline("timeline", days, midnightOf(evidence)(evidence.now), when, windows.map((window) => ({
       kind: window.kind, from: window.from, end: window.end, label: span(window.from, window.until, when), pressed: window === chosen, parts: window.parts,
       dots: window === chosen ? window.parts.flatMap(({ rows }) => rows.map(({ mark }) => ({ at: mark.departure, letter: offerOf(mark).letter }))) : [],
-      open: () => { windowAt = window.from; },
+      open: () => { windowAt = window.from; focused = null; },
     })));
     if (deadline !== null && deadline >= begin && deadline <= days.at(-1)!) {
       const line = make("i", "", "deadline");
       line.style.setProperty("left", `${(((deadline - begin) / (days.at(-1)! - begin)) * 100).toFixed(2)}%`);
       get("timeline-scale").append(line);
     }
-    (stops.length === 2 ? routePairs.explore : [null, null]).forEach((choice, side) => {
-      const mark = marks.find(({ id }) => id === choice?.id);
-      drawWay(get(`timeline-way-${side}`), mark && mark.arrival !== null ? { departure: mark.departure, arrival: mark.arrival } : null, days);
-    });
+    const way = stops.length === 2 ? marks.find(({ id }) => id === focused) : undefined;
+    drawWay(get("timeline-way"), way && way.arrival !== null ? { departure: way.departure, arrival: way.arrival } : null, days);
     const items: HTMLElement[] = [];
     const tell = (level: string, title: string, why: readonly string[], options: HTMLElement[] = []) => {
       const item = make("li");
@@ -1854,45 +1877,147 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       item.append(make("strong", title), ...(why.length ? [make("p", sentence(why), "catch")] : []), ...options);
       items.push(item);
     };
-    // One that is compared and is not told any more, because it is late, past a limit or no better than another.
-    for (const offer of offers.filter(({ mark, name }) => name === "Leave" && sideOf(mark) >= 0)) {
+    // One that was chosen here or is compared, and is not told any more, because it is late, past a limit or no better than another.
+    for (const offer of offers.filter(({ mark, name }) => name === "Leave" && isKept(mark))) {
       const over = stateOf(offer.mark) === "none";
-      tell(stateOf(offer.mark), over ? "Over your limits or late" : "Compared", [], [optionCard(offer, [...(over ? breaches(offer.mark.candidate.sample, criteria) : []), ...offer.mark.judged.notes], when)]);
+      tell(stateOf(offer.mark), over ? "Over your limits or late" : "Chosen earlier", [], [optionCard(offer, [...(over ? breaches(offer.mark.candidate.sample, criteria) : []), ...offer.mark.judged.notes], when)]);
     }
     if (!chosen && nearest) tell("none", "No window within your limits", [], [optionCard(offerOf(nearest.mark), [...nearest.over, ...nearest.mark.judged.notes], when)]);
     for (const { from, until, level, why, rows, skipped } of chosen?.parts ?? [])
       tell(level, `${level === "unknown" ? "Not known" : "Leave"} ${span(from, until, when)}`, [...why, ...skipped.map((hour) => `${when(hour.from)} is not worked out`)], rows.map((row) => optionCard(offerOf(row.mark), row.mark.judged.notes.filter((note) => !why.includes(note)), when)));
-    keepingFocus(get("timeline-chosen"), "input", () => get("timeline-chosen").replaceChildren(...items));
+    keepingFocus(get("timeline-chosen"), ".option", () => get("timeline-chosen").replaceChildren(...items));
   }
-  function openInspection(side: 0 | 1): void {
-    inspected = side;
+  /** The same answer as on the map, and elsewhere that of the Limits row. */
+  function levelFor(found: Routes, choice: RouteChoice, when: (time: number) => string): Level {
+    const told = found.practice ? levels.get(choice.id) : undefined;
+    if (told) return told;
+    const { over, hour } = lookAtRoute(found, choice, when);
+    return over.length ? "none" : hour?.level ?? "unknown";
+  }
+  /** An option is the same one at whatever hour it leaves. */
+  const keyOf = (choice: RouteChoice) => choice.option?.id ?? choice.id;
+  /** The letter of an option on the map, and how far it was moved. */
+  function letterFor(found: Routes, choice: RouteChoice): string {
+    const told = found.practice ? letters.get(choice.option?.id ?? choice.id) : undefined;
+    if (!told) return "";
+    const moved = choice.option ? Math.round((choice.departure - choice.option.departure) / 60_000) : 0;
+    return `${told}${moved ? ` ${moved < 0 ? "−" : "+"}${Math.abs(moved) % 60 ? `${Math.abs(moved)} min` : `${Math.abs(moved) / 60}h`}` : ""}`;
+  }
+  /** Every option of the map, each at the hour it was moved to. Elsewhere those in Compare. */
+  function passagesOf(found: Routes): RouteChoice[] {
+    const compared = routePair.filter((choice) => choice !== null);
+    if (!found.practice) return compared.filter(({ id }, index) => compared.findIndex((each) => each.id === id) === index);
+    const all = mapOffers.flatMap(({ mark }) => optionOf(found, mark.id) ?? []);
+    const extra = [...compared, ...(simulatedChoice && keyOf(simulatedChoice) === simulated && !entering ? [simulatedChoice] : [])];
+    for (const choice of extra) if (!all.some((each) => keyOf(each) === keyOf(choice))) all.push(choice);
+    return all;
+  }
+  /** An option where it was moved to, or where the map has it. */
+  function optionOf(found: Routes, id: string, own = false): RouteChoice | null {
+    const at = own ? undefined : moved.get(id);
+    if (at && found.samples.some((each) => each.id === at.id)) return at;
+    const sample = found.samples.find((each) => each.id === id);
+    return sample ? { ...choiceOf(found, sample), option: { id, departure: sample.departure } } : null;
+  }
+  /** To another hour, wherever it is shown. */
+  function moveOption(from: RouteChoice, next: RouteChoice): void {
+    if (next.option) moved.set(next.option.id, next);
+    routePair.forEach((each, side) => { if (each && keyOf(each) === keyOf(from)) routePair[side] = next; });
+  }
+  function drawOptions(id: string, passages: readonly Option[], chosen: readonly string[]): void {
+    choices(id, passages.map(({ id: value, label }) => ({ value, label })), "");
+    passages.forEach(({ id: value, letter, label, level }, index) => {
+      const button = get(id).children[index] as HTMLElement;
+      if (letter) button.dataset.letter = letter;
+      else delete button.dataset.letter;
+      button.setAttribute("aria-pressed", String(chosen.includes(value)));
+      button.dataset.level = level;
+      button.title = LIMIT_WORDS[level];
+      button.setAttribute("aria-label", `${letter ? `${letter}, leaving ` : ""}${label}, ${LIMIT_WORDS[level].toLowerCase()}`);
+    });
+  }
+  /** The one that was looked at last, or else the first that is compared, or else the first. */
+  function pickPassage(ids: readonly string[]): string | null {
+    entering = false;
+    if (simulated !== null && ids.includes(simulated)) return simulated;
     inspectedMs = 0;
-    inspectedFrom = doc.defaultView?.scrollY ?? 0;
-    render();
-    get("inspect-title").focus();
-    doc.defaultView?.scrollTo?.(0, 0);
+    const first = [...routePair.map((choice) => (routes && choice ? keyOf(choice) : undefined)), ...ids].find((id) => id !== undefined && ids.includes(id));
+    return (simulated = first ?? null);
   }
-  /** Where an option is in Compare, also when it was moved to another hour there. */
-  const sideOf = (mark: DepartureMark) => (stops.length === 2 ? routePairs.explore.findIndex((choice) => choice && (choice.option?.id ?? choice.id) === mark.id) : -1);
+  function nothingToSimulate(why: string): void {
+    stopSailing();
+    simulation.clear();
+    moveInspection = () => {};
+    get("inspect-which").replaceChildren();
+    get("inspect-leave").hidden = true;
+    get("inspect-title").textContent = why;
+    get("inspect-summary").textContent = "";
+    get("inspect-problem").hidden = get("inspect-body").hidden = true;
+  }
+  const headerHeight = () => doc.querySelector(".top")?.getBoundingClientRect?.()?.height || 0;
+  function openView(next: PlanView): void {
+    if (next === planView) return;
+    stopSailing();
+    const away = () => get("planning").getBoundingClientRect?.()?.top - headerHeight();
+    const scrolled = away() < 2;
+    // From the map it is about the route there, and about something else only when that one has nothing to show.
+    if (planView === "map") planKind = canCompare || !others.length ? "explore" : others.includes(planKind) ? planKind : others[0]!;
+    entering = next === "simulate";
+    planView = next;
+    render();
+    // Each view begins at its top, and the three stay where they were pressed.
+    if (scrolled) doc.defaultView?.scrollBy?.(0, away());
+  }
+  function renderViews(): void {
+    if (fullOf === "inspect" && ["inspect", "inspect-body", "inspect-frame"].some((id) => get(id).hidden)) setFull(false);
+    const any = canCompare || others.length > 0;
+    get("plan-views").hidden = get("explore").hidden && get("compare").hidden && get("inspect").hidden;
+    const count = canCompare ? routePairs.explore.filter((choice) => choice).length : 0;
+    get("view-compare").textContent = count ? `Compare (${count})` : "Compare";
+    for (const name of ["map", "compare", "simulate"] as const) {
+      const button = get<HTMLButtonElement>(`view-${name}`);
+      button.setAttribute("aria-pressed", String(name === planView));
+      button.disabled = name !== "map" && name !== planView && planView === "map" && !any;
+    }
+    get("planning").style.setProperty("--below", `${headerHeight()}px`);
+  }
+  /** Where an option is in Compare, also when it was moved to another hour. */
+  const sideOf = (id: string) => (stops.length === 2 ? routePairs.explore.findIndex((choice) => choice && keyOf(choice) === id) : -1);
+  /** One that is compared or chosen does not lose its letter without a word. */
+  const isKept = ({ id }: DepartureMark) => sideOf(id) >= 0 || (stops.length === 2 && id === focused);
+  /** Its way stands out on the map until it is pressed again, and it is the one that Simulate opens with. */
+  function focusOption(id: string): void {
+    focused = focused === id ? null : id;
+    if (focused && focused !== simulated) {
+      simulated = focused;
+      simulatedChoice = null;
+      inspectedMs = 0;
+    }
+    render();
+  }
   /** Into Compare, where the first one stays, or out of it again. */
-  function toggleOption(mark: DepartureMark): void {
+  function toggleOption(id: string): void {
     const pair = routePairs.explore;
-    const side = sideOf(mark);
+    const side = sideOf(id);
     if (side >= 0) {
-      const left = pair[1 - side] ?? null;
-      routePairs.explore = [left, null];
+      routePairs.explore = [pair[1 - side] ?? null, null];
       return;
     }
-    const found = applied && timed.read(timedInput(evidenceOf(run))).routes;
-    const choose = (id: string): RouteChoice | null => {
-      const sample = found?.samples.find((each) => each.id === id);
-      return found && sample ? { ...choiceOf(found, sample), option: { id, departure: sample.departure } } : null;
-    };
-    const choice = choose(mark.id);
+    if (!routes) return;
+    let choice = optionOf(routes, id);
     if (!choice) return;
-    // The other one was moved to this very departure, so it goes back to its own.
-    pair.forEach((each, index) => { if (each?.id === mark.id && each.option) pair[index] = choose(each.option.id); });
-    pair[pair[0] ? 1 : 0] = choice;
+    const at = pair[0] ? 1 : 0;
+    // Both would be the same departure, so the one that was moved goes back to its own.
+    const other = pair[1 - at] ?? null;
+    if (other?.id === choice.id && other.option && other.id !== other.option.id) {
+      moved.delete(other.option.id);
+      pair[1 - at] = optionOf(routes, other.option.id, true);
+    }
+    if (pair[1 - at]?.id === choice.id) {
+      moved.delete(id);
+      choice = optionOf(routes, id, true);
+    }
+    pair[at] = choice;
   }
   /** Written again, with the focus where it was. */
   function keepingFocus(inside: HTMLElement, what: string, write: () => void): void {
@@ -2003,11 +2128,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     else if (typeof land !== "string") planMap?.setCoast(land.map((ring) => ring.map(geographic)));
   }
   const placeFull = () => {
-    if (mapFull) get("explore").style.setProperty("--above", `${doc.querySelector(".top")!.getBoundingClientRect().height}px`);
+    if (mapFull) get(fullOf).style.setProperty("--above", `${doc.querySelector(".top")!.getBoundingClientRect().height}px`);
   };
   /** The same map in the same element, so its place, zoom and marks stay as they are. The browser's Back also ends it. */
-  function setFull(next: boolean, back = true): void {
+  function setFull(next: boolean, back = true, of: typeof fullOf = fullOf): void {
     if (mapFull === next) return;
+    fullOf = of;
     hold.cancel();
     const win = doc.defaultView;
     if (next) {
@@ -2017,13 +2143,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       win?.history?.pushState?.("map", "");
     }
     mapFull = next;
-    get("explore").dataset.full = String(next);
+    get(of).dataset.full = String(next);
     placeFull();
-    const button = get("explore-full");
+    const button = get(`${of}-full`);
     button.setAttribute("aria-pressed", String(next));
     button.title = next ? "Back to the page" : "Fill the screen";
     button.setAttribute("aria-label", next ? "Back to the page from the full map" : "Fill the screen with the map");
-    get("explore-full-icon").setAttribute("href", next ? "#restore" : "#expand");
+    get(`${of}-full-icon`).setAttribute("href", next ? "#restore" : "#expand");
     renderAttention();
     if (next) return;
     win?.scrollTo?.(0, fullFrom);
@@ -2032,10 +2158,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** The message of the page stays in sight on the full map, when it is a warning or an alert. */
   function renderAttention(): void {
     const { level = "" } = get("outlook").dataset;
-    const button = get("explore-attention");
-    button.hidden = !mapFull || !(level === "warning" || level === "alert");
-    button.dataset.level = level;
-    if (!button.hidden) button.replaceChildren(picture(`level-${level}`, "level"), make("span", get("headline").textContent!));
+    for (const of of ["explore", "inspect"] as const) {
+      const button = get(`${of}-attention`);
+      button.hidden = !mapFull || fullOf !== of || !(level === "warning" || level === "alert");
+      button.dataset.level = level;
+      if (!button.hidden) button.replaceChildren(picture(`level-${level}`, "level"), make("span", get("headline").textContent!));
+    }
   }
   function renderExplore(evidence: Evidence): void {
     const start = practiceStart(run.scenario.start);
@@ -2053,7 +2181,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const still = () => {
         planMap = null;
         mapState = "still";
-        setFull(false);
+        if (fullOf === "explore") setFull(false);
         render();
       };
       const viewed = (view: InView) => {
@@ -2073,7 +2201,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       });
     }
     get("explore-frame").dataset.still = String(mapState === "still");
-    get("explore-tools").hidden = get("explore-full").hidden = mapState !== "moving";
+    get("explore-tools").dataset.still = String(mapState !== "moving");
     if (mapState === "still" && !areaChart && land !== "asked") {
       if (land) {
         areaChart = drawArea(doc, land, boxOf(area), "The known coastline, north up");
@@ -2082,8 +2210,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     renderSaved();
     writeCredit();
-    // The full map has no heading, so there it is said on the map.
-    get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
+    get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
     list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved?.current ? ["Current Open-Meteo forecast from the local cache. Forecast points only, independent of the simulation. No automatic download.", ...ARCHIVE_NOTES.slice(1), ...NO_WEATHER] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
@@ -2123,8 +2250,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const departure = viewDeparture(evidence, view);
     const planning = page === "plan";
     get("planning").hidden = !planning;
-    if (inspected === null) get("inspect-chart").replaceChildren();
+    if (planView !== "simulate") simulation.clear();
     get("no-passage").hidden = view !== null;
+    get("compare-which").hidden = true;
     get("passage").hidden = !view;
     if (!view) {
       const context = evidence.physicalContext.value;
@@ -2146,15 +2274,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!studied) study.pause();
     const calculated = studied ? studied.routes : looking ? routesOf(evidence, resourceRules(evidence)) : null;
     const kinds: { value: PlanKind; label: string }[] = [
-      ...(looking ? [{ value: "explore" as const, label: "Map" }] : []),
+      ...(looking ? [{ value: "explore" as const, label: "Your route" }] : []),
       ...(view ? [{ value: "idea" as const, label: "Passage idea" }] : []),
       ...(calculated || studied ? [{ value: "routes" as const, label: "Routes" }] : []),
     ];
-    const kind = (kinds.find(({ value }) => value === planKind) ?? kinds[0])?.value ?? "none";
-    get("plan-kind").hidden = kinds.length < 2 || inspected !== null;
+    // Where nothing can be planned it does not open again by itself, and without a map there is Compare.
+    if (planning && !kinds.length && planView === "simulate") planView = "compare";
+    others = kinds.map(({ value }) => value).filter((value) => value !== "explore");
+    canCompare = false;
+    const kind = looking && planView === "map" ? "explore" : (kinds.find(({ value }) => value === planKind) ?? kinds[0])?.value ?? "none";
+    if (planning && kinds.length && !looking && planView === "map") planView = "compare";
+    get("plan-kind").hidden = kinds.length < 2 || planView === "map";
     choices("plan-kind", kinds, kind);
-    get("explore").hidden = kind !== "explore" || inspected !== null;
-    if (!planning || get("explore").hidden) setFull(false);
+    get("explore").hidden = planView !== "map" || kind !== "explore";
+    if (!planning || (fullOf === "explore" && get("explore").hidden)) setFull(false);
     if (kind === "explore") renderExplore(evidence);
     const tried = kind === "explore" && applied && stops.length > 1 ? timed.read(timedInput(evidence)) : null;
     if (!tried) timed.pause();
@@ -2164,24 +2297,27 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     routePair = kind === "explore" ? routePairs.explore : routePairs.routes;
     if (planning && kind !== inspectedKind) {
       // What was looked along is of the other kind, or not there any more.
-      if (inspected !== null) stopSailing();
-      inspected = null;
+      stopSailing();
+      simulated = null;
       inspectedKind = kind;
     }
     for (const id of ["routes-info-toggle", "routes-basis", "routes-state"]) get(id).hidden = !routes;
     for (const id of ["compare-route-0", "compare-route-1"]) get(id).hidden = kind !== "routes" || !routes;
     // On the map its own line says what is going on, so there is nothing to compare until there are routes.
-    if (kind === "explore" && (!routes || routes.trouble)) {
-      if (inspected !== null) stopSailing();
-      inspected = null;
+    canCompare = kind === "explore" && stops.length === 2 && !!routes && !routes.trouble;
+    if (kind === "explore" && !canCompare) {
+      stopSailing();
+      simulation.clear();
+      planView = "map";
+      get("plan-kind").hidden = true;
       get("explore").hidden = false;
       get("compare").hidden = get("inspect").hidden = get("passage").hidden = get("departure").hidden = get("no-passage").hidden = true;
       return;
     }
     if (!routes && worked) {
       // Nothing to choose from yet.
-      if (inspected !== null) stopSailing();
-      inspected = null;
+      stopSailing();
+      planView = "compare";
       get("compare").hidden = get("routes-state").hidden = false;
       get("compare-title").textContent = "Compare routes";
       get("routes-state").textContent = worked.state === "failed" ? "The routes could not be worked out" : "Working out the routes";
@@ -2202,19 +2338,33 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!view) return;
     renderDeparture(departure, when);
     if (planning) renderComparison(evidence, view, departure.choice, when);
-    get("inspect").hidden = inspected === null;
-    if (inspected !== null) {
-      get("passage").hidden = get("compare").hidden = get("departure").hidden = true;
-      const [side, departure] = [inspected, pair?.[inspected] ?? 0];
-      const { hour, problem } = lookAt(view, departure, evidence.now);
-      const { vintage, plan } = view;
-      const rows = evidence.passage?.forecasts.find(({ issuedAt, receivedAt, model }) => vintage && issuedAt === vintage.issuedAt && receivedAt === vintage.receivedAt && model === vintage.model)?.intervals;
-      if (planning)
+    if (planning && planView !== "compare") get("compare").hidden = true;
+    get("inspect").hidden = planView !== "simulate";
+    if (planView === "simulate") {
+      get("passage").hidden = get("departure").hidden = true;
+      const times = [pair?.[0], pair?.[1]].filter((time): time is number => typeof time === "number");
+      const chosen = pickPassage(times.map(String));
+      if (planning && chosen === null) nothingToSimulate("No start time to simulate");
+      else if (planning) {
+        const departure = Number(chosen);
+        const side = pair?.[0] === departure ? 0 : 1;
+        const other = pair?.[1 - side as 0 | 1] ?? null;
+        const leave = (by: -1 | 1) => stepFrom(view, departure, by, other);
+        const { hour, problem } = lookAt(view, departure, evidence.now);
+        const { vintage, plan } = view;
+        const rows = evidence.passage?.forecasts.find(({ issuedAt, receivedAt, model }) => vintage && issuedAt === vintage.issuedAt && receivedAt === vintage.receivedAt && model === vintage.model)?.intervals;
         renderInspection(evidence, {
-          title: view.name, labels: (pair ?? []).map((time) => (time === null ? null : when(time))), side, departure, problem, criteria: plan.criteria, arrives: true,
+          id: `${view.name} ${departure}`, title: view.name, passages: times.map((time) => ({ id: String(time), letter: "", label: when(time), level: lookAt(view, time, evidence.now).hour?.level ?? "unknown" })), chosen: chosen!, leave, move: (by) => {
+            const next = leave(by);
+            if (next === null) return;
+            pair = side === 0 ? [next, other] : [other!, next];
+            pairLatest = next;
+            simulated = String(next);
+          }, departure, problem, criteria: plan.criteria, arrives: true,
           moments: hour ? lookAlong(hour, plan, rows) : [],
           basis: vintage ? `${vintage.model}, issued ${when(vintage.issuedAt)}, used until ${when(vintage.expiresAt)}. Route ${plan.routeRevision}, assumptions ${plan.assumptionsRevision}. Estimated for leaving ${when(departure)} and keeping to the planned times.` : "",
         }, when);
+      }
     }
     get("passage-title").textContent = view.name;
     get("passage-goal").textContent = goal?.revision.goal.objective ?? "";
@@ -2723,11 +2873,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("goal-toggle").setAttribute("aria-expanded", "false");
     notice = null;
     whatIf = NO_CHANGE;
-    pair = pairLatest = inspected = null;
+    pair = pairLatest = simulated = null;
     routePairs = noRoutes();
     study.forget();
     startDraft();
     planKind = "explore";
+    planView = "map";
     suggestionSeen = null;
     passageAt = null;
   };
@@ -2766,8 +2917,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     else if (command.kind === "replay") {
       const stopAt = run.furthest;
       // What was looked at later is not known yet at the start.
-      suggestionSeen = passageAt = pair = pairLatest = inspected = null;
+      suggestionSeen = passageAt = pair = pairLatest = simulated = null;
       routePairs = noRoutes();
+      if (planView === "simulate") planView = "compare";
       study.forget();
       run = rewind(run);
       startDraft();
@@ -2886,6 +3038,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("water-toggle", "water-panel");
   get("suggestion-toggle").addEventListener("click", () => {
     planKind = "idea";
+    planView = "compare";
     showPage("plan");
     get("passage-title").focus({ preventScroll: true });
   });
@@ -2901,7 +3054,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         if (routes) {
           const choice = routePair[side];
           const next = choice && stepRoute(routes, choice, by, routePair[1 - side]?.id ?? null);
-          if (next) routePair[side] = next;
+          if (choice && next) moveOption(choice, next);
           return render();
         }
         const { view } = viewNow();
@@ -2918,7 +3071,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       routePair[side] = routes && chosen ? choiceOf(routes, chosen) : null;
       render();
     });
-    get(`compare-inspect-${side}`).addEventListener("click", () => openInspection(side));
     get(`compare-choose-${side}`).addEventListener("click", () => {
       const { evidence, view } = viewNow();
       const time = pair?.[side] ?? null;
@@ -2936,13 +3088,18 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("departure-clear").addEventListener("click", decide(() => null));
   opens("passage-info-toggle", "passage-info");
   opens("routes-info-toggle", "routes-info");
-  onChoice("plan-kind", (value) => (planKind = value as PlanKind));
+  onChoice("plan-kind", (value) => {
+    planKind = value as PlanKind;
+    if (planView === "map") planView = "compare";
+  });
   opens("explore-info-toggle", "explore-info");
+  opens("inspect-info-toggle", "inspect-info");
   const tapped = (place: readonly [number, number]) => {
     if (hold.spent()) return;
     if (selected === null) tapDirection(place);
     else selectPoint(null);
   };
+  simulation = mountSimulation(doc, { go: (time) => moveInspection(time), touched: stopSailing, still: () => { if (fullOf === "inspect") setFull(false); } });
   const strip = timeStrip(get("archive-strip"), get("archive-track"), { pick: (at) => showSaved({ at }), touched: stopPlaying });
   get("archive-play").addEventListener("click", () => (playing === undefined ? playHours() : stopPlaying()));
   get("explore-map").addEventListener("pointerdown", stopPlaying);
@@ -3070,8 +3227,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const fix = currentPosition(evidenceOf(run), RULES.readingStaleMs);
     if (fix) planMap?.fit([[fix.lonDeg, fix.latDeg]]);
   });
-  get("explore-full").addEventListener("click", () => setFull(!mapFull));
-  get("explore-attention").addEventListener("click", () => {
+  get("explore-full").addEventListener("click", () => setFull(!mapFull, true, "explore"));
+  get("inspect-full").addEventListener("click", () => setFull(!mapFull, true, "inspect"));
+  for (const of of ["explore", "inspect"]) get(`${of}-attention`).addEventListener("click", () => {
     setFull(false);
     fullFrom = 0;
     doc.defaultView?.scrollTo?.(0, 0);
@@ -3080,12 +3238,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   doc.addEventListener("keydown", (event) => {
     if (!mapFull || event.key !== "Escape") return;
     setFull(false);
-    get("explore-full").focus({ preventScroll: true });
+    get(`${fullOf}-full`).focus({ preventScroll: true });
   });
   doc.defaultView?.addEventListener?.("popstate", () => {
     if (mapFull) {
       setFull(false, false);
-      get("explore-full").focus({ preventScroll: true });
+      get(`${fullOf}-full`).focus({ preventScroll: true });
     } else doc.defaultView?.scrollTo?.(0, fullFrom);
     doc.defaultView!.history.scrollRestoration = "auto";
   });
@@ -3137,26 +3295,21 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     saveEnergy(energyDisplay);
   };
   get("inspect-play").addEventListener("click", () => (sailing === null ? startSailing() : stopSailing()));
+  onChoice("compare-which", toggleOption);
+  onChoice("inspect-from", (value) => (detailsFrom = value === "true" ? "true" : "relative"));
   onChoice("inspect-which", (value) => {
     stopSailing();
     // As far along the other one, so that the same part of both can be looked at.
-    inspected = value === "1" ? 1 : 0;
-    render();
+    simulated = value;
+    simulatedChoice = null;
   });
-  get("inspect-close").addEventListener("click", () => {
-    stopSailing();
-    const side = inspected ?? 0;
-    inspected = null;
-    render();
-    get(`compare-inspect-${side}`).focus();
-    doc.defaultView?.scrollTo?.(0, inspectedFrom);
-  });
+  for (const name of ["map", "compare", "simulate"] as const) get(`view-${name}`).addEventListener("click", () => openView(name));
   {
     const lanes = get("inspect-lanes");
     const point = (event: PointerEvent) => {
       const { left, width } = lanes.getBoundingClientRect();
       const total = Number(lanes.getAttribute("aria-valuemax")) * 60_000;
-      if (inspected === null || !width) return;
+      if (planView !== "simulate" || !width) return;
       // To five minutes. The buttons go to the exact changes.
       moveInspection(inspectedStart + Math.round(((event.clientX - left) / width) * total / 300_000) * 300_000);
     };
@@ -3170,7 +3323,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     });
     lanes.addEventListener("keydown", (event) => {
       const by = ({ ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -6, PageUp: 6, Home: -Infinity, End: Infinity } as Record<string, number>)[event.key];
-      if (by === undefined || inspected === null) return;
+      if (by === undefined || planView !== "simulate") return;
       event.preventDefault();
       stopSailing();
       moveInspection(inspectedStart + inspectedMs + by * 3_600_000);

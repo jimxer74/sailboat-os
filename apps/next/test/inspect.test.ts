@@ -77,7 +77,7 @@ test("the row of broken limits is not known in a gap, and still says what is bro
   });
   for (let n = 0; n < 40 && app.get("compare-when-0").textContent !== "Tue 06:00"; n += 1) app.press(app.get("compare-when-0").textContent! < "Tue 06:00" ? "compare-later-0" : "compare-earlier-0");
   assert.equal(app.get("compare-when-0").textContent, "Tue 06:00");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.lanes()["Over your limits"], "No");
   app.key("ArrowRight");
   assert.match(app.lanes()["Over your limits"]!, /^Gusts 30 kn/);
@@ -113,6 +113,7 @@ function open(name: string, change: (scenario: Scenario) => void = () => {}) {
     steps: (count: number) => { for (let n = 0; n < count; n += 1) send({ kind: "step" }); },
     run: () => state!.run,
     at: () => get("inspect-at").textContent,
+    phase: () => get("inspect-phase").textContent!.split(" · ")[1],
     lanes: () => Object.fromEntries([...get("inspect-lanes").querySelectorAll(".along-head")].map((head) => [head.children[0]!.textContent!.split(", limit")[0], head.children[1]!.textContent])),
     seen: () => ["compare", "departure", "headline", "details", "anchor-status"].map((id) => get(id).textContent).join("|"),
   };
@@ -123,48 +124,46 @@ test("both alternatives can be looked along, and going back finds everything as 
   for (const name of ["sail", "wind"]) app.press(`compare-open-${name}`);
   app.press("compare-choose-0");
   const before = [app.seen(), app.run()];
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.deepEqual(["inspect", "compare", "passage", "departure"].map((id) => app.get(id).hidden), [false, true, true, true]);
   assert.deepEqual([app.at(), app.get("inspect-earlier").hasAttribute("disabled")], ["Wed 16 00:00 leave", true]);
-  assert.deepEqual(app.lanes(), { "Sail / Motor": "Beam, 90°", "Wind (gusts)": "14 (18) kn", Waves: "0.6 m", "Waves from": "Beam, 50°", "Wave period": "7 s" });
+  assert.deepEqual(app.lanes(), { "Wind, kn": "14 kn", "Gusts, kn": "18 kn", "Wind angle": "90° starboard", "Wave height, m": "0.6 m", "Wave period, s": "7 s", "Wave angle": "50°" });
   // The third day has light wind for half of it.
-  while (!/^6 /.test(app.lanes()["Wind (gusts)"]!)) app.press("inspect-later");
-  assert.deepEqual([app.at(), app.lanes()["Sail / Motor"]], ["Fri 18 00:00 after 48 h", "Motor, estimated"]);
+  while (!/^6 /.test(app.lanes()["Wind, kn"]!)) app.press("inspect-later");
+  assert.deepEqual([app.at(), app.phase()], ["Fri 18 00:00 after 48 h", "Motor"]);
   app.key("ArrowLeft");
-  assert.deepEqual([app.at(), app.lanes()["Sail / Motor"]], ["Thu 17 23:00 after 47 h", "Beam, 90°"]);
+  assert.deepEqual([app.at(), app.phase()], ["Thu 17 23:00 after 47 h", "Beam, starboard tack"]);
   app.other(1);
   assert.match(app.at()!, / after 47 h$/);
   app.key("End");
   assert.deepEqual([app.at(), app.get("inspect-later").hasAttribute("disabled")], ["Thu 24 18:00 arrive after 72 h", true]);
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.deepEqual([app.seen(), app.run()], before);
   assert.deepEqual(["inspect", "compare", "passage", "departure"].map((id) => app.get(id).hidden), [true, false, false, false]);
 });
 
-test("the boat has her sails set as the lane says, and none under engine or in a gap", () => {
+test("the details have the values and not the sail plan again", () => {
   const app = open("passage-long");
-  app.press("compare-inspect-0");
-  const boat = () => app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement;
-  const sails = () => [...boat().querySelectorAll(".sail")].map((sail) => (sail as SVGElement).dataset.set);
-  assert.deepEqual([boat().dataset.known, sails()], ["true", ["true", "true"]]);
-  assert.deepEqual([...app.get("inspect-lanes").querySelectorAll('[data-kind="leg"]')].map((leg) => leg.textContent), ["Beam", "Motor", "Beam"]);
-  for (let hour = 0; hour < 48; hour += 1) app.key("ArrowRight");
-  assert.deepEqual([app.lanes()["Sail / Motor"], sails()], ["Motor, estimated", ["false", "false"]]);
+  app.press("view-simulate");
+  const cells = (index: number) => [...app.get("inspect-lanes").querySelectorAll(".ribbon")[index]!.querySelectorAll(".stretch b")].map((cell) => cell.textContent);
+  assert.deepEqual([cells(0), cells(3)], [["14", "14", "14", "14", "6", "14"], ["0.6", "0.6", "0.6", "0.6", "0.3", "0.6"]]);
+  assert.equal(app.get("inspect-lanes").querySelector(".yacht"), null);
+  assert.equal(app.get("inspect-from").hidden, true, "no north and no apparent wind without a course");
 });
 
-test("the bars have the colours of the shared scales", () => {
+test("the cells have the colours of the shared scales", () => {
   const app = open("passage-long");
-  app.press("compare-inspect-0");
-  const colours = new Set([...app.get("inspect-lanes").querySelectorAll('[data-kind="magnitude"],[data-kind="peak"]')].map((bar) => (bar as HTMLElement).style.getPropertyValue("background-color")));
+  app.press("view-simulate");
+  const colours = new Set([...app.get("inspect-lanes").querySelectorAll('[data-kind="magnitude"]')].map((bar) => (bar as HTMLElement).style.getPropertyValue("background-color")));
   assert.deepEqual([...colours].sort(), [windColour(14), windColour(18), windColour(6), windColour(8), waveColour(0.6), waveColour(0.3)].sort());
 });
 
 test("a new forecast keeps the time and changes its lanes, an expired one leaves none, and a replay starts again", () => {
   const app = open("passage-idea");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.lanes()["Over your limits"], undefined);
   app.steps(5);
-  assert.deepEqual([app.at(), app.lanes()["Over your limits"], app.lanes()["Wind (gusts)"]], ["Tue 06:00 leave", "Gusts 27 kn, limit 22. Waves 1.1 m, limit 1", "20 (27) kn"]);
+  assert.deepEqual([app.at(), app.lanes()["Over your limits"], app.lanes()["Gusts, kn"]], ["Tue 06:00 leave", "Gusts 27 kn, limit 22. Waves 1.1 m, limit 1", "27 kn"]);
   app.steps(6);
   assert.deepEqual([app.get("inspect").hidden, app.get("inspect-body").hidden, app.get("inspect-problem").textContent], [false, true, "Forecast expired"]);
   app.send({ kind: "replay" });
@@ -180,10 +179,9 @@ test("a gap is striped and said, never calm", () => {
   });
   for (let n = 0; n < 40 && app.get("compare-when-0").textContent !== "Tue 06:00"; n += 1) app.press(app.get("compare-when-0").textContent! < "Tue 06:00" ? "compare-later-0" : "compare-earlier-0");
   assert.equal(app.get("compare-when-0").textContent, "Tue 06:00");
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   app.key("End");
-  assert.deepEqual([app.lanes()["Wind (gusts)"], app.lanes().Waves, app.lanes()["Sail / Motor"], app.get("inspect-gaps").textContent], ["--", "--", "--", "No forecast for this time"]);
+  assert.deepEqual([app.lanes()["Wind, kn"], app.lanes()["Wave height, m"], app.phase(), app.get("inspect-gaps").textContent], ["--", "--", "Not known", "No forecast for this time"]);
   assert.ok(app.get("inspect-lanes").querySelectorAll('[data-kind="unknown"]').length >= 5);
-  assert.equal((app.get("inspect-lanes").querySelector(".water .yacht") as unknown as SVGElement).dataset.known, "false", "no boat where nothing is known");
-  assert.match(app.get("inspect-lanes").getAttribute("aria-valuetext")!, /Waves, limit 1: not known/);
+  assert.match(app.get("inspect-lanes").getAttribute("aria-valuetext")!, /Wave height, m, limit 1: not known/);
 });

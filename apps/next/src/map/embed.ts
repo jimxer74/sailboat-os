@@ -4,6 +4,7 @@ export type Bounds = readonly [west: number, south: number, east: number, north:
 export type Mark = { id: string; element: HTMLElement; place: Place };
 /** The directions of one colour, or the outline of the one that was tapped. */
 export type FanPart = { level: string; chosen: boolean; ring: readonly Place[] };
+export type TrackPart = { mode: "sail" | "motor" | null; places: readonly Place[] };
 /** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
 export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };
 /** `tapped` is a tap on the map itself, and `moved` is told as soon as the map begins to move. */
@@ -13,6 +14,8 @@ export type PlanMap = {
   set: (marks: Mark[]) => void;
   /** The ways that are shown, and those that step back behind them. */
   setRoutes: (routes: readonly (readonly Place[])[], others: readonly (readonly Place[])[]) => void;
+  /** One way in the colours of how she goes. Null is not known. */
+  setTrack: (parts: readonly TrackPart[]) => void;
   setFan: (parts: readonly FanPart[]) => void;
   /** The place under a point of the picture, from its top left. */
   placeAt: (x: number, y: number) => Place;

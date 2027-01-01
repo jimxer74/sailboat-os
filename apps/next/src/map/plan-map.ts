@@ -39,6 +39,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
         route: { type: "geojson", data: lines([]) },
         other: { type: "geojson", data: lines([]) },
+        track: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
         fan: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       },
       layers: [
@@ -52,6 +53,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
         { id: "casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 6 } },
         { id: "route", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 3 } },
+        { id: "track-casing", type: "line", source: "track", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 8 } },
+        { id: "track", type: "line", source: "track", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 4.5 } },
       ],
     },
   }, "nautical");
@@ -61,6 +64,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   const within = ([lng, lat]: Place) => lng >= west && lng <= east && lat >= south && lat <= north;
   let gone = false;
   let hasCoast = false;
+  /** Asked for, and there as soon as the map has loaded. */
+  let coastComing = false;
   const remove = () => {
     if (gone) return;
     gone = true;
@@ -90,6 +95,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
     map.setPaintProperty("other", "line-color", grey("soft"));
     map.setPaintProperty("casing", "line-color", grey("sea"));
     map.setPaintProperty("route", "line-color", grey("ink"));
+    map.setPaintProperty("track-casing", "line-color", grey("sea"));
+    map.setPaintProperty("track", "line-color", ["match", ["get", "mode"], "sail", grey("under-sail"), "motor", grey("under-motor"), grey("soft")]);
   };
   const dark = matchMedia("(prefers-color-scheme: dark)");
   dark.addEventListener("change", paint);
@@ -118,6 +125,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   const markers = new Map<string, Marker>();
   return {
     setCoast(rings) {
+      coastComing = true;
       void loaded.then(() => {
         if (gone) return;
         hasCoast = true;
@@ -147,6 +155,12 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         map.getSource<GeoJSONSource>("other")!.setData(lines(others));
       });
     },
+    setTrack(parts) {
+      void loaded.then(() => {
+        if (gone) return;
+        map.getSource<GeoJSONSource>("track")!.setData({ type: "FeatureCollection", features: parts.map(({ mode, places }) => ({ type: "Feature", properties: { mode: mode ?? "unknown" }, geometry: { type: "LineString", coordinates: places.map(([x, y]) => [x, y]) } })) });
+      });
+    },
     setFan(parts) {
       void loaded.then(() => {
         if (gone) return;
@@ -163,9 +177,11 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
       if (by) map.panBy([0, by], { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 });
     },
     fit(places: readonly Place[]) {
+      // It may have been out of sight until now, and then it still has its earlier size.
+      map.resize();
       const range = (axis: 0 | 1) => [Math.min(...places.map((place) => place[axis])), Math.max(...places.map((place) => place[axis]))] as const;
       const [[left, right], [bottom, top]] = [range(0), range(1)];
-      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: hasCoast && places.every(within) ? 13 : FAR_ZOOM, duration: 0 });
+      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: coastComing && places.every(within) ? 13 : FAR_ZOOM, duration: 0 });
     },
     zoom: (by) => void map.zoomTo(map.getZoom() + by, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 }),
     camera: () => ({ centre: map.getCenter().toArray(), zoom: map.getZoom() }),

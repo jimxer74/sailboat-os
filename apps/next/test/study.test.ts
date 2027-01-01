@@ -145,7 +145,7 @@ test("two routes on the coastline are compared and looked along, with the yacht 
   app.choose(1, 1);
   const before = [app.said(), app.run(), app.get("compare-rows").textContent];
   assert.equal(app.row("Distance")!.filter((text) => /^\d+(\.\d)? NM$/.test(text!)).length, 2);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   assert.equal(app.get("inspect-chart").hidden, false);
   assert.equal(app.get("inspect-chart").querySelectorAll(".route").length, 2);
   assert.match(app.get("inspect-chart").textContent!, /OpenStreetMap/);
@@ -158,7 +158,7 @@ test("two routes on the coastline are compared and looked along, with the yacht 
   app.tab(1);
   assert.notEqual(app.get("inspect-title").textContent, title);
   assert.equal(app.get("inspect-chart").hidden, false);
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.deepEqual([app.said(), app.run(), app.get("compare-rows").textContent], before);
 });
 
@@ -166,7 +166,7 @@ test("a new forecast redraws it, and an expired one takes it away and keeps the 
   const app = open();
   await app.steps(2);
   app.choose(0, 0);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   const title = app.get("inspect-title").textContent;
   app.send({ kind: "step" });
   assert.equal(app.get("inspect-body").getAttribute("aria-busy"), "true", "the earlier figures are not to be seen");
@@ -176,7 +176,7 @@ test("a new forecast redraws it, and an expired one takes it away and keeps the 
   assert.equal(app.get("inspect-chart").children.length, 1);
   await app.steps(1);
   assert.deepEqual([app.get("inspect-title").textContent, app.get("inspect-chart").hidden, app.get("inspect-problem").textContent, app.get("inspect-body").hidden], [title, true, "Forecast expired", true]);
-  app.press("inspect-close");
+  app.press("view-compare");
   assert.equal(app.row("Arrive")![0], "--");
 });
 
@@ -188,7 +188,7 @@ test("a start on land is said, and leaving or changing scenario leaves nothing b
   const app = open();
   await app.steps(2);
   app.choose(0, 0);
-  app.press("compare-inspect-0");
+  app.press("view-simulate");
   app.send({ kind: "context", value: "underway" });
   assert.equal(app.get("inspect").hidden, true);
   app.send({ kind: "context", value: "at-anchor" });

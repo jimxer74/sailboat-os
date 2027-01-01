@@ -6,8 +6,7 @@
  */
 import type { Place } from "./angle.js";
 import type { Evidence } from "./evidence.js";
-import { compass } from "./format.js";
-import { loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
+import { geographic, loadCoast, project, type Bounds, type Position } from "./passage-geography/coast.js";
 export { area, geographic, project } from "./passage-geography/coast.js";
 import { projectStudy, studyOverlay, type StudyProjection } from "./passage-geography/projection.js";
 import type { ResourceRules } from "./resources.js";
@@ -22,8 +21,11 @@ export type ChartRoute = {
   route: Place[];
   /** The one it is compared with, when there is one. */
   other: Place[] | null;
-  steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null }[];
+  steps: { from: number; until: number; start: Place; end: Place; headingDeg: number; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; propulsion: "sail" | "motor" }[];
+  /** The made up weather of the stretches open to her, each in its middle and only for its own time. */
+  field: SeaAt[];
 };
+export type SeaAt = { from: number; until: number; place: Position; windKn: number | null; gustKn: number | null; windFromDeg: number | null; waveM: number | null; waveFromDeg: number | null; periodS: number | null };
 export type StudyRoutes = Routes & { study: StudyProjection; land: Land | null };
 
 const NM = 1852;
@@ -34,13 +36,21 @@ const placesOf = (path: Path): Place[] => [project(path[0]!.from), ...path.map((
 export const readLand = (): Promise<Land | null> => loadCoast().catch(() => null);
 export const boxOf = ([west, south, east, north]: Bounds): Place[] => ([[west, south], [west, north], [east, north], [east, south]] as const).map(project);
 
-/** By where it passes from the straight line, because the stretches have no names of their own. */
-export function nameOf(path: Path): string {
-  if (path.length === 1) return "Direct";
+const SIDES = ["Northern", "Northeastern", "Eastern", "Southeastern", "Southern", "Southwestern", "Western", "Northwestern"];
+/** By the side of the straight line that it passes on, because the stretches have no names of their own, and how far from it. */
+function nameOf(path: Path): { name: string; off: string } {
+  if (path.length === 1) return { name: "Direct", off: "" };
   const places = placesOf(path);
   const [start, via, end] = [places[0]!, places[1]!, places.at(-1)!];
   const [east, north] = [via[0] - (start[0] + end[0]) / 2, via[1] - (start[1] + end[1]) / 2];
-  return `${compass((Math.atan2(east, north) * 180) / Math.PI)} ${(Math.hypot(east, north) / NM).toFixed(1)} NM`;
+  const side = (Math.round((Math.atan2(east, north) * 4) / Math.PI) + 8) % 8;
+  return { name: `${SIDES[side]} route`, off: `, ${(Math.hypot(east, north) / NM).toFixed(1)} NM off` };
+}
+/** How far off is said only where two would have the same name. */
+export function namesOf(samples: StudyProjection["samples"]): Record<string, string> {
+  const names = new Map(samples.map(({ pathId, path }) => [pathId, nameOf(path)]));
+  const all = [...names.values()].map(({ name }) => name);
+  return Object.fromEntries([...names].map(([id, { name, off }]) => [id, all.indexOf(name) === all.lastIndexOf(name) ? name : name + off]));
 }
 
 /** Why there is no route at all. Not known is never said to be blocked. */
@@ -65,7 +75,7 @@ function notesOf({ edges, geography, coverage }: StudyProjection): string[] {
   ];
 }
 
-export const studyRoutesOf = (study: StudyProjection, land: Land | null): StudyRoutes => ({ ...study, study, land, names: Object.fromEntries(study.samples.map(({ pathId, path }) => [pathId, nameOf(path)])), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) });
+export const studyRoutesOf = (study: StudyProjection, land: Land | null): StudyRoutes => ({ ...study, study, land, names: namesOf(study.samples), trouble: troubleOf(study), unassessed: study.unassessed.map((text) => text.replace(/^Real land, d/, "D")), notes: notesOf(study) });
 
 type Entry = { key: string; state: "working" | "ready" | "failed"; routes: StudyRoutes | null; request: AbortController };
 
@@ -120,6 +130,20 @@ export function openWays({ study }: StudyRoutes): { id: string; places: readonly
   return [...ways.values()].sort((a, b) => a.nm - b.nm);
 }
 
+/** Its own stretches first, and then others that leave room between them, so that the marks can be read. */
+function fieldOf({ edges, field }: StudyProjection, mine: Path): SeaAt[] {
+  const open = [...mine, ...edges.filter((edge) => edge.eligibility === "allowed" && !mine.some(({ id }) => id === edge.id))];
+  const middle = ({ from, to }: Path[number]): Place => { const [a, b] = [project(from), project(to)]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  const ends = placesOf(mine);
+  const apart = Math.max(...ends.map((place) => Math.hypot(place[0] - ends[0]![0], place[1] - ends[0]![1]))) / 6;
+  const kept: { id: string; at: Place }[] = [];
+  for (const edge of open) {
+    const at = middle(edge);
+    if (kept.every((other) => Math.hypot(other.at[0] - at[0], other.at[1] - at[1]) >= apart)) kept.push({ id: edge.id, at });
+  }
+  return kept.flatMap(({ id, at }) => field.filter((row) => row.segmentId === id).map(({ segmentId, ...row }) => ({ ...row, place: geographic(at) })));
+}
+
 /** Null when the route has no arrival now, and the chart is then taken away. */
 export function chartOf({ study, land }: StudyRoutes, id: string, otherId: string | null): ChartRoute | null {
   const overlay = studyOverlay(study, id);
@@ -130,6 +154,7 @@ export function chartOf({ study, land }: StudyRoutes, id: string, otherId: strin
     known: boxOf(overlay.coverage.area),
     route: placesOf(overlay.edges),
     other: other ? placesOf(other.path) : null,
-    steps: overlay.steps.map(({ from, until, startWgs84, endWgs84, headingDeg, windFromDeg, waveM, waveFromDeg }) => ({ from, until, start: project(startWgs84), end: project(endWgs84), headingDeg, windFromDeg, waveM, waveFromDeg })),
+    steps: overlay.steps.map(({ from, until, startWgs84, endWgs84, headingDeg, windFromDeg, waveM, waveFromDeg, propulsion }) => ({ from, until, start: project(startWgs84), end: project(endWgs84), headingDeg, windFromDeg, waveM, waveFromDeg, propulsion })),
+    field: fieldOf(study, overlay.edges),
   };
 }
