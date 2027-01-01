@@ -1,5 +1,19 @@
 # Offline planning weather inspection
 
+## #198 · One descriptive forecast hour
+
+From the checkout containing the private playback files, run `node --import tsx apps/next/server/weather/offline.mjs --historical`. This prints counts only for the oldest verified acquisition at the first whole UTC hour on or after retrieval. The existing disk reader verifies the stored digest before stripping it. The example recomputes it only for that trusted row. Never manufacture a digest for unverified input.
+
+For Plan, import `inspectWeatherHour` and `WeatherHour` from the server weather index. Pass a trusted version-1 checksummed row, mode (`"historical-inspection"` explicitly or `"current"`) and one whole UTC hour in milliseconds. Use the actual assessment clock. Clear results on unavailable, selection changes and expiry. Current mode excludes expired acquisitions and past hours. Label historical views **Archived Open-Meteo forecast**, with retrieval, validity, expiry and attribution. No simulator, observed weather or live feed is involved.
+
+Plot only returned points per layer. Each cell retains requested occurrences and offsets. Matching values share one marker within this acquisition, layer and hour. Suppress conflicting or missing samples and omit null fields. At most 93 cells per layer and 96 KiB of JSON. Wind at 10 m uses knots, east/north components point toward motion, and wind and wave directions are expected FROM in degrees clockwise from true north. Significant wave height is in metres. Period is seconds of unspecified type. Model names are requests only. No gust interval, current, verified issue/run, native footprint, interpolation or whole-leg coverage. Route use still requires qualified model provenance, continuous spatial and temporal support and qualified gust and current data.
+
+### Proposed ordinary acquisition only
+
+Use the owner playback service's `quote` with `{"points":[{"latitude":39.23,"longitude":20.03},{"latitude":39.23,"longitude":20.06}],"currents":false,"ensemble":false,"window":true}`. Reuse a suitable hit. On a miss the smallest standard desktop batch is two five-day hourly sea requests (120 hours from the provider's UTC day start). Inspect hours 12, 13 and 14 UTC on the following UTC day. The exact URLs come from `expectedSources(points).wind` and `.waves` (ICON Global wind, direction and bundled gusts, GWAM height, direction and period). No gust replay or ensemble.
+
+The 1 January 2027 read-only quote found zero points covered, four estimated units, no backoff or binding limit and no debit. Requote and check the owner role, noncommercial access, attribution, cache, shared budget and backoff immediately before any separately approved batch. Expect tens of KiB of JSON. The existing service does not enforce a hard transfer ceiling. Agree the transfer terms before dispatch and stop if a required cap cannot be enforced. No acquisition is authorized here.
+
 **#188 historical attempt.** The approved two-point request returned HTTP 400. The shared ledger retained the two-unit reservation and there is no receipt. The request now sends `elevation=nan,nan` because [Open-Meteo checks the elevation count against the coordinate count](https://github.com/open-meteo/open-meteo/blob/cb8253f6b00bbf22edcbca460421ab85a434cae3/Sources/App/Helper/ForecastapiQuery.swift#L366-L375). The corrected URL has only been tested offline. Keep the existing reservation and disabled policy. Any further attempt needs separate approval of the corrected request and cost.
 
 ## #184 · One historical ICON Global verification

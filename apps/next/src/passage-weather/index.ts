@@ -121,7 +121,7 @@ function read(snapshot: Snapshot, demand: Demand, sha256: string) {
             (i && t <= times[i-1])) throw Error("Invalid validity");
         return t*1000;
       });
-      const needed = selected.has(index);
+      const needed = demand.points.length === 0 || selected.has(index);
       if (needed) for (let at = demand.first; at <= demand.last; at += hour)
         if (!valid.includes(at)) problems.add("temporal-gap");
       const fields = Object.entries(units[layer]).map(([name,unit]) => {
@@ -161,9 +161,20 @@ function rejected(reason: string) {
 /** Milliseconds UTC. first and last are inclusive requested hourly timestamps.
  * No acquisition identity or payload is returned before the receipt clock. */
 export async function qualify(input: Snapshot, request: Demand) {
+  if (!Array.isArray(request.points) || !request.points.length) return rejected("invalid-demand");
+  return assess(input,request);
+}
+
+/** Inspect all returned cells without inventing route vertices or a replay clock. */
+export async function qualifyArchiveHour(input: Required<Snapshot>, at: number) {
+  if (input.version !== 1 || !input.sha256) return rejected("invalid-snapshot");
+  return assess(input,{ now:Date.now(),first:at,last:at,points:[] });
+}
+
+async function assess(input: Snapshot, request: Demand) {
   if (!clock(request.now) || !clock(request.first) || !clock(request.last) || request.first % hour ||
       request.last % hour || request.first > request.last || request.last-request.first >= 120*hour ||
-      !Array.isArray(request.points) || !request.points.length || request.points.length > 93 ||
+      request.points.length > 93 ||
       !request.points.every(point)) return rejected("invalid-demand");
   if (!clock(input.retrieved) || input.retrieved > request.now) return rejected("not-received");
   if (!label(input.id) || typeof input.raw !== "string" || input.raw.length > 4*1024*1024 ||
