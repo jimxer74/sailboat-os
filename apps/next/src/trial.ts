@@ -2,6 +2,7 @@
  * A place to try out the departures while there is no weather for routes: a scenario of its own, with the made up
  * weather of passage-draft and a route that is already drawn. Nowhere else in the app is that weather used.
  */
+import type { Daylight } from "./opportunity.js";
 import type { Scenario } from "./scenario.js";
 
 export const TRIAL = "departure-trial";
@@ -12,3 +13,19 @@ export const trialOf = (scenario: Scenario): Scenario => ({
   title: "Choose when to leave",
   description: "Open Plan. A route is drawn, and the weather for it is made up. The windows are under the map. Tap one for the departures in it that really differ.",
 });
+
+export const SAILING = "sailing-trial";
+/** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
+export const sailingTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: SAILING,
+  title: "Explore where to sail",
+  placeName: "North Bay (fictional)",
+  position: { latDeg: 39.2455, lonDeg: 20.1325 },
+  description: "Open Plan. The map shows which way the yacht could sail from here, in weather that is made up. Move the time and see it change, and hold on the map to choose where to go.",
+});
+/** Given with the scenario for its two days. It is no calculated sunset, and after them daylight is not known. */
+export const SAILING_LIGHT: Daylight = {
+  from: Date.UTC(2027, 5, 13, 21), until: Date.UTC(2027, 5, 15, 21),
+  days: [14, 15].map((date) => ({ from: Date.UTC(2027, 5, date, 3, 15), until: Date.UTC(2027, 5, date, 18, 5) })),
+};

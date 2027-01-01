@@ -38,7 +38,7 @@ export type OptionsMark = { place: Place; options: readonly { letter: string; la
 export type AreaChart = {
   element: SVGElement;
   /** A place that is not known is not drawn. */
-  set: (ends: { name: string; place: Place | null; chosen: boolean }[], routes?: readonly (readonly Place[])[], others?: readonly (readonly Place[])[], options?: readonly OptionsMark[]) => void;
+  set: (ends: { name: string; place: Place | null; chosen: boolean }[], routes?: readonly (readonly Place[])[], others?: readonly (readonly Place[])[], options?: readonly OptionsMark[], fan?: readonly { level: string; chosen: boolean; ring: readonly Place[] }[]) => void;
   /** The place at a part of the width and of the height, from the top left. */
   placeOf: (across: number, down: number) => Place;
 };
@@ -68,8 +68,9 @@ export function drawArea(doc: Document, land: ChartRoute["land"], known: readonl
   const marks = add(svg, "g", {});
   return {
     element: svg,
-    set: (ends, routes = [], others = [], options = []) => {
+    set: (ends, routes = [], others = [], options = [], fan = []) => {
       marks.replaceChildren();
+      for (const { level, chosen, ring } of fan) add(marks, "path", { class: "fan", "data-level": level, "data-chosen": String(chosen), d: `M${ring.map((place) => at(place).map((value) => value.toFixed(1)).join(" ")).join("L")}Z` });
       for (const [ways, name] of [[others, "route other-route"], [routes, "route"]] as const) for (const places of ways) add(marks, "path", { class: name, d: `M${places.map((place) => at(place).map((value) => value.toFixed(1)).join(" ")).join("L")}` });
       ends.forEach(({ name, place, chosen }, index) => {
         if (!place) return;

@@ -2,15 +2,18 @@
 export type Place = readonly [longitude: number, latitude: number];
 export type Bounds = readonly [west: number, south: number, east: number, north: number];
 export type Mark = { id: string; element: HTMLElement; place: Place };
+/** A part of a direction she could sail in, and whether that direction is the one that was tapped. */
+export type FanPart = { level: string; chosen: boolean; ring: readonly Place[] };
 /** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
 export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };
 /** `tapped` is a tap on the map itself, and `moved` is told as soon as the map begins to move. */
-export type Hooks = { tapped: () => void; moved: () => void; viewed: (view: InView) => void; failed: () => void };
+export type Hooks = { tapped: (place: Place) => void; moved: () => void; viewed: (view: InView) => void; failed: () => void };
 export type PlanMap = {
   setCoast: (rings: readonly (readonly Place[])[]) => void;
   set: (marks: Mark[]) => void;
   /** The ways that are shown, and those that step back behind them. */
   setRoutes: (routes: readonly (readonly Place[])[], others: readonly (readonly Place[])[]) => void;
+  setFan: (parts: readonly FanPart[]) => void;
   /** The place under a point of the picture, from its top left. */
   placeAt: (x: number, y: number) => Place;
   /** Moves the map up or down, as far as is needed to see the place above so many pixels at the bottom. */
