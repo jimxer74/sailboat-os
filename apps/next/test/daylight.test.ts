@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { daylightAt } from "../src/daylight.js";
+import { daylightAt, passageLight } from "../src/daylight.js";
 
 const corfu = [19.92, 39.62] as const;
 // Independent Corfu tables for 2026, local minutes converted explicitly to UTC.
@@ -32,6 +32,23 @@ test("light starts at rise, ends at set and follows the position and UTC date", 
   assert.equal(daylightAt(sunset - 1, [20.33, 39.23])?.daylight, false);
   assert.ok(daylightAt(at - 1, west)!.sunset < at);
   assert.ok(daylightAt(Date.UTC(2024, 1, 29), west)!.sunrise < Date.UTC(2024, 2, 1));
+});
+
+test("a moving trace crosses sunset between the endpoint sunsets and sunrise after UTC midnight", () => {
+  const from = Date.UTC(2027, 5, 14, 17), turn = from + 2 * 3_600_000, until = turn + 10 * 3_600_000;
+  const start = [20.03, 39.23] as const, end = [20.29, 39.23] as const;
+  const first = { from, until: turn, start, end };
+  const last = { from: turn, until, start: end, end };
+  const bands = passageLight([first, last], from, until)!.days;
+  assert.equal(bands.length, 2);
+  assert.equal(bands[0]!.from, from);
+  assert.ok(bands[0]!.until > daylightAt(from, end)!.sunset);
+  assert.ok(bands[0]!.until < daylightAt(from, start)!.sunset);
+  assert.deepEqual(bands[1], { from: daylightAt(until, end)!.sunrise, until });
+  assert.equal(passageLight([first, last], from, null), null);
+  assert.equal(passageLight([first], from, until), null);
+  for (const change of [{ from: turn + 1 }, { start }, { end: [20, 75] as const }])
+    assert.equal(passageLight([first, { ...last, ...change }], from, until), null);
 });
 
 test("unknown outside the regional and time bounds, including missing and nonfinite evidence", () => {

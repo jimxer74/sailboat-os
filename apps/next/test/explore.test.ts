@@ -880,6 +880,8 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.deepEqual(["earlier", "later"].map((name) => app.text(`compare-${name}-0`)), ["−1h", "+1h"]);
   app.press("compare-later-0");
   assert.deepEqual([app.compared()[0], app.picked()], ["B +1h Mon 18:00", ["A", "B +1h*", "C*"]]);
+  assert.match(app.text("compare-rows"), /Arrival lightNightAbout \d+ min after sunset · Mon 21:/);
+  assert.match(app.text("routes-info"), /Calculated sunrise/);
   app.press("view-simulate");
   assert.deepEqual(limits("inspect-which"), ["good", "good", "catch"]);
   const names = () => [...app.get("inspect-lanes").querySelectorAll(".along-head")].map((head) => head.children[0]!.textContent);
@@ -889,9 +891,14 @@ test("the scenario to try it out has its route and one window, and the same depa
   assert.match([...app.get("inspect-lanes").querySelectorAll(".value")][2]!.textContent!, /^\d{3}°$/);
   app.fire(app.get("inspect-which").children[1]!, "click");
   assert.match(app.text("inspect-at"), /^Mon 18:00/, "moved here as well");
+  const bands = () => [...app.get("inspect-phases").querySelectorAll("[data-light]")].map((el) => el.getAttribute("data-light"));
+  assert.deepEqual([...new Set(bands())], ["light", "dark"]);
+  assert.match(app.text("inspect-basis"), /Calculated sunrise/);
   app.press("inspect-leave-earlier");
   assert.match(app.text("inspect-at"), /^Mon 17:00/);
   assert.equal(app.compared()[0], "B Mon 17:00", "and back in both");
+  assert.deepEqual([...new Set(bands())], ["light"]);
+  assert.match(app.text("compare-rows"), /Arrival lightDaylightAbout .* before sunset/);
   app.fire(app.get("inspect-which").children[0]!, "click");
   app.press("inspect-later");
   const along = app.text("inspect-at").replace(/^.* after/, "after");

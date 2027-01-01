@@ -8,6 +8,12 @@
 
 **First engine assistance, 1 January 2027 (#221):** one SIM scenario compares full sail alone with the engine beside the sails below 2.5 kn. Together they are assumed to give 3.8 kn. Engine time and time with the sails up overlap. Fuel use, revs and how the sails stand are not known. Stabilizing motorsailing is not modeled.
 
+## Calculated daylight in Choose when to leave (#223)
+
+Compare shows arrival light and approximate time before or after sunset at the destination. Before dawn it refers to the previous evening. Try B at 17:00 and move it one hour later. Simulate follows the same timed chart positions, interpolating on each step to split phase bands at sunrise and sunset. Missing arrival, gaps or unqualified geography leave daylight unknown. The other scenarios retain their authored windows or unknowns. No change to limits, ranking, crew workload or weather eligibility.
+
+The offline calculation uses [USNO solar coordinates](https://aa.usno.navy.mil/faq/sun_approx) and the [standard sea-level horizon](https://aa.usno.navy.mil/faq/RST_defs) with solar centre 50 arcminutes below horizontal. UTC dates 2020–2035, 19–21°E and 39–40°N only. Times are approximate. Terrain, observer height, clouds, visibility and safe arrival are unassessed.
+
 ## Skipper's journey and purpose
 
 After arrival (e.g. Sardinia), define the next intended destination (e.g. Sicily), optionally set timing constraints and activate a persistent weather-window watch. Stay surfaces emerging, shifting, narrowing or lost opportunities rather than requiring repeated manual planning. When evidence permits, evaluate alternative departures and weather-routed strategies; Compare shows the window timeline and approximately 3–5 genuinely distinct alternatives (fewer or none when warranted), not arbitrary near-duplicate routes. A candidate is a route, departure, propulsion/sail strategy and versioned forecast/assumptions, not a commitment. The skipper can explore even four or five days ahead when valuable: persistent Atlantic trade-wind regimes may support useful preliminary planning, while volatile Mediterranean/local weather may make detailed routes premature. Do not hardcode regional predictability or day cutoffs. Separate forecast coverage, freshness, run/model agreement and revision consistency from passage sensitivity and robustness. No confidence probability without calibrated evidence. Authorized acquisition only; watch concept does not permit unattended external requests today.

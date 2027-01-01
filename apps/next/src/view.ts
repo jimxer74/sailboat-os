@@ -35,6 +35,7 @@ import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, read
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land } from "./study.js";
+import { daylightAt, passageLight } from "./daylight.js";
 import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
 import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, type Cell, type From, type Slot } from "./details.js";
 import { follow, lookAlong, momentAt, ticks, writeOverAt, type Moment } from "./inspect.js";
@@ -732,7 +733,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   }
 
   /** Both beside each other. `route` is there for a calculated one, which is known to the minute. */
-  type Compared = { departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean; sails?: SailStory | null };
+  const lightNote = "Calculated sunrise and sunset along the route assume a clear sea horizon. Terrain, clouds and visibility are unknown. Daylight does not mean safe arrival.";
+  const calculatedLight = () => !!trial && current < supplied.length && run.scenario.id === trial;
+  const lightOn = (chart: ChartRoute | null, departure: number, arrival: number | null) =>
+    chart && passageLight(chart.steps.map(({ from, until, start, end }) => ({
+      from, until, start: geographic(start), end: geographic(end),
+    })), departure, arrival);
+  type Compared = { id?: string; departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean; sails?: SailStory | null };
   function renderTable(evidence: Evidence, options: (Compared | null)[], criteria: PassageView["plan"]["criteria"], spreads: (Distribution | null)[], when: (time: number) => string, waveExample = false): void {
     const calculated = options.some((option) => option?.route !== undefined);
     const lasting = calculated ? exactly : duration;
@@ -759,12 +766,28 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const gaps = over.length && option.hour.sample.unknown.length ? ["Part of the forecast is missing"] : [];
       return { text: { good: "Within", catch: "Close", none: "Over", unknown: "Not known" }[level], note: [...over.map(({ text }) => text), ...catches.flatMap(({ detail }) => detail ?? []), ...missing, ...gaps].join(". "), level };
     };
+    const arrivalLight = (option: Option | null): Cell => {
+      if (!option) return { text: "" };
+      const chart = routes && option.id ? chartOf(routes, option.id, null) : null;
+      const arrival = option.hour?.arrival ?? null;
+      if (!chart || arrival === null || !lightOn(chart, option.departure, arrival)) return { text: "Not known" };
+      const position = geographic(chart.steps.at(-1)!.end);
+      const sun = daylightAt(arrival, position)!;
+      // Before sunrise the relevant sunset was on the preceding evening.
+      const sunset = arrival < sun.sunrise ? daylightAt(arrival - 86_400_000, position)?.sunset : sun.sunset;
+      const text = sun.daylight ? "Daylight" : "Night";
+      if (!sunset) return { text, note: "Sunset not known" };
+      const difference = Math.abs(sunset - arrival);
+      const relative = difference < 60_000 ? "Near sunset" : `About ${exactly(difference)} ${arrival < sunset ? "before" : "after"} sunset`;
+      return { text, note: `${relative} · ${when(Math.round(sunset / 60_000) * 60_000)}` };
+    };
     const rows: [string, (option: Option | null) => Cell][] = [
       // Elsewhere the route is chosen right above.
       ...(routes?.practice ? [["Route", (option) => ({ text: option?.route ?? "" })] as [string, (option: Option | null) => Cell]] : []),
       ["Limits", limits],
       ["Wait", (option) => ({ text: !option ? "" : option.departure < evidence.now ? "--" : lasting(option.departure - evidence.now) })],
       ["Arrive", (option) => known(option, ({ arrival }) => when(arrival))],
+      ...(calculatedLight() && routes?.practice ? [["Arrival light", arrivalLight] as [string, typeof arrivalLight]] : []),
       ...(options.some((option) => option?.spareMs != null) ? [["To spare", (option) => (option?.spareMs == null ? { text: option ? "--" : "" } : option.spareMs < 0 ? { text: `${exactly(-option.spareMs)} late` } : { text: option.spareMs ? exactly(option.spareMs) : "Just in time" })] as [string, (option: Option | null) => Cell]] : []),
       ["Passage", (option) => known(option, ({ departure, arrival }) => lasting(arrival - departure))],
       ...(calculated ? [["Distance", (option) => ({ text: !option ? "" : option.distanceNm == null ? "--" : `${Number(option.distanceNm.toFixed(1))} NM` })] as [string, (option: Option | null) => Cell]] : []),
@@ -975,7 +998,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return stopSailing();
     }
     get("inspect-sails-note").textContent = moments.some(({ sails }) => sails) ? sailsNote(practiceKind()) : "";
-    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight: canSail() || practiceKind() === "building" || practiceKind() === "light" ? sailingTrial?.daylight ?? null : null, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
+    const authored = canSail() || practiceKind() === "building" || practiceKind() === "light";
+    const daylight = calculatedLight() ? lightOn(chart, departure, arrives ? last!.until : null) : authored ? sailingTrial?.daylight ?? null : null;
+    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
@@ -1032,7 +1057,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     });
     get("inspect-lanes").replaceChildren(...drawn.map(({ lane }) => lane), scale);
     get("inspect-lanes").setAttribute("aria-valuemax", String((arrival - departure) / 60_000));
-    get("inspect-basis").textContent = basis;
+    get("inspect-basis").textContent = basis + (calculatedLight() ? " · " + lightNote : authored ? " · Daylight supplied by the scenario" : "");
     const waveFigures = make("strong");
     get("inspect-waves").hidden = !waveExample;
     get("inspect-waves").replaceChildren(waveFigures, ` ${premise} ${caveat}`);
@@ -1101,7 +1126,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       "Motor is where she could not sail straight along the route. Only that is counted as engine time in the fuel left.",
       ...(search?.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
-      `Not looked at: ${unassessed.map((text) => text.toLowerCase()).join(", ")}.`,
+      ...(calculatedLight() ? [lightNote] : []),
+      `Not looked at: ${unassessed.map((text) => calculatedLight() && text === "Daylight and traffic" ? "traffic" : text.toLowerCase()).join(", ")}.`,
       ...(samples.some(({ strategy }) => strategy) ? [sailsNote(practiceKind())] : []),
       "A route cannot be prepared for yet.",
     ]);
