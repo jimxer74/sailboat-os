@@ -39,7 +39,7 @@ async function ask(path: string, signal: AbortSignal, consentToken?: string, dem
     body: demand ? JSON.stringify(demand) : undefined } : {};
   const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error", ...consent });
   if (!answer.ok && (path.startsWith("area/") || demand)) throw new ArchiveError(answer.status === 409
-    ? "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
+    ? demand ? "Quote expired or replaced by another check. Check the route again." : "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
   if (answer.status === 404 && path.startsWith("current/"))
     throw new ArchiveError("This forecast or hour is no longer available. Check for a newer saved forecast.");
   if (answer.status === 403) throw new ArchiveError("Saved forecasts can only be opened on the computer itself");

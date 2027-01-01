@@ -26,7 +26,7 @@ function details(result: Estimate) {
   return [source, basisOf(c), "Freshness cutoff " + stamp(c.expiresAt),
     "Assumed speeds from experimental tables. Full sail 6–18 kn of wind, reefed 6–24 kn, wind angles 45–180°. No tacking model.",
     "Example preferences " + w.preferredWindMinKn + "–" + w.preferredWindMaxKn + " kn at " + w.preferredAngleMinDeg +
-      "–" + w.preferredAngleMaxDeg + "°. Wave height limit " + w.maxWaveM + " m. No assessment of gust or period limits.",
+      "–" + w.preferredAngleMaxDeg + "°. Trip wave height preference " + w.maxWaveM + " m. No assessment of gust or period limits.",
     "Models unconfirmed. Issue, native grid, cadence and provider interpolation unknown. Hourly UTC. Wind in kn and wave height in m. Directions assumed from true north. Hourly endpoint averages on spans up to 8 km.",
     "Same water, maximum wind offset 12 km and wave offset 24 km. No bridging missing hours.",
     missing + " unsupported spans · " + field.length + " span-hours · " + cells.length + " point pairs",
@@ -171,7 +171,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
           "No passage estimate. " + (view.missing ? "Missing water or cell coverage." : "Check the selected hours and fields.")) +
         (failures.length ? " Some options unavailable (" + failures.join(", ") + ")." : "");
       add("p",assumptions,extra);
-      if (first !== undefined) layers(view,first);
+      if (complete.length && first !== undefined) layers(view,first);
       const info = add("details","",extra);
       add("summary","Forecast evidence",info);
       for (const text of details(view)) add("p",text,info);
@@ -229,6 +229,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
         reset("Forecast expired or clock changed. Check again.");
       return answer;
     },
+    credit: () => marks.length ? (active?.historical ? "Retrospective" : "Actual forecast") + " · Open-Meteo/DWD CC BY 4.0" : "",
     marks: () => marks,
     reset,
   };
