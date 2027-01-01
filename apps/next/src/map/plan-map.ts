@@ -47,7 +47,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         { id: "known", type: "fill", source: "known", minzoom: FAR_ZOOM },
         { id: "coast", type: "fill", source: "coast", minzoom: FAR_ZOOM },
         { id: "edge", type: "line", source: "known", minzoom: FAR_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
-        { id: "fan", type: "fill", source: "fan", paint: { "fill-antialias": false, "fill-opacity": ["match", ["get", "level"], "good", 0.5, "less", 0.2, 0.4] } },
+        { id: "fan", type: "fill", source: "fan", filter: ["!", ["get", "chosen"]], paint: { "fill-antialias": false, "fill-opacity": ["match", ["get", "level"], "good", 0.5, "less", 0.2, 0.4] } },
         { id: "fan-chosen", type: "line", source: "fan", filter: ["get", "chosen"], paint: { "line-width": 2 } },
         { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
         { id: "casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 6 } },

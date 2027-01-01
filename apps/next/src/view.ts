@@ -23,7 +23,7 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
-import { SECTORS, lightAt, lookAround, placeAt as placeTowards, ringOf, sectorOf, spanOf, type Daylight, type Length, type Sector, type Span } from "./opportunity.js";
+import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
 import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
@@ -1179,6 +1179,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let sail: { on: boolean; leave: number | null; length: Length; chosen: number | null } = { on: false, leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
   let fanKey = "";
   let fan: Sector[] = [];
+  let sea: { from: string; around: Sea[] } = { from: "", around: [] };
   const HOUR_MS = 3_600_000;
   const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
   /** From the one point that is set, or else from the yacht. */
@@ -1199,11 +1200,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     return { first, last, leave, span: spanOf(sail.length, leave, sailingTrial!.daylight) };
   }
-  function sayDirection({ bearing, nm, end, endsAt, angles, over }: Sector, leave: number, offset: number): string {
+  function sayDirection({ bearing, nm, end, endsAt, angles, over, knownNm }: Sector, leave: number, offset: number): string {
     const name = `${compass(bearing)} ${bearing}°`;
-    if (nm === 0) return `${name} · ${end === "against" ? "too close to the wind to sail straight" : "not known"}`;
+    const miles = (far: number) => `${far < 10 ? far.toFixed(1) : Math.round(far)} NM`;
+    if (nm === 0) return `${name} · ${end === "against" ? "too close to the wind to sail straight" : end === "land" ? "land" : "not known"}`;
     const points = [...new Set(angles!.map((angle) => pointOfSail(angle)!.split(",")[0]))].join(" to ").toLowerCase();
-    return [`${name} · about ${Math.round(nm)} NM in ${exactly(endsAt - leave)}`, points, ...over, ...(end === "time" ? [] : [`${end === "against" ? "too close to the wind" : "not known"} after ${clock(endsAt, offset)}`])].join(" · ");
+    return [`${name} · ${end === "land" ? "land after" : "about"} ${miles(nm)}${end === "land" ? "," : " in"} ${exactly(endsAt - leave)}`, points, ...over, ...(knownNm === null ? [] : [`coast not known after ${miles(knownNm)}`]), ...(end === "time" || end === "land" ? [] : [`${end === "against" ? "too close to the wind" : "not known"} after ${clock(endsAt, offset)}`])].join(" · ");
   }
   /** The directions on the map, the controls under it, and the line about them. Null when they are not looked at. */
   function renderSail(evidence: Evidence): string | null {
@@ -1213,17 +1215,20 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     toggle.hidden = !can || stops.length > 1;
     toggle.setAttribute("aria-pressed", String(sail.on));
     get("explore-sail").hidden = !can || !sail.on || stops.length > 1;
-    if (get("explore-sail").hidden || !origin) {
+    if (get("explore-sail").hidden || !origin || land === "asked" || land === "not asked") {
       fan = [];
       fanKey = "";
       planMap?.setFan([]);
-      return get("explore-sail").hidden ? null : "The yacht's position is not known";
+      return get("explore-sail").hidden ? null : origin ? "" : "The yacht's position is not known";
     }
     const offset = evidence.utcOffsetMinutes;
     const { first, last, leave, span } = sailTimes(evidence);
-    const key = JSON.stringify([origin, leave, span.until]);
+    // The coast stays where it is while only the time changes.
+    const from = JSON.stringify([origin, land !== null]);
+    if (from !== sea.from) sea = { from, around: seaAround(origin, project, land ?? [], land ? boxOf(area) : [[0, 0]]) };
+    const key = JSON.stringify([practiceStart(run.scenario.start), from, leave, span.until]);
     if (key !== fanKey) {
-      fan = span.until === null ? [] : lookAround(practiceQuestion(practiceStart(run.scenario.start), origin, leave, span.until));
+      fan = span.until === null ? [] : lookAround(practiceQuestion(practiceStart(run.scenario.start), origin, leave, span.until, sea.around));
       fanKey = key;
     }
     planMap?.setFan(fanParts(origin));
@@ -1245,7 +1250,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const lost = fan.filter(({ end }) => end === "unknown");
     return [chosen ? sayDirection(chosen, leave, offset) : "", span.note, ...(!chosen && lost.length ? [`Weather not known after ${clock(Math.min(...lost.map(({ endsAt }) => endsAt)), offset)}`] : [])].filter(Boolean).join(" · ");
   }
-  const fanParts = (origin: Point) => fan.flatMap(({ bearing, pieces }, index) => pieces.map(({ level, fromNm, toNm }) => ({ level, chosen: index === sail.chosen, ring: ringOf(origin, bearing, fromNm, toNm) })));
+  const fanParts = (origin: Point) => {
+    const chosen = sail.chosen === null ? undefined : fan[sail.chosen];
+    return [...shapesOf(origin, fan).map((shape) => ({ ...shape, chosen: false })), ...(chosen?.nm ? [{ level: "", chosen: true, ring: ringOf(origin, chosen.bearing, chosen.nm) }] : [])];
+  };
   const fanPartsNow = (evidence: Evidence) => { const origin = sailFrom(evidence); return origin ? fanParts(origin).map((part) => ({ ...part, ring: part.ring.map(project) })) : []; };
   function tapDirection(place: readonly [number, number]): void {
     const origin = sailFrom(evidenceOf(run));

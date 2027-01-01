@@ -467,7 +467,7 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 :is(#sail-key, #explore-map) [data-level="less"] { --fan: var(--active); --fan-part: 0.2; }
 :is(#sail-key, #explore-map) [data-level="over"] { --fan: var(--alert); }
 #explore-map .fan { fill: var(--fan); fill-opacity: var(--fan-part); }
-#explore-map .fan[data-chosen="true"] { stroke: var(--ink); stroke-width: 1.5; }
+#explore-map .fan[data-chosen="true"] { fill: none; stroke: var(--ink); stroke-width: 1.5; }
 @media (min-width: 52rem) { #explore-sail { grid-template-columns: auto auto minmax(6rem, 1fr) auto auto; } #explore-sail .views { grid-column: auto; margin: 0; } }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }

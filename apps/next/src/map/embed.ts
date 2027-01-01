@@ -2,7 +2,7 @@
 export type Place = readonly [longitude: number, latitude: number];
 export type Bounds = readonly [west: number, south: number, east: number, north: number];
 export type Mark = { id: string; element: HTMLElement; place: Place };
-/** A part of a direction she could sail in, and whether that direction is the one that was tapped. */
+/** The directions of one colour, or the outline of the one that was tapped. */
 export type FanPart = { level: string; chosen: boolean; ring: readonly Place[] };
 /** Whether the checked coastline is in view, what is drawn in the middle, and whether zooming has come to an end. */
 export type InView = { coast: boolean; middle: "coast" | "outline" | "unknown"; nearest: boolean; farthest: boolean };

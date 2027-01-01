@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { practiceQuestion } from "../src/explore.js";
-import { MAX_HOURS, SECTORS, lightAt, lookAround, placeAt, ringOf, sectorOf, spanOf, type Question, type Weather } from "../src/opportunity.js";
+import { MAX_HOURS, SECTORS, lightAt, lookAround, placeAt, ringOf, seaAround, sectorOf, shapesOf, spanOf, type Question, type Sea, type Weather } from "../src/opportunity.js";
 import { SAILING_LIGHT } from "../src/trial.js";
 
 const H = 3_600_000;
@@ -10,14 +10,15 @@ const HERE = [20, 39] as const;
 const calm = { windKn: 10, windFromDeg: 0, gustKn: 14, waveM: 1, waveFromDeg: 90, periodS: 7 };
 const model: Question["model"] = { revision: "t", current: { speedKn: 0, towardDeg: 0 }, propulsion: { kind: "sail-only" }, polar: { winds: [8, 12], rows: [{ angle: 45, speeds: [5, 5] }, { angle: 180, speeds: [5, 5] }] } };
 const likes = { preferredWindMinKn: 5, preferredWindMaxKn: 16, preferredAngleMinDeg: 45, preferredAngleMaxDeg: 150, maxGustKn: 20, maxWaveM: 2, minPeriodS: 5 };
-const ask = (weather: Question["weather"], hours = 4, more: Partial<Question> = {}) => lookAround({ origin: HERE, departure: T, until: T + hours * H, weather, model, likes, ...more });
+const open: Sea[] = Array.from({ length: SECTORS }, () => ({ landNm: Infinity, knownNm: Infinity }));
+const ask = (weather: Question["weather"], hours = 4, more: Partial<Question> = {}) => lookAround({ origin: HERE, departure: T, until: T + hours * H, weather, model, likes, sea: open, ...more });
 const steady = (more: Partial<Weather> = {}) => () => ({ ...calm, until: T + 48 * H, ...more });
 const at = (sectors: ReturnType<typeof ask>, bearing: number) => sectors.find((sector) => sector.bearing === bearing)!;
 
 test("wind from the north closes the north, and only the angle from the bow counts", () => {
   const sectors = ask(steady());
   assert.equal(sectors.length, SECTORS);
-  assert.deepEqual(sectors.filter(({ end }) => end === "against").map(({ bearing }) => bearing), [0, 10, 20, 30, 40, 320, 330, 340, 350]);
+  assert.deepEqual(sectors.filter(({ end }) => end === "against").map(({ bearing }) => bearing).filter((bearing) => bearing % 10 === 0), [0, 10, 20, 30, 40, 320, 330, 340, 350]);
   assert.deepEqual([at(sectors, 90).nm, at(sectors, 90).angles, at(sectors, 90).pieces.map(({ level }) => level)], [20, [90, 90], ["good"]]);
   assert.deepEqual(at(sectors, 180).pieces.map(({ level }) => level), ["less"], "a run is within the limits, and not as it is liked");
   const east = ask(steady({ windFromDeg: 90 }));
@@ -57,11 +58,15 @@ test("the time is bounded, and ends at the minute that was asked for", () => {
 });
 
 test("places on the map", () => {
-  for (const bearing of [0, 90, 200, 350]) assert.equal(sectorOf(HERE, placeAt(HERE, bearing, 7)) * 10, bearing);
+  for (const bearing of [0, 90, 200, 350]) assert.equal(sectorOf(HERE, placeAt(HERE, bearing, 7)) * 2, bearing);
   const [lon, lat] = placeAt(HERE, 90, 60);
   assert.ok(Math.abs(lat - 39) < 1e-9 && Math.abs((lon - 20) * Math.cos((39 * Math.PI) / 180) - 1) < 1e-9);
-  const ring = ringOf(HERE, 90, 2, 4);
+  const ring = ringOf(HERE, 90, 4);
   assert.deepEqual(ring[0], ring.at(-1));
+  const sectors = ask(steady());
+  const shapes = shapesOf(HERE, sectors);
+  assert.deepEqual(shapes.map(({ level }) => level), ["good", "less", "good"], "one shape for each colour side by side");
+  assert.equal(shapes.reduce((sum, { ring: each }) => sum + (each.length - 1) / 4, 0), sectors.filter(({ nm }) => nm > 0).length, "and every direction is in one of them");
 });
 
 test("how long is until before dark, or the hours asked for, and daylight is not made up", () => {
@@ -78,9 +83,32 @@ test("how long is until before dark, or the hours asked for, and daylight is not
 });
 
 test("the trial differs between the morning and the evening", () => {
-  const open = (hour: number, hours: number) => lookAround(practiceQuestion(T, [20.1325, 39.2455], T + hour * H, T + (hour + hours) * H)).filter(({ nm }) => nm > 0).map(({ bearing }) => bearing);
-  const [morning, evening] = [open(5, 3), open(12, 3)];
+  const going = (hour: number, hours: number) => lookAround(practiceQuestion(T, [20.1325, 39.2455], T + hour * H, T + (hour + hours) * H, open)).filter(({ nm }) => nm > 0).map(({ bearing }) => bearing);
+  const [morning, evening] = [going(5, 3), going(12, 3)];
   assert.ok(morning.includes(90) && !morning.includes(0));
   assert.ok(evening.includes(0) && !evening.includes(90));
   assert.equal(SAILING_LIGHT.days.length, 2);
+});
+
+test("a direction ends at the coast, and past the known coastline it is not known", () => {
+  const sea = (landNm: number, knownNm: number) => open.map(() => ({ landNm, knownNm }));
+  const stopped = at(ask(steady(), 4, { sea: sea(7, 12) }), 90);
+  assert.deepEqual([stopped.end, stopped.nm, stopped.endsAt, stopped.pieces.length, stopped.knownNm], ["land", 7, T + 1.4 * H, 1, null]);
+  const past = at(ask(steady(), 4, { sea: sea(Infinity, 12) }), 90);
+  assert.deepEqual([past.end, past.nm, past.knownNm, past.pieces.map(({ level, toNm }) => [level, toNm])], ["time", 20, 12, [["good", 12], ["unknown", 20]]]);
+  assert.deepEqual(at(ask(steady({ gustKn: 30 }), 4, { sea: sea(Infinity, 12) }), 90).pieces.map(({ level }) => level), ["over"], "a known breach stays");
+  assert.deepEqual([at(ask(steady(), 4, { sea: sea(0, 12) }), 90).end, at(ask(steady(), 4, { sea: sea(0, 12) }), 90).nm], ["land", 0]);
+});
+
+test("the coast is measured along each direction", () => {
+  const NM = 1852;
+  const flat = ([lon, lat]: readonly [number, number]) => [(lon - 20) * 60 * Math.cos((39 * Math.PI) / 180) * NM, (lat - 39) * 60 * NM] as const;
+  const square = (west: number, south: number, size: number) => [[west, south], [west + size, south], [west + size, south + size], [west, south + size], [west, south]].map(([x, y]) => [x! * NM, y! * NM] as const);
+  const known = square(-10, -10, 20);
+  const around = seaAround(HERE, flat, [square(4, -1, 2), square(7, -1, 1), square(-1, 12, 2)], known);
+  const far = (bearing: number) => { const { landNm, knownNm } = around[bearing / 2]!; return [landNm, knownNm].map((nm) => Math.round(nm * 1000) / 1000); };
+  assert.deepEqual([far(90), far(0), far(270), far(180)], [[4, 10], [Infinity, 10], [Infinity, 10], [Infinity, 10]], "the nearest land, and none past the edge");
+  assert.equal(far(44)[0], Infinity);
+  assert.ok(seaAround(HERE, flat, [square(-1, -1, 2)], known).every(({ landNm }) => landNm === 0), "on land nothing is open");
+  assert.ok(seaAround([21, 39], flat, [], known).every(({ knownNm }) => knownNm === 0));
 });
