@@ -784,7 +784,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       return typeof value === "string" ? { text: value } : value ?? { text: option ? "--" : "" };
     };
     /** Weather only when all of it is known. A limit that is known to be broken is said in the first row all the same. */
-    const weather = (option: Option | null, of: (hour: Judged) => string | null) => known(option, (hour) => (hour.sample.unknown.length && !routes?.actual ? null : of(hour)));
+    const weather = (option: Option | null, of: (hour: Judged) => string | null) => known(option, (hour) => (hour.sample.unknown.some(field => !routes?.actual || !["Gust", "Wave period"].includes(field)) ? null : of(hour)));
     const left = (name: "water" | "fuel") => (option: Option | null): Cell => {
       // What is short now is said whatever is known about the arrival.
       if (!option?.hour?.reserves) return option?.low?.[name] ? { text: "--", note: "at or below reserve now", concern: true } : { text: option ? "--" : "" };
@@ -1044,6 +1044,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     const last = moments.at(-1);
     get("inspect-summary").textContent = last ? `${arrives ? `Arrive ${when(last.until)} · ` : "Arrival not known, calculated for "}${exactly(last.until - departure)}` : "";
+    const actual = routes?.actual;
+    get("inspect-credit").textContent = (actual ? actual.basis.split(" · ")[0] + " · Open-Meteo/DWD CC BY 4.0" : "Simulated weather") +
+      " · © OpenStreetMap contributors · Not for navigation";
+    if (actual) get("inspect-summary").append(" · " + actual.basis + " · experimental · assumes zero current");
+    get("inspect-model-note").hidden = !!actual;
     get("inspect-problem").textContent = problem ?? "";
     get("inspect-problem").hidden = !problem;
     get("inspect-body").hidden = !moments.length;
@@ -2327,7 +2332,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...({ coast: [], outline: ["Rough world outline, 1:110m"], reading: ["Reading the coastline"], unread: ["The coastline could not be read here"], unknown: ["Coastline not known here"] })[middle],
       ...(inView?.coast ? [`${inView.names ? "Protomaps · " : ""}© OpenStreetMap contributors`] : []),
       // The forecast is never there without where it comes from.
-      ...(saved?.view ? [saved.view.attribution] : []),
+      ...(saved?.view ? [saved.view.attribution] : forecast?.credit() ? [forecast.credit()] : []),
     ];
     get("explore-credit").textContent = [...parts, "Not for navigation"].join(" · ");
     get<HTMLButtonElement>("map-in").disabled = inView?.nearest ?? false;
@@ -2502,7 +2507,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const tried = estimate ?? (kind === "explore" && applied && stops.length > 1 ? timed.read(timedInput(evidence)) : null);
     if (estimate?.routes) evidence = { ...evidence,now:estimate.routes.asOf };
     if (!tried || estimate) timed.pause();
-    if (kind === "explore") renderDrawn(evidence, tried);
+    if (kind === "explore") {
+      writeCredit();
+      renderDrawn(evidence, tried);
+    }
     const worked = kind === "explore" ? tried : kind === "routes" ? studied : null;
     routes = kind === "routes" ? calculated : tried?.routes ? { ...tried.routes, interactive: true } : null;
     routePair = kind === "explore" ? routePairs.explore : routePairs.routes;

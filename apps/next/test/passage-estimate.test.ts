@@ -172,6 +172,9 @@ test("Map, Compare and Simulate share one retrospective estimate until the route
   assert.notEqual(get("compare-when-0").textContent,leave);
   get("view-simulate").click();
   assert.match(get("inspect-basis").textContent!,/Retrospective/);
+  assert.match(get("inspect-summary").textContent!,/Retrospective/);
+  assert.match(get("inspect-credit").textContent!,/Open-Meteo/);
+  assert.doesNotMatch(get("inspect-credit").textContent!,/Simulated/);
   get("inspect-later").click();
   assert.match(get("inspect-at").textContent!,/markers .*UTC/);
   get("view-map").click();
