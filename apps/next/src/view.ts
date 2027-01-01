@@ -24,7 +24,7 @@ import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
 import { mountSimulation, type Simulation } from "./simulate.js";
-import { legAt, type Leg } from "./sail-plan.js";
+import { legAt, lightOf, type Leg } from "./sail-plan.js";
 import { paintSpot } from "./weather-spot.js";
 import { timeStrip } from "./time-strip.js";
 import { ARCHIVE_NOTES, ArchiveError, cellsOf, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
@@ -1609,6 +1609,35 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     return { first, last, leave, span: spanOf(sail.length, leave, sailingTrial!.daylight) };
   }
+  const sailHours = (first: number, last: number) => Array.from({ length: (last - first) / HOUR_MS + 1 }, (_, index) => first + index * HOUR_MS);
+  const leaveAt = (next: number) => { sail = { ...sail, leave: next }; render(); };
+  let looking: ReturnType<typeof setTimeout> | undefined;
+  const writeLooking = (on: boolean) => {
+    get("sail-play-icon").setAttribute("href", on ? "#pause" : "#play-hours");
+    get("sail-play").setAttribute("aria-label", on ? "Pause" : "Play through the hours");
+    get("sail-play").title = on ? "Pause" : "Play";
+  };
+  function stopLooking(): void {
+    if (looking === undefined) return;
+    clearTimeout(looking);
+    looking = undefined;
+    writeLooking(false);
+  }
+  /** One hour after the other to the last, and from the first again only when it is pressed there. */
+  function startLooking(): void {
+    const times = () => sailTimes(evidenceOf(run));
+    const next = () => {
+      const { leave, last } = times();
+      if (leave >= last || doc.hidden || get("planning").hidden || get("explore").hidden || get("explore-sail").hidden) return stopLooking();
+      leaveAt(leave + HOUR_MS);
+      if (leave + HOUR_MS >= last) return stopLooking();
+      looking = setTimeout(next, PLAY_MS);
+    };
+    writeLooking(true);
+    looking = setTimeout(next, PLAY_MS);
+    const { first, last, leave } = times();
+    if (leave >= last) leaveAt(first);
+  }
   /** How far, how long, the wind against her, and why it ends. */
   function sayDirection({ bearing, nm, end, endsAt, angles, over }: Sector, leave: number, offset: number): string {
     const name = `${compass(bearing)} ${bearing}°`;
@@ -1625,6 +1654,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     toggle.hidden = !can || stops.length > 1;
     toggle.setAttribute("aria-pressed", String(sail.on));
     get("explore-sail").hidden = !can || !sail.on || stops.length > 1;
+    if (get("explore-sail").hidden) stopLooking();
     if (get("explore-sail").hidden || !origin || land === "asked" || land === "not asked") {
       fan = [];
       fanKey = "";
@@ -1643,10 +1673,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     planMap?.setFan(fanParts(origin));
     const times = clock(leave, offset) + (span.until === null ? "" : `–${clock(span.until, offset).split(" ")[1]}`);
-    drawTime(Array.from({ length: (last - first) / HOUR_MS + 1 }, (_, index) => first + index * HOUR_MS), leave, offset, evidence.now, times, (next) => {
-      sail = { ...sail, leave: next };
-      render();
-    }, span.until);
+    drawTime(sailHours(first, last), leave, offset, times);
     choices("sail-length", [{ value: "before-dark", label: "Before dark" }, { value: "hours", label: "Hours" }], sail.length.kind);
     get("sail-hours").textContent = `${sail.length.hours} h`;
     get<HTMLButtonElement>("sail-less").disabled = sail.length.hours <= (sail.length.kind === "hours" ? 1 : 0);
@@ -2174,43 +2201,27 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     write();
     if (index >= 0) all()[index]?.focus();
   }
-  type Block = { kind: "window" | "unknown" | "day"; from: number; end: number; label: string; pressed: boolean; parts: readonly { from: number; end: number; level: string; skipped?: readonly { from: number; until: number }[] }[]; dots: readonly { at: number; letter: string }[]; open: () => void };
+  type Block = { kind: "window" | "unknown"; from: number; end: number; label: string; pressed: boolean; parts: readonly { from: number; end: number; level: string; skipped?: readonly { from: number; until: number }[] }[]; dots: readonly { at: number; letter: string }[]; open: () => void };
   const placeOn = (part: HTMLElement, from: number, until: number, left: number, right: number) => {
     part.style.setProperty("left", `${(((from - left) / (right - left)) * 100).toFixed(2)}%`);
     part.style.setProperty("width", `${(((Math.min(until, right) - from) / (right - left)) * 100).toFixed(2)}%`);
     return part;
   };
-  /**
-   * The one control for an hour that is looked at: a step back, the time, a step on, and under them the timeline of the
-   * weather windows with a block for each day. A day that is pressed gives the same hour there.
-   */
-  function drawTime(hours: readonly number[], at: number, offset: number, now: number, text: string, go: (at: number) => void, until: number | null = null): void {
-    const midnight = (time: number) => Math.floor((time + offset * 60_000) / DAY) * DAY - offset * 60_000;
-    const days = [midnight(hours[0]!)];
-    while (days.at(-1)! <= hours.at(-1)!) days.push(days.at(-1)! + DAY);
+  /** The time that is looked at, its steps, and the strip under them with the light of the days, as in Simulate. */
+  function drawTime(hours: readonly number[], at: number, offset: number, text: string): void {
     get("sail-when").textContent = text;
     const index = hours.indexOf(at);
     for (const [side, by] of [["earlier", -1], ["later", 1]] as const) {
       const button = get<HTMLButtonElement>(`sail-${side}`);
       const next = hours[index + by];
       button.disabled = next === undefined;
-      button.onclick = () => { if (next !== undefined) go(next); };
+      button.setAttribute("aria-label", `One hour ${side}${next === undefined ? "" : `, ${clock(next, offset)}`}`);
+      button.onclick = () => { stopLooking(); if (next !== undefined) leaveAt(next); };
     }
-    drawTimeline("sail", days, midnight(now), (time) => clock(time, offset), days.slice(0, -1).flatMap((start) => {
-      const mine = hours.filter((hour) => hour >= start && hour < start + DAY);
-      if (!mine.length) return [];
-      const pressed = mine.includes(at);
-      const same = start + at - midnight(at);
-      return [{
-        kind: "day" as const, from: mine[0]!, end: mine.at(-1)! + HOUR_MS, label: `${clock(start, offset).split(" ")[0]} ${day(start, offset, now)}`, pressed, parts: [],
-        dots: pressed ? [{ at, letter: "" }] : [],
-        open: () => { if (!pressed) go(mine.reduce((best, hour) => (Math.abs(hour - same) < Math.abs(best - same) ? hour : best))); },
-      }];
-    }));
-    drawWay(get("sail-way"), until === null ? null : { departure: at, arrival: until }, days);
+    sailStrip.draw(hours, at, text, { stepMs: HOUR_MS, utcOffsetMinutes: offset, gaps: false, bands: lightOf(hours[0]!, hours.at(-1)!, sailingTrial!.daylight) });
   }
   /** The one timeline: the days in a line, and a block for each time that can be chosen. */
-  function drawTimeline(name: "passage" | "timeline" | "sail", days: readonly number[], today: number, when: (time: number) => string, blocks: readonly Block[]): void {
+  function drawTimeline(name: "passage" | "timeline", days: readonly number[], today: number, when: (time: number) => string, blocks: readonly Block[]): void {
     const [begin, end] = [days[0]!, days.at(-1)!];
     // As many names as there is room for on a phone.
     const [count, every] = [days.length - 1, days.length <= 7 ? 1 : days.length <= 11 ? 2 : 3];
@@ -2233,7 +2244,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
             block.append(piece);
             for (const hour of skipped ?? []) block.append(placeOn(make("i", "", "skipped"), hour.from, hour.until, from, last));
           }
-        part.append(block, make("span", kind === "day" ? label : `${kind === "window" ? "Possible" : "Not known"} ${label}`, "hidden-text"));
+        part.append(block, make("span", `${kind === "window" ? "Possible" : "Not known"} ${label}`, "hidden-text"));
         for (const { at: time, letter } of dots) {
           const dot = make("i", "", "dot");
           dot.dataset.letter = letter;
@@ -3250,7 +3261,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   simulation = mountSimulation(doc, { go: (time) => moveInspection(time), touched: stopSailing, still: () => { if (fullOf === "inspect") setFull(false); } });
   const strip = timeStrip(get("archive-strip"), get("archive-track"), { pick: (at) => showSaved({ at }), touched: stopPlaying });
   get("archive-play").addEventListener("click", () => (playing === undefined ? playHours() : stopPlaying()));
-  get("explore-map").addEventListener("pointerdown", stopPlaying);
+  get("explore-map").addEventListener("pointerdown", () => { stopPlaying(); stopLooking(); });
+  const sailStrip = timeStrip(get("sail-strip"), get("sail-track"), { pick: leaveAt, touched: stopLooking });
+  get("sail-play").addEventListener("click", () => (looking === undefined ? startLooking() : stopLooking()));
   get("explore-archive-toggle").addEventListener("click", () => {
     if (!saved) return openSaved();
     closeSaved();

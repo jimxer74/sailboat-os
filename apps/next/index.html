@@ -193,13 +193,10 @@
               <button type="button" id="archive-recheck" hidden>Check saved forecast again</button>
             </div>
             <div id="explore-sail" class="map-strip" hidden>
-              <div class="time-control" role="group" aria-label="Leave">
-                <span class="nudge"><button type="button" id="sail-earlier" aria-label="One hour earlier">−1h</button><output id="sail-when"></output><button type="button" id="sail-later" aria-label="One hour later">+1h</button></span>
-                <div class="timeline">
-                  <div id="sail-scale" class="timeline-scale" aria-hidden="true"></div>
-                  <div id="sail-periods" class="timeline-periods" role="group" aria-label="Day"></div>
-                  <span id="sail-way" class="timeline-way" aria-hidden="true"></span>
-                </div>
+              <div class="inspect-time"><output id="sail-when"></output><div class="inspect-steps" role="group" aria-label="Move the time"><button type="button" id="sail-earlier" class="icon-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg></button><button type="button" id="sail-play" class="icon-button" aria-label="Play through the hours" title="Play"><svg aria-hidden="true"><use id="sail-play-icon" href="#play-hours" /></svg></button><button type="button" id="sail-later" class="icon-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg></button></div></div>
+              <div class="time-strip" role="group" aria-label="When to leave">
+                <div id="sail-strip" class="strip-scroll" role="slider" tabindex="0" aria-label="Leave at"><div id="sail-track" class="strip-track"></div></div>
+                <span class="strip-needle" aria-hidden="true"></span>
               </div>
               <div class="views" id="sail-length" role="group" aria-label="How long to sail"></div>
               <div id="sail-step"><button type="button" id="sail-less" aria-label="One hour less">−</button><b id="sail-hours"></b><button type="button" id="sail-more" aria-label="One hour more">+</button></div>
