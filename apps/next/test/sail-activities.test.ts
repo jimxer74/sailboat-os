@@ -62,9 +62,7 @@ test("unknown light, incomplete reef, missing configuration or a gap never yield
 test("the geographic reef alternatives at one departure keep separate candidate identities", async () => {
   const run = startRun(supplied("passage-reserves"));
   const departure = run.scenario.start;
-  // Start the synthetic wind field an hour earlier so the reef falls before
-  // the authored sunrise. Keep the actual departure and daylight unchanged.
-  const start = departure - 60 * minute;
+  const start = departure;
   const view = await timingSession().calculate({
     evidence: evidenceOf(run), rules: { endsAt: run.scenario.end, staleAfterMs: 10 * minute, waterSoonMs: 60 * minute },
     draft: { ...practiceDraft(start), basis: { kind: "synthetic-practice", start, weather: "building" } },

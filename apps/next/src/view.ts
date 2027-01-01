@@ -35,6 +35,7 @@ import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, read
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
 import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land } from "./study.js";
+import { sailActivities, type SailActivities } from "./sail-activities.js";
 import { daylightAt, passageLight } from "./daylight.js";
 import { drawArea, type AreaChart, type OptionsMark } from "./chart.js";
 import { feltAt, inkOn, NOWHERE, slotsOf, waveFromAt, windFromAt, writeFrom, type Cell, type From, type Slot } from "./details.js";
@@ -739,7 +740,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     chart && passageLight(chart.steps.map(({ from, until, start, end }) => ({
       from, until, start: geographic(start), end: geographic(end),
     })), departure, arrival);
-  type Compared = { id?: string; departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean; sails?: SailStory | null };
+  type Compared = { activities?: SailActivities; id?: string; departure: number; hour: Judged | null; problem: string | null; route?: string; over?: string[]; distanceNm?: number | null; low?: RouteOption["low"]; spareMs?: number | null; disliked?: boolean; sails?: SailStory | null };
   function renderTable(evidence: Evidence, options: (Compared | null)[], criteria: PassageView["plan"]["criteria"], spreads: (Distribution | null)[], when: (time: number) => string, waveExample = false): void {
     const calculated = options.some((option) => option?.route !== undefined);
     const lasting = calculated ? exactly : duration;
@@ -781,6 +782,27 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const relative = difference < 60_000 ? "Near sunset" : `About ${exactly(difference)} ${arrival < sunset ? "before" : "after"} sunset`;
       return { text, note: `${relative} · ${when(Math.round(sunset / 60_000) * 60_000)}` };
     };
+    const reefing = practiceKind() === "building" && routes?.practice;
+    const activityRows: [string, (option: Option | null) => Cell][] = [
+      ["Sail changes", (option) => {
+        if (!option) return { text: "" };
+        const report = option.activities;
+        if (!report) return { text: "Not known" };
+        const { changes, complete } = report;
+        const text = changes.length ? String(changes.length) : complete ? "None" : "Not known";
+        const times = changes.map(({ at, until, complete }) => `${when(at)}, ${exactly(until - at)}${complete ? "" : " traced"}`);
+        times.push(complete ? "Modelled underway" : "Incomplete trace");
+        return { text, note: times.join(" · ") };
+      }],
+      ["Night sail changes", (option) => {
+        if (!option) return { text: "" };
+        const report = option.activities;
+        if (!report) return { text: "Not known" };
+        if (!report.night) return { text: "Not known", note: report.complete ? "Daylight unknown" : "Incomplete trace" };
+        const { starts, ms } = report.night;
+        return { text: `${starts} ${starts === 1 ? "start" : "starts"}`, note: `${ms ? exactly(ms) : "0 min"} in darkness` };
+      }],
+    ];
     const rows: [string, (option: Option | null) => Cell][] = [
       // Elsewhere the route is chosen right above.
       ...(routes?.practice ? [["Route", (option) => ({ text: option?.route ?? "" })] as [string, (option: Option | null) => Cell]] : []),
@@ -799,8 +821,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         ...(options.some((option) => option?.sails?.engine.length) ? [
           ["Sails up", (option) => ({ text: !option ? "" : !option.sails ? "--" : option.sails.sailsUpMs ? exactly(option.sails.sailsUpMs) : "None" })] as [string, (option: Option | null) => Cell],
           ["Engine running", (option) => ({ text: !option ? "" : !option.sails ? "--" : option.sails.engine.length ? exactly(engineMs(option.sails)) : "None", ...(option?.sails?.engine.length ? { note: option.sails.engine.map(({ from, until }) => `${when(from).split(" ").at(-1)} to ${when(until).split(" ").at(-1)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell],
-        ] : [["Sail changes", (option) => ({ text: !option ? "" : option.sails ? `${option.sails.changes.length || "None"}` : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ at, until }) => `${when(at)}, ${exactly(until - at)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell]]),
+        ] : reefing ? [] : [["Sail changes", (option) => ({ text: !option ? "" : option.sails ? `${option.sails.changes.length || "None"}` : "--", ...(option?.sails?.changes.length ? { note: option.sails.changes.map(({ at, until }) => `${when(at)}, ${exactly(until - at)}`).join(", ") } : {}) })] as [string, (option: Option | null) => Cell]]),
       ] : []),
+      ...(reefing ? activityRows : []),
       ["Wind", (option) => ({ ...weather(option, ({ sample: { knownMax } }) => `${strength({ speedKn: knownMax.windKn, gustKn: knownMax.gustKn })} kn`), ...(option?.disliked ? { note: "not as you like it" } : {}) })],
       ["Waves", (option) => weather(option, ({ sample: { knownMax } }) => `${knownMax.waveM ?? "?"} m`)],
       ["Water left", left("water")],
@@ -970,8 +993,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   type Level = ReturnType<typeof stateOf>;
   const LIMIT_WORDS: Record<Level, string> = { good: "Within your limits", catch: "Close to a limit or reserve", none: "Over your limits or late", unknown: "Not known" };
   type Option = { id: string; letter: string; label: string; level: Level };
-  type Along = { waveExample?: boolean; title: string; /** Those to choose from, and the one that is shown. */ passages: Option[]; chosen: string; /** When it would leave one step earlier or later, and to do so. */ leave: (by: -1 | 1) => number | null; move: (by: -1 | 1) => void; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
-  function renderInspection(evidence: Evidence, { title, passages, chosen, leave, move, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false, id, legs: steps = [] }: Along, when: (time: number) => string): void {
+  type Along = { activities?: SailActivities; waveExample?: boolean; title: string; /** Those to choose from, and the one that is shown. */ passages: Option[]; chosen: string; /** When it would leave one step earlier or later, and to do so. */ leave: (by: -1 | 1) => number | null; move: (by: -1 | 1) => void; departure: number; problem: string | null; moments: Moment[]; criteria: PassageView["plan"]["criteria"]; basis: string; /** False when it ends where the calculation did, and not at the destination. */ arrives: boolean; chart?: ChartRoute | null; /** The same for the same candidate. */ id: string; legs?: readonly Leg[] };
+  function renderInspection(evidence: Evidence, { activities, title, passages, chosen, leave, move, departure, problem, moments, criteria, basis, arrives, chart = null, waveExample = false, id, legs: steps = [] }: Along, when: (time: number) => string): void {
     get("inspect-title").textContent = title;
     drawOptions("inspect-which", passages, [chosen]);
     get("inspect-leave").hidden = false;
@@ -1000,7 +1023,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("inspect-sails-note").textContent = moments.some(({ sails }) => sails) ? sailsNote(practiceKind()) : "";
     const authored = canSail() || ["building", "light", "swell"].includes(practiceKind()!);
     const daylight = calculatedLight() ? lightOn(chart, departure, arrives ? last!.until : null) : authored ? sailingTrial?.daylight ?? null : null;
-    simulation.show({ id, title, moments, legs: steps, arrives, chart, daylight, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
+    simulation.show({ activities, id, title, moments, legs: steps, arrives, chart, daylight, utcOffsetMinutes: evidence.utcOffsetMinutes, when });
     const arrival = moments.at(-1)!.until;
     const part = (time: number) => `${(((time - departure) / (arrival - departure)) * 100).toFixed(3)}%`;
     const block = (from: number, until: number, kind: string, text = "") => {
@@ -1100,6 +1123,14 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { samples, vintage, criteria, model, routeRevision, search, unassessed } = found;
     const times = [...new Set(samples.map(({ departure }) => departure))].sort((a, b) => a - b);
     const when = (time: number) => (times.length && times.at(-1)! - times[0]! >= 6 * DAY ? dated : clock)(time, evidence.utcOffsetMinutes);
+    // Share each candidate's assessment across Compare and Simulate in this snapshot only.
+    const reports = new Map<string, SailActivities>();
+    const activitiesFor = (id: string) => {
+      if (working || !found.practice || practiceKind() !== "building") return undefined;
+      const sample = samples.find((each) => each.id === id);
+      if (sample && !reports.has(id)) reports.set(id, sailActivities(sample, sailingTrial?.daylight ?? null));
+      return reports.get(id);
+    };
     const options = routePair.map((choice): RouteOption | null => {
       const option = choice && lookAtRoute(found, choice, when);
       // The earlier figures are not for this time, so only the names stay until the new ones come.
@@ -1127,6 +1158,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(search?.excluded.length && !found.notes ? [`Left out: ${search.excluded.map(({ id, eligibility }) => `${id} (${eligibility === "blocked" ? "closed" : "not known to be open"})`).join(", ")}.`] : []),
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       ...(calculatedLight() ? [lightNote] : []),
+      ...(practiceKind() === "building" ? ["Only modelled sail changes underway are counted. The scenario supplies daylight. A change crossing dusk counts once, with only its dark minutes counted at night. Preparation, other crew work and rest are not assessed."] : []),
       `Not looked at: ${unassessed.map((text) => calculatedLight() && text === "Daylight and traffic" ? "traffic" : text.toLowerCase()).join(", ")}.`,
       ...(samples.some(({ strategy }) => strategy) ? [sailsNote(practiceKind())] : []),
       "A route cannot be prepared for yet.",
@@ -1178,7 +1210,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       }
       if (!option) return;
     });
-    if (options.some((option) => option)) renderTable(evidence, found.practice ? options.map((option) => option && { ...option, ...wishes.get(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
+    if (options.some((option) => option)) renderTable(evidence, found.practice ? options.map((option) => option && { ...option, ...wishes.get(option.id), activities: activitiesFor(option.id) }) : options, criteria, options.map((option) => (option?.hour && option.trace ? spreadOf(option.trace) : null)), when, waveExample);
     else {
       get("compare-rows").replaceChildren();
       get("compare-unit").hidden = true;
@@ -1200,7 +1232,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const taken = routePair.some((each) => each && keyOf(each) === chosen) ? routePair.find((each) => each && keyOf(each) !== chosen)?.id ?? null : null;
     const compared = routePair.some((each) => each?.id === option.id) ? routePair.find((each) => each && each.id !== option.id) : null;
     renderInspection(evidence, {
-      waveExample, id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
+      waveExample, activities: activitiesFor(option.id), id: option.id, legs: samples.find(({ id }) => id === option.id)?.steps ?? [],
       title: option.route, passages: listed.map((each) => ({ id: keyOf(each), letter: letterFor(found, each), label: labelFor(found, each, when), level: levelFor(found, each, when) })), chosen: keyOf(choice), departure: option.departure, problem: option.problem, criteria,
       leave: (by) => stepRoute(found, choice, by, taken)?.departure ?? null,
       move: (by) => {

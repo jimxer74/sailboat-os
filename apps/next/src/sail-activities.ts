@@ -5,6 +5,7 @@ import type { Daylight } from "./opportunity.js";
 import { storyOf, TRANSITIONS, type SailsSet } from "./sail-configurations.js";
 import { lightOf } from "./sail-plan.js";
 
+export type SailActivities = ReturnType<typeof sailActivities>;
 type Step = { from: number; until: number; sails?: SailsSet; start?: Place };
 type Passage = {
   id: string;
