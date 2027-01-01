@@ -12,7 +12,7 @@ import { timingSession, type Constraints, type TimingView } from "./passage-timi
 import type { PassageReserves } from "./passage-reserves.js";
 import type { ResourceRules } from "./resources.js";
 import { breaches, choiceOf, lookAtRoute, type Routes } from "./routes.js";
-import { openWays, readLand, studyRoutesOf, type StudyRoutes } from "./study.js";
+import { openWays, orderedRoutesOf, readLand, studyRoutesOf } from "./study.js";
 
 export const TIMES = { earliest: "Earliest departure", latest: "Latest departure", arrival: "Latest arrival" } as const;
 export type TimeField = keyof typeof TIMES;
@@ -76,8 +76,8 @@ export type Timed = {
   drawn: Drawn | null;
   /** Null while it is worked out, and when the times cannot be kept together. */
   view: TimingView | null;
-  /** For Compare and Inspect. Between two points only. While it is worked out they are the earlier ones, for their names. */
-  routes: StudyRoutes | null;
+  /** For Compare and Inspect. While it is worked out they are the earlier ones, for their names. */
+  routes: Routes | null;
   ordered: Ordered | null;
 };
 export type TimedInput = { evidence: Evidence; rules: ResourceRules; points: readonly Place[]; draft: Draft; constraints: Constraints | null };
@@ -106,7 +106,8 @@ export function rememberTiming(done: () => void) {
     }
     const ordered = view?.ordered ?? (await plain.calculate(points, draft.marginM));
     const { route, eligibility } = ordered.geometry;
-    return { view, routes: null, ordered, drawn: { ways: route ? [{ id: "ordered", places: [route.edges[0]!.from, ...route.edges.map(({ to }) => to)], nm: route.distanceNm }] : [], states: eligibility, trouble: troubleOfOrdered(ordered) } };
+    const routes = view && ordered.comparison ? orderedRoutesOf(view, await readLand()) : null;
+    return { view, routes, ordered, drawn: { ways: route ? [{ id: "ordered", places: [route.edges[0]!.from, ...route.edges.map(({ to }) => to)], nm: route.distanceNm }] : [], states: eligibility, trouble: troubleOfOrdered(ordered) } };
   }
   return {
     read(input: TimedInput): Timed {
@@ -148,7 +149,7 @@ export type DepartureMark = { id: string; departure: number; arrival: number | n
 export type Verdict = { level: "good" | "catch" | "none" | "unknown"; notes: readonly string[]; /** The same for departures that come to the same, without the figures. */ key: string; reserves: PassageReserves | null };
 const NOT_JUDGED: Verdict = { level: "unknown", notes: ["Water and fuel are not worked out"], key: "", reserves: null };
 /** Every way at every departure. */
-export function marksOf(view: TimingView, routes: StudyRoutes | null = null): DepartureMark[] {
+export function marksOf(view: TimingView, routes: Routes | null = null): DepartureMark[] {
   const criteria = criteriaOf(view);
   return view.candidates.map((candidate) => {
     const { id, departure, arrival, sample, unknown, deadlineState } = candidate;

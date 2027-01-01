@@ -13,7 +13,10 @@ import type { ResourceRules } from "./resources.js";
 import { storyOf, type SailStory } from "./sail-configurations.js";
 
 /** What Compare and Inspect need from the calculation, on whatever water it was made. */
-export type Routes = Omit<RouteProjection, "method" | "coordinates"> & {
+export type Routes = Omit<RouteProjection, "method" | "coordinates" | "search" | "byDeparture"> & {
+  /** A supplied ordered path has no alternative-path search. */
+  search?: RouteProjection["search"];
+  ordered?: import("./study.js").OrderedMap;
   /** For routes whose stretches have no names to read. */
   names?: Record<string, string>;
   /** Why there is no route, when more is known than that none is open. */
@@ -53,7 +56,7 @@ export function rememberRoutes(project: typeof projectRoutes = projectRoutes): (
   };
 }
 
-export const routeName = (routes: Routes, pathId: string): string => routes.names?.[pathId] ?? routes.search.paths.find(({ id }) => id === pathId)?.edges.join(" → ") ?? pathId;
+export const routeName = (routes: Routes, pathId: string): string => routes.names?.[pathId] ?? routes.search?.paths.find(({ id }) => id === pathId)?.edges.join(" → ") ?? pathId;
 export const choiceOf = (routes: Routes, { id, pathId, departure }: Sample): RouteChoice => ({ id, route: routeName(routes, pathId), departure });
 
 const PROBLEMS: Record<string, string> = {
@@ -132,6 +135,7 @@ export function lookAtRoute(routes: Routes, choice: RouteChoice, when: (time: nu
   const weather = judgeWeather(seen, routes.criteria);
   const tank = weather.level === "good" || weather.level === "catch" ? judgeTanks(reserves) : { catches: [], missing: [] };
   const [catches, missing] = [[...weather.catches, ...tank.catches], [...weather.missing, ...tank.missing]];
+  if (routes.ordered) missing.push("Water and fuel reserves unavailable");
   const level = weather.level === "none" ? "none" : missing.length ? "unknown" : catches.length ? "catch" : "good";
   const hour: Judged = { departure: sample.departure, arrival: estimate.arrival, ...weather, level, catches, missing, change: null, motoringMs: Math.round(estimate.engineH * 60) * 60_000, sample: seen, reserves };
   return { ...choice, hour, problem: null, over, distanceNm: estimate.distanceNm, trace, low, sails: storyOf(steps) };
@@ -150,8 +154,8 @@ const CUT = { paths: "there are more than 12", extensions: "there are too many w
 /** What the crew has to know about all of them, or nothing. */
 export function writeRoutesState({ search, forecastIssue, trouble }: Routes, withForecast: boolean): string[] {
   return [
-    ...(trouble ? [trouble] : search.status === "no-eligible-path" ? ["No route is open"] : []),
-    ...(search.truncated.length ? [`Not every route was looked at: ${search.truncated.map((reason) => CUT[reason]).join(", ")}`] : []),
+    ...(trouble ? [trouble] : search?.status === "no-eligible-path" ? ["No route is open"] : []),
+    ...(search?.truncated.length ? [`Not every route was looked at: ${search.truncated.map((reason) => CUT[reason]).join(", ")}`] : []),
     ...(withForecast && forecastIssue ? [writeProblem(forecastIssue)] : []),
   ];
 }

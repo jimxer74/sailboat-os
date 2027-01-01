@@ -261,22 +261,31 @@ test("the times are at the first and the last point, and nothing opens by itself
   assert.deepEqual([app.count(), app.names()[0]], [3, "1 · ! Leave 14 Jun 15:00 to 13:00"], "and come back with it");
 });
 
-test("three points and more are one whole route in their order, with its time, and no comparison", async () => {
+test("three points and more share one timed passage across Map, Compare and Simulate", async () => {
   const app = open("settled-anchorage");
   await app.draw("39.23 20.03", "39.23 20.06", "39.23 20.09");
   assert.match(app.text("explore-state"), /^2\.8 NM$/);
   assert.match(app.text("explore-info"), / · 1 not wholly known/);
-  assert.match(app.told()[0]!, /^Not known .*Water and fuel are not worked out/, "no colour without the tanks");
-  assert.equal(app.get("timeline-chosen").querySelector("button, input"), null, "and nothing to compare");
+  assert.match(app.told()[0]!, /^Not known .*Water and fuel reserves unavailable/);
   assert.equal(app.get("compare").hidden, true);
-  assert.match(app.text("explore-info"), /Water and fuel .* only between two points/);
+  assert.match(app.text("explore-info"), /Water and fuel reserves are unavailable/);
   const points = [[20.03, 39.23], [20.06, 39.23], [20.09, 39.23]] as const;
   const run = app.run();
   const { draft } = readDraft(run.scenario.start, points, textsOf(run.scenario.start));
   const { candidates } = await timingSession().calculate({ evidence: evidenceOf(run), rules: { staleAfterMs: 600_000, waterSoonMs: HOUR, endsAt: run.scenario.end }, draft: draft!, points });
   const first = Math.min(...candidates.flatMap(({ arrival }) => arrival ?? []));
   assert.ok(app.told()[0]!.includes(`Arrive ${clock(first, run.scenario.utcOffsetMinutes)}`), "the calculated arrival");
-  assert.deepEqual(app.marks(), [], "no letters to choose by on the map");
+  assert.deepEqual(app.marks(), ["A", "B"]);
+  app.card("A");
+  app.press("view-compare");
+  app.pick("A");
+  app.pick("B");
+  assert.deepEqual(app.compared(), ["A Mon 07:00", "B Mon 19:00"]);
+  assert.match(app.text("compare-rows"), /Water and fuel reserves unavailable/);
+  app.press("view-simulate");
+  assert.equal(app.get("inspect-chart").hidden, false);
+  assert.equal(app.get("inspect-which").children.length, 2);
+  app.press("view-map");
 
   const line = app.line();
   app.add("39.25 20.09");
