@@ -21,6 +21,7 @@
       <symbol id="sky-thunder" viewBox="0 0 40 40"><use class="cloud dark" href="#shape-cloud" transform="translate(0 -4)" /><path class="bolt" d="M21 22l-6 8h5l-2 7 7-9h-5l2-6z" /></symbol>
       <symbol id="sky-unknown" viewBox="0 0 40 40"><use class="missing" href="#shape-cloud" /><path class="drops" d="M17 19a3 3 0 1 1 3 3v2" /></symbol>
       <symbol id="wind-arrow" viewBox="-12 -12 24 24"><path d="M0 11L5.5-9L0-4.5L-5.5-9Z" /></symbol>
+      <symbol id="wave-arrow" viewBox="-12 -12 24 24"><path d="M-1.8-11C8-8-11-2.5-1.8 2L-6.5 2L0 11L6.5 2L1.8 2C-7.4-2.5 11.6-8 1.8-11Z" /></symbol>
       <symbol id="level-notice" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7.2v.1" /></symbol>
       <symbol id="level-warning" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10v5M12 17.7v.1" /></symbol>
       <symbol id="level-alert" viewBox="0 0 24 24"><path d="M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8zM12 7v6M12 16.7v.1" /></symbol>
@@ -37,9 +38,9 @@
       <symbol id="remove" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13M10.500 11v5.500M13.500 11v5.500" /></symbol>
       <symbol id="from-yacht" viewBox="0 0 24 24"><path d="M12 2C16 8 16.500 15 15 21.500H9C7.500 15 8 8 12 2ZM12 9v8" /></symbol>
       <symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9.500 12h5" /></symbol>
-      <symbol id="map" viewBox="0 0 24 24"><path d="M3.5 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.500L3.500 20zM9 4v13.500M15 6.500V20" /></symbol>
+      <symbol id="map" viewBox="0 0 24 24"><path d="M3.5 6.500 9 4l6 2.500L20.500 4v13.500L15 20l-6-2.5L3.500 20zM9 4v13.500M15 6.500V20" /></symbol>
       <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></symbol>
-      <symbol id="wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.500 2.500" /></symbol>
+      <symbol id="wind" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7a2.500 2.500 0 1 1-2.5 2.500" /></symbol>
       <symbol id="fan" viewBox="0 0 24 24"><path d="M12 20 4 7a15 15 0 0 1 16 0ZM12 20V5" /></symbol>
       <symbol id="locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" /><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5" /></symbol>
       <symbol id="manage" viewBox="0 0 24 24"><path d="M10.38 5.50L10.67 3.10L13.33 3.10L13.62 5.50L15.45 6.26L17.35 4.77L19.23 6.65L17.74 8.55L18.50 10.38L20.90 10.67L20.90 13.33L18.50 13.62L17.74 15.45L19.23 17.35L17.35 19.23L15.45 17.74L13.62 18.50L13.33 20.90L10.67 20.90L10.38 18.50L8.55 17.74L6.65 19.23L4.77 17.35L6.26 15.45L5.50 13.62L3.10 13.33L3.10 10.67L5.50 10.38L6.26 8.55L4.77 6.65L6.65 4.77L8.55 6.26Z" /><circle cx="12" cy="12" r="2.8" /></symbol>
@@ -163,15 +164,28 @@
             </div>
             <div id="explore-archive" class="map-strip" aria-labelledby="archive-title" role="group" hidden>
               <div id="archive-head"><b id="archive-title">Archived forecast</b><div class="views" id="archive-layer" role="group" aria-label="What to show"></div></div>
-              <div id="archive-time"><output id="archive-when" for="archive-hour"></output><input type="range" id="archive-hour" min="0" step="1" aria-label="Hour of the forecast" /></div>
+              <div class="time-control" id="archive-time" role="group" aria-label="Hour of the forecast">
+                <span class="nudge"><button type="button" id="archive-earlier" aria-label="One hour earlier">−1h</button><output id="archive-when"></output><button type="button" id="archive-later" aria-label="One hour later">+1h</button></span>
+                <div class="timeline">
+                  <div id="archive-scale" class="timeline-scale" aria-hidden="true"></div>
+                  <div id="archive-periods" class="timeline-periods" role="group" aria-label="Day"></div>
+                </div>
+              </div>
               <p id="archive-spot" role="status"></p>
               <p id="archive-source" class="note"></p>
               <select id="archive-which" aria-label="Saved forecast" hidden></select>
             </div>
             <div id="explore-sail" class="map-strip" hidden>
-              <label for="sail-leave">Leave</label><output id="sail-when" for="sail-leave"></output><input type="range" id="sail-leave" step="1" />
+              <div class="time-control" role="group" aria-label="Leave">
+                <span class="nudge"><button type="button" id="sail-earlier" aria-label="One hour earlier">−1h</button><output id="sail-when"></output><button type="button" id="sail-later" aria-label="One hour later">+1h</button></span>
+                <div class="timeline">
+                  <div id="sail-scale" class="timeline-scale" aria-hidden="true"></div>
+                  <div id="sail-periods" class="timeline-periods" role="group" aria-label="Day"></div>
+                  <span id="sail-way" class="timeline-way" aria-hidden="true"></span>
+                </div>
+              </div>
               <div class="views" id="sail-length" role="group" aria-label="How long to sail"></div>
-              <div id="sail-step"><button type="button" id="sail-less" aria-label="One hour less">−1h</button><b id="sail-hours"></b><button type="button" id="sail-more" aria-label="One hour more">+1h</button></div>
+              <div id="sail-step"><button type="button" id="sail-less" aria-label="One hour less">−</button><b id="sail-hours"></b><button type="button" id="sail-more" aria-label="One hour more">+</button></div>
               <input type="range" id="sail-direction" min="0" max="358" step="2" value="0" aria-label="Direction" aria-controls="explore-state" />
               <ul id="sail-key" aria-label="Colours"><li data-level="good">As you like it</li><li data-level="less">Less so</li><li data-level="over">Past a limit</li><li data-level="unknown">Not known</li><li>Straight lines, depth not looked at</li></ul>
             </div>
@@ -202,7 +216,7 @@
             <div class="inspect-head"><button type="button" id="inspect-close" class="icon-button" aria-label="Back to Compare" title="Back to Compare"><svg aria-hidden="true"><use href="#back" /></svg></button><h2 id="inspect-title" tabindex="-1"></h2><div class="views" id="inspect-which" role="group" aria-label="Start time"></div></div>
             <p id="inspect-problem" class="note"></p>
             <div id="inspect-body">
-              <div class="inspect-time"><p id="inspect-at"></p><span class="nudge"><button type="button" id="inspect-play" class="icon-button" aria-label="Play" aria-pressed="false"><svg aria-hidden="true"><use href="#start" /></svg></button><button type="button" id="inspect-earlier" aria-label="Previous change">‹</button><button type="button" id="inspect-later" aria-label="Next change">›</button></span></div>
+              <div class="inspect-time"><button type="button" id="inspect-play" class="icon-button" aria-label="Play" aria-pressed="false"><svg aria-hidden="true"><use href="#start" /></svg></button><span class="nudge"><button type="button" id="inspect-earlier" aria-label="Previous change">‹</button><p id="inspect-at"></p><button type="button" id="inspect-later" aria-label="Next change">›</button></span></div>
               <div id="inspect-chart" hidden></div>
               <div id="inspect-lanes" role="slider" tabindex="0" aria-label="Time on the passage" aria-valuemin="0"></div>
               <p id="inspect-gaps" class="note"></p>

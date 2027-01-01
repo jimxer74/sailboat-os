@@ -1194,9 +1194,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     try {
       const answer = await question(signal);
       if (signal.aborted || !saved) return;
+      asking = null;
       then(answer, saved);
     } catch (error) {
       if (signal.aborted || !saved) return;
+      asking = null;
       saved = { ...saved, view: null, trouble: error instanceof ArchiveError ? error.message : "Saved forecasts cannot be read" };
     }
     render();
@@ -1205,7 +1207,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!saved) return;
     saved = { ...saved, ...change, view: null, trouble: "" };
     const { id, at } = saved;
-    void askSaved((signal) => archive!.hour(id, at, signal), (view, mine) => {
+    // Many steps in a row ask only for the hour where they end.
+    const pause = asking ? 80 : 0;
+    void askSaved(async (signal) => {
+      if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
+      return signal.aborted ? null : archive!.hour(id, at, signal);
+    }, (view, mine) => {
       const chosen = view && mine.chosen !== null && mine.chosen < spotsOf(view, mine.layer).length ? mine.chosen : null;
       saved = { ...mine, view, chosen, trouble: view ? "" : "Nothing is known for this hour" };
     });
@@ -1260,9 +1267,10 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const key = JSON.stringify([layer, number, spot.value, spot.fromDeg]);
       if (element.dataset.key !== key) {
         element.dataset.key = key;
+        element.dataset.layer = layer;
         element.dataset.known = String(spot.value !== null);
         element.style.setProperty("--colour", spot.value === null ? "none" : (layer === "wind" ? windColour : waveColour)(spot.value));
-        element.replaceChildren(...(spot.fromDeg === null ? [] : [picture("wind-arrow", "", spot.fromDeg)]), make("span", number));
+        element.replaceChildren(...(spot.fromDeg === null ? [] : [picture(layer === "wind" ? "wind-arrow" : "wave-arrow", "", spot.fromDeg)]), make("span", number));
       }
       element.setAttribute("aria-label", saySpot(index));
       element.setAttribute("aria-pressed", String(index === chosen));
@@ -1297,14 +1305,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { entries, layer, at, view, chosen, trouble } = saved;
     choices("archive-layer", entry ? [{ value: "wind", label: "Wind, kn" }, { value: "waves", label: "Waves, m" }] : [], layer);
     get("archive-time").hidden = !entry;
-    const slider = get<HTMLInputElement>("archive-hour");
-    if (entry) {
-      slider.setAttribute("max", String(entry.hours.length - 1));
-      slider.value = String(entry.hours.indexOf(at));
-      slider.setAttribute("aria-valuetext", inUtc(at));
-      get("archive-when").textContent = inUtc(at);
-    }
-    get("archive-spot").textContent = trouble || (!entries ? "Looking for saved forecasts" : view && chosen !== null ? saySpot(chosen) : view && !spotsOf(view, layer).some(({ value }) => value !== null) ? "Not known for this hour" : "");
+    if (entry) drawTime("archive", entry.hours, at, 0, NaN, inUtc(at), (next) => showSaved({ at: next }));
+    // While the next hour is read, the line keeps its place, so that the steps stay under the finger.
+    const reading = !!entry && !view && !trouble;
+    get("archive-spot").dataset.old = String(reading);
+    if (!reading) get("archive-spot").textContent = trouble || (!entries ? "Looking for saved forecasts" : view && chosen !== null ? saySpot(chosen) : view && !spotsOf(view, layer).some(({ value }) => value !== null) ? "Not known for this hour" : "");
     get("archive-source").textContent = entry ? `Retrieved ${inUtc(entry.retrieved)}, ${(view?.expired ?? true) ? "out of date since" : "up to date until"} ${inUtc(entry.expiresAt)}` : "";
     const which = get<HTMLSelectElement>("archive-which");
     which.hidden = !entry || entries!.length < 2;
@@ -1373,13 +1378,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       fanKey = key;
     }
     planMap?.setFan(fanParts(origin));
-    const slider = get<HTMLInputElement>("sail-leave");
-    const start = practiceStart(run.scenario.start);
-    for (const [name, at] of [["min", first], ["max", last]] as const) slider.setAttribute(name, String((at - start) / HOUR_MS));
-    slider.value = String((leave - start) / HOUR_MS);
     const times = clock(leave, offset) + (span.until === null ? "" : `–${clock(span.until, offset).split(" ")[1]}`);
-    slider.setAttribute("aria-valuetext", times);
-    get("sail-when").textContent = times;
+    drawTime("sail", Array.from({ length: (last - first) / HOUR_MS + 1 }, (_, index) => first + index * HOUR_MS), leave, offset, evidence.now, times, (next) => {
+      sail = { ...sail, leave: next };
+      render();
+    }, span.until);
     choices("sail-length", [{ value: "before-dark", label: "Before dark" }, { value: "hours", label: "Hours" }], sail.length.kind);
     get("sail-hours").textContent = `${sail.length.hours} h`;
     get<HTMLButtonElement>("sail-less").disabled = sail.length.hours <= (sail.length.kind === "hours" ? 1 : 0);
@@ -1739,14 +1742,43 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     write();
     if (index >= 0) all()[index]?.focus();
   }
-  type Block = { kind: "window" | "unknown"; from: number; end: number; label: string; pressed: boolean; parts: readonly { from: number; end: number; level: string; skipped?: readonly { from: number; until: number }[] }[]; dots: readonly { at: number; letter: string }[]; open: () => void };
+  type Block = { kind: "window" | "unknown" | "day"; from: number; end: number; label: string; pressed: boolean; parts: readonly { from: number; end: number; level: string; skipped?: readonly { from: number; until: number }[] }[]; dots: readonly { at: number; letter: string }[]; open: () => void };
   const placeOn = (part: HTMLElement, from: number, until: number, left: number, right: number) => {
     part.style.setProperty("left", `${(((from - left) / (right - left)) * 100).toFixed(2)}%`);
     part.style.setProperty("width", `${(((Math.min(until, right) - from) / (right - left)) * 100).toFixed(2)}%`);
     return part;
   };
-  /** The one timeline for when the yacht could leave: the days in a line, and a block for each time that is no refusal. */
-  function drawTimeline(name: "passage" | "timeline", days: readonly number[], today: number, when: (time: number) => string, blocks: readonly Block[]): void {
+  /**
+   * The one control for an hour that is looked at: a step back, the time, a step on, and under them the timeline of the
+   * weather windows with a block for each day. A day that is pressed gives the same hour there.
+   */
+  function drawTime(name: "archive" | "sail", hours: readonly number[], at: number, offset: number, now: number, text: string, go: (at: number) => void, until: number | null = null): void {
+    const midnight = (time: number) => Math.floor((time + offset * 60_000) / DAY) * DAY - offset * 60_000;
+    const days = [midnight(hours[0]!)];
+    while (days.at(-1)! <= hours.at(-1)!) days.push(days.at(-1)! + DAY);
+    get(`${name}-when`).textContent = text;
+    const index = hours.indexOf(at);
+    for (const [side, by] of [["earlier", -1], ["later", 1]] as const) {
+      const button = get<HTMLButtonElement>(`${name}-${side}`);
+      const next = hours[index + by];
+      button.disabled = next === undefined;
+      button.onclick = () => { if (next !== undefined) go(next); };
+    }
+    drawTimeline(name, days, midnight(now), (time) => clock(time, offset), days.slice(0, -1).flatMap((start) => {
+      const mine = hours.filter((hour) => hour >= start && hour < start + DAY);
+      if (!mine.length) return [];
+      const pressed = mine.includes(at);
+      const same = start + at - midnight(at);
+      return [{
+        kind: "day" as const, from: mine[0]!, end: mine.at(-1)! + HOUR_MS, label: `${clock(start, offset).split(" ")[0]} ${day(start, offset, now)}`, pressed, parts: [],
+        dots: pressed ? [{ at, letter: "" }] : [],
+        open: () => { if (!pressed) go(mine.reduce((best, hour) => (Math.abs(hour - same) < Math.abs(best - same) ? hour : best))); },
+      }];
+    }));
+    if (name === "sail") drawWay(get("sail-way"), until === null ? null : { departure: at, arrival: until }, days);
+  }
+  /** The one timeline: the days in a line, and a block for each time that can be chosen. */
+  function drawTimeline(name: "passage" | "timeline" | "archive" | "sail", days: readonly number[], today: number, when: (time: number) => string, blocks: readonly Block[]): void {
     const [begin, end] = [days[0]!, days.at(-1)!];
     // As many names as there is room for on a phone.
     const [count, every] = [days.length - 1, days.length <= 7 ? 1 : days.length <= 11 ? 2 : 3];
@@ -1769,7 +1801,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
             block.append(piece);
             for (const hour of skipped ?? []) block.append(placeOn(make("i", "", "skipped"), hour.from, hour.until, from, last));
           }
-        part.append(block, make("span", `${kind === "window" ? "Possible" : "Not known"} ${label}`, "hidden-text"));
+        part.append(block, make("span", kind === "day" ? label : `${kind === "window" ? "Possible" : "Not known"} ${label}`, "hidden-text"));
         for (const { at: time, letter } of dots) {
           const dot = make("i", "", "dot");
           dot.dataset.letter = letter;
@@ -2222,7 +2254,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (colour) svg.setAttribute("color", colour);
     if (turnedDeg) use.setAttribute("transform", `rotate(${Math.round(turnedDeg)})`);
     // The arrow turns about its centre, so its drawing has the centre at 0, 0.
-    if (symbol === "wind-arrow") {
+    if (symbol === "wind-arrow" || symbol === "wave-arrow") {
       svg.setAttribute("viewBox", "-12 -12 24 24");
       for (const [name, value] of [["x", "-12"], ["y", "-12"], ["width", "24"], ["height", "24"]] as const) use.setAttribute(name, value);
     }
@@ -2757,10 +2789,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     closeSaved();
     render();
   });
-  get("archive-hour").addEventListener("input", (event) => {
-    const at = savedEntry()?.hours[Number((event.target as HTMLInputElement).value)];
-    if (at !== undefined && at !== saved!.at) showSaved({ at });
-  });
   get("archive-which").addEventListener("change", (event) => {
     const entry = saved?.entries?.find(({ id }) => id === (event.target as HTMLSelectElement).value);
     if (!entry) return;
@@ -2773,10 +2801,6 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   });
   get("explore-sail-toggle").addEventListener("click", () => {
     sail = { ...sail, on: !sail.on, chosen: null };
-    render();
-  });
-  get("sail-leave").addEventListener("input", (event) => {
-    sail = { ...sail, leave: practiceStart(run.scenario.start) + Number((event.target as HTMLInputElement).value) * HOUR_MS };
     render();
   });
   const turnTo = () => {
