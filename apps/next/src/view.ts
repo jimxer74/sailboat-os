@@ -23,7 +23,8 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
-import { MAX_POINTS, NO_WEATHER, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
+import { SECTORS, lightAt, lookAround, placeAt as placeTowards, ringOf, sectorOf, spanOf, type Daylight, type Length, type Sector, type Span } from "./opportunity.js";
+import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
@@ -34,7 +35,7 @@ import { placesOnWays } from "./option-marks.js";
 import { exposure, illustrate, illustration, premise, caveat } from "./wave-exposure.js";
 import { figuresOf, type Alternative } from "./alternatives.js";
 import { closestOf, windowsOf, type DepartureWindow } from "./windows.js";
-import { distribute, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
+import { distribute, pointOfSail, sailingShare, spreadOf, writeShares, type Distribution, type Extreme, type Spread, type Unit } from "./distribution.js";
 import { suggestPassage, type Seen } from "./suggestion.js";
 import { drawReserve } from "./reserve-picture.js";
 import { NO_CHANGE, solarForecast, viewResources, writeEnergy, type Outlook, type WhatIf } from "./resources.js";
@@ -67,7 +68,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "" } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", sailingTrial = null as { id: string; daylight: Daylight } | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -102,7 +103,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   /** The made up weather for routes: in the scenario that is there to try it out, and in tests. */
-  const practising = () => practiceWeather || (current < supplied.length && run.scenario.id === trial);
+  const practising = () => practiceWeather || (current < supplied.length && [trial, sailingTrial?.id].includes(run.scenario.id));
   let run: Run = startRun(scenarios[0]!.scenario);
   let session = sessionOf(run.scenario);
   let goals = readGoals(loadGoals(), session);
@@ -1174,9 +1175,89 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (done) keptText = text;
     keptTrouble = done ? "" : text === null ? "Your saved route could not be removed" : "not saved in this browser";
   }
+  /** Which way she could sail, while there is no route. It is only looked at: nothing of it goes into the route or is kept. */
+  let sail: { on: boolean; leave: number | null; length: Length; chosen: number | null } = { on: false, leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
+  let fanKey = "";
+  let fan: Sector[] = [];
+  const HOUR_MS = 3_600_000;
+  const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
+  /** From the one point that is set, or else from the yacht. */
+  function sailFrom(evidence: Evidence): Point | null {
+    if (!canSail() || !sail.on || stops.length > 1) return null;
+    const fix = currentPosition(evidence, RULES.readingStaleMs);
+    return stops[0] ?? (fix ? [fix.lonDeg, fix.latDeg] : null);
+  }
+  type SailTimes = { first: number; last: number; leave: number; span: Span };
+  function sailTimes(evidence: Evidence): SailTimes {
+    const start = practiceStart(run.scenario.start);
+    const last = practiceUntil(start) - HOUR_MS;
+    const first = Math.min(last, start + Math.ceil((evidence.now - start) / HOUR_MS) * HOUR_MS);
+    // It begins at the next hour with daylight enough.
+    let leave = sail.leave === null ? first : Math.min(last, Math.max(first, sail.leave));
+    if (sail.leave === null) {
+      for (let at = first; at <= last; at += HOUR_MS) if (lightAt(sailingTrial!.daylight, at).kind === "light" && spanOf(sail.length, at, sailingTrial!.daylight).until !== null) { leave = at; break; }
+    }
+    return { first, last, leave, span: spanOf(sail.length, leave, sailingTrial!.daylight) };
+  }
+  function sayDirection({ bearing, nm, end, endsAt, angles, over }: Sector, leave: number, offset: number): string {
+    const name = `${compass(bearing)} ${bearing}°`;
+    if (nm === 0) return `${name} · ${end === "against" ? "too close to the wind to sail straight" : "not known"}`;
+    const points = [...new Set(angles!.map((angle) => pointOfSail(angle)!.split(",")[0]))].join(" to ").toLowerCase();
+    return [`${name} · about ${Math.round(nm)} NM in ${exactly(endsAt - leave)}`, points, ...over, ...(end === "time" ? [] : [`${end === "against" ? "too close to the wind" : "not known"} after ${clock(endsAt, offset)}`])].join(" · ");
+  }
+  /** The directions on the map, the controls under it, and the line about them. Null when they are not looked at. */
+  function renderSail(evidence: Evidence): string | null {
+    const can = canSail();
+    const origin = sailFrom(evidence);
+    const toggle = get("explore-sail-toggle");
+    toggle.hidden = !can || stops.length > 1;
+    toggle.setAttribute("aria-pressed", String(sail.on));
+    get("explore-sail").hidden = !can || !sail.on || stops.length > 1;
+    if (get("explore-sail").hidden || !origin) {
+      fan = [];
+      fanKey = "";
+      planMap?.setFan([]);
+      return get("explore-sail").hidden ? null : "The yacht's position is not known";
+    }
+    const offset = evidence.utcOffsetMinutes;
+    const { first, last, leave, span } = sailTimes(evidence);
+    const key = JSON.stringify([origin, leave, span.until]);
+    if (key !== fanKey) {
+      fan = span.until === null ? [] : lookAround(practiceQuestion(practiceStart(run.scenario.start), origin, leave, span.until));
+      fanKey = key;
+    }
+    planMap?.setFan(fanParts(origin));
+    const slider = get<HTMLInputElement>("sail-leave");
+    const start = practiceStart(run.scenario.start);
+    for (const [name, at] of [["min", first], ["max", last]] as const) slider.setAttribute(name, String((at - start) / HOUR_MS));
+    slider.value = String((leave - start) / HOUR_MS);
+    const times = clock(leave, offset) + (span.until === null ? "" : `–${clock(span.until, offset).split(" ")[1]}`);
+    slider.setAttribute("aria-valuetext", times);
+    get("sail-when").textContent = times;
+    choices("sail-length", [{ value: "before-dark", label: "Before dark" }, { value: "hours", label: "Hours" }], sail.length.kind);
+    get("sail-hours").textContent = `${sail.length.hours} h`;
+    get<HTMLButtonElement>("sail-less").disabled = sail.length.hours <= (sail.length.kind === "hours" ? 1 : 0);
+    get<HTMLButtonElement>("sail-more").disabled = sail.length.hours >= (sail.length.kind === "hours" ? 12 : 6);
+    // The key tells the colours that are there.
+    const levels = new Set<string | undefined>(fan.flatMap(({ pieces }) => pieces.map(({ level }) => level)));
+    for (const item of get("sail-key").children) (item as HTMLElement).hidden = !levels.has((item as HTMLElement).dataset.level) && (!levels.size || !!(item as HTMLElement).dataset.level);
+    const chosen = sail.chosen === null ? undefined : fan[sail.chosen];
+    const lost = fan.filter(({ end }) => end === "unknown");
+    return [chosen ? sayDirection(chosen, leave, offset) : "", span.note, ...(!chosen && lost.length ? [`Weather not known after ${clock(Math.min(...lost.map(({ endsAt }) => endsAt)), offset)}`] : [])].filter(Boolean).join(" · ");
+  }
+  const fanParts = (origin: Point) => fan.flatMap(({ bearing, pieces }, index) => pieces.map(({ level, fromNm, toNm }) => ({ level, chosen: index === sail.chosen, ring: ringOf(origin, bearing, fromNm, toNm) })));
+  const fanPartsNow = (evidence: Evidence) => { const origin = sailFrom(evidence); return origin ? fanParts(origin).map((part) => ({ ...part, ring: part.ring.map(project) })) : []; };
+  function tapDirection(place: readonly [number, number]): void {
+    const origin = sailFrom(evidenceOf(run));
+    if (!origin || !fan.length) return;
+    const index = sectorOf(origin, place) % SECTORS;
+    sail = { ...sail, chosen: sail.chosen === index ? null : index };
+    render();
+  }
   /** Where a scenario begins: with nothing, or with the route that is there to be tried out. */
   function startDraft(): void {
     resetDraft();
+    sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
     if (run.scenario.id !== trial || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
     calculate();
@@ -1254,7 +1335,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   function placePoint(place: readonly [number, number]): void {
     const point: Point = [place[0], place[1]];
     if (selected !== null) draw(stops.map((old, index) => (index === selected ? point : old)));
-    else if (stops.length < MAX_POINTS) draw([...stops, point]);
+    else if (stops.length < MAX_POINTS) {
+      // A place that is chosen among the directions is where to go, and she leaves from where they start.
+      const from = stops.length ? null : sailFrom(evidenceOf(run));
+      draw(from ? [from, point] : [...stops, point]);
+    }
   }
   function calculate(): void {
     changeDraft();
@@ -1326,8 +1411,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...marked.map(({ id, place, options }) => ({ id: `way-${id}`, element: optionsMark(id, options), place })),
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
+    const sailed = renderSail(evidence);
     if (areaChart)
-      keepingFocus(get("explore-map"), ".option-mark", () => areaChart!.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: isCovered(place) ? project(place) : null, chosen: selected === index })), lines.map((way) => way.places.map(project)), behind.map((way) => way.places.map(project)), marked.map(({ place, options }) => ({ place: project(place), options }))));
+      keepingFocus(get("explore-map"), ".option-mark", () => areaChart!.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: isCovered(place) ? project(place) : null, chosen: selected === index })), lines.map((way) => way.places.map(project)), behind.map((way) => way.places.map(project)), marked.map(({ place, options }) => ({ place: project(place), options })), fanPartsNow(evidence)));
     const criteria = view && criteriaOf(view);
     // Under the window it is said how long it takes.
     const told = !!criteria && all.some((mark) => figuresOf(mark, criteria));
@@ -1335,7 +1421,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const [least, most] = [Math.min(...spans), Math.max(...spans)].map(exactly);
     const status = view && writeStatus(view);
     const time = !found || found.state !== "ready" ? [] : status ? [status] : told ? [] : stops.length > 2 ? (practising() && found.ordered ? timesOfOrdered(found.ordered) : []) : spans.length ? [least === most ? least! : `${least} to ${most}`] : [];
-    const said = stops.length < 2 ? ""
+    const said = stops.length < 2 ? (sailed ?? "")
       : drawnProblem ? drawnProblem
       : !applied ? "The route is not worked out"
       : found?.state === "failed" ? "The route could not be worked out"
@@ -1353,7 +1439,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     }
     get("explore-undo").hidden = before.length === 0;
     get("explore-clear").hidden = stops.length === 0;
-    get("explore-from-yacht").hidden = stops.length > 0 || !fix;
+    get("explore-from-yacht").hidden = stops.length > 0 || !fix || sailed !== null;
     get<HTMLButtonElement>("explore-add").disabled = selected === null && stops.length >= MAX_POINTS;
   }
   type Offer = { mark: DepartureMark; row: Alternative | null; letter: string; name: string; leave: string; /** In the window that is open. */ open: boolean };
@@ -1647,7 +1733,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     writeCredit();
     // The full map has no heading, so there it is said on the map.
     get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
-    list("explore-info", "li", practising() ? practiceNotes(start, when) : NO_WEATHER);
+    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
     const heading = measuredHeading(evidence);
@@ -2501,9 +2587,26 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   opens("routes-info-toggle", "routes-info");
   onChoice("plan-kind", (value) => (planKind = value as PlanKind));
   opens("explore-info-toggle", "explore-info");
-  const tapped = () => {
-    if (!hold.spent()) selectPoint(null);
+  const tapped = (place: readonly [number, number]) => {
+    if (hold.spent()) return;
+    if (selected === null) tapDirection(place);
+    else selectPoint(null);
   };
+  get("explore-sail-toggle").addEventListener("click", () => {
+    sail = { ...sail, on: !sail.on, chosen: null };
+    render();
+  });
+  get("sail-leave").addEventListener("input", (event) => {
+    sail = { ...sail, leave: practiceStart(run.scenario.start) + Number((event.target as HTMLInputElement).value) * HOUR_MS };
+    render();
+  });
+  onChoice("sail-length", (value) => {
+    if (value !== sail.length.kind) sail = { ...sail, length: value === "hours" ? { kind: "hours", hours: 4 } : { kind: "before-dark", hours: 1 } };
+  });
+  for (const [id, by] of [["sail-less", -1], ["sail-more", 1]] as const) get(id).addEventListener("click", () => {
+    sail = { ...sail, length: { ...sail.length, hours: sail.length.hours + by } };
+    render();
+  });
   /** The place under a point of the window, on whichever map is there. */
   const placeUnder = (x: number, y: number): Point | null => {
     const { left, top, width, height } = get("explore-map").getBoundingClientRect();
@@ -2536,7 +2639,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const metres = (width ? (boxOf(area)[2]![0] - boxOf(area)[0]![0]) / width : 0) * 22;
     const away = stops.map((point) => { const [a, b] = [project(point), project(place ?? point)]; return place ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity; });
     const near = away.indexOf(Math.min(...away));
-    if (near < 0 || away[near]! > metres) selectPoint(null);
+    if (near < 0 || away[near]! > metres) { if (selected === null && place) tapDirection(place); else selectPoint(null); }
     else tapPoint(near);
   });
   get("explore-undo").addEventListener("click", () => {
@@ -2571,7 +2674,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("map-in").addEventListener("click", () => planMap?.zoom(1));
   get("map-out").addEventListener("click", () => planMap?.zoom(-1));
   get("map-fit").addEventListener("click", () => {
-    planMap?.fit(stops.length ? [...stops, ...drawnLines.places] : [[area[0], area[1]], [area[2], area[3]]]);
+    const from = fan.length ? sailFrom(evidenceOf(run)) : null;
+    planMap?.fit(from ? [from, ...fan.map(({ bearing, nm }) => placeTowards(from, bearing, nm))] : stops.length ? [...stops, ...drawnLines.places] : [[area[0], area[1]], [area[2], area[3]]]);
   });
   get("map-yacht").addEventListener("click", () => {
     const fix = currentPosition(evidenceOf(run), RULES.readingStaleMs);

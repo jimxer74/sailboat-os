@@ -39,6 +39,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
         route: { type: "geojson", data: lines([]) },
         other: { type: "geojson", data: lines([]) },
+        fan: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       },
       layers: [
         { id: "beyond", type: "background" },
@@ -46,6 +47,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         { id: "known", type: "fill", source: "known", minzoom: FAR_ZOOM },
         { id: "coast", type: "fill", source: "coast", minzoom: FAR_ZOOM },
         { id: "edge", type: "line", source: "known", minzoom: FAR_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
+        { id: "fan", type: "fill", source: "fan", paint: { "fill-antialias": false, "fill-opacity": ["match", ["get", "level"], "good", 0.5, "less", 0.2, 0.4] } },
+        { id: "fan-chosen", type: "line", source: "fan", filter: ["get", "chosen"], paint: { "line-width": 2 } },
         { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
         { id: "casing", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 6 } },
         { id: "route", type: "line", source: "route", layout: { "line-join": "round", "line-cap": "round" }, paint: { "line-width": 3 } },
@@ -82,6 +85,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
     map.setPaintProperty("coast", "fill-color", grey("land"));
     map.setPaintProperty("coast", "fill-outline-color", grey("soft"));
     map.setPaintProperty("edge", "line-color", grey("soft"));
+    map.setPaintProperty("fan", "fill-color", ["match", ["get", "level"], ["good", "less"], grey("active"), "over", grey("alert"), grey("soft")]);
+    map.setPaintProperty("fan-chosen", "line-color", grey("ink"));
     map.setPaintProperty("other", "line-color", grey("soft"));
     map.setPaintProperty("casing", "line-color", grey("sea"));
     map.setPaintProperty("route", "line-color", grey("ink"));
@@ -108,7 +113,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   map.on("webglcontextlost", fail);
   map.on("movestart", moved);
   // Only when the finger or the mouse has not moved, so not after dragging or pinching.
-  map.on("click", tapped);
+  map.on("click", ({ lngLat }) => { const { lng, lat } = lngLat.wrap(); tapped([lng, lat]); });
 
   const markers = new Map<string, Marker>();
   return {
@@ -140,6 +145,12 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         if (gone) return;
         map.getSource<GeoJSONSource>("route")!.setData(lines(routes));
         map.getSource<GeoJSONSource>("other")!.setData(lines(others));
+      });
+    },
+    setFan(parts) {
+      void loaded.then(() => {
+        if (gone) return;
+        map.getSource<GeoJSONSource>("fan")!.setData({ type: "FeatureCollection", features: parts.map(({ level, chosen, ring }) => ({ type: "Feature", properties: { level, chosen }, geometry: { type: "Polygon", coordinates: [ring.map(([x, y]) => [x, y])] } })) });
       });
     },
     placeAt(x, y) {

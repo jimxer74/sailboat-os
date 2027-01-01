@@ -42,6 +42,7 @@ test("it imports only its own files and the shared data-quality rules", () => {
       if (name === "study.ts" && ["./passage-geography/projection.js", "./passage-geography/coast.js"].includes(source)) continue;
       if (name === "view.ts" && source === "./map/embed.js") continue;
       if (name === "explore.ts" && source === "./passage-draft/index.js") continue;
+      if (name === "opportunity.ts" && source === "./passage-planning/performance.js") continue;
       if (name === "timing.ts" && ["./passage-draft/index.js", "./passage-timing/index.js"].includes(source)) continue;
       if (name === "resources.ts" && source === "./energy-inputs/trend.js") continue;
       if (name === "energy-inputs/trend.ts" && ["../evidence.js", "../scenario.js"].includes(source)) continue;
@@ -53,12 +54,12 @@ test("it imports only its own files and the shared data-quality rules", () => {
 
 test("the advice cannot reach the simulated weather or the computer's clock", () => {
   assert.ok(!importsOf("assess.ts").some((source) => /world|run|view/.test(source)));
-  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
+  for (const name of ["assess.ts", "resources.ts", "power.ts", "world.ts", "run.ts", "evidence.ts", "goals.ts", "passage.ts", "passage-reserves.ts", "suggestion.ts", "departure.ts", "comparison.ts", "distribution.ts", "inspect.ts", "sailing.ts", "routes.ts", "study.ts", "chart.ts", "explore.ts", "boat.ts", "hold.ts", "timing.ts", "opportunity.ts"]) assert.doesNotMatch(read(name), /Date\.now|new Date|Math\.random/, name);
 });
 
 test("made up weather for routes is only in the scenario that is there to try it out", () => {
   const main = read("main.ts");
-  assert.match(main, /\{ trial: TRIAL \}/);
+  assert.match(main, /\{ trial: TRIAL, sailingTrial: \{ id: SAILING, daylight: SAILING_LIGHT \} \}/);
   assert.doesNotMatch(main, /practiceWeather/);
-  assert.deepEqual(files.filter((name) => /trialOf\(/.test(read(name))), ["main.ts"]);
+  assert.deepEqual(files.filter((name) => /[tT]rialOf\(/.test(read(name))), ["main.ts", "trial.ts"]);
 });

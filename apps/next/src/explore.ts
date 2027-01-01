@@ -5,7 +5,8 @@
  * the run, the advice and the alarm do not know it. A place is taken as it was given and is never moved to the water.
  */
 import { exactly, position } from "./format.js";
-import { area, practiceCoverage, practiceDraft, type waypointSession, type Draft } from "./passage-draft/index.js";
+import type { Question } from "./opportunity.js";
+import { area, practiceCoverage, practiceDraft, practiceSailing, practiceWeather, type waypointSession, type Draft } from "./passage-draft/index.js";
 import { breaches, writeProblem } from "./routes.js";
 import { project } from "./study.js";
 import { caveat, illustration } from "./wave-exposure.js";
@@ -78,6 +79,17 @@ export function readDraft(start: number, points: readonly Place[], texts: Texts)
     },
   };
 }
+
+/** Which way she could sail in the made up weather, with the limits and wishes the draft starts with. */
+export const practiceQuestion = (start: number, origin: Place, departure: number, until: number): Question => ({
+  origin, departure, until, weather: (at, [, lat]) => practiceWeather(start, at, lat), model: practiceSailing(start), likes: practiceDraft(start).criteria,
+});
+export const SAILING_NOTES = [
+  "The colours show which way the yacht could sail in a straight line, from her own place or from the one point you have set, and about how far by the time shown. They are directions and not an area she can reach: land, depth, tacking and the way round an island are not looked at.",
+  "Strong green is within your limits, with the wind and its angle as you like them. Pale green is within your limits, but not as you like it. Red is past one of your limits. Grey is not known. Where there is no colour the wind is too far ahead to sail straight. Green does not mean safe.",
+  "Before dark ends the sail so many hours before daylight does, at most 12 hours after leaving. Daylight is given with this scenario for its first two days. It is not a calculated sunset, and after those days it is not known.",
+  "Tap a direction to read it. Press and hold on a place to draw a route there. The time chosen here is not taken over to the route.",
+];
 
 export function practiceNotes(start: number, when: (time: number) => string): string[] {
   const { turn, until, supplies: { water } } = practiceCoverage(start);

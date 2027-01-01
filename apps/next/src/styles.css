@@ -420,7 +420,7 @@ ul { padding-left: 1.2rem; }
 #explore-say { position: absolute; top: 0.4rem; left: 50%; z-index: 1; width: max-content; max-width: min(24rem, calc(100% - 7.2rem)); transform: translateX(-50%); padding: 0.2rem 0.5rem; border: 1px solid var(--line); background: var(--raised); text-align: center; pointer-events: none; }
 #explore-say:has(#explore-state:empty):has(#explore-no-weather[hidden]) { visibility: hidden; }
 #explore-practice { display: none; }
-[data-full="true"] #explore-practice:not(:empty) { display: block; margin: 0; visibility: visible; }
+[data-full="true"] #explore-practice:not(:empty) { display: block; margin: 0; padding: 0 0.4rem; background: var(--raised); visibility: visible; }
 [data-full="true"] #explore-say:has(#explore-practice:not(:empty)) { visibility: visible; }
 #explore-say p { margin: 0; }
 #explore-state { font-size: 0.9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -434,7 +434,7 @@ ul { padding-left: 1.2rem; }
 /* The map fills the window between the readings and the menu. What is behind it cannot be reached. */
 html:has(#explore[data-full="true"]) { overflow: hidden; }
 #front:has(#explore[data-full="true"]) { visibility: hidden; }
-#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); padding: 0; border: 0; }
+#planning > #explore[data-full="true"] { position: fixed; inset: var(--above, 0) 0 0; z-index: 2; margin: 0; visibility: visible; display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr); padding: 0; border: 0; }
 [data-full="true"] #explore-frame { grid-area: 3 / 1; height: auto; border: 0; }
 [data-full="true"] #explore-attention { grid-area: 1 / 1; margin: 0; }
 /* No heading on the full map. Its two buttons stand in the corner, above those that move the map. */
@@ -451,6 +451,24 @@ html:has(#explore[data-full="true"]) { overflow: hidden; }
 /* Over the lower part of the map, which stays as it is. */
 #explore[data-full="true"] > #explore-info { grid-area: 3 / 1; align-self: end; z-index: 3; max-height: 45vh; margin: 0; padding: 0.6rem 0.8rem 0.6rem 1.8rem; overflow-y: auto; border-top: 1px solid var(--line); background: var(--raised); }
 [data-full="true"] #explore-form { display: none; }
+#explore-sail { display: grid; grid-template-columns: auto auto minmax(6rem, 1fr); gap: 0 0.5rem; align-items: center; padding: 0.2rem 0.6rem 0.5rem; background: var(--raised); border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+[data-full="true"] #explore-sail { grid-area: 4 / 1; }
+#explore-sail label { color: var(--soft); font-size: 0.875rem; }
+#sail-when { min-width: 8.6rem; font-weight: 650; }
+#sail-leave { width: 100%; min-width: 0; height: 44px; margin: 0; accent-color: var(--ink); }
+#explore-sail .views { grid-column: 1 / 3; margin: 0 0 0 -0.6rem; }
+#sail-step { display: flex; align-items: center; justify-content: flex-end; }
+#sail-step b { min-width: 2.6rem; text-align: center; }
+#sail-step button { min-width: 44px; padding: 0 0.3rem; border: 0; background: none; color: var(--soft); }
+#sail-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 0.8rem; padding: 0; list-style: none; color: var(--soft); font-size: 0.75rem; }
+#sail-key [data-level]::before { content: ""; display: inline-block; width: 0.7rem; height: 0.7rem; margin-right: 0.3rem; vertical-align: -0.05rem; background: var(--fan); opacity: var(--fan-part); }
+:is(#sail-key, #explore-map) [data-level] { --fan: var(--soft); --fan-part: 0.4; }
+:is(#sail-key, #explore-map) [data-level="good"] { --fan: var(--active); --fan-part: 0.5; }
+:is(#sail-key, #explore-map) [data-level="less"] { --fan: var(--active); --fan-part: 0.2; }
+:is(#sail-key, #explore-map) [data-level="over"] { --fan: var(--alert); }
+#explore-map .fan { fill: var(--fan); fill-opacity: var(--fan-part); }
+#explore-map .fan[data-chosen="true"] { stroke: var(--ink); stroke-width: 1.5; }
+@media (min-width: 52rem) { #explore-sail { grid-template-columns: auto auto minmax(6rem, 1fr) auto auto; } #explore-sail .views { grid-column: auto; margin: 0; } }
 .end-mark circle { fill: var(--sea); stroke: var(--ink); stroke-width: 1.6; }
 .end-mark[data-chosen="true"] circle { fill: var(--ink); }
 .end-mark .metric[data-side="start"] { text-anchor: start; }

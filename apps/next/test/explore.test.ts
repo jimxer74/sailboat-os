@@ -16,7 +16,7 @@ import { closestOf, windowsOf } from "../src/windows.js";
 import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
-import { TRIAL, trialOf } from "../src/trial.js";
+import { SAILING, SAILING_LIGHT, TRIAL, sailingTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -91,12 +91,12 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT } });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
   const app = {
-    get, send,
+    get, send, fire,
     text: (id: string) => get(id).textContent!,
     press: (id: string) => fire(get(id), "click"),
     tab: (label: string) => fire([...get("plan-kind").children].find((button) => button.textContent === label)!, "click"),
@@ -401,7 +401,7 @@ test("the page has no made up weather, and nothing that would need weather", asy
   assert.match(app.text("explore-state"), /^10\.9 NM · times cannot all be kept$/);
   app.time("earliest", null);
   nothing();
-  assert.deepEqual([...app.get("explore").querySelectorAll("input")].map(({ id }) => id), ["time-earliest", "time-latest", "time-arrival"], "only when");
+  assert.deepEqual([...app.get("explore").querySelectorAll("input")].filter((input) => !input.closest("#explore-sail[hidden]")).map(({ id }) => id), ["time-earliest", "time-latest", "time-arrival"], "only when");
   assert.match(app.text("explore-info"), new RegExp(`at least ${practiceDraft(START).marginM} m from land`), "the distance that is really used");
   app.add(WEST);
   await app.settle();
@@ -808,4 +808,47 @@ test("letters stand on their own way, and where that is farthest from the others
   const [alone] = placesOnWays([[[20, 39], [20.2, 39]]]);
   assert.deepEqual(alone!.map((value) => value.toFixed(3)), ["20.100", "39.000"]);
   assert.deepEqual(placesOnWays([]), []);
+});
+
+test("which way to sail is looked at without a destination, and a place that is held becomes the route", async () => {
+  const browser = store();
+  const app = open("settled-anchorage", false, browser, [sailingTrialOf(supplied("passage-reserves"))]);
+  await app.draw(WEST, EAST);
+  const kept = browser.kept.get(KEY);
+  assert.deepEqual([app.get("explore-sail-toggle").hidden, app.get("explore-sail").hidden], [true, true], "the usual map has none of it");
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const fan = () => app.get("explore-map").querySelectorAll(".fan");
+  const shape = () => [...fan()].map((part) => part.getAttribute("d")).join();
+  const leave = (hour: number) => { const slider = app.get("sail-leave") as HTMLInputElement; slider.value = String(hour); app.fire(slider, "input"); };
+  assert.deepEqual([app.count(), app.get("explore-sail").hidden, app.text("sail-when")], [0, false, "Mon 07:00–19:00"], "it begins when it is light, and lasts 12 hours at most");
+  assert.ok(fan().length > 0);
+  const morning = shape();
+  leave(12);
+  assert.equal(app.text("sail-when"), "Mon 17:00–20:05");
+  assert.notEqual(shape(), morning, "the wind has turned");
+  app.press("sail-more");
+  assert.deepEqual([app.text("sail-hours"), app.text("sail-when")], ["2 h", "Mon 17:00–19:05"]);
+  leave(18);
+  assert.deepEqual([app.text("explore-state"), fan().length, app.text("sail-when")], ["It is dark then", 0, "Mon 23:00"]);
+  app.fire([...app.get("sail-length").children][1]!, "click");
+  assert.deepEqual([app.text("sail-hours"), app.text("explore-state")], ["4 h", "Dark by then"]);
+  leave(46);
+  assert.match(app.text("explore-state"), /Daylight not known · Weather not known after Wed 05:00/);
+  leave(6);
+  assert.deepEqual([app.count(), browser.kept.get(KEY)], [0, kept], "looking sets nothing and keeps nothing");
+  app.put(EAST);
+  await app.settle();
+  assert.deepEqual([app.count(), app.get("explore-sail").hidden, fan().length, app.get("timeline").hidden], [2, true, 0, false], "from the yacht to the place, as any route");
+  assert.deepEqual(["earliest", "latest", "arrival"].map((name) => (app.get(`time-${name}`) as HTMLInputElement).value), ["", "", ""], "the time that was looked at is not a wish");
+  app.press("explore-undo");
+  assert.deepEqual([app.count(), app.get("explore-sail").hidden, fan().length > 0], [0, false, true], "and back");
+  app.press("explore-sail-toggle");
+  assert.deepEqual([app.get("explore-sail").hidden, fan().length, app.text("explore-state")], [true, 0, ""]);
+  app.put(WEST);
+  app.press("explore-sail-toggle");
+  assert.deepEqual([app.count(), fan().length > 0], [1, true], "from a place that was set");
+  app.send({ kind: "scenario", index: 0 });
+  await app.settle();
+  assert.deepEqual([app.count(), browser.kept.get(KEY), fan().length, app.get("explore-sail-toggle").hidden], [2, kept, 0, true]);
 });

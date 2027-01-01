@@ -79,17 +79,26 @@ function settings(d: Draft) {
   };
 }
 
+/** The weather of the practice field at one place and time. Null outside the time it was made for. */
+export function practiceWeather(start: number, at: number, latDeg: number) {
+  const { turn,until } = practiceCoverage(start);
+  if (!(at >= start && at < until)) return null;
+  const south = latDeg < 39.19;
+  return { windKn: 10, gustKn: south ? 23 : 15, waveM: south ? 1.5 : 1, waveFromDeg: 90, periodS: 7,
+    windFromDeg: at < turn ? 0 : 90, until: at < turn ? turn : until };
+}
+
+/** The boat's fictional speeds, without an engine. */
+export const practiceSailing = (start: number): Model => ({ revision: "practice-sailing-1",
+  polar: example().model.polar, current: practiceDraft(start).current, propulsion: { kind: "sail-only" } });
+
 function practiceField(routeRevision: string, edges: ReturnType<typeof candidates>, start: number): Entry["forecasts"][number] {
   const { turn,until } = practiceCoverage(start);
   return { kind: "simulated-forecast", source: "synthetic", model: "Practice 1 · whole edge",
     revision: "practice-1-"+start, routeRevision,
     issuedAt: start, receivedAt: start, expiresAt: until,
     intervals: edges.flatMap(({id,from,to}) => {
-      const south = Math.min(from[1],to[1]) < 39.19;
-      const common = { segmentId: id, windKn: 10, gustKn: south ? 23 : 15,
-        waveM: south ? 1.5 : 1, waveFromDeg: 90, periodS: 7 };
-      return [{ ...common, from: start, until: turn, windFromDeg: 0 },
-        { ...common, from: turn, until, windFromDeg: 90 }];
+      return [start,turn].map(at => ({ segmentId: id, from: at, ...practiceWeather(start,at,Math.min(from[1],to[1]))! }));
     }) };
 }
 
