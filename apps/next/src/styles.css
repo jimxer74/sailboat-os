@@ -418,11 +418,11 @@ ul { padding-left: 1.2rem; }
 .phase[data-mode="unknown"] .phase-mode { background: repeating-linear-gradient(135deg, var(--soft) 0 2px, transparent 2px 5px); }
 .phase-light { display: flex; justify-self: stretch; height: 5px; }
 .phase-light i { background: repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 5px); }
-.phase-light [data-light="light"] { background: var(--sun); }
-.phase-light [data-light="dark"] { background: light-dark(#33415e, #4d6190); }
+.phase-light [data-light="light"], .strip-band[data-kind="light"] { background: var(--sun); }
+.phase-light [data-light="dark"], .strip-band[data-kind="dark"] { background: light-dark(#33415e, #4d6190); }
 .blows { stroke: var(--ink); stroke-width: 0.6; }
-#inspect-body .time-strip { grid-template: 0 2.8rem / 0 minmax(0, 1fr); border-top: 1px solid var(--line); }
-#inspect-body .inspect-time { min-height: 44px; margin: 0.3rem -0.6rem 0 0; }
+#inspect-body .time-strip, #explore-sail .time-strip { grid-template: 0 2.8rem / 0 minmax(0, 1fr); border-top: 1px solid var(--line); }
+#inspect-body .inspect-time, #explore-sail .inspect-time { min-height: 44px; margin: 0.3rem -0.6rem 0 0; }
 #inspect-at { text-align: left; }
 .inspect-steps { display: flex; flex: none; }
 .inspect-steps button { flex: none; width: 44px; padding: 0; border: 0; background: none; }
@@ -565,7 +565,8 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .strip-day i { position: absolute; bottom: 0; width: 2rem; height: 1.45rem; margin-left: -1rem; padding-top: 0.55rem; font-size: 0.6875rem; font-style: normal; line-height: 0.9rem; text-align: center; color: var(--soft); }
 .strip-day i::before { content: ""; position: absolute; top: 0; left: 50%; height: 4px; border-left: 1px solid var(--soft); }
 .strip-day i:not(:empty)::before { height: 8px; border-color: var(--ink); }
-.strip-band { position: absolute; bottom: 1.45rem; height: 4px; background: var(--ink); pointer-events: none; }
+.strip-band { position: absolute; bottom: 1.45rem; height: 4px; pointer-events: none; }
+.strip-band[data-kind="match"] { background: var(--ink); }
 .strip-band[data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--soft) 0 2px, transparent 2px 5px); }
 #sea-filter, #inspect-sea { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.6rem 0; font-size: 0.875rem; }
 #sea-filter[hidden], #inspect-sea[hidden] { display: none; }
@@ -576,19 +577,7 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .strip-day i[data-missing="true"] { opacity: 0.35; }
 .strip-needle { grid-area: 2 / 2; justify-self: center; width: 2px; background: var(--ink); pointer-events: none; }
 .strip-needle::before { content: ""; position: absolute; margin: -1px 0 0 -4px; border: 5px solid transparent; border-top-color: var(--ink); }
-/* The time between its two steps, and the days under them. The same for every hour that is looked at. */
-.time-control { min-width: 0; }
-.time-control[hidden] { display: none; }
-.time-control .nudge, .inspect-time .nudge { flex: 1; justify-content: space-between; align-items: center; margin: 0; }
-.time-control output, #inspect-at { min-width: 0; text-align: center; font-weight: 650; }
-.time-control .nudge button { flex: none; }
-.time-control .timeline { height: 4.3rem; margin: 0; }
-.period[data-kind="day"] .block { background: var(--raised); box-shadow: 0 0 0 1px var(--soft); }
-.period[data-kind="day"][aria-pressed="true"] .block { box-shadow: 0 0 0 2px var(--ink); }
-@media (min-width: 40rem) {
-  .time-control { display: grid; grid-template-columns: 19rem minmax(0, 1fr); gap: 0 1.2rem; align-items: center; }
-}
-@media (max-width: 359px) { .time-control output { font-size: 0.875rem; } }
+#inspect-at, #sail-when { min-width: 0; font-weight: 650; }
 /* The arrows may be of the hour before for a moment, and the time above the strip is theirs. When the next hour is slow they turn pale and it is named. */
 #archive-next { grid-area: 1 / 2; justify-self: end; align-self: center; padding-right: 0.4rem; font-size: 0.75rem; color: var(--soft); opacity: 0; transition: opacity 0s; }
 #explore:has(#explore-map[data-old="true"]) #archive-next { opacity: 1; transition-delay: 0.25s; }
@@ -623,7 +612,7 @@ html:has(:is(#explore, #inspect)[data-full="true"]) { overflow: hidden; }
 .weather-spot[aria-pressed="true"] span { background: var(--ink); color: var(--paper); }
 [data-far="true"] .weather-spot:not([aria-pressed="true"]) span { display: none; }
 .map-end, .map-options, .map-yacht { z-index: 1; }
-#explore-sail .time-control { grid-column: 1 / -1; }
+#explore-sail > :is(.inspect-time, .time-strip) { grid-column: 1 / -1; }
 #explore-sail .views { margin: 0 0 0 -0.6rem; }
 /* A direction is tapped on the map. With a keyboard it is turned here, and then this shows. */
 #sail-direction { grid-column: 1 / -1; width: 100%; height: 44px; margin: 0; accent-color: var(--ink); }
