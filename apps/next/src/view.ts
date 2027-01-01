@@ -1201,14 +1201,39 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     } catch (error) {
       if (signal.aborted || !saved) return;
       asking = null;
-      saved = { ...saved, view: null, trouble: error instanceof ArchiveError ? error.message : "Saved forecasts cannot be read" };
+      if (saved.current) clearTimeout(expiry);
+      saved = { ...saved, entries: saved.current ? [] : saved.entries, view: null, chosen: null,
+        trouble: error instanceof ArchiveError ? error.message : "Saved forecasts cannot be read" };
     }
     render();
+  }
+  // Run independently of the hour request, including while a result is in flight.
+  function watchCurrent(): void {
+    clearTimeout(expiry);
+    const entry = savedEntry();
+    if (!saved?.current || !entry) return;
+    const now = Date.now();
+    const hours = entry.hours.filter(hour => hour > now);
+    if (now >= entry.expiresAt || !hours.includes(saved.at)) {
+      asking?.abort();
+      const trouble = now >= entry.expiresAt ? "Forecast expired. Open Archived forecast to inspect it." : "This hour has passed.";
+      saved = { ...saved, entries: [], view: null, chosen: null, trouble };
+      render();
+      return;
+    }
+    if (hours.length !== entry.hours.length) {
+      saved = { ...saved, entries: [{ ...entry, hours }] };
+      render();
+    }
+    const until = Math.min(hours[0]!, entry.expiresAt);
+    expiry = setTimeout(watchCurrent, Math.min(30_000, until - now));
   }
   function showSaved(change: Partial<Pick<Saved, "id" | "at">>): void {
     if (!saved) return;
     clearTimeout(expiry);
     saved = { ...saved, ...change, view: null, trouble: "" };
+    watchCurrent();
+    if (!savedEntry()) return;
     const { id, at, current } = saved;
     // Many steps in a row ask only for the hour where they end.
     const pause = asking ? 80 : 0;
@@ -1216,27 +1241,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       if (pause) await new Promise((resolve) => setTimeout(resolve, pause));
       return signal.aborted ? null : archive!.hour(id, at, signal, current);
     }, (view, mine) => {
-        if (current && view) {
-          const expires = view.acquisition.expiresAt;
-          const until = Math.min(at, expires);
-          const clearReading = () => {
-            if (!saved) return;
-            saved = Date.now() >= expires
-              ? { ...saved, entries: [], view: null, chosen: null, trouble: "Forecast expired. Open Archived forecast to inspect it." }
-              : { ...saved, view: null, chosen: null, trouble: "This hour has passed. Choose a future hour." };
-          };
-          if (!(until > Date.now())) return clearReading();
-          const expire = () => {
-            if (saved?.view !== view) return;
-            if (Date.now() < until) {
-              expiry = setTimeout(expire, Math.min(30_000, until - Date.now()));
-              return;
-            }
-            clearReading();
-            render();
-          };
-          expiry = setTimeout(expire, Math.max(0, Math.min(30_000, until - Date.now())));
-        }
+      if (current && view && Math.min(at, view.acquisition.expiresAt) <= Date.now()) {
+        clearTimeout(expiry);
+        saved = { ...mine, entries: [], view: null, chosen: null, trouble: "This forecast or hour has expired." };
+        return;
+      }
       const chosen = view && mine.chosen !== null && mine.chosen < spotsOf(view, mine.layer).length ? mine.chosen : null;
       saved = { ...mine, view, chosen, trouble: view ? "" : "Nothing is known for this hour" };
     });
@@ -1246,7 +1255,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     closeSaved();
     saved = { current, entries: null, id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
     void askSaved((signal) => archive!.list(signal, current), (entries, mine) => {
-        const entry = current ? entries[0] : firstOf(entries, [area[0], area[1], area[2], area[3]]);
+      const entry = current ? entries[0] : firstOf(entries, [area[0], area[1], area[2], area[3]]);
       saved = { ...mine, entries, trouble: entry ? "" : current ? "No current forecast saved for these points. No download made." : "No saved forecast on this computer" };
       if (!entry) return;
       if (planMap) keptSight(entry);
@@ -1331,8 +1340,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const entry = savedEntry();
     const { entries, layer, at, view, chosen, trouble } = saved;
     choices("archive-layer", entry ? [{ value: "wind", label: "Wind, kn" }, { value: "waves", label: "Waves, m" }] : [], layer);
+    get("archive-recheck").hidden = !saved.current || !trouble;
     get("archive-time").hidden = !entry;
-    if (entry) drawTime("archive", saved.current ? entry.hours.filter((hour) => hour >= Date.now() || hour === at) : entry.hours, at, 0, NaN, inUtc(at), (next) => showSaved({ at: next }));
+    if (entry) drawTime("archive", entry.hours, at, 0, NaN, inUtc(at), (next) => showSaved({ at: next }));
     // While the next hour is read, the line keeps its place, so that the steps stay under the finger.
     const reading = !!entry && !view && !trouble;
     get("archive-spot").dataset.old = String(reading);
@@ -2817,6 +2827,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (!saved) return openSaved();
     closeSaved();
     render();
+  });
+  get("archive-recheck").addEventListener("click", () => {
+    if (saved?.current) openSaved(true);
   });
   get("archive-title").addEventListener("change", () => {
     if (saved) openSaved(get<HTMLSelectElement>("archive-title").value === "current");

@@ -6,6 +6,8 @@ In Plan, open the wind button, then change Archived forecast to Current forecast
 
 GET `/weather-archive/current/list` selects the two-point request below and future whole UTC hours of unexpired acquisitions. GET `/weather-archive/current/<id>/<UTC ms>` rechecks the verified file and its eligibility at read time. A missing layer stays unknown. The display clears at the earlier of the selected hour and six-hour acquisition expiry. Only returned points appear, even when both requests resolve to the same point. No routing or simulation input. The historical endpoints below remain available after expiry.
 
+Only the newest eligible acquisition can be read in Current mode. If it is replaced or removed, the next hour read clears the display. Past hours drop out of the control. When the selected hour passes, use **Check saved forecast again** to reopen the latest local forecast at its first future hour. This never contacts a provider.
+
 ## #201 · Archived hours on the Plan map
 
 `archive-service.ts` runs in the app's own server (dev and preview). GET `/weather-archive/list` gives id, retrieval, expiry, valid UTC hours and bounds of each verified acquisition. GET `/weather-archive/<id>/<UTC ms>` gives one `WeatherHour` in historical-inspection mode. Both answer only loopback connections with a local host name and the same origin. No raw file, no current mode, no provider, no writing. `WeatherHour` now carries `attribution`, which has to be shown, and the qualification `reasons`. Its status is `current-forecast` in current mode.
