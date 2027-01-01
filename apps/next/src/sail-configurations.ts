@@ -66,6 +66,9 @@ export const MOTORING: SailInput = { burnLPerH: BURN_L_PER_H, equipment: ["main"
   { id: "bare", from: "down", to: null, motorKn: MOTOR_KN }, { id: "steadied", from: "down", to: null, motorKn: MOTOR_KN, inWaves: "steady" },
 ] };
 
+/** One passage in three ways that do not mix: full sail with a reef in time, reefed from the start, or the engine all the way. */
+export const PASSAGE: SailInput = { burnLPerH: BURN_L_PER_H, equipment: ["main", "genoa"], strategies: [...REEFING.strategies, { id: "bare", from: "down", to: null, motorKn: MOTOR_KN }] };
+
 /** What is set in one stretch. While it is changed, `to` is what it will be. */
 export type SailsSet = { set: ConfigurationId; to: ConfigurationId | null };
 export const isReefed = (sails: SailsSet | null | undefined): boolean => sails?.set === "D" || sails?.set === "steady";

@@ -79,7 +79,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", reefTrial = "", assistTrial = "", swellTrial = "", chopTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", changingTrial = "", reefTrial = "", assistTrial = "", swellTrial = "", chopTrial = "", wholeTrial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -114,7 +114,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const scenarios = supplied.map((scenario) => ({ scenario, label: scenario.title }));
   let current = 0;
   /** The made up weather for routes: in the scenario that is there to try it out, and in tests. */
-  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, reefTrial, assistTrial, swellTrial, chopTrial, sailingTrial?.id].includes(run.scenario.id));
+  const practising = () => practiceWeather || (current < supplied.length && [trial, changingTrial, reefTrial, assistTrial, swellTrial, chopTrial, wholeTrial, sailingTrial?.id].includes(run.scenario.id));
   let run: Run = startRun(scenarios[0]!.scenario);
   let session = sessionOf(run.scenario);
   let goals = readGoals(loadGoals(), session);
@@ -736,7 +736,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
 
   /** Both beside each other. `route` is there for a calculated one, which is known to the minute. */
   const lightNote = "Calculated sunrise and sunset along the route assume a clear sea horizon. Terrain, clouds and visibility are unknown. Daylight does not mean safe arrival.";
-  const calculatedLight = () => !!trial && current < supplied.length && run.scenario.id === trial;
+  const calculatedLight = () => current < supplied.length && ((!!trial && run.scenario.id === trial) || (!!wholeTrial && run.scenario.id === wholeTrial));
+  /** Where the calculation can change the sails under way. */
+  const reefs = () => practiceKind() === "building" || practiceKind() === "whole";
   const lightOn = (chart: ChartRoute | null, departure: number, arrival: number | null) =>
     chart && passageLight(chart.steps.map(({ from, until, start, end }) => ({
       from, until, start: geographic(start), end: geographic(end),
@@ -786,7 +788,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const relative = difference < 60_000 ? "Near sunset" : `About ${exactly(difference)} ${arrival < sunset ? "before" : "after"} sunset`;
       return { text, note: `${relative} · ${when(Math.round(sunset / 60_000) * 60_000)}` };
     };
-    const reefing = practiceKind() === "building" && routes?.practice;
+    const reefing = reefs() && routes?.practice;
     const activityRows: [string, (option: Option | null) => Cell][] = [
       ["Sail changes", (option) => {
         if (!option) return { text: "" };
@@ -1133,9 +1135,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     // Share each candidate's assessment across Compare and Simulate in this snapshot only.
     const reports = new Map<string, SailActivities>();
     const activitiesFor = (id: string) => {
-      if (working || !found.practice || practiceKind() !== "building") return undefined;
+      if (working || !found.practice || !reefs()) return undefined;
       const sample = samples.find((each) => each.id === id);
-      if (sample && !reports.has(id)) reports.set(id, sailActivities(sample, sailingTrial?.daylight ?? null));
+      if (sample && !reports.has(id)) reports.set(id, sailActivities(sample, calculatedLight() ? lightOn(chartOf(found, id, null), sample.departure, sample.estimate?.arrival ?? null) : sailingTrial?.daylight ?? null));
       return reports.get(id);
     };
     const options = routePair.map((choice): RouteOption | null => {
@@ -1167,7 +1169,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(waveExample ? [`Steepness is the height of a wave divided by the distance between crests, so smaller waves can be steeper when they are closer. ${illustration} ${caveat}`] : []),
       ...(waveExample ? ["The sea to look for is what you choose: height, period and direction at the same time. It is a filter, not a limit of yours, and says nothing about comfort or safety. Other sea is not always easier, and time between two stretches is not always rest. Time that is not known is never counted as other sea."] : []),
       ...(calculatedLight() ? [lightNote] : []),
-      ...(practiceKind() === "building" ? ["Only modelled sail changes underway are counted. The scenario supplies daylight. A change crossing dusk counts once, with only its dark minutes counted at night. Preparation, other crew work and rest are not assessed."] : []),
+      ...(reefs() ? [`Only modelled sail changes underway are counted. ${calculatedLight() ? "Daylight is calculated along the route" : "The scenario supplies daylight"}. A change crossing dusk counts once, with only its dark minutes counted at night. Preparation, other crew work and rest are not assessed.`] : []),
       `Not looked at: ${unassessed.map((text) => calculatedLight() && text === "Daylight and traffic" ? "traffic" : text.toLowerCase()).join(", ")}.`,
       ...(samples.some(({ strategy }) => strategy) ? [sailsNote(practiceKind())] : []),
       "A route cannot be prepared for yet.",
@@ -1589,7 +1591,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let fan: Sector[] = [];
   let sea: { from: string; around: Sea[] } = { from: "", around: [] };
   const HOUR_MS = 3_600_000;
-  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : reefTrial && run.scenario.id === reefTrial && practising() ? "building" as const : assistTrial && run.scenario.id === assistTrial && practising() ? "light" as const : swellTrial && run.scenario.id === swellTrial && practising() ? "swell" as const : chopTrial && run.scenario.id === chopTrial && practising() ? "chop" as const : undefined);
+  const practiceKind = () => (changingTrial && run.scenario.id === changingTrial && practising() ? "changing" as const : reefTrial && run.scenario.id === reefTrial && practising() ? "building" as const : assistTrial && run.scenario.id === assistTrial && practising() ? "light" as const : swellTrial && run.scenario.id === swellTrial && practising() ? "swell" as const : chopTrial && run.scenario.id === chopTrial && practising() ? "chop" as const : wholeTrial && run.scenario.id === wholeTrial && practising() ? "whole" as const : undefined);
   const canSail = () => !!sailingTrial && run.scenario.id === sailingTrial.id && practising();
   /** From the one point that is set, or else from the yacht. */
   function sailFrom(evidence: Evidence): Point | null {
@@ -1707,7 +1709,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     resetDraft();
     closeSaved();
     sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
-    if (![trial, changingTrial, reefTrial, assistTrial, swellTrial, chopTrial].includes(run.scenario.id) || !practising()) return;
+    if (![trial, changingTrial, reefTrial, assistTrial, swellTrial, chopTrial, wholeTrial].includes(run.scenario.id) || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
     calculate();
   }

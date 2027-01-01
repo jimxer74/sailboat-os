@@ -14,6 +14,15 @@ export const trialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. A route is drawn, and the weather for it is made up. The windows are under the map. Tap one for the departures in it that really differ.",
 });
 
+export const WHOLE = "whole-trial";
+/** The same route on a day with a front behind it. All that was tried out one by one is there together. */
+export const wholeTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: WHOLE,
+  title: "Plan one whole passage",
+  description: "Open Plan. One route, and one forecast that changes through the day. Leave now under sail or under engine, or wait for lower waves and arrive near sunset. Choose two in Compare, and follow one in Simulate.",
+});
+
 export const CHANGING = "changing-trial";
 /** The same route in weather that changes a good deal, so that the options differ. */
 export const changingTrialOf = (scenario: Scenario): Scenario => ({

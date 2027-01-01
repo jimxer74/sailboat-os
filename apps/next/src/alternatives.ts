@@ -107,5 +107,15 @@ export function paired(list: Alternative[], from: readonly Alternative[]): Alter
     each.best = [...both, "Sails down"];
     list.push(other);
   }
+  // Where none motors with the main up, beside one that motors stands the same departure under sail. It is the first to arrive.
+  for (const each of [...list]) {
+    if (each.sails?.first !== "down" || from.some(({ steadiedMs }) => steadiedMs)) continue;
+    const same = (one: Alternative) => one.mark.departure === each.mark.departure && one.mark.candidate.pathId === each.mark.candidate.pathId && one.sailMs === one.ms;
+    if (list.some(same)) continue;
+    const sailing = from.filter(same).sort((a, b) => a.arrival - b.arrival)[0];
+    if (!sailing) continue;
+    sailing.best = [...sailing.best, "Under sail"];
+    list.push(sailing);
+  }
   return list.sort((a, b) => a.mark.departure - b.mark.departure || a.arrival - b.arrival);
 }
