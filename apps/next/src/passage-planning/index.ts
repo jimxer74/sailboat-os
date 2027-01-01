@@ -1,6 +1,6 @@
 import { bearingDeg, distanceM, turnDeg, type Place } from "../angle.js";
 import { assessDepartures, type Conditions, type Criteria, type Screening } from "../weather-window/index.js";
-import { progress, validPolar, withEngine, type Model } from "./performance.js";
+import { atSpeed, progress, validPolar, withEngine, type Model } from "./performance.js";
 import { CONFIGURATIONS, TRANSITIONS, within, type SailInput, type SailsSet, type Strategy } from "../sail-configurations.js";
 import { discover, summarize, type SearchInput } from "./search.js";
 export type { SearchInput } from "./search.js";
@@ -76,15 +76,15 @@ function unavailable(f: Field | null, revision: string, now: number) {
   return null;
 }
 
-/** Assisted is under sail and under engine at once. */
-type Track = Omit<Exclude<ReturnType<typeof progress>, string>,"propulsion"> & { propulsion: "sail" | "motor" | "assisted"; sailOnlyKn?: number };
+/** Assisted is under sail and under engine at once. Steadied is under engine with a sail up that is not counted on for speed. */
+type Track = Omit<Exclude<ReturnType<typeof progress>, string>,"propulsion"> & { propulsion: "sail" | "motor" | "assisted" | "steadied"; sailOnlyKn?: number };
 type Encounter = ReturnType<typeof assessDepartures>["samples"][number]["encounters"][number];
 
 // Adapt a single uniform encounter to WINDOW-01. For a stalled calculation
 // inspect just the first covered minute for known breaches, never add it to travel.
 function inspect(p: Planning, id: string, row: Conditions, at: number, minutes: number, track?: Track) {
   const segment = { id: row.segmentId, durationMinutes: minutes, headingDeg: track?.headingDeg ?? null,
-    assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion === "motor" ? "motor" as const : "sail" as const };
+    assumedSpeedKn: track?.stwKn ?? null, propulsion: track?.propulsion === "motor" || track?.propulsion === "steadied" ? "motor" as const : "sail" as const };
   const result = assessDepartures({
     candidate: { id, routeRevision: p.corridor.revision, assumptionsRevision: p.model.revision, segments: [segment] },
     forecast: { ...p.forecast!, candidateId: id, intervals: [row] },
@@ -123,7 +123,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
   if (departure < p.now) return stop("departure-past");
   if (issue || !forecast) return stop(issue ?? "forecast-missing");
 
-  let at = departure, distanceNm = 0, motorMinutes = 0, assistedMinutes = 0;
+  let at = departure, distanceNm = 0, motorMinutes = 0, bothMinutes = 0;
   for (const edge of edges) {
     const rows = forecast.intervals.filter(r => r.segmentId === edge.id);
     const courseDeg = bearingDeg(edge.from,edge.to);
@@ -143,8 +143,10 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
       const set = handling && (at >= done ? handling.to! : handling.from);
       const model = set ? { ...p.model, polar: CONFIGURATIONS[set].polar, propulsion: { kind: "sail-only" as const } } : p.model;
       const until = Math.min(...(change ? [handling!.at!,done].filter(t => t > at) : []), row.until, ...rows.filter(r => r.from > at).map(r => r.from));
-      const alone = progress(courseDeg,row,model);
-      const track: Track | string = handling?.assist ? withEngine(courseDeg,alone,model,handling.assist) : alone;
+      const motoring = handling?.motorKn === undefined ? null : atSpeed(courseDeg,model.current,handling.motorKn);
+      const alone = motoring === null ? progress(courseDeg,row,model) : typeof motoring === "string" ? motoring :
+        { ...motoring, propulsion: set === "down" ? "motor" as const : "steadied" as const };
+      const track: Track | string = handling?.assist ? withEngine(courseDeg,alone as ReturnType<typeof progress>,model,handling.assist) : alone;
       // Before the speeds: outside their own range the sails have none, whatever the table could give.
       const range = changing ? change!.envelope : set ? CONFIGURATIONS[set].envelope : null;
       const course = typeof track === "string" ? courseDeg : track.headingDeg;
@@ -185,7 +187,7 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
       steps.push({ ...encounter, ...track, courseDeg, distanceNm: miles, start, end,
         windFromDeg: row.windFromDeg, waveFromDeg: encounter.waveAngleDeg === null ? null : row.waveFromDeg, ...sails });
       if (track.propulsion === "motor") motorMinutes += minutes;
-      if (track.propulsion === "assisted") assistedMinutes += minutes;
+      if (track.propulsion === "assisted" || track.propulsion === "steadied") bothMinutes += minutes;
       at = encounter.until;
       start = end;
       remaining -= miles;
@@ -195,12 +197,17 @@ function evaluate(p: Planning, path: Path, departure: number, issue: string | nu
   return { ...base, failure: null, limits: [...limits], unknown: [...unknown],
     estimate: { distanceNm, arrival: at, durationH: durationMinutes / 60,
       // With the engine beside the sails an hour is in both.
-      engineH: (motorMinutes + assistedMinutes) / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
+      engineH: (motorMinutes + bothMinutes) / 60, sailH: (durationMinutes - motorMinutes) / 60 } };
 }
 
 /** First without a change. Only when that leaves the range of the sails is it worked out again, with the change done by then. */
-function evaluateSails(p: Planning, path: Path, departure: number, issue: string | null, strategy: Strategy) {
-  const first = evaluate(p,path,departure,issue,{ ...strategy, at: null });
+function evaluateSails(p: Planning, path: Path, departure: number, issue: string | null, asked: Strategy) {
+  const plain = evaluate(p,path,departure,issue,{ ...asked, at: null });
+  const waves = plain.steps[0]?.waveM;
+  // Whether there are any decides what is set, so without knowing it nothing can be said of this way.
+  if (asked.inWaves && waves === null) return { ...plain, estimate: null, failure: { reason: "waves-unknown", edgeId: undefined, at: undefined }, unknown: [...new Set([...plain.unknown,"waves-unknown"])] };
+  const strategy = asked.inWaves && waves ? { ...asked, from: asked.inWaves } : asked;
+  const first = strategy === asked ? plain : evaluate(p,path,departure,issue,{ ...strategy, at: null });
   const fail = (reason: string) => ({ ...first, estimate: null, failure: { reason, edgeId: undefined, at: undefined } , unknown: [...new Set([...first.unknown,reason])] });
   const aboard = (items: readonly string[]) => items.every(item => (p.sails!.equipment as readonly string[]).includes(item));
   if (![strategy.from,...(strategy.to ? [strategy.to] : [])].every(id => CONFIGURATIONS[id] && aboard(CONFIGURATIONS[id].equipment))) return fail("sails-not-aboard");

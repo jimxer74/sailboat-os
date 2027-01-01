@@ -69,7 +69,7 @@ test("the advice cannot reach the simulated weather or the computer's clock", ()
 
 test("made up weather for routes is only in the scenario that is there to try it out", () => {
   const main = read("main.ts");
-  assert.match(main, /\{ trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, sailingTrial: \{ id: SAILING, daylight: SAILING_LIGHT \}, archive: localArchive \}/);
+  assert.match(main, /\{ trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, sailingTrial: \{ id: SAILING, daylight: SAILING_LIGHT \}, archive: localArchive \}/);
   assert.doesNotMatch(main, /practiceWeather/);
   assert.deepEqual(files.filter((name) => /[tT]rialOf\(/.test(read(name))), ["main.ts", "trial.ts"]);
 });

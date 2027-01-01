@@ -20,6 +20,7 @@
   --under-sail: light-dark(#2e8467, #55b594);
   --under-motor: light-dark(#6f7881, #a4acb5);
   --under-both: light-dark(#5b4fb0, #8f86e8);
+  --under-steadied: light-dark(#7a3b10, #e07a3a);
   --sun: light-dark(#f7bd2b, #ffcb47);
   --sun-edge: light-dark(#b97a00, #ffcb47);
   --cloud: light-dark(#d5e0e8, #9fb0bc);
@@ -349,6 +350,7 @@ ul { padding-left: 1.2rem; }
 .track span { display: block; height: 100%; box-sizing: border-box; background: var(--soft); }
 .track [data-kind="magnitude"] { border: 1px solid var(--soft); }
 .track [data-kind="motor"] { background: var(--ink); }
+.track [data-kind="steadied"] { background: var(--under-steadied); }
 .track [data-kind="assisted"] { background: var(--under-both); }
 .track [data-kind="unknown"] { background: repeating-linear-gradient(135deg, var(--soft) 0 2px, transparent 2px 5px); }
 .acts { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0.3rem 0 0; }
@@ -394,6 +396,7 @@ ul { padding-left: 1.2rem; }
 [data-mode] { --mode: var(--soft); }
 [data-mode="sail"] { --mode: var(--under-sail); }
 [data-mode="assisted"] { --mode: var(--under-both); }
+[data-mode="steadied"] { --mode: var(--under-steadied); }
 [data-mode="motor"] { --mode: var(--under-motor); }
 .way-part { fill: none; stroke: var(--mode); stroke-width: 3; stroke-linecap: round; }
 .event-dot { fill: var(--raised); stroke: var(--ink); stroke-width: 1; }

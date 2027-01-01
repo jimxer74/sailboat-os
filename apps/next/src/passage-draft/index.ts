@@ -3,7 +3,7 @@ import type { ResourceRules } from "../resources.js";
 import { candidates, dataset, orderedRoute, project, type Position } from "../passage-geography/index.js";
 import { comparePaths } from "../passage-planning/index.js";
 import { area } from "../passage-geography/coast.js";
-import { HELPED, REEFING, type SailInput } from "../sail-configurations.js";
+import { HELPED, MOTORING, REEFING, type SailInput } from "../sail-configurations.js";
 import { projectStudy } from "../passage-geography/projection.js";
 import { example } from "../passage-planning/example.js";
 import type { Model } from "../passage-planning/performance.js";
@@ -11,9 +11,9 @@ export { studyOverlay, type StudyProjection } from "../passage-geography/project
 export { area } from "../passage-geography/coast.js";
 
 type Entry = NonNullable<Evidence["geographicStudy"]>;
-export type PracticeKind = "changing" | "building" | "light";
+export type PracticeKind = "changing" | "building" | "light" | "swell";
 /** Only these have sails in the calculation. */
-const SAILS: Partial<Record<PracticeKind, SailInput>> = { building: REEFING, light: HELPED };
+const SAILS: Partial<Record<PracticeKind, SailInput>> = { building: REEFING, light: HELPED, swell: MOTORING };
 const sailsOf = (weather?: PracticeKind) => { const sails = weather && SAILS[weather]; return sails ? { sails } : {}; };
 export type Draft = {
   basis: { kind: "entered" } | { kind: "synthetic-practice"; start: number; /** Left out for the weather that turns once. */ weather?: PracticeKind };
@@ -78,7 +78,7 @@ function settings(d: Draft) {
       !bounded(w.maxGustKn,250) || !bounded(w.maxWaveM,40) || !bounded(w.minPeriodS,60) || w.minPeriodS < .1)
     throw RangeError("Invalid crew limits or preferences");
   return {
-    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 3, light: 4 }[d.basis.weather] : 1]),
+    model: key([c?.speedKn ?? -1,c?.towardDeg ?? -1,p.kind === "sail-only" ? -1 : p.motorKn,d.basis.kind === "synthetic-practice" && d.basis.weather ? { changing: 2, building: 3, light: 4, swell: 5 }[d.basis.weather] : 1]),
     criteria: key([w.preferredWindMinKn,w.preferredWindMaxKn,w.preferredAngleMinDeg,
       w.preferredAngleMaxDeg,w.maxGustKn,w.maxWaveM,w.minPeriodS]),
   };
@@ -98,16 +98,20 @@ const BUILDING: typeof CHANGING = ([
 const LIGHT: typeof CHANGING = ([
   [0,2,4,180,6,.3,6], [2,14,10,180,13,.6,6], [14,26,4,180,6,.3,6], [26,48,10,180,13,.6,6],
 ] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
+/** Hardly any wind, over swell from the side, then over flat water, and then over less of it. */
+const SWELL: typeof CHANGING = ([
+  [0,14,2,180,3,1,8], [14,26,1,180,2,0,8], [26,48,2,180,3,.5,8],
+] as const).map(([from,until,windKn,windFromDeg,gustKn,waveM,periodS]) => ({ from,until,windKn,windFromDeg,gustKn,waveM,periodS })) as unknown as typeof CHANGING;
 /** Fictional like the others, and for more wind, because that weather has more. */
 const WIDER: NonNullable<Model["polar"]> = { winds: [4,8,12,20,30], rows: [
   { angle: 45, speeds: [2,4,6,6.5,6] }, { angle: 90, speeds: [2.5,4,6,7.5,7.5] }, { angle: 180, speeds: [1.5,3,5,7,7.5] } ] };
 const polarOf = (weather?: PracticeKind) => weather === "changing" ? WIDER : example().model.polar!;
-export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-3-", light: "practice-4-", once: "practice-1-" })[weather ?? "once"]+start;
+export const practiceRevision = (start: number, weather?: PracticeKind) => ({ changing: "practice-2-", building: "practice-3-", light: "practice-4-", swell: "practice-5-", once: "practice-1-" })[weather ?? "once"]+start;
 /** East of this it is sheltered, and wind, gusts and waves are this part of those in the open. */
 export const SHELTER = { eastOfDeg: 20.18, part: .6 };
 export const changingWeather = (start: number, lonDeg: number, weather: PracticeKind) => {
   const part = weather === "changing" && lonDeg > SHELTER.eastOfDeg ? SHELTER.part : 1;
-  return ({ changing: CHANGING, building: BUILDING, light: LIGHT })[weather].map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: step.windFromDeg,
+  return ({ changing: CHANGING, building: BUILDING, light: LIGHT, swell: SWELL })[weather].map(step => ({ ...step, from: start+step.from*hour, until: start+step.until*hour, waveFromDeg: step.windFromDeg,
     windKn: Math.round(step.windKn*part), gustKn: Math.round(step.gustKn*part), waveM: Math.round(step.waveM*part*10)/10 }));
 };
 

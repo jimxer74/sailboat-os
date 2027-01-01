@@ -34,6 +34,8 @@ export type Moment = {
   sails?: SailsSet | null;
   /** The engine runs beside the sails. */
   assisted?: boolean;
+  /** She motors with the reefed main up. */
+  steadied?: boolean;
 };
 
 const GAPS: Record<string, string> = {
@@ -55,7 +57,7 @@ export function lookAlong({ sample: { encounters } }: PassageHour, { segments, c
   return follow({ encounters, sailOf: (met) => sailName(met, segments, criteria), windFromBowOf: sideOf }, criteria);
 }
 
-export function follow({ encounters, sailOf, windFromBowOf, sailsOf, assistedOf }: Pick<Trace, "encounters" | "sailOf" | "windFromBowOf" | "sailsOf" | "assistedOf">, criteria: PassagePlan["criteria"]): Moment[] {
+export function follow({ encounters, sailOf, windFromBowOf, sailsOf, assistedOf, steadiedOf }: Pick<Trace, "encounters" | "sailOf" | "windFromBowOf" | "sailsOf" | "assistedOf" | "steadiedOf">, criteria: PassagePlan["criteria"]): Moment[] {
   return encounters.map((met) => {
     const { from, until, windAngleDeg, gustKn, waveM, waveAngleDeg, periodS, limits, unknown } = met;
     return {
@@ -64,6 +66,7 @@ export function follow({ encounters, sailOf, windFromBowOf, sailsOf, assistedOf 
       sail: sailOf(met),
       ...(sailsOf ? { sails: sailsOf(met) } : {}),
       ...(assistedOf?.(met) ? { assisted: true } : {}),
+      ...(steadiedOf?.(met) ? { steadied: true } : {}),
       windKn: unknown.includes("Inconsistent gust") ? null : met.windKn,
       waveSide: waveSideName(met),
       over: [

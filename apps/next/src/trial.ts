@@ -41,6 +41,15 @@ export const assistTrialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. There is little wind at first. One option stays under sail alone, and another leaves at the same hour and runs the engine beside the sails while they are slow. Compare them, and see the engine start and stop in Simulate.",
 });
 
+export const SWELL = "swell-trial";
+/** The same route with hardly any wind, under engine with and without the main. */
+export const swellTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: SWELL,
+  title: "No wind, with swell or flat",
+  description: "Open Plan. There is hardly any wind, and a swell from the side that is gone in the evening. Two options leave at the same hour under engine, one with the sails down and one with the reefed main up. Compare them, and both with one in flat water.",
+});
+
 export const SAILING = "sailing-trial";
 /** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
 export const sailingTrialOf = (scenario: Scenario): Scenario => ({
