@@ -8,7 +8,7 @@ const STEP = 12;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 /** How far apart the times are, and whose clock is written. `gaps` marks the hours that are not among them. */
-export type Scale = { stepMs: number; utcOffsetMinutes: number; gaps: boolean };
+export type Scale = { stepMs: number; utcOffsetMinutes: number; gaps: boolean; /** Times to be found again, as lines along the bottom. */ bands?: readonly { from: number; until: number; kind: string }[] };
 const HOURLY: Scale = { stepMs: HOUR, utcOffsetMinutes: 0, gaps: true };
 export type TimeStrip = { draw: (hours: readonly number[], at: number, text: string, scale?: Scale) => void };
 
@@ -140,7 +140,13 @@ export function timeStrip(scroll: HTMLElement, track: HTMLElement, { pick, touch
     track.style.setProperty("width", `${leftOf(last)}px`);
     // Its own box inside the two empty halves, so that the days are measured from the needle.
     const inside = make("div", "strip-days");
-    inside.append(...days);
+    inside.append(...days, ...(scale.bands ?? []).map(({ from, until, kind }) => {
+      const band = make("span", "strip-band");
+      band.dataset.kind = kind;
+      band.style.setProperty("left", `${leftOf(from)}px`);
+      band.style.setProperty("width", `${leftOf(until) - leftOf(from)}px`);
+      return band;
+    }));
     track.replaceChildren(inside);
     scroll.setAttribute("aria-valuemin", "0");
     scroll.setAttribute("aria-valuemax", String(hours.length - 1));
@@ -149,7 +155,7 @@ export function timeStrip(scroll: HTMLElement, track: HTMLElement, { pick, touch
   return {
     draw(next, time, text, wanted = HOURLY) {
       at = time;
-      const same = wanted.stepMs === scale.stepMs && wanted.utcOffsetMinutes === scale.utcOffsetMinutes && wanted.gaps === scale.gaps;
+      const same = wanted.stepMs === scale.stepMs && wanted.utcOffsetMinutes === scale.utcOffsetMinutes && wanted.gaps === scale.gaps && JSON.stringify(wanted.bands ?? []) === JSON.stringify(scale.bands ?? []);
       if (!same || next.length !== hours.length || next.some((hour, index) => hour !== hours[index])) {
         halt();
         hours = [...next];

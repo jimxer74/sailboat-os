@@ -7,6 +7,7 @@
 import { drawYacht } from "./boat.js";
 import { drawChart, placeAt, type Chart } from "./chart.js";
 import type { Place } from "./angle.js";
+import { describeSea, writeSea, type SeaExposure, type SeaFilter } from "./sea-exposure.js";
 import type { SailActivities } from "./sail-activities.js";
 import { compass, exactly, position } from "./format.js";
 import { momentAt, writeOverAt, type Moment } from "./inspect.js";
@@ -25,6 +26,8 @@ const SVG = "http://www.w3.org/2000/svg";
 const MODES = { sail: "Sail", assisted: "Sail + engine", steadied: "Motor + reefed main", motor: "Motor", unknown: "Not known" } as const;
 
 export type Passage = {
+  /** The sea that is looked for, and where it is on this passage. */
+  sea?: { filter: SeaFilter; found: SeaExposure } | null;
   activities?: SailActivities;
   /** The same for the same calculated passage, whatever else is drawn again. */
   id: string; title: string; moments: Moment[]; legs: readonly Leg[]; arrives: boolean; chart: ChartRoute | null;
@@ -207,6 +210,23 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     get("inspect-legend").replaceChildren(...(["motor", "steadied", "assisted", "sail", "unknown"] as const).filter((mode) => there.includes(mode)).map((mode) => { const item = make("li", MODES[mode]); item.dataset.mode = mode; return item; }));
   }
 
+  /** What is looked for, and a button for each time she is in it. */
+  function drawSea(): void {
+    const { sea, when } = passage!;
+    get("inspect-sea").hidden = !sea;
+    if (!sea) return;
+    const { title, note } = describeSea(sea.filter), said = writeSea(sea.found);
+    const text = make("p");
+    text.append(make("b", title), ` ${note}: ${[said.text, said.note].filter(Boolean).join(", ")}`);
+    get("inspect-sea").replaceChildren(text, ...sea.found.parts.filter(({ kind }) => kind === "match").map(({ from, until }) => {
+      const button = make("button", `${when(from).slice(-5)}–${when(until).slice(-5)}`);
+      button.setAttribute("type", "button");
+      button.setAttribute("aria-label", `Go to ${title.toLowerCase()}, ${when(from)} to ${when(until)}`);
+      button.addEventListener("click", () => choose(from));
+      return button;
+    }));
+  }
+
   /** The phase at the time, as it is then. */
   function drawDetail(): void {
     const { legs, daylight, when, activities } = passage!;
@@ -293,7 +313,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
     if (!passage) return;
     now = time;
     const { utcOffsetMinutes, when, moments } = passage;
-    strip.draw(stops, now, when(now), { stepMs: stepFor(stops.at(-1)! - stops[0]!), utcOffsetMinutes, gaps: false });
+    strip.draw(stops, now, when(now), { stepMs: stepFor(stops.at(-1)! - stops[0]!), utcOffsetMinutes, gaps: false, bands: passage.sea?.found.parts.filter(({ kind }) => kind !== "other") ?? [] });
     const moment = momentAt(moments, now);
     boat.set(moment.sail, moment.windFromBowDeg === null ? null : { deg: moment.windFromBowDeg, kn: moment.windKn }, cutOf(moment.sails));
     chart?.set(now, moment);
@@ -328,7 +348,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
 
   return {
     show(next) {
-      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart?.field ?? null, next.daylight, next.activities, next.utcOffsetMinutes]);
+      const wanted = JSON.stringify([next.id, next.title, next.moments, next.legs, next.arrives, next.chart?.other ?? null, next.chart?.field ?? null, next.daylight, next.activities, next.sea, next.utcOffsetMinutes]);
       passage = next;
       if (key === wanted) return;
       key = wanted;
@@ -341,6 +361,7 @@ export function mountSimulation(doc: Document, { go, touched, still: noMap }: { 
       get("inspect-chart").hidden = !chart;
       if (next.chart) openMap();
       drawPlan();
+      drawSea();
       showMap();
     },
     clear() {

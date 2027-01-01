@@ -17,7 +17,7 @@ import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
 import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
-import { ASSISTED, CHANGING, REEF, SAILING, SWELL, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf } from "../src/trial.js";
+import { ASSISTED, CHANGING, CHOP, REEF, SAILING, SWELL, SAILING_LIGHT, TRIAL, assistTrialOf, changingTrialOf, chopTrialOf, reefTrialOf, sailingTrialOf, swellTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function open(name: string, practiceWeather = true, browser = store(), more: Sce
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, changingTrial: CHANGING, reefTrial: REEF, assistTrial: ASSISTED, swellTrial: SWELL, chopTrial: CHOP, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -807,6 +807,34 @@ test("in light wind one departure with the engine beside the sails and one witho
   assert.match(app.text("inspect-legend"), /Sail \+ engine.*Sail/);
   assert.match(app.text("inspect-figures"), /Boat speed3.8 knassumed with engine, [\d.]+ kn under sail alone/);
   assert.match(app.text("inspect-sails-note"), /^Made up for practice.*None of it was measured/);
+});
+
+test("as much of a short head sea is told apart when it is in one stretch and when it is in two", async () => {
+  const app = open("settled-anchorage", false, store(), [chopTrialOf(supplied("passage-reserves"))]);
+  app.send({ kind: "scenario", index: 2 });
+  await app.settle();
+  const names = app.options();
+  assert.ok(/^A .*05:00/.test(names[0]!) && /^B .*Lowest waves.*09:00/.test(names[1]!), names.join(" | "));
+  app.press("view-compare");
+  assert.equal(app.get("sea-filter").hidden, true, "nothing is compared yet");
+  for (const index of [0, 1]) app.fire(app.get("compare-which").children[index]!, "click");
+  assert.equal(app.get("sea-filter").hidden, false);
+  assert.deepEqual(app.row("Head sea1 m or more, under 6 s"), ["1 hin one stretch", "1 hlongest 30 min, in 2 stretches · 45 min of other sea between"]);
+  const pick = (id: string, value: string) => { const all = [...app.get(id).querySelectorAll("option")] as HTMLOptionElement[]; for (const each of all) each.selected = false; all.find((each) => each.getAttribute("value") === value)!.selected = true; app.fire(app.get(id), "change"); };
+  pick("sea-height", "1.5");
+  assert.deepEqual(app.row("Head sea1.5 m or more, under 6 s"), ["None", "None"]);
+  pick("sea-height", "1");
+  app.press("view-simulate");
+  app.fire(app.get("inspect-which").children[1]!, "click");
+  const buttons = () => [...app.get("inspect-sea").querySelectorAll("button")];
+  assert.match(app.text("inspect-sea"), /^Head sea 1 m or more, under 6 s: 1 h, longest 30 min/);
+  assert.deepEqual(buttons().map((button) => button.textContent), ["09:00–09:30", "10:15–10:45"]);
+  assert.equal(app.get("inspect-track").querySelectorAll(".strip-band").length, 2);
+  app.fire(buttons()[1]!, "click");
+  assert.match(app.text("inspect-at"), /10:15/);
+  assert.match(app.text("inspect-figures"), /Waves1 m · 5\.8 s/);
+  app.fire(app.get("inspect-which").children[0]!, "click");
+  assert.deepEqual(buttons().map((button) => button.textContent), ["05:00–06:00"]);
 });
 
 test("without wind she motors with the sails down or the reefed main up over swell, and only with them down over flat water", async () => {

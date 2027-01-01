@@ -50,6 +50,15 @@ export const swellTrialOf = (scenario: Scenario): Scenario => ({
   description: "Open Plan. There is hardly any wind, and a swell from the side that is gone in the evening. Two options leave at the same hour under engine, one with the sails down and one with the reefed main up. Compare them, and both with one in flat water.",
 });
 
+export const CHOP = "chop-trial";
+/** The same route in a steady wind, with the same time in a short head sea, at one stretch or not. */
+export const chopTrialOf = (scenario: Scenario): Scenario => ({
+  ...trialOf(scenario),
+  id: CHOP,
+  title: "Short head sea, in one stretch or two",
+  description: "Open Plan. The wind is steady, and short waves from ahead take turns with a long swell from behind. Two departures have as much of the short ones, one of them without a break. Compare them, change the sea you look for, and find it in Simulate.",
+});
+
 export const SAILING = "sailing-trial";
 /** At anchor off the north end of an island on the known coastline, with nowhere in particular to go. */
 export const sailingTrialOf = (scenario: Scenario): Scenario => ({
