@@ -12,7 +12,7 @@ import { timingSession, type Constraints, type TimingView } from "./passage-timi
 import type { PassageReserves } from "./passage-reserves.js";
 import type { ResourceRules } from "./resources.js";
 import { breaches, choiceOf, lookAtRoute, type Routes } from "./routes.js";
-import { type Land, openWays, readLand, studyRoutesOf } from "./study.js";
+import { type Land, openWays, readLand, regionAt, studyRoutesOf } from "./study.js";
 
 /** Ordered steps are already in chart metres. Use their occurrence IDs for the weather field. */
 export function orderedRoutesOf(view: TimingView, land: Land | null): Routes | null {
@@ -114,13 +114,13 @@ export function rememberTiming(done: () => void) {
       });
     }
     if (view?.study) {
-      const routes = studyRoutesOf(view.study, await readLand());
+      const routes = studyRoutesOf(view.study, await readLand(regionAt(points[0]!)));
       const { origin, destination } = view.study.endpoints;
       return { view, routes, ordered: null, drawn: { ways: openWays(routes), states: [origin, destination], trouble: routes.trouble ?? null } };
     }
     const ordered = view?.ordered ?? (await plain.calculate(points, draft.marginM));
     const { route, eligibility } = ordered.geometry;
-    const routes = view && ordered.comparison ? orderedRoutesOf(view, await readLand()) : null;
+    const routes = view && ordered.comparison ? orderedRoutesOf(view, await readLand(regionAt(points[0]!))) : null;
     return { view, routes, ordered, drawn: { ways: route ? [{ id: "ordered", places: [route.edges[0]!.from, ...route.edges.map(({ to }) => to)], nm: route.distanceNm }] : [], states: eligibility, trouble: troubleOfOrdered(ordered) } };
   }
   return {

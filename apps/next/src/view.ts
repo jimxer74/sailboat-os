@@ -34,7 +34,7 @@ import { MAX_POINTS, NO_WEATHER, sailsNote, SAILING_NOTES, practiceMargin, pract
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
 import { watchHold } from "./hold.js";
 import { openPlanMap, type InView, type PlanMap } from "./map/embed.js";
-import { area, boxOf, chartOf, geographic, openWays, project, readLand, rememberStudy, type ChartRoute, type Land } from "./study.js";
+import { boxOf, chartOf, geographic, openWays, project, readLand, regionAt, regions, rememberStudy, type ChartRoute, type Land, type Region } from "./study.js";
 import { describeSea, SEA, seaExposure, writeSea, type SeaFilter, type SeaSide } from "./sea-exposure.js";
 import { sailActivities, type SailActivities } from "./sail-activities.js";
 import { daylightAt, passageLight } from "./daylight.js";
@@ -182,7 +182,13 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** Null until the crew moves them, so they follow the time. */
   /** As they stand in the fields. All empty is a passage at any time. */
   let timeTexts: TimeTexts = FLEXIBLE;
-  let land: Land | null | "asked" | "not asked" = "not asked";
+  /** The coastline of each region, read when it is first looked at. Null could not be checked. */
+  const lands = new Map<Region, Land | null | "asked">();
+  const landOf = (region: Region) => lands.get(region) ?? "not asked";
+  /** Where one looked last. */
+  let sighted: Region = regions[0]!;
+  /** The route's own region, or else the one in sight. */
+  const regionNow = (): Region => (stops[0] && regionAt(stops[0])) ?? sighted;
   /** The moving map, or the still coastline when this browser cannot show it. */
   let planMap: PlanMap | null = null;
   /** The route on the map is the one that is kept, and not one of another scenario or a replay. */
@@ -198,6 +204,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   let fullOf: "explore" | "inspect" = "explore";
   let fullFrom = 0;
   let areaChart: AreaChart | null = null;
+  /** The region that it shows. */
+  let charted: Region = regions[0]!;
   /** Map, Compare and Simulate are the same three everywhere on Plan. */
   let planView: PlanView = "map";
   /** The passage in Simulate by its id. It stays when the crew looks at something else. */
@@ -1456,7 +1464,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     closeSaved();
     saved = { current, entries: null, id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
     void askSaved((signal) => archive!.list(signal, current), (entries, mine) => {
-      const entry = current ? entries[0] : firstOf(entries, [area[0], area[1], area[2], area[3]]);
+      const entry = current ? entries[0] : firstOf(entries, regionNow().area);
       saved = { ...mine, entries, trouble: entry ? "" : current ? "No current forecast saved for these points. No download made." : "No saved forecast on this computer" };
       if (!entry) return;
       if (planMap) keptSight(entry);
@@ -1657,6 +1665,9 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     toggle.setAttribute("aria-pressed", String(sail.on));
     get("explore-sail").hidden = !can || !sail.on || stops.length > 1;
     if (get("explore-sail").hidden) stopLooking();
+    const region = (origin && regionAt(origin)) ?? regions[0]!;
+    if (!get("explore-sail").hidden && origin) needLand(region);
+    const land = landOf(region);
     if (get("explore-sail").hidden || !origin || land === "asked" || land === "not asked") {
       fan = [];
       fanKey = "";
@@ -1667,7 +1678,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const { first, last, leave, span } = sailTimes(evidence);
     // The coast stays where it is while only the time changes.
     const from = JSON.stringify([origin, land !== null]);
-    if (from !== sea.from) sea = { from, around: seaAround(origin, project, land ?? [], land ? boxOf(area) : [[0, 0]], practiceMargin(practiceStart(run.scenario.start))) };
+    if (from !== sea.from) sea = { from, around: seaAround(origin, project, land ?? [], land ? boxOf(region.area) : [[0, 0]], practiceMargin(practiceStart(run.scenario.start))) };
     const key = JSON.stringify([practiceStart(run.scenario.start), from, leave, span.until]);
     if (key !== fanKey) {
       fan = span.until === null ? [] : lookAround(practiceQuestion(practiceStart(run.scenario.start), origin, leave, span.until, sea.around));
@@ -1865,11 +1876,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
       ...marked.map(({ id, place, options }) => ({ id: `way-${id}`, element: optionsMark(id, options), place })),
       ...savedMarks(),
+      ...areaMarks,
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
     const sailed = renderSail(evidence);
     if (areaChart)
-      keepingFocus(get("explore-map"), ".option-mark", () => areaChart!.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: isCovered(place) ? project(place) : null, chosen: selected === index })), lines.map((way) => way.places.map(project)), behind.map((way) => way.places.map(project)), marked.map(({ place, options }) => ({ place: project(place), options })), fanPartsNow(evidence)));
+      keepingFocus(get("explore-map"), ".option-mark", () => areaChart!.set(stops.map((place, index) => ({ name: [`${index + 1}`, ...(labelOf(index) ? [`${labelOf(index)!.wrong ? "! " : ""}${labelOf(index)!.lines.join(" ")}`] : [])].join(" · "), place: regionAt(place) === charted ? project(place) : null, chosen: selected === index })), lines.map((way) => way.places.map(project)), behind.map((way) => way.places.map(project)), marked.map(({ place, options }) => ({ place: project(place), options })), fanPartsNow(evidence)));
     const criteria = view && criteriaOf(view);
     // Under the window it is said how long it takes.
     const told = !!criteria && all.some((mark) => figuresOf(mark, criteria));
@@ -2271,6 +2283,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   yachtMark.setAttribute("aria-label", "The yacht");
   /** What the map is drawn from where one looks, and that it is not for navigation. Always on the map. */
   function writeCredit(): void {
+    const land = landOf(regionNow());
     const middle = land === "asked" || !inView ? "coast" : inView.middle;
     const parts = mapState !== "moving" ? [] : [
       ...(land === null ? ["The detailed coastline could not be checked"] : []),
@@ -2284,10 +2297,39 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get<HTMLButtonElement>("map-out").disabled = inView?.farthest ?? false;
   }
   /** Without the detailed coastline the map starts from farther away, where the world outline still means something. */
-  function showCoast(): void {
-    if (land === null) planMap?.fit([[area[0], area[1]], [area[2], area[3]]]);
-    else if (typeof land !== "string") planMap?.setCoast(land.map((ring) => ring.map(geographic)));
+  function showCoast(found: Region): void {
+    if (lands.get(found) === null && found === regions[0]) planMap?.fit(cornersOf(found));
+    planMap?.setCoasts([...lands].flatMap(([{ area }, land]) => (land === null || land === "asked" ? [] : [{ area, rings: land.map((ring) => ring.map(geographic)) }])));
   }
+  const cornersOf = ({ area }: Region): Point[] => [[area[0], area[1]], [area[2], area[3]]];
+  /** Read once, from what came with the app, as soon as it is in sight or a route is in it. */
+  function needLand(region: Region): void {
+    if (lands.has(region)) return;
+    lands.set(region, "asked");
+    void readLand(region).then((found) => {
+      lands.set(region, found);
+      showCoast(region);
+      if (going === region) goTo(region);
+      render();
+    });
+  }
+  /** Asked for by its name, and shown as soon as its coastline is there. */
+  let going: Region | null = null;
+  function goTo(region: Region): void {
+    going = region;
+    needLand(region);
+    if (lands.get(region) === "asked") return;
+    going = null;
+    sighted = region;
+    planMap?.fit(cornersOf(region));
+  }
+  const areaMarks = regions.map((region) => {
+    const button = make("button", region.name, "area-mark option-mark");
+    button.setAttribute("type", "button");
+    button.setAttribute("aria-label", `Go to ${region.name}`);
+    button.addEventListener("click", (event) => { event.stopPropagation(); goTo(region); });
+    return { id: `area-${region.id}`, element: button, place: region.centre };
+  });
   const placeFull = () => {
     if (mapFull) get(fullOf).style.setProperty("--above", `${doc.querySelector(".top")!.getBoundingClientRect().height}px`);
   };
@@ -2329,14 +2371,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   function renderExplore(evidence: Evidence): void {
     const start = practiceStart(run.scenario.start);
     const when = (time: number) => clock(time, evidence.utcOffsetMinutes);
-    if (land === "not asked") {
-      land = "asked";
-      void readLand().then((found) => {
-        land = found;
-        showCoast();
-        render();
-      });
-    }
+    needLand(regionNow());
+    const land = landOf(regionNow());
     if (mapState === "not asked") {
       mapState = "asked";
       const still = () => {
@@ -2348,24 +2384,30 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       const viewed = (view: InView) => {
         inView = view;
         if (planMap) get("explore-map").dataset.far = String(planMap.camera().zoom < NUMBERS_ZOOM - 0.5);
+        if (view.sight.length && !view.sight.some((index) => regions[index] === sighted)) sighted = regions[view.sight[0]!]!;
+        for (const index of view.sight) needLand(regions[index]!);
+        // Where its islands can be seen the name would only cover them.
+        areaMarks.forEach(({ element }, index) => { element.hidden = view.sight.includes(index); });
         writeCredit();
         // Moving the map is kept with a route, and is nothing by itself.
         if (planMap && stops.length && !keptTrouble) keepRoute();
       };
-      void openPlanMap(get("explore-map"), area, { tapped, moved: () => hold.cancel(), viewed, failed: still }).then((map) => {
+      void openPlanMap(get("explore-map"), regions.map(({ area }) => area), { tapped, moved: () => hold.cancel(), viewed, failed: still }).then((map) => {
         if (!map) return still();
         planMap = map;
         mapState = "moving";
         if (keptCamera) map.look(keptCamera);
-        showCoast();
+        showCoast(regions[0]!);
         render();
       });
     }
     get("explore-frame").dataset.still = String(mapState === "still");
     get("explore-tools").dataset.still = String(mapState !== "moving");
-    if (mapState === "still" && !areaChart && land !== "asked") {
+    if (mapState === "still" && (!areaChart || charted !== regionNow()) && land !== "asked" && land !== "not asked") {
+      areaChart = null;
+      charted = regionNow();
       if (land) {
-        areaChart = drawArea(doc, land, boxOf(area), "The known coastline, north up");
+        areaChart = drawArea(doc, land, boxOf(charted.area), "The known coastline, north up");
         get("explore-map").replaceChildren(areaChart.element);
       } else get("explore-map").textContent = "This browser cannot show the map.";
     }
@@ -3345,7 +3387,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (mapState !== "still" || !areaChart || hold.spent()) return;
     const { width } = get("explore-map").getBoundingClientRect();
     const place = placeUnder(event.clientX, event.clientY);
-    const metres = (width ? (boxOf(area)[2]![0] - boxOf(area)[0]![0]) / width : 0) * 22;
+    const metres = (width ? (boxOf(charted.area)[2]![0] - boxOf(charted.area)[0]![0]) / width : 0) * 22;
     const away = stops.map((point) => { const [a, b] = [project(point), project(place ?? point)]; return place ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity; });
     const near = away.indexOf(Math.min(...away));
     if (near < 0 || away[near]! > metres) { if (selected === null && place) tapDirection(place); else selectPoint(null); }
@@ -3384,7 +3426,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("map-out").addEventListener("click", () => planMap?.zoom(-1));
   get("map-fit").addEventListener("click", () => {
     const from = fan.length ? sailFrom(evidenceOf(run)) : null;
-    planMap?.fit(from ? [from, ...fan.map(({ bearing, nm }) => placeTowards(from, bearing, nm))] : stops.length ? [...stops, ...drawnLines.places] : [[area[0], area[1]], [area[2], area[3]]]);
+    planMap?.fit(from ? [from, ...fan.map(({ bearing, nm }) => placeTowards(from, bearing, nm))] : stops.length ? [...stops, ...drawnLines.places] : cornersOf(sighted));
   });
   get("map-yacht").addEventListener("click", () => {
     const fix = currentPosition(evidenceOf(run), RULES.readingStaleMs);

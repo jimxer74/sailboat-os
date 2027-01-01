@@ -6,7 +6,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { Marker, type GeoJSONSource } from "maplibre-gl";
 import { HOLD_MOVE_PX } from "../hold.js";
 import { clip } from "./clip.js";
-import type { Bounds, Hooks, Mark, PlanMap, Place } from "./embed.js";
+import type { Bounds, Coast, Hooks, Mark, PlanMap, Place } from "./embed.js";
 import land from "./land.json";
 import { createMap } from "./renderer.js";
 
@@ -15,8 +15,10 @@ const LOAD_MS = 10_000;
 const ROUGH_ZOOM = 9;
 /** From here the detailed coastline is large enough to see. */
 const FAR_ZOOM = 7;
+/** From here the edges of the areas are there, so that one can be found from another. */
+const EDGE_ZOOM = 4;
 
-export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, viewed, failed }: Hooks): PlanMap {
+export function mountPlanMap(host: HTMLElement, areas: readonly Bounds[], { tapped, moved, viewed, failed }: Hooks): PlanMap {
   const probe = document.createElement("span");
   probe.hidden = true;
   host.after(probe);
@@ -25,8 +27,8 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
     probe.style.color = `var(--${name})`;
     return getComputedStyle(probe).color;
   };
-  const [west, south, east, north] = area;
-  const box = [[west, south], [east, south], [east, north], [west, north], [west, south]];
+  const [west, south, east, north] = areas[0]!;
+  const boxOf = ([west, south, east, north]: Bounds) => [[west, south], [east, south], [east, north], [west, north], [west, south]];
   const shape = (coordinates: number[][][][]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiPolygon" as const, coordinates } });
   const lines = (ways: readonly (readonly Place[])[]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiLineString" as const, coordinates: ways.map((places) => places.map(([x, y]) => [x, y])) } });
   const map = createMap({
@@ -35,6 +37,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
       version: 8,
       sources: {
         world: { type: "geojson", data: shape(land as number[][][][]), maxzoom: 5 },
+        areas: { type: "geojson", data: shape(areas.map((area) => [boxOf(area)])) },
         known: { type: "geojson", data: shape([]) },
         coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
         route: { type: "geojson", data: lines([]) },
@@ -47,7 +50,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
         { id: "world", type: "fill", source: "world", maxzoom: ROUGH_ZOOM, paint: { "fill-opacity": 0.5 } },
         { id: "known", type: "fill", source: "known", minzoom: FAR_ZOOM },
         { id: "coast", type: "fill", source: "coast", minzoom: FAR_ZOOM },
-        { id: "edge", type: "line", source: "known", minzoom: FAR_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
+        { id: "edge", type: "line", source: "areas", minzoom: EDGE_ZOOM, paint: { "line-width": 1, "line-dasharray": [4, 3] } },
         { id: "fan", type: "fill", source: "fan", filter: ["!", ["get", "chosen"]], paint: { "fill-antialias": false, "fill-opacity": ["match", ["get", "level"], "good", 0.5, "less", 0.2, 0.4] } },
         { id: "fan-chosen", type: "line", source: "fan", filter: ["get", "chosen"], paint: { "line-width": 2 } },
         { id: "other", type: "line", source: "other", paint: { "line-width": 2, "line-dasharray": [3, 2] } },
@@ -61,11 +64,10 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   const canvas = map.getCanvas();
   canvas.setAttribute("aria-label", "Map, north up. Arrow keys move it, plus and minus zoom.");
 
-  const within = ([lng, lat]: Place) => lng >= west && lng <= east && lat >= south && lat <= north;
+  const within = ([lng, lat]: Place, [west, south, east, north]: Bounds) => lng >= west && lng <= east && lat >= south && lat <= north;
   let gone = false;
-  let hasCoast = false;
-  /** Asked for, and there as soon as the map has loaded. */
-  let coastComing = false;
+  /** On the map, and those that are there as soon as it has loaded. */
+  let drawn: readonly Bounds[] = [], coming: readonly Bounds[] = [];
   const remove = () => {
     if (gone) return;
     gone = true;
@@ -102,10 +104,12 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
   dark.addEventListener("change", paint);
   const look = () => {
     const [view, { lng, lat }] = [map.getBounds(), map.getCenter()];
-    const near = hasCoast && map.getZoom() >= FAR_ZOOM;
+    const near = map.getZoom() >= FAR_ZOOM;
+    const seen = ([west, south, east, north]: Bounds) => near && view.getWest() < east && view.getEast() > west && view.getSouth() < north && view.getNorth() > south;
     viewed({
-      coast: near && view.getWest() < east && view.getEast() > west && view.getSouth() < north && view.getNorth() > south,
-      middle: near && within([lng, lat]) ? "coast" : map.getZoom() < ROUGH_ZOOM ? "outline" : "unknown",
+      sight: areas.flatMap((area, index) => (seen(area) ? [index] : [])),
+      coast: drawn.some(seen),
+      middle: near && drawn.some((area) => within([lng, lat], area)) ? "coast" : map.getZoom() < ROUGH_ZOOM ? "outline" : "unknown",
       nearest: map.getZoom() >= map.getMaxZoom() - 0.01, farthest: map.getZoom() <= map.getMinZoom() + 0.01,
     });
   };
@@ -124,13 +128,13 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
 
   const markers = new Map<string, Marker>();
   return {
-    setCoast(rings) {
-      coastComing = true;
+    setCoasts(coasts: readonly Coast[]) {
+      coming = coasts.map(({ area }) => area);
       void loaded.then(() => {
         if (gone) return;
-        hasCoast = true;
-        map.getSource<GeoJSONSource>("known")!.setData(shape([[box]]));
-        map.getSource<GeoJSONSource>("coast")!.setData(shape(rings.map((ring) => clip(ring, area)).filter((ring) => ring.length).map((ring) => [ring.map(([x, y]) => [x, y])])));
+        drawn = coasts.map(({ area }) => area);
+        map.getSource<GeoJSONSource>("known")!.setData(shape(drawn.map((area) => [boxOf(area)])));
+        map.getSource<GeoJSONSource>("coast")!.setData(shape(coasts.flatMap(({ area, rings }) => rings.map((ring) => clip(ring, area))).filter((ring) => ring.length).map((ring) => [ring.map(([x, y]) => [x, y])])));
         look();
       });
     },
@@ -181,7 +185,7 @@ export function mountPlanMap(host: HTMLElement, area: Bounds, { tapped, moved, v
       map.resize();
       const range = (axis: 0 | 1) => [Math.min(...places.map((place) => place[axis])), Math.max(...places.map((place) => place[axis]))] as const;
       const [[left, right], [bottom, top]] = [range(0), range(1)];
-      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: coastComing && places.every(within) ? 13 : FAR_ZOOM, duration: 0 });
+      map.fitBounds([left, bottom, right, top], { padding: { top: 60, bottom: 60, left: 60, right: 70 }, maxZoom: coming.some((area) => places.every((place) => within(place, area))) ? 13 : FAR_ZOOM, duration: 0 });
     },
     zoom: (by) => void map.zoomTo(map.getZoom() + by, { duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 200 }),
     camera: () => ({ centre: map.getCenter().toArray(), zoom: map.getZoom() }),

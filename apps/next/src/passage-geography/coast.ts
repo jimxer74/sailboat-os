@@ -3,25 +3,67 @@ import type { Place } from "../angle.js";
 /** WGS84 longitude then latitude, degrees. */
 export type Position = readonly [longitude: number, latitude: number];
 export type Bounds = readonly [west: number, south: number, east: number, north: number];
-export const area: Bounds = Object.freeze([20.02,39.10,20.34,39.36]);
-export const dataset = "osm-ionian-2026-12-13-1500-1e5";
+/** One box whose coastline has been checked against the source, ring by ring. Nothing is known between two of them. */
+export type Region = {
+  id: "ionian" | "cyclades";
+  name: string;
+  area: Bounds;
+  dataset: string;
+  centre: Position;
+  /** Metres east of its own origin that its flat map begins at, so that a place in metres also tells its map. */
+  eastingM: number;
+  load: () => Promise<{ default: string }>;
+  /** Of the whole module text, and the rings that meet the area. */
+  length: number;
+  digest: string;
+  rings: number;
+};
+export const regions: readonly Region[] = Object.freeze([
+  Object.freeze({ id: "ionian", name: "Paxos and Antipaxos", area: Object.freeze([20.02,39.10,20.34,39.36]) as Bounds,
+    dataset: "osm-ionian-2026-12-13-1500-1e5", centre: [20.18,39.23], eastingM: 0,
+    load: () => import("../../../web/src/voyage-ionian-land.js"),
+    length: 1917008, digest: "f3f260a2b7428c3b871dba3cc9dd9a089dcb4e9884fd923614808e12a775144d", rings: 213 } as const),
+  Object.freeze({ id: "cyclades", name: "Mykonos, Paros and Naxos", area: Object.freeze([25.04,37.02,25.60,37.58]) as Bounds,
+    dataset: "osm-cyclades-2026-12-13-1500-1e5", centre: [25.32,37.30], eastingM: 500_000,
+    load: () => import("../../../web/src/voyage-coasts/med-24_36-0.js"),
+    length: 845815, digest: "57275b4be64b05f97dbdd8e259d62c6a5d9bd1c9fcdda2f75e943ebe8fa0f32a", rings: 786 } as const),
+]);
+/** The first region. The entered studies and the practice scenarios are in it. */
+export const { area, dataset } = regions[0]!;
 export const credit = "© OpenStreetMap contributors · modified land extract · ODbL 1.0 · https://www.openstreetmap.org/copyright";
 
-// Local linear scale from WGS84 ellipsoid radii at the study centre.
+// Local linear scale from WGS84 ellipsoid radii at the centre of each region.
 const rad = Math.PI / 180;
-const phi = 39.23 * rad;
-const e2 = 0.0066943799901413165;
-const d = 1 - e2 * Math.sin(phi) ** 2;
-const east = rad * 6378137 * Math.cos(phi) / Math.sqrt(d);
-const north = rad * 6378137 * (1 - e2) / d ** 1.5;
-export const project = ([lon,lat]: Position): Place => [(lon - 20.18)*east,(lat - 39.23)*north];
-export const geographic = ([x,y]: Place): Position => [20.18 + x/east,39.23 + y/north];
-export const within = ([x,y]: Position,[w,s,e,n]: Bounds, padM = 0) =>
-  Number.isFinite(x) && Number.isFinite(y) && x >= w + padM/east && x <= e - padM/east &&
-  y >= s + padM/north && y <= n - padM/north;
+function scaleAt(latDeg: number) {
+  const phi = latDeg * rad;
+  const e2 = 0.0066943799901413165;
+  const d = 1 - e2 * Math.sin(phi) ** 2;
+  return { east: rad * 6378137 * Math.cos(phi) / Math.sqrt(d), north: rad * 6378137 * (1 - e2) / d ** 1.5 };
+}
+const frames = regions.map(region => ({ region, ...scaleAt(region.centre[1]) }));
+type Frame = typeof frames[number];
+const nearest = (away: (frame: Frame) => number) => frames.reduce((a,b) => away(b) < away(a) ? b : a);
+// A place just outside a region keeps that region's map, so lines that leave it stay whole.
+const frameOf = (lon: number) => nearest(f => Math.abs(lon - f.region.centre[0]));
+/** Metres on the flat map of the nearest region. Distances hold only between places on the same one. */
+export function project([lon,lat]: Position): Place {
+  const { region: { centre, eastingM }, east, north } = frameOf(lon);
+  return [(lon - centre[0])*east + eastingM,(lat - centre[1])*north];
+}
+export function geographic([x,y]: Place): Position {
+  const { region: { centre, eastingM }, east, north } = nearest(f => Math.abs(x - f.region.eastingM));
+  return [centre[0] + (x - eastingM)/east,centre[1] + y/north];
+}
+export function within([x,y]: Position,[w,s,e,n]: Bounds, padM = 0) {
+  const { east, north } = frameOf(x);
+  return Number.isFinite(x) && Number.isFinite(y) && x >= w + padM/east && x <= e - padM/east &&
+    y >= s + padM/north && y <= n - padM/north;
+}
+/** Null where no checked coastline is known. That is never open water. */
+export const regionAt = (place: Position): Region | null => regions.find(({ area }) => within(place,area)) ?? null;
+export const nearestRegion = (lon: number): Region => frameOf(lon).region;
 
 type Ring = readonly Place[];
-const digest = "f3f260a2b7428c3b871dba3cc9dd9a089dcb4e9884fd923614808e12a775144d";
 
 // Adapted from apps/web/src/voyage-corridor.ts decode. Decode only complete
 // intersecting rings, with no clipping or world-data fallback.
@@ -45,17 +87,18 @@ function decode(line: string): Ring {
   return points;
 }
 
-let cached: Promise<readonly Ring[] | null> | undefined;
-export async function loadCoast(assetText?: string | null) {
+const cached = new Map<string, Promise<readonly Ring[] | null>>();
+export async function loadCoast(assetText?: string | null, region: Region = regions[0]!) {
   try {
-    if (assetText !== undefined) return await verify(assetText);
-    const asset = await import("../../../web/src/voyage-ionian-land.js");
-    return await (cached ??= verify(asset.default));
+    if (assetText !== undefined) return await verify(assetText,region);
+    const asset = await region.load();
+    if (!cached.has(region.id)) cached.set(region.id,verify(asset.default,region));
+    return await cached.get(region.id)!;
   } catch { return null; }
 }
 
-async function verify(text: string | null) {
-  if (text?.length !== 1917008 || !globalThis.crypto?.subtle) return null;
+async function verify(text: string | null, { area, length, digest, rings: expected }: Region) {
+  if (text?.length !== length || !globalThis.crypto?.subtle) return null;
   const bytes = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
   if (Array.from(new Uint8Array(bytes),b => b.toString(16).padStart(2,"0")).join("") !== digest) return null;
   const rings: Ring[] = [];
@@ -64,7 +107,7 @@ async function verify(text: string | null) {
     if (Number(w) <= area[2] && Number(e) >= area[0] && Number(s) <= area[3] && Number(n) >= area[1])
       rings.push(Object.freeze(decode(encoded!).map(p => Object.freeze(p))));
   }
-  return rings.length === 213 ? Object.freeze(rings) : null;
+  return rings.length === expected ? Object.freeze(rings) : null;
 }
 
 // Adapted from apps/web/src/voyage-coast.ts in projected metres.

@@ -58,6 +58,17 @@ The example checks 29 directed edges. Both endpoints pass the model and the dire
 - The study box is 20.02–20.34°E, 39.10–39.36°N, inside one source degree cell and away from split boundaries. A local streaming audit checked 878,795 source records, independently encoded the applicable parts at the generator precision and matched all 213 intersecting rings including duplicates against the module. No unmatched rings. All 18,794 vertices are retained. Treat each ring as solid, conservatively including holes. No clipping, tile stitching, display data or world fallback.
 - The lazy read checks the exact exported string length and SHA-256 `f3f260a2b7428c3b871dba3cc9dd9a089dcb4e9884fd923614808e12a775144d` before decoding and caching frozen rings. Unavailable Web Crypto, failed import, corrupt content or incompatible identity leaves edges unknown. The source module must exist at build time. For fault tests pass null or an in-memory string as the second argument to explore. No alternate URL or automatic acquisition.
 
+### Second region, 1 January 2027 (#233)
+
+`regions` in coast.ts lists the supported boxes. Each has its own module text with length, SHA-256 and ring count, dataset ID, projection centre and extent. Both come from the snapshot above.
+
+- `osm-cyclades-2026-12-13-1500-1e5`: 25.04–25.60°E, 37.02–37.58°N, inside one source degree cell. Module `voyage-coasts/med-24_36-0`, 845,815 characters, SHA-256 `57275b4be64b05f97dbdd8e259d62c6a5d9bd1c9fcdda2f75e943ebe8fa0f32a`. A separate reader of the source archive went through all 878,795 records, and its 786 intersecting rings with 44,771 vertices equal those of the module, duplicates included.
+- A region's metres begin at its own easting, 500 km apart, so `geographic` finds the region back from a place in metres. Distances hold only inside one region. Scale variation stays below 0.5%, which the margin allows for.
+- A leg with its ends in two regions, or with one in none, has status `outside-area`. Nothing is assumed about the sea between them. A dataset ID is accepted only in its own box.
+- Entered studies in a scenario file are still limited to the Ionian box. Calculated daylight is still limited to 19–21°E, 39–40°N, so it is not known in the second region.
+
+To add another: check the box against the source in the same way, and add a row. Boxes more than 5° apart in longitude need a larger easting, and the planner takes at most 1,000 km.
+
 ## Geometry and handoff
 
 Use `explore(study)` with explicit longitude/latitude pairs, west/south/east/north corridor, dataset ID, margin in metres and geometry revision. Change revision with any geometry, dataset or margin change. Unsupported regions, dateline crossings and endpoints outside the corridor are rejected. No snapping. Local metres use WGS84 prime vertical and meridional radii at 39.23°N, 20.18°E with longitude scaled by cosine latitude. Straight lines in this affine projection define the experiment. Scale variation within the box is below 0.5%. Expand the requested 0–2,000 m margin by 0.5% plus 2 m for encoding precision. Both endpoints must lie in the inset coverage rectangle, which also covers the complete straight segment and its margin by convexity.
