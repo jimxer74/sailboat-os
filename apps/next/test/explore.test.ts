@@ -16,6 +16,7 @@ import { closestOf, windowsOf } from "../src/windows.js";
 import { placesOnWays } from "../src/option-marks.js";
 import type { Scenario } from "../src/scenario.js";
 import type { DepartureMark } from "../src/timing.js";
+import { ArchiveError, type ArchiveEntry, type ArchiveHour, type ArchiveReader } from "../src/weather-archive.js";
 import { SAILING, SAILING_LIGHT, TRIAL, sailingTrialOf, trialOf } from "../src/trial.js";
 import { readRoute, writeRoute } from "../src/kept-route.js";
 import { scenarioText, supplied } from "./helpers.js";
@@ -85,13 +86,13 @@ const until = async (ready: () => boolean) => {
 /** What a browser keeps. Each app that is opened has its own, unless it is given one that was used before. */
 type Store = { kept: Map<string, string>; refuse: boolean };
 const store = (): Store => ({ kept: new Map(), refuse: false });
-function open(name: string, practiceWeather = true, browser = store(), more: Scenario[] = []) {
+function open(name: string, practiceWeather = true, browser = store(), more: Scenario[] = [], archive: ArchiveReader | null = null) {
   const write = (action: () => void) => { if (browser.refuse) throw new Error("full"); action(); };
   Object.defineProperty(globalThis, "localStorage", { value: { getItem: (key: string) => browser.kept.get(key) ?? null, setItem: (key: string, value: string) => write(() => browser.kept.set(key, value)), removeItem: (key: string) => write(() => browser.kept.delete(key)) }, configurable: true });
   const { document } = parseHTML(readFileSync(new URL("../index.html", import.meta.url), "utf8")) as unknown as { document: Document };
   let send = (_: Command) => {};
   let state: Report["state"] = null;
-  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT } });
+  mount(document, [supplied(name), supplied("passage-idea"), ...more], { send: (message) => (state = message.state), listen: (hear) => (send = hear) }, () => {}, { practiceWeather, trial: TRIAL, sailingTrial: { id: SAILING, daylight: SAILING_LIGHT }, archive });
   const get = (id: string) => document.getElementById(id)!;
   const fire = (element: Element, type: string, more: object = {}) => { const event = document.createEvent("Event"); event.initEvent(type, true, true); Object.assign(event, more); element.dispatchEvent(event); };
   fire(get("page-plan"), "click");
@@ -401,7 +402,7 @@ test("the page has no made up weather, and nothing that would need weather", asy
   assert.match(app.text("explore-state"), /^10\.9 NM · times cannot all be kept$/);
   app.time("earliest", null);
   nothing();
-  assert.deepEqual([...app.get("explore").querySelectorAll("input")].filter((input) => !input.closest("#explore-sail[hidden]")).map(({ id }) => id), ["time-earliest", "time-latest", "time-arrival"], "only when");
+  assert.deepEqual([...app.get("explore").querySelectorAll("input")].filter((input) => !input.closest(".map-strip[hidden]")).map(({ id }) => id), ["time-earliest", "time-latest", "time-arrival"], "only when");
   assert.match(app.text("explore-info"), new RegExp(`at least ${practiceDraft(START).marginM} m from land`), "the distance that is really used");
   app.add(WEST);
   await app.settle();
@@ -851,4 +852,50 @@ test("which way to sail is looked at without a destination, and a place that is 
   app.send({ kind: "scenario", index: 0 });
   await app.settle();
   assert.deepEqual([app.count(), browser.kept.get(KEY), fan().length, app.get("explore-sail-toggle").hidden], [2, kept, 0, true]);
+});
+
+test("a saved forecast is only looked at: on request, with its own time, and never one that is out of turn", async () => {
+  const H = 3_600_000, T = Date.UTC(2026, 11, 28, 18);
+  const entry = (id: string): ArchiveEntry => ({ id, retrieved: T + 1, expiresAt: T + 6 * H, hours: [T, T + H, T + 2 * H], bounds: [19, 36, 22, 40] });
+  const view = (id: string, at: number) => ({ status: "archived-forecast", mode: "historical-inspection", validAt: at, expired: true, routeEligible: false, attribution: "By Open-Meteo.com", acquisition: { id }, layers: [{ layer: "wind", cells: [] }, { layer: "waves", cells: [] }] }) as unknown as ArchiveHour;
+  const asked: { id: string; at: number; signal: AbortSignal; answer: (view: ArchiveHour | null) => void; fail: (error: Error) => void }[] = [];
+  let entries: ArchiveEntry[] = [entry("a"), entry("b")], lists = 0;
+  const archive: ArchiveReader = { list: async () => (lists++, entries), hour: (id, at, signal) => new Promise((answer, fail) => asked.push({ id, at, signal, answer, fail })) };
+  const browser = store();
+  const app = open("settled-anchorage", false, browser, [trialOf(supplied("passage-reserves"))], archive);
+  await app.draw(WEST, EAST);
+  const before = () => JSON.stringify([app.line(), app.names(), browser.kept.get(KEY), app.text("explore-state")]);
+  const was = before();
+  assert.deepEqual([lists, asked.length, app.get("explore-archive").hidden], [0, 0, true], "nothing is asked for by itself");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  app.press("explore-archive-toggle");
+  await settle();
+  assert.deepEqual([lists, asked.map(({ id, at }) => [id, at]), app.text("archive-when")], [1, [["a", T + H]], "Mon 28 Dec 2026 19:00 UTC"]);
+  const move = (index: number) => { const slider = app.get("archive-hour") as HTMLInputElement; slider.value = String(index); app.fire(slider, "input"); };
+  move(2);
+  assert.ok(asked[0]!.signal.aborted);
+  asked[0]!.answer(view("a", T + H));
+  await settle();
+  assert.doesNotMatch(app.text("explore-credit"), /Open-Meteo/, "the answer that came too late is not shown");
+  asked[1]!.answer(view("a", T + 2 * H));
+  await settle();
+  assert.deepEqual([app.text("archive-when"), app.text("archive-source")], ["Mon 28 Dec 2026 20:00 UTC", "Retrieved Mon 28 Dec 2026 18:00 UTC, out of date since Tue 29 Dec 2026 00:00 UTC"]);
+  move(0);
+  asked[2]!.answer(null);
+  await settle();
+  assert.equal(app.text("archive-spot"), "Nothing is known for this hour");
+  move(1);
+  asked[3]!.fail(new ArchiveError("Saved forecasts cannot be read"));
+  await settle();
+  assert.equal(app.text("archive-spot"), "Saved forecasts cannot be read");
+  assert.equal(before(), was, "the route and what is kept stay as they were");
+  move(2);
+  app.press("explore-archive-toggle");
+  assert.deepEqual([asked[4]!.signal.aborted, app.get("explore-archive").hidden], [true, true]);
+  entries = [];
+  app.press("explore-archive-toggle");
+  await settle();
+  assert.deepEqual([app.text("archive-spot"), app.get("archive-time").hidden, app.get("archive-which").hidden], ["No saved forecast on this computer", true, true]);
+  app.send({ kind: "scenario", index: 2 });
+  assert.deepEqual([app.get("explore-archive").hidden, app.get("explore-archive-toggle").hidden], [true, true], "not among made up weather");
 });

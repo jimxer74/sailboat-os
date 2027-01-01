@@ -1,5 +1,9 @@
 # Offline planning weather inspection
 
+## #201 · Archived hours on the Plan map
+
+`archive-service.ts` runs in the app's own server (dev and preview). GET `/weather-archive/list` gives id, retrieval, expiry, valid UTC hours and bounds of each verified acquisition. GET `/weather-archive/<id>/<UTC ms>` gives one `WeatherHour` in historical-inspection mode. Both answer only loopback connections with a local host name and the same origin. No raw file, no current mode, no provider, no writing. `WeatherHour` now carries `attribution`, which has to be shown, and the qualification `reasons`. Its status is `current-forecast` in current mode.
+
 ## #198 · One descriptive forecast hour
 
 From the checkout containing the private playback files, run `node --import tsx apps/next/server/weather/offline.mjs --historical`. This prints counts only for the oldest verified acquisition at the first whole UTC hour on or after retrieval. The existing disk reader verifies the stored digest before stripping it. The example recomputes it only for that trusted row. Never manufacture a digest for unverified input.

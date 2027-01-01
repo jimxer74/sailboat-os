@@ -51,6 +51,9 @@ function project(layer:"wind" | "waves", evidence:Evidence, at:number) {
     problems:evidence.problems,cells:[...cells.values()] };
 }
 
+/** Has to be shown wherever the values are. */
+export const attribution = "Weather data by Open-Meteo.com · DWD ICON and GWAM · CC BY 4.0";
+
 /** One checksummed acquisition, one UTC hour. Never a source of route estimates. */
 export async function inspectWeatherHour(row:Required<Snapshot>, mode:"historical-inspection" | "current", at:number) {
   const unavailable = (reason:string) => ({ status:"unavailable" as const,reason,routeEligible:false as const });
@@ -58,7 +61,7 @@ export async function inspectWeatherHour(row:Required<Snapshot>, mode:"historica
   const result = await qualifyArchiveHour(row,at);
   if (!("basis" in result)) return unavailable(result.reasons[0]!);
   if (result.basis !== "archive") return unavailable("simulation-excluded");
-  const { id,sha256,retrieved,expiresAt,evidence } = result;
+  const { id,sha256,retrieved,expiresAt,evidence,reasons } = result;
   const assessedAt = Date.now();
   const expired = assessedAt >= expiresAt;
   if (mode === "current" && (expired || at < assessedAt)) return unavailable(expired ? "expired" : "past-hour");
@@ -67,8 +70,9 @@ export async function inspectWeatherHour(row:Required<Snapshot>, mode:"historica
   if (!layers.some(l => l.cells.some(({sample:s}) => s && (s.fromDeg !== null ||
     (s.layer === "wind" ? s.speedKn !== null : s.heightM !== null || s.periodS !== null)))))
     return unavailable("no-verified-hour");
-  const view = { status:"archived-forecast" as const,mode,assessedAt,validAt:at,expired,
+  const view = { status:mode === "current" ? "current-forecast" as const : "archived-forecast" as const,mode,assessedAt,validAt:at,expired,
     acquisition:{ id,sha256,retrieved,expiresAt,provider:"Open-Meteo" as const,issuedAt:null,run:null },
+    attribution, reasons,
     layers, gusts:null,currents:null, routeEligible:false as const };
   if (new TextEncoder().encode(JSON.stringify(view)).length > 96*1024) return unavailable("output-limit");
   return view;

@@ -23,6 +23,7 @@ import { drawYacht } from "./boat.js";
 import { drawBoat } from "./sailing.js";
 import { breaches, choiceOf, lookAtRoute, rememberRoutes, routeName, stepRoute, writeRoutesState, type RouteChoice, type RouteOption, type Routes } from "./routes.js";
 import { readRoute, writeRoute, type Camera } from "./kept-route.js";
+import { ARCHIVE_NOTES, ArchiveError, firstOf, spotsOf, type ArchiveEntry, type ArchiveHour, type ArchiveReader, type Layer } from "./weather-archive.js";
 import { SECTORS, lightAt, lookAround, seaAround, placeAt as placeTowards, ringOf, sectorOf, shapesOf, spanOf, type Daylight, type Length, type Sea, type Sector, type Span } from "./opportunity.js";
 import { MAX_POINTS, NO_WEATHER, SAILING_NOTES, practiceMargin, practiceQuestion, isCovered, practiceNotes, practiceRoute, practiceStart, practiceUntil, readDraft, textsOf, timesOfOrdered, writePlace, type Place as Point, type Read } from "./explore.js";
 import { FLEXIBLE, TIMES, criteriaOf, labelTimes, marksOf, onePerDeparture, readTimes, rememberTiming, stateOf, writeSearch, writeStatus, type DepartureMark, type TimeField, type TimeLabel, type TimeTexts, type Timed } from "./timing.js";
@@ -68,7 +69,7 @@ const SAIL_NOTE = "Route, traffic, progress and arrival are not covered yet. The
 const AT_PLACE: readonly PhysicalContext[] = ["at-anchor", "moored", "departure"];
 const SKIES: Record<Sky, string> = { sun: "sunny", "part-cloud": "part cloudy", cloud: "cloudy", showers: "sun and showers", rain: "rain", thunder: "thunderstorm possible", unknown: "sky not given" };
 
-export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", sailingTrial = null as { id: string; daylight: Daylight } | null } = {}): void {
+export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Command>, openControls: () => void, { practiceWeather = false, trial = "", sailingTrial = null as { id: string; daylight: Daylight } | null, archive = null as ArchiveReader | null } = {}): void {
   const { get, make, list } = helpers(doc);
 
   const showArrangement = mountArrange(doc);
@@ -1175,6 +1176,145 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (done) keptText = text;
     keptTrouble = done ? "" : text === null ? "Your saved route could not be removed" : "not saved in this browser";
   }
+  /**
+   * A saved forecast, opened on purpose and only looked at. It has its own clock in UTC, and nothing else on the page
+   * knows that it is there. Every change takes away what was shown before, and an answer that comes too late is dropped.
+   */
+  type Saved = { entries: ArchiveEntry[] | null; id: string; at: number; layer: Layer; view: ArchiveHour | null; chosen: number | null; trouble: string };
+  let saved: Saved | null = null;
+  let asking: AbortController | null = null;
+  const savedEntry = () => saved?.entries?.find(({ id }) => id === saved!.id);
+  function closeSaved(): void {
+    asking?.abort();
+    asking = saved = null;
+  }
+  async function askSaved<T>(question: (signal: AbortSignal) => Promise<T>, then: (answer: T, mine: Saved) => void): Promise<void> {
+    asking?.abort();
+    const { signal } = (asking = new AbortController());
+    try {
+      const answer = await question(signal);
+      if (signal.aborted || !saved) return;
+      then(answer, saved);
+    } catch (error) {
+      if (signal.aborted || !saved) return;
+      saved = { ...saved, view: null, trouble: error instanceof ArchiveError ? error.message : "Saved forecasts cannot be read" };
+    }
+    render();
+  }
+  function showSaved(change: Partial<Pick<Saved, "id" | "at">>): void {
+    if (!saved) return;
+    saved = { ...saved, ...change, view: null, trouble: "" };
+    const { id, at } = saved;
+    void askSaved((signal) => archive!.hour(id, at, signal), (view, mine) => {
+      const chosen = view && mine.chosen !== null && mine.chosen < spotsOf(view, mine.layer).length ? mine.chosen : null;
+      saved = { ...mine, view, chosen, trouble: view ? "" : "Nothing is known for this hour" };
+    });
+    render();
+  }
+  function openSaved(): void {
+    saved = { entries: null, id: "", at: 0, layer: "wind", view: null, chosen: null, trouble: "" };
+    void askSaved((signal) => archive!.list(signal), (entries, mine) => {
+      const entry = firstOf(entries, [area[0], area[1], area[2], area[3]]);
+      saved = { ...mine, entries, trouble: entry ? "" : "No saved forecast on this computer" };
+      if (!entry) return;
+      if (planMap) keptSight(entry);
+      pickSaved(entry);
+    });
+    render();
+  }
+  /** The first hour after it was fetched, or the last one that it has. */
+  const pickSaved = (entry: ArchiveEntry) => showSaved({ id: entry.id, at: entry.hours.find((at) => at >= entry.retrieved) ?? entry.hours.at(-1)! });
+  /** Its points are some 15 to 30 km apart. When it is opened, the map steps back until a few of them are in sight, and goes there when they are elsewhere. */
+  const keptSight = ({ bounds: [west, south, east, north] }: ArchiveEntry) => {
+    const { centre, zoom } = planMap!.camera();
+    const there = centre[0] >= west && centre[0] <= east && centre[1] >= south && centre[1] <= north;
+    planMap!.look({ centre: there ? centre : [(west + east) / 2, (south + north) / 2], zoom: Math.min(zoom, NUMBERS_ZOOM) });
+  };
+  /** From here the arrows are far enough apart to have their numbers. */
+  const NUMBERS_ZOOM = 8;
+  const spotMarks: HTMLElement[] = [];
+  /** The arrows of the saved forecast. They are kept, so that one that has the focus keeps it. */
+  function savedMarks(): { id: string; element: HTMLElement; place: Point }[] {
+    if (!saved?.view) return [];
+    const { layer, chosen } = saved;
+    return spotsOf(saved.view, layer).map((spot, index) => {
+      const element = spotMarks[index] ?? make("button", "", "weather-spot");
+      if (!spotMarks[index]) {
+        spotMarks[index] = element;
+        element.setAttribute("type", "button");
+        element.addEventListener("click", (event) => {
+          event.stopPropagation();
+          if (!hold.spent()) choose(index);
+        });
+        element.addEventListener("keydown", (event) => {
+          const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+          if (!by || !saved?.view) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const count = spotsOf(saved.view, saved.layer).length;
+          choose((index + by + count) % count, true);
+          spotMarks[(index + by + count) % count]!.focus();
+        });
+      }
+      const number = spot.value === null ? "?" : layer === "wind" ? String(Math.round(spot.value)) : spot.value.toFixed(1);
+      const key = JSON.stringify([layer, number, spot.value, spot.fromDeg]);
+      if (element.dataset.key !== key) {
+        element.dataset.key = key;
+        element.dataset.known = String(spot.value !== null);
+        element.style.setProperty("--colour", spot.value === null ? "none" : (layer === "wind" ? windColour : waveColour)(spot.value));
+        element.replaceChildren(...(spot.fromDeg === null ? [] : [picture("wind-arrow", "", spot.fromDeg)]), make("span", number));
+      }
+      element.setAttribute("aria-label", saySpot(index));
+      element.setAttribute("aria-pressed", String(index === chosen));
+      // One stop for the Tab key, and the arrow keys go on from there.
+      element.tabIndex = index === (chosen ?? 0) ? 0 : -1;
+      return { id: `weather-${index}`, element, place: [spot.place[0], spot.place[1]] as Point };
+    });
+    function choose(index: number, stay = false): void {
+      saved = { ...saved!, chosen: !stay && saved!.chosen === index ? null : index };
+      render();
+    }
+  }
+  function saySpot(index: number): string {
+    const { layer, view } = saved!;
+    const spot = spotsOf(view!, layer)[index]!;
+    const from = spot.fromDeg === null ? "direction not known" : `from ${compass(spot.fromDeg)} ${Math.round(spot.fromDeg)}°`;
+    const what = spot.conflict ? "the forecast has two values here" : layer === "wind"
+      ? `Wind ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(1))} kn`} ${from}`
+      : `Waves ${spot.value === null ? "not known" : `${Number(spot.value.toFixed(2))} m`} ${from}, period ${spot.periodS === null ? "not known" : `${Number(spot.periodS.toFixed(1))} s`}`;
+    return `${what} · ${position(spot.place[1], spot.place[0])}`;
+  }
+  const inUtc = (at: number) => `${clock(at, 0).split(" ")[0]} ${day(at, 0)} ${clock(at, 0).split(" ")[1]} UTC`;
+  function renderSaved(): void {
+    const can = !!archive && !practising();
+    if (!can && saved) closeSaved();
+    const toggle = get("explore-archive-toggle");
+    toggle.hidden = !can || mapState !== "moving";
+    toggle.setAttribute("aria-pressed", String(!!saved));
+    get("explore-archive").hidden = !saved;
+    if (!saved) return;
+    const entry = savedEntry();
+    const { entries, layer, at, view, chosen, trouble } = saved;
+    choices("archive-layer", entry ? [{ value: "wind", label: "Wind, kn" }, { value: "waves", label: "Waves, m" }] : [], layer);
+    get("archive-time").hidden = !entry;
+    const slider = get<HTMLInputElement>("archive-hour");
+    if (entry) {
+      slider.setAttribute("max", String(entry.hours.length - 1));
+      slider.value = String(entry.hours.indexOf(at));
+      slider.setAttribute("aria-valuetext", inUtc(at));
+      get("archive-when").textContent = inUtc(at);
+    }
+    get("archive-spot").textContent = trouble || (!entries ? "Looking for saved forecasts" : view && chosen !== null ? saySpot(chosen) : view && !spotsOf(view, layer).some(({ value }) => value !== null) ? "Not known for this hour" : "");
+    get("archive-source").textContent = entry ? `Retrieved ${inUtc(entry.retrieved)}, ${(view?.expired ?? true) ? "out of date since" : "up to date until"} ${inUtc(entry.expiresAt)}` : "";
+    const which = get<HTMLSelectElement>("archive-which");
+    which.hidden = !entry || entries!.length < 2;
+    const names = (entries ?? []).map(({ id, retrieved, bounds: [west, south, east, north] }) => ({ id, name: `${inUtc(retrieved)}, ${Math.round(south)}–${Math.round(north)}°N ${Math.round(west)}–${Math.round(east)}°E` }));
+    if (which.dataset.key !== JSON.stringify(names)) {
+      which.dataset.key = JSON.stringify(names);
+      which.replaceChildren(...names.map(({ id, name }) => { const option = make("option", name); option.setAttribute("value", id); return option; }));
+    }
+    for (const option of which.children) (option as HTMLOptionElement).selected = option.getAttribute("value") === saved.id;
+  }
   /** Which way she could sail, while there is no route. It is only looked at: nothing of it goes into the route or is kept. */
   let sail: { on: boolean; leave: number | null; length: Length; chosen: number | null } = { on: false, leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
   let fanKey = "";
@@ -1271,6 +1411,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   /** Where a scenario begins: with nothing, or with the route that is there to be tried out. */
   function startDraft(): void {
     resetDraft();
+    closeSaved();
     sail = { on: canSail(), leave: null, length: { kind: "before-dark", hours: 1 }, chosen: null };
     if (run.scenario.id !== trial || !practising()) return;
     stops = practiceRoute(practiceStart(run.scenario.start));
@@ -1423,6 +1564,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     planMap?.set([
       ...(fix ? [{ id: "yacht", element: yachtMark, place: [fix.lonDeg, fix.latDeg] as const }] : []),
       ...marked.map(({ id, place, options }) => ({ id: `way-${id}`, element: optionsMark(id, options), place })),
+      ...savedMarks(),
       ...stops.map((place, index) => ({ id: `${index}`, element: pointMark(index), place })),
     ]);
     const sailed = renderSail(evidence);
@@ -1657,6 +1799,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       ...(land === null ? ["The detailed coastline could not be checked"] : []),
       ...(middle === "outline" ? ["Rough world outline, 1:110m"] : middle === "unknown" ? ["Coastline not known here"] : []),
       ...(inView?.coast ? ["© OpenStreetMap contributors"] : []),
+      // The forecast is never there without where it comes from.
+      ...(saved?.view ? [saved.view.attribution] : []),
     ];
     get("explore-credit").textContent = [...parts, "Not for navigation"].join(" · ");
     get<HTMLButtonElement>("map-in").disabled = inView?.nearest ?? false;
@@ -1723,6 +1867,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
       };
       const viewed = (view: InView) => {
         inView = view;
+        if (planMap) get("explore-map").dataset.far = String(planMap.camera().zoom < NUMBERS_ZOOM - 0.5);
         writeCredit();
         // Moving the map is kept with a route, and is nothing by itself.
         if (planMap && stops.length && !keptTrouble) keepRoute();
@@ -1744,10 +1889,11 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
         get("explore-map").replaceChildren(areaChart.element);
       } else get("explore-map").textContent = "This browser cannot show the map.";
     }
+    renderSaved();
     writeCredit();
     // The full map has no heading, so there it is said on the map.
     get("explore-weather").textContent = get("explore-practice").textContent = practising() ? `Practice weather until ${when(practiceUntil(start))}` : "";
-    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : NO_WEATHER);
+    list("explore-info", "li", practising() ? [...(canSail() ? SAILING_NOTES : []), ...practiceNotes(start, when)] : saved ? [...ARCHIVE_NOTES, ...NO_WEATHER] : NO_WEATHER);
     const fix = currentPosition(evidence, RULES.readingStaleMs);
     get("map-yacht").hidden = !fix;
     const heading = measuredHeading(evidence);
@@ -2606,6 +2752,25 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     if (selected === null) tapDirection(place);
     else selectPoint(null);
   };
+  get("explore-archive-toggle").addEventListener("click", () => {
+    if (!saved) return openSaved();
+    closeSaved();
+    render();
+  });
+  get("archive-hour").addEventListener("input", (event) => {
+    const at = savedEntry()?.hours[Number((event.target as HTMLInputElement).value)];
+    if (at !== undefined && at !== saved!.at) showSaved({ at });
+  });
+  get("archive-which").addEventListener("change", (event) => {
+    const entry = saved?.entries?.find(({ id }) => id === (event.target as HTMLSelectElement).value);
+    if (!entry) return;
+    saved = { ...saved!, chosen: null };
+    if (planMap) keptSight(entry);
+    pickSaved(entry);
+  });
+  onChoice("archive-layer", (value) => {
+    if (saved && value !== saved.layer) saved = { ...saved, layer: value as Layer, chosen: null };
+  });
   get("explore-sail-toggle").addEventListener("click", () => {
     sail = { ...sail, on: !sail.on, chosen: null };
     render();

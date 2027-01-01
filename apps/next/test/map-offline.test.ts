@@ -9,12 +9,12 @@ import config, { workerPolicy } from "../vite.config.js";
 const location = (name: string) => new URL("../" + name, import.meta.url);
 const read = (name: string) => readFileSync(location(name), "utf8");
 
-test("only map.html may read its own origin, and only it and the app may start a local worker", () => {
+test("only the map page and the app may read their own origin and start a local worker", () => {
   const plugin = config.plugins![0] as { transformIndexHtml: (html: string, context: { path: string }) => { attrs: { content: string } }[] };
   const policy = (path: string) => plugin.transformIndexHtml("", { path })[0]!.attrs.content;
   const simulation = "default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'";
   for (const path of ["/", "/controls.html", "/nested/map.html", "/nested/index.html"]) assert.equal(policy(path), simulation);
-  assert.equal(policy("/index.html"), simulation + "; worker-src 'self'");
+  assert.equal(policy("/index.html"), simulation.replace("connect-src 'none'", "connect-src 'self'") + "; worker-src 'self'");
   assert.equal(policy("/map.html"), simulation.replace("connect-src 'none'", "connect-src 'self'") + "; worker-src 'self'");
   assert.match(read("map.html"), /Not for navigation/);
 });
@@ -73,12 +73,12 @@ test("the server allows the one worker file to the app, and nothing at all to th
     return value;
   };
   const worker = "/assets/maplibre-gl-worker-Ab_1-x.mjs";
-  assert.equal(ask("/", "127.0.0.1:5180"), "worker-src http://127.0.0.1:5180" + worker);
-  assert.equal(ask("/index.html?x", "192.168.1.3:5182"), "worker-src http://192.168.1.3:5182" + worker);
+  assert.equal(ask("/", "127.0.0.1:5180"), "worker-src http://127.0.0.1:5180" + worker + "; connect-src http://127.0.0.1:5180/weather-archive/");
+  assert.equal(ask("/index.html?x", "192.168.1.3:5182"), "worker-src http://192.168.1.3:5182" + worker + "; connect-src http://192.168.1.3:5182/weather-archive/");
   assert.equal(ask(worker, "127.0.0.1:5180"), "default-src 'none'");
-  for (const host of [undefined, "example.invalid", "127.0.0.1; script-src *", "a b"]) assert.equal(ask("/", host), "worker-src 'none'");
-  assert.equal(ask("/", "localhost:5180", []), "worker-src 'none'", "nor when the file is not there");
-  assert.equal(ask("/", "localhost:5180", ["maplibre-gl-worker-a.mjs", "maplibre-gl-worker-b.mjs"]), "worker-src 'none'");
+  for (const host of [undefined, "example.invalid", "127.0.0.1; script-src *", "a b"]) assert.equal(ask("/", host), "worker-src 'none'; connect-src 'none'");
+  assert.equal(ask("/", "localhost:5180", []), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/", "nor when the file is not there");
+  assert.equal(ask("/", "localhost:5180", ["maplibre-gl-worker-a.mjs", "maplibre-gl-worker-b.mjs"]), "worker-src 'none'; connect-src http://localhost:5180/weather-archive/");
   assert.equal(ask("/controls.html", "127.0.0.1:5180"), null);
 });
 
