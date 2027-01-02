@@ -6,7 +6,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { Marker, type GeoJSONSource } from "maplibre-gl";
 import { HOLD_MOVE_PX } from "../hold.js";
-import { clip } from "./clip.js";
+import { partsOf } from "./clip.js";
 import type { Bounds, Hooks, LandCell, Mark, ReadCell, ReadNames, PlanMap, Place } from "./embed.js";
 import land from "./land.json";
 import { createMap } from "./renderer.js";
@@ -23,6 +23,10 @@ const SETTLE_MS = 150;
 const AGAIN_MS = 30_000;
 const ROAD_ZOOM = 9.5;
 const MAX_LABELS = 30;
+/** A mouse is steady, so the map follows it almost at once. A finger is not. */
+const MOUSE_MOVE_PX = 3;
+/** Points of a coastline at a time, so that a detailed one never holds up the map. */
+const SLICE = 20_000;
 
 export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCell, readNames: ReadNames, { tapped, moved, viewed, failed }: Hooks): PlanMap {
   const probe = document.createElement("span");
@@ -37,16 +41,17 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
   const boxOf = ([west, south, east, north]: Bounds) => [[west, south], [east, south], [east, north], [west, north], [west, south]];
   const shape = (coordinates: number[][][][]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiPolygon" as const, coordinates } });
   const lines = (ways: readonly (readonly Place[])[]) => ({ type: "Feature" as const, properties: {}, geometry: { type: "MultiLineString" as const, coordinates: ways.map((places) => places.map(([x, y]) => [x, y])) } });
+  const none = { type: "FeatureCollection" as const, features: [] };
   const map = createMap({
-    container: host, bounds: [west, south, east, north], fitBoundsOptions: { padding: 24 }, minZoom: 1.5, maxZoom: 15, renderWorldCopies: true, doubleClickZoom: false, clickTolerance: HOLD_MOVE_PX,
+    container: host, bounds: [west, south, east, north], fitBoundsOptions: { padding: 24 }, minZoom: 1.5, maxZoom: 15, renderWorldCopies: true, doubleClickZoom: false, clickTolerance: matchMedia("(pointer: fine)").matches ? MOUSE_MOVE_PX : HOLD_MOVE_PX,
     style: {
       version: 8,
       sources: {
         world: { type: "geojson", data: shape(land as number[][][][]), maxzoom: 5 },
-        known: { type: "geojson", data: shape([]) },
-        coast: { type: "geojson", data: shape([]), maxzoom: 14, tolerance: 0.2 },
-        shore: { type: "geojson", data: lines([]), maxzoom: 14, tolerance: 0.2 },
-        roads: { type: "geojson", data: lines([]), maxzoom: 13 },
+        known: { type: "geojson", data: none },
+        coast: { type: "geojson", data: none, maxzoom: 14, tolerance: 0.2 },
+        shore: { type: "geojson", data: none, maxzoom: 14, tolerance: 0.2 },
+        roads: { type: "geojson", data: none, maxzoom: 13 },
         route: { type: "geojson", data: lines([]) },
         other: { type: "geojson", data: lines([]) },
         track: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
@@ -84,6 +89,7 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
     gone = true;
     clearTimeout(timer);
     clearTimeout(settling);
+    clearTimeout(drawing);
     for (const cell of cells.values()) if (cell instanceof AbortController) cell.abort();
     asking.abort();
     dark.removeEventListener("change", paint);
@@ -155,27 +161,74 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
       names: labels.size > 0 || (map.getZoom() >= ROAD_ZOOM && onLand().some(({ roads }) => roads.length > 0)),
     });
   };
-  /** The source is cut at whole degrees, with 0.0005° on both sides in both parts. Those cuts are no shore. */
-  const isCut = (value: number) => Math.abs(value - Math.round(value)) < 0.0006;
-  const shoresOf = ({ area: [west, south, east, north], rings }: LandCell) => rings.flatMap((ring) => {
-    const parts: Place[][] = [[]];
-    ring.forEach((place, index) => {
-      const before = ring[index - 1];
-      if (before && ([0, 1] as const).some((axis) => isCut(place[axis]) && isCut(before[axis]) && Math.round(place[axis]) === Math.round(before[axis]))) parts.push([]);
-      else if (before && ([[0, west], [0, east], [1, south], [1, north]] as const).some(([axis, limit]) => before[axis] === limit && place[axis] === limit)) parts.push([]);
-      parts.at(-1)!.push(place);
-    });
-    return parts.filter((part) => part.length > 1);
-  });
-  const draw = () => {
-    const drawn = [...cells.values()].filter(isDrawn);
-    map.getSource<GeoJSONSource>("known")!.setData(shape(drawn.map(({ area }) => [boxOf(area)])));
-    map.getSource<GeoJSONSource>("coast")!.setData(shape(drawn.flatMap(({ rings }) => rings.map((ring) => [ring.map(([x, y]) => [x, y])]))));
-    map.getSource<GeoJSONSource>("shore")!.setData(lines(drawn.flatMap(shoresOf)));
+  const source = (id: string) => map.getSource<GeoJSONSource>(id)!;
+  /** What is on the map of a cell, by source, to take it off again. */
+  const pieces = new Map<string, { known: number[]; coast: number[]; shore: number[]; roads: number[] }>();
+  let pieceId = 0;
+  const erase = (key: string) => {
+    const there = pieces.get(key);
+    pieces.delete(key);
+    for (const [id, remove] of Object.entries(there ?? {})) if (remove.length) void source(id).updateData({ remove });
   };
-  /** Cells come one by one, and are drawn together. */
-  let drawing: ReturnType<typeof setTimeout> | undefined;
-  const drawSoon = () => { clearTimeout(drawing); drawing = setTimeout(() => { if (!gone) { draw(); map.getSource<GeoJSONSource>("roads")!.setData(lines(onLand().flatMap(({ roads }) => roads))); label(); look(); } }, 60); };
+  const drawRoads = () => {
+    for (const [key, there] of pieces) {
+      const roads = isDrawn(cells.get(key)) && !there.roads.length ? named.get(key)?.roads : null;
+      if (roads?.length) { there.roads.push(++pieceId); void source("roads").updateData({ add: [{ id: pieceId, ...lines(roads) }] }); }
+    }
+  };
+  /** Only what is new is drawn, a slice at a time, and not while the map is moving. */
+  const waiting: { key: string; request: AbortController; cell: LandCell }[] = [];
+  let drawing: ReturnType<typeof setTimeout> | undefined, busy = false;
+  const drawSoon = () => { clearTimeout(drawing); drawing = setTimeout(() => void drawNext(), 0); };
+  const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const still = async () => { while (!gone && map.isMoving()) await new Promise<void>((resolve) => setTimeout(resolve, SETTLE_MS)); };
+  const drawNext = async () => {
+    if (busy || gone) return;
+    busy = true;
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const { key, request, cell } = next;
+      const there = { known: [] as number[], coast: [] as number[], shore: [] as number[], roads: [] as number[] };
+      const wanted = () => !gone && cells.get(key) === request;
+      if (!wanted()) continue;
+      pieces.set(key, there);
+      const sent: Promise<void>[] = [];
+      for (let from = 0; from < cell.rings.length && wanted();) {
+        await still();
+        if (!wanted()) break;
+        let until = from, points = 0;
+        while (until < cell.rings.length && points < SLICE) points += cell.rings[until++]!.length;
+        const { rings, shores } = partsOf({ area: cell.area, rings: cell.rings.slice(from, until) });
+        from = until;
+        if (rings.length) { there.coast.push(++pieceId); sent.push(source("coast").updateData({ add: [{ id: pieceId, ...shape(rings.map((ring) => [ring.map(([x, y]) => [x, y])])) }] })); }
+        await pause();
+        if (!wanted()) break;
+        if (shores.length) { there.shore.push(++pieceId); sent.push(source("shore").updateData({ add: [{ id: pieceId, ...lines(shores) }] })); }
+        await pause();
+      }
+      // Water is only known when all the land in it is there.
+      const all = await Promise.all(sent).then(() => true, () => false);
+      if (!all || !wanted()) {
+        if (gone) return;
+        erase(key);
+        if (wanted()) cells.set(key, Date.now());
+        continue;
+      }
+      there.known.push(++pieceId);
+      void source("known").updateData({ add: [{ id: pieceId, ...shape([[boxOf(cell.area)]]) }] });
+      cells.set(key, { area: cell.area, rings: [] });
+      const view = map.getBounds();
+      for (const [old, kept] of cells) {
+        if ([...cells.values()].filter(isDrawn).length <= MAX_DRAWN) break;
+        const [west, south, east, north] = isDrawn(kept) ? kept.area : [0, 0, 0, 0];
+        if (isDrawn(kept) && !(view.getWest() < east && view.getEast() > west && view.getSouth() < north && view.getNorth() > south)) { cells.delete(old); erase(old); }
+      }
+    }
+    busy = false;
+    if (gone) return;
+    drawRoads();
+    label();
+    look();
+  };
   const ask = () => {
     if (gone) return;
     const [view, { lng, lat }] = [map.getBounds(), map.getCenter().wrap()];
@@ -202,8 +255,8 @@ export function mountPlanMap(host: HTMLElement, first: Bounds, readCell: ReadCel
       cells.set(key, request);
       void readCell(x, y, request.signal).then((cell) => {
         if (gone || cells.get(key) !== request) return;
-        cells.set(key, cell ? { area: cell.area, rings: cell.rings.map((ring) => clip(ring, cell.area)).filter((ring) => ring.length) } : Date.now());
-        for (const [old, kept] of cells) { if ([...cells.values()].filter(isDrawn).length <= MAX_DRAWN) break; if (isDrawn(kept) && !keys.has(old)) cells.delete(old); }
+        if (cell) waiting.push({ key, request, cell });
+        else cells.set(key, Date.now());
         drawSoon();
       });
     }

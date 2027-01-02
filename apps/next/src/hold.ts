@@ -3,7 +3,7 @@
  * full. Letting go, moving, a second finger or anything else that takes the attention away ends it without a trace.
  */
 export const HOLD_MS = 950;
-/** A finger is never quite still. The map starts to move at the same distance, so it never moves under a hold. */
+/** A finger is never quite still. The map may start to move sooner, under a mouse, and then that ends the hold. */
 export const HOLD_MOVE_PX = 10;
 
 export type Hold = { cancel: () => void; /** True once after a hold that counted, for the click that follows it. */ spent: () => boolean };
