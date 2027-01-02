@@ -46,6 +46,7 @@ export async function prepareRoute(points: readonly Position[], marginM: number,
   const { frame,route,revision } = g;
   if (!frame || !route) throw RangeError("No continuous route with known coastline. Check the points and margin.");
   const ways = [{ id:"fixed", places:[points[0]!,...route.edges.map(e => e.to)], nm:route.distanceNm }];
+  let corridor = corridorOf(frame,revision,ways);
   const coast = await loadLand(frame,signal);
   if (!coast) throw RangeError("Coast unavailable.");
   const clear = (a:Position,b:Position) => {
@@ -60,10 +61,17 @@ export async function prepareRoute(points: readonly Position[], marginM: number,
       const mid = edges[i]!.to;
       if (JSON.stringify(ways[0]!.places[1]) === JSON.stringify(mid) || !clear(a,mid) || !clear(mid,b)) continue;
       const nm = (distanceM(frame.project(a),frame.project(mid))+distanceM(frame.project(mid),frame.project(b)))/1852;
-      if (nm <= 1.5*route.distanceNm) ways.push({ id:"lane-"+i,places:[a,mid,b],nm });
+      if (nm > 1.5*route.distanceNm) continue;
+      const lane = { id:"lane-"+i,places:[a,mid,b],nm };
+      // Optional lanes cannot disqualify an otherwise supported fixed route.
+      try {
+        corridor = corridorOf(frame,revision,[...ways,lane]);
+        ways.push(lane);
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
     }
   }
-  const corridor = corridorOf(frame,revision,ways);
   return {
     route:corridor, criteria,
     async water(signal) {

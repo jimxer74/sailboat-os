@@ -89,6 +89,33 @@ test("gaps during a crossing leave partial steps and never an arrival, including
   assert.equal(estimate(route,c,now+9*hour,late,criteria,open).samples.length,0);
 });
 
+test("overlapping cells can split a span but cannot bridge distance, land or missing time",async()=>{
+  const cohort=(await readCohort(saved(),demand,now))!;
+  const [a,b]=cohort.pairs;
+  a!.wind.returned.latitude=37.16;
+  b!.wind.returned.latitude=37.34;
+  const before=JSON.stringify(route);
+  const result=estimate(route,cohort,now,bounds,criteria,open);
+  assert.equal(result.splits,1);
+  assert.equal(result.used.size,2);
+  assert.equal(result.gaps.length,0);
+  const motor=result.samples.find(s=>s.strategy==="bare")!;
+  assert.ok(motor.estimate);
+  assert.deepEqual(motor.steps[0]!.end,motor.steps[1]!.start);
+  assert.equal(JSON.stringify(route),before);
+  const blocked=estimate(route,cohort,now,bounds,criteria,(_,p)=>p[1]!==37.34);
+  assert.equal(blocked.splits,0);
+  assert.ok(!blocked.samples.some(s=>s.estimate));
+  const apart=structuredClone(cohort);
+  apart.pairs[1]!.wind.returned.latitude=37.38;
+  const gap=estimate(route,apart,now,bounds,criteria,open);
+  assert.equal(gap.splits,0);
+  assert.match(gap.gaps[0]!,/Wind point .*maximum 12 km/);
+  b!.wind.fields.find(f=>f.name==="wind_speed_10m")!.values[1]=null;
+  const noTime=estimate(route,cohort,now,bounds,criteria,open);
+  assert.ok(noTime.samples.some(s=>s.strategy==="bare" && s.steps.length===1 && !s.estimate));
+});
+
 test("demand follows detours and ordered points, with finite edge and horizon bounds",()=>{
   const detour = corridorOf(frame,"revision",[{id:"via",places:[[25.22,37.22],[25.32,37.25],[25.22,37.28]]}]);
   assert.ok(detour.points.length>2 && detour.edges.length>2);
@@ -130,9 +157,17 @@ test("the panel waits for selection, clears a result on edits and ignores cancel
   assert.ok(panel.marks().length);
   assert.equal(read("b"),null);
   assert.equal(panel.marks().length,0);
+  for (const pair of cohort.pairs) pair.wind.returned.latitude+=.2;
+  await choose();
+  assert.equal(read("b"),null);
+  assert.match(host.textContent!,/No passage estimate.*Wind point/);
+  assert.match(panel.credit(),/Retrospective/);
+  assert.ok(panel.marks().length>0);
+  assert.equal(read("next"),null);
+  assert.equal(panel.marks().length,0);
   wait=true;
   await choose();
-  assert.equal(count,2);
+  assert.equal(count,3);
   assert.equal(read("c"),null);
   release();
   await new Promise(resolve=>setImmediate(resolve));
