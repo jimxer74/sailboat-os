@@ -6,6 +6,7 @@ import { SNAPSHOT, useLand } from "../src/passage-geography/land.js";
 import { mount } from "../src/view.js";
 import { supplied } from "./helpers.js";
 import { parseHTML } from "linkedom";
+import { resolveLocal, validity } from "../src/passage-weather/reuse.js";
 import { forecastPanel } from "../src/passage-weather/panel.js";
 import { fixture } from "../src/passage-weather/fixture.js";
 import { expectedSources } from "../src/passage-weather/index.js";
@@ -48,6 +49,108 @@ function saved() {
   const raw = JSON.stringify({origin:"open-meteo/icon_global/v1",key:JSON.stringify([route.points,false,false]),primary:JSON.stringify(primary)});
   return {id,raw,retrieved:now,version:1,sha256:createHash("sha256").update(raw).digest("hex")};
 }
+
+
+test("nearby route uses one supported acquisition without playback, mixing or expiry extension",async()=>{
+  const edited = corridorOf(frame,"v2",[{id:"near",places:[[25.225,37.22],[25.225,37.28]]}]);
+  const d = {...demandForRoute(edited,now,bounds,null),local:true as const};
+  const signal = new AbortController().signal;
+  const check = routeWeather(async()=>[saved()],{} as never);
+  const local = await check(d,signal);
+  assert.equal(local?.units,0);
+  assert.equal(await check({...d,validityHours:7},signal),null);
+  const c=local!.nearby![0]!;
+  assert.equal(c.pairs.length,2);
+  assert.equal(await readCohort(saved(),{...d,validityHours:1},now+hour),null);
+  const other=structuredClone(c);
+  other.retrieved++;
+  other.expiresAt++;
+  for (const pair of other.pairs) pair.wind.returned.longitude+=1;
+  const at=c.assessedAt+1;
+  const best=resolveLocal(edited,[other,c],at,6,bounds,criteria,open)!;
+  assert.equal(best.cohort,c);
+  assert.ok(best.samples.some(s=>s.estimate));
+  const split=structuredClone(c);
+  for (const pair of split.pairs) pair.waves.returned.longitude+=1;
+  const partial=resolveLocal(edited,[other,split],at,6,bounds,criteria,open)!;
+  assert.ok(partial.missing);
+  assert.equal(partial.samples.some(s=>s.estimate),false);
+  assert.equal(validity(c,6,at-1,at),"Clock changed");
+  assert.equal(validity(c,6,now+6*hour,at),"Expired forecast");
+  assert.equal(resolveLocal(edited,[c],now+hour,1,bounds,criteria,open),null);
+});
+
+test("view changes detect newer local evidence without replacing examined options, lower validity retains only stale timings",async t=>{
+  let time=now+1000;
+  t.mock.method(Date,"now",()=>time);
+  const {document}=parseHTML('<html><body><div id="weather-status"></div><section></section></body></html>');
+  const host=document.querySelector("section")!;
+  const badge=document.getElementById("weather-status")!;
+  const c=(await readCohort(saved(),demand,time))!;
+  const rows=[c];
+  let probes=0;
+  const panel=forecastPanel<number>(host,{list:async()=>assert.fail(),hour:async()=>null,passage:async d=>{
+    assert.equal(d.local,true);
+    probes++;
+    return {nearby:rows,cohort:null,message:"",units:0,first:now,last:now+hour,until:now+hour,covered:2,token:null};
+  }},()=>{},()=>{});
+  t.after(()=>panel.reset());
+  const read=(page:string)=>panel.read("a",{...bounds,earliestDeparture:now+3*hour},async()=>({
+    route,criteria,water:async()=>open,project:v=>v.cohort.retrieved}),page);
+  const wait=()=>new Promise(resolve=>setImmediate(resolve));
+  read("map");
+  host.querySelector("button")!.click();
+  await wait();
+  assert.equal(read("map"),now);
+  assert.equal(probes,1);
+  time+=60000;
+  rows.push({...c,retrieved:time,expiresAt:time+6*hour,assessedAt:time,sha256:"1".repeat(64)});
+  assert.equal(read("compare"),now);
+  await wait();
+  assert.equal(badge.querySelector("button")!.hidden,false);
+  assert.equal(read("simulate"),now);
+  badge.querySelector("button")!.click();
+  await wait();
+  assert.equal(read("simulate"),time);
+  time+=hour;
+  panel.setValidity(1);
+  assert.equal(read("map"),null);
+  assert.equal(panel.marks().length,0);
+  assert.match(badge.textContent!,/Expired forecast.*Previous estimates only/);
+  panel.setValidity(6);
+  assert.equal(read("map"),null);
+});
+
+test("partial support preserves markers through denied acquisition and quotes only the fixed path",async t=>{
+  const extended=corridorOf(frame,"long",[
+    {id:"fixed",places:[[25.22,37.22],[25.22,37.54]]},
+    {id:"detour",places:[[25.22,37.22],[25.30,37.38],[25.22,37.54]]},
+  ]);
+  assert.ok(extended.points.length>extended.fixedCount);
+  const c=(await readCohort(saved(),demand,Date.now()))!;
+  const {document}=parseHTML("<html><body><section></section></body></html>");
+  const host=document.querySelector("section")!;
+  const calls:string[]=[];
+  const panel=forecastPanel<number>(host,{list:async()=>[],hour:async()=>null,passage:async (d,_signal,token)=>{
+    const base={cohort:null,units:0,first:now,last:now+hour,until:Date.now()+60000,covered:1,token:null,message:""};
+    calls.push(d.local?"local":token??"quote");
+    if (d.local) return {...base,nearby:[c]};
+    assert.deepEqual(d.points,extended.points.slice(0,extended.fixedCount));
+    if (token) throw Error("denied");
+    return {...base,token:"once",units:d.points.length*2};
+  }},()=>{},()=>{});
+  t.after(()=>panel.reset());
+  panel.read("a",bounds,async()=>({route:extended,criteria,water:async()=>open,project:()=>1}));
+  host.querySelector("button")!.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,["local","quote"]);
+  assert.ok(panel.marks().length);
+  [...host.querySelectorAll("button")].find(b=>b.textContent!.includes("Confirm"))!.click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls,["local","quote","local","once"]);
+  assert.match(host.textContent!,/Showing local points/);
+  assert.ok(panel.marks().length);
+});
 
 test("actual point adapter binds a single receipt, preserves unknowns and retimes each strategy",async () => {
   const row = saved();
@@ -192,7 +295,7 @@ test("Map, Compare and Simulate share one retrospective estimate until the route
   const panel=get("route-forecast");
   get("page-plan").click();
   get("route-example").click();
-  panel.querySelectorAll("button")[1]!.click();
+  panel.querySelector<HTMLButtonElement>("details button")!.click();
   await new Promise(resolve=>setImmediate(resolve));
   [...panel.querySelectorAll("button")].at(-1)!.click();
   for(let n=0;n<150 && get("timeline").hidden;n++) await new Promise(resolve=>setTimeout(resolve,10));
@@ -260,7 +363,10 @@ test("quote only, stale consent, backoff, single dispatch and offline restart",a
   assert.equal(calls,0);
   blocked=false;
   const token=(await check(demand,signal))!.token!;
-  assert.ok((await check(demand,signal,token))?.cohort);
+  assert.equal((await check({...demand,local:true},signal))?.token,null);
+  assert.equal(await check({...demand,validityHours:1},signal,token),null);
+  const responses = await Promise.all([check(demand,signal,token),check(demand,signal,token)]);
+  assert.equal(responses.filter(r=>r?.cohort).length,1);
   assert.equal(await check(demand,signal,token),null);
   assert.equal(calls,1);
   assert.equal((await routeWeather(load)(demand,signal))?.cohort?.id,id);

@@ -6,6 +6,12 @@ const ENERGY_KEY = "sailboat-next-energy";
 const LAYOUT_KEY = "sailboat-next-layout";
 const GOALS_KEY = "sailboat-next-goals";
 const ROUTE_KEY = "sailboat-next-route";
+export const WEATHER_KEY = "sailboat-next-weather";
+export function validityHours(value:string|null) {
+  return value && /^[1-6]$/.test(value) ? Number(value) : 6;
+}
+export const loadValidity = () => validityHours(load(WEATHER_KEY));
+export const saveValidity = (hours:number) => keep(WEATHER_KEY,String(validityHours(String(hours))));
 
 /** How the energy panel is shown. It changes no reading, calculation or warning. */
 export type EnergyDisplay = { mode: "trend" | "now"; unit: "kWh" | "%" };

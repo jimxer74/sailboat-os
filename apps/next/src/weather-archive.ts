@@ -55,6 +55,9 @@ async function ask(path: string, signal: AbortSignal, consentToken?: string, dem
 export const localArchive: ArchiveReader = {
   async passage(demand, signal, token) {
     const result = await ask("route/" + (token ? "obtain" : "check"), signal, token, demand) as Quote;
+    if (demand.local && (!Array.isArray(result.nearby) || result.token || result.nearby.some(c =>
+      c.historical !== false || c.routeEligible !== false || c.basis !== "experimental-point-estimate")))
+      throw new ArchiveError("Invalid local forecast response");
     if (result.cohort && (result.cohort.routeEligible !== false || result.cohort.basis !== "experimental-point-estimate" ||
         result.cohort.historical !== !!demand.archive || (demand.archive && result.cohort.id !== demand.archive)))
       throw new ArchiveError("Wrong forecast basis");

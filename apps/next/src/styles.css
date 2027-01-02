@@ -441,7 +441,10 @@ ul { padding-left: 1.2rem; }
 #inspect-detail .note:empty { display: none; }
 #inspect-activity:not(:empty) { margin-top: 0.6rem; padding: 0.5rem 0.6rem; background: var(--raised); border-radius: 2px; font-size: 0.9375rem; }
 #inspect-more { margin-top: 0.4rem; }
-#plan-views { position: sticky; top: var(--below, 0); z-index: 1; margin: 0 0 0.5rem; border-bottom: 1px solid var(--line); background: var(--paper); }
+#planning-header { position: sticky; top: var(--below, 0); z-index: 1; background: var(--paper); }
+#planning:has([data-full="true"]) #weather-status { visibility: visible; position: fixed; bottom: 0; left: 0; right: 0; z-index: 3; }
+#planning:has([data-full="true"]) #planning-header { position: static; }
+#plan-views { margin: 0 0 0.5rem; border-bottom: 1px solid var(--line); background: var(--paper); }
 #plan-views button { flex: 1 1 0; font-size: 1rem; }
 #plan-views button:disabled { opacity: 0.45; }
 #plan-kind { margin: 0 -0.6rem 0.3rem; }
@@ -498,6 +501,10 @@ ul { padding-left: 1.2rem; }
 /* The map goes to the edges, and what is beside it keeps its distance. */
 #explore > #explore-info { margin-inline: 0.6rem; }
 #route-example { margin: .6rem; justify-self: start; }
+#weather-status { padding: .5rem .7rem; background: var(--raised); overflow-wrap: anywhere; font-size: .92rem; }
+#weather-status summary { cursor: pointer; font-weight: bold; }
+#weather-status[data-old=true] { border: 2px solid currentColor; }
+#weather-status details[open] { max-height: 45vh; overflow: auto; }
 #route-forecast { background: var(--raised); padding: .65rem; overflow-wrap: anywhere; }
 #route-forecast > div, #route-forecast > div > div { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
 #route-forecast :is(p,details) { margin: .4rem 0; width: 100%; }

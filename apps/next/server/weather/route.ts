@@ -11,7 +11,9 @@ async function digest(raw: string) {
 type Load = () => Promise<Required<Snapshot>[]>;
 const integer = (n: number) => Number.isSafeInteger(n) && n > 0 && n % hour === 0;
 export function validDemand(d: Demand) {
-  return !!d && typeof d.revision === "string" && d.revision.length > 0 && d.revision.length <= 2048 &&
+  return !!d && (d.local === undefined || d.local === true && d.archive === null) &&
+    (d.validityHours === undefined || Number.isInteger(d.validityHours) && d.validityHours >= 1 && d.validityHours <= 6) &&
+    typeof d.revision === "string" && d.revision.length > 0 && d.revision.length <= 2048 &&
     (d.archive === null || typeof d.archive === "string" && /^[a-f0-9-]{36}$/.test(d.archive)) &&
     integer(d.first) && integer(d.last) && d.last > d.first && d.last - d.first < 120 * hour &&
     Array.isArray(d.points) && d.points.length >= 2 && d.points.length <= 16 &&
@@ -23,7 +25,7 @@ export function validDemand(d: Demand) {
 /** Single-use consent is bound to the exact local demand. The shared service
  * owns durable receipts, allowance, backoff, in-flight deduplication and cache. */
 export function routeWeather(load: Load, service: Playback = playback) {
-  let pending: { key: string; token: string; until: number; covered: number; first: number } | null = null;
+  let pending: { key: string; token: string; until: number; covered: number; first: number; known: number } | null = null;
   let busy = false;
   return async function check(d: Demand, signal: AbortSignal, token?: string): Promise<Quote | null> {
     signal.throwIfAborted();
@@ -32,12 +34,28 @@ export function routeWeather(load: Load, service: Playback = playback) {
     const key = JSON.stringify(d);
     const now = Date.now();
     if (token !== undefined && (!previous || previous.key !== key || previous.token !== token || previous.until <= now || d.archive)) return null;
-    pending = null;
     const first = Math.floor(now / (24 * hour)) * 24 * hour;
     const last = first + 119 * hour;
     const units = 2 * d.points.length;
     const until = Math.min(now + 60000, first + 24 * hour);
     const base = { first,last,until,units,token:null,covered:0,cohort:null };
+    if (d.local) {
+      // Local-only reads never change an outstanding quote or contact playback.
+      if (token !== undefined) return null;
+      const nearby = [];
+      let expired = false;
+      for (const row of (await load()).sort((a,b) => b.retrieved-a.retrieved)) {
+        signal.throwIfAborted();
+        const stale = now >= row.retrieved + (d.validityHours ?? 6)*hour;
+        if (stale && expired) continue;
+        const c = await readCohort(row,stale ? {...d,archive:row.id} : d,now);
+        if (!c) continue;
+        if (stale) expired = true;
+        else nearby.push(c);
+      }
+      return { ...base,units:0,nearby,expired,message:"Local forecast coverage" };
+    }
+    pending = null;
     async function cached(id?: string): Promise<Quote | null> {
       for (const row of (await load()).sort((a,b) => b.retrieved - a.retrieved)) {
         signal.throwIfAborted();
@@ -66,7 +84,9 @@ export function routeWeather(load: Load, service: Playback = playback) {
     const clock = Date.now();
     const stop = (message:string) => ({...base,covered,message:"No download. " + message});
     if (coverage.unavailable) return stop("Local weather storage unavailable. Check playback on this computer.");
-    if (coverage.hit) return stop("The shared cache has a match but no verified route receipt. Try replaying a saved forecast.");
+    const known = coverage.hit?.retrieved ?? 0;
+    const limited = !!coverage.hit && Number.isSafeInteger(known) && known > 0 && clock >= known+(d.validityHours ?? 6)*hour;
+    if (coverage.hit && !limited) return stop("The shared cache has a match but no verified route receipt. Try replaying a saved forecast.");
     if (cost.units !== units || cost.replay || cost.ensemble || cost.omitted)
       return stop("This request is outside the supported two-product batch. Try a shorter route.");
     if (!Number.isSafeInteger(assessed) || Math.abs(assessed - clock) > 60000 || clock >= until || d.first <= clock)
@@ -78,13 +98,13 @@ export function routeWeather(load: Load, service: Playback = playback) {
       return stop("Shared weather allowance unavailable. Try fewer points or replay a saved forecast.");
     if (token === undefined) {
       const consent = randomUUID();
-      pending = { key, token:consent, until, covered, first };
+      pending = { key, token:consent, until, covered, first, known };
       return { ...base, covered, token:consent, message:"No single fresh acquisition covers all requests." };
     }
-    if (!previous || previous.first !== first || previous.covered !== covered || previous.until <= clock || busy) return null;
+    if (!previous || previous.known !== known || previous.first !== first || previous.covered !== covered || previous.until <= clock || busy) return null;
     busy = true;
     try {
-      const result = await service.acquire({ ...request, kind:"batch", known:0, maxUnits:units, id:token });
+      const result = await service.acquire({ ...request, kind:"batch", known, maxUnits:units, id:token });
       signal.throwIfAborted();
       if (result.outcome === "download" || result.outcome === "newer") {
         const receipt = result.snapshot;

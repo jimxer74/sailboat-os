@@ -1,9 +1,9 @@
 import { qualifyArchiveHour, type Point, type Snapshot } from "./index.js";
 
 export const hour = 3600000;
-export type Demand = { points: Point[]; first: number; last: number; archive: string | null; revision: string };
+export type Demand = { points: Point[]; first: number; last: number; archive: string | null; revision: string; local?: true; validityHours?: number };
 export type Quote = { message: string; token: string | null; units: number; covered: number;
-  first: number; last: number; until: number; cohort: Cohort | null };
+  first: number; last: number; until: number; cohort: Cohort | null; nearby?: Cohort[]; expired?: boolean };
 export type Cohort = NonNullable<Awaited<ReturnType<typeof readCohort>>>;
 
 /** Server only. Keep the receipt and actual returned coordinates, never join
@@ -12,7 +12,7 @@ export type Cohort = NonNullable<Awaited<ReturnType<typeof readCohort>>>;
 export async function readCohort(row: Required<Snapshot>, demand: Demand, now: number) {
   const historical = demand.archive !== null;
   if (!Number.isSafeInteger(now) || row.retrieved > now ||
-      (historical ? demand.archive !== row.id : now >= row.retrieved + 6 * hour)) return null;
+      (historical ? demand.archive !== row.id : now >= row.retrieved + Math.min(6,demand.validityHours ?? 6) * hour)) return null;
   const midnight = Math.floor(row.retrieved / (24 * hour)) * 24 * hour;
   const checked = await qualifyArchiveHour(row, midnight);
   if (!("basis" in checked) || checked.basis !== "archive") return null;

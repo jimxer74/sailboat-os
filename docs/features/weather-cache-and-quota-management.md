@@ -1,5 +1,13 @@
 # Weather caching and quota management
 
+## Next Plan · #247 · 2 January 2027
+
+**Plan with weather** automatically checks retained playback receipts before any quote. This supersedes exact-set reuse for experimental Next estimates only. Each verified acquisition competes separately on complete departure count, supported spans and then recency. A supported start needs the existing water, distance, hourly fields and full traversal checks. Returned positions may support edits without a new request. Map, Compare and Simulate share one basis. Expand the status for UTC times, gaps, provisional assumptions and point diagnostics.
+
+Settings → Weather → Cache validity persists 1–6 hours from retrieval (default and ceiling 6). It cannot extend the actual forecast horizon. A local timer, rendering and wake events enforce expiry, departure and clock reversal. Previous timings remain read-only in memory for the unchanged route. Reload requires a new lookup. Historical replay is explicitly retrospective. Focus, resume and view changes can check the local archive for newer compatible evidence. Recalculation requires an explicit action. No provider polling.
+
+Independent wind and wave downloads lack verified common model runs. Never join them across receipts. With incomplete geography and no complete starts, keep usable points and quote a coherent fixed-path batch, excluding optional detour samples. The service supplies both products for five days together, with a two-point minimum. This may repeat positions. Do not retry an identical fresh set merely for a failed water or field check. A miss can quote the bounded route with detours. Only separate one-use noncommercial confirmation authorizes dispatch. Recheck local coverage before sending. Playback owns allowance, backoff and durable storage. No change to v0.1 or operational eligibility.
+
 **Current status — 29 December 2026:** WC-01–04 (#78), WC-05 (#83) and Docker endpoint fix (#84) merged. Retain the qualification, consent, cache coherence and quota contracts below. Physical phone and owner verification remain; WC-06 later if justified. No new provider, subscription, payment, operational authorization, additional live qualification probe or relaxation of existing provider limits. ROADMAP alone prioritizes residual work.
 
 ## 1. Problem and objective

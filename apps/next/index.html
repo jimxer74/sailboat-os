@@ -96,8 +96,11 @@
           <button type="button" id="suggestion-toggle" class="suggestion"><svg class="action" aria-hidden="true"><use href="#context-underway" /></svg><span id="suggestion-text"></span><span id="suggestion-mark" class="status" data-status="idle"></span><svg class="action more" aria-hidden="true"><use href="#open-row" /></svg></button>
         </div>
         <div id="planning" hidden>
+          <div id="planning-header">
           <div class="views" id="plan-views" role="group" aria-label="View"><button type="button" id="view-map">Map</button><button type="button" id="view-compare">Compare</button><button type="button" id="view-simulate">Simulate</button></div>
           <div class="views" id="plan-kind" role="group" aria-label="What to plan with" hidden></div>
+          <div id="weather-status" hidden></div>
+          </div>
           <p id="no-passage" class="note"></p>
           <section id="passage" aria-labelledby="passage-title">
             <div class="component">
@@ -433,6 +436,12 @@
             <button type="button" id="close-settings" class="icon-button" aria-label="Back" title="Back"><svg aria-hidden="true"><use href="#back" /></svg></button>
             <h1 id="settings-title" tabindex="-1">Settings</h1>
           </div>
+          <fieldset class="setting-panel">
+            <legend>Weather</legend>
+            <label>Cache validity <select id="weather-validity"><option value="1">1 h</option><option value="2">2 h</option><option value="3">3 h</option><option value="4">4 h</option><option value="5">5 h</option><option value="6" selected>6 h</option></select></label>
+            <p class="note">Maximum age since download. Six hours at most, within forecast times. Previous estimates are available only in this session.</p>
+            <p id="weather-storage" role="status"></p>
+          </fieldset>
           <button type="button" id="goal-toggle" class="setting" aria-expanded="false" aria-controls="goal-panel"><span class="setting-name">Cruising goal</span><span class="setting-value" id="goal-line"></span><svg class="action" aria-hidden="true"><use href="#open-row" /></svg></button>
           <form id="goal-panel" class="setting-panel goal-form" aria-label="Cruising goal" novalidate hidden>
             <p id="goal-state" hidden></p>
