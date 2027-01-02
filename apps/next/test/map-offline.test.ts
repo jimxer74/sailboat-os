@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { bytesPath, cell, coveragePath, digest, withCoverage } from "../src/map/archive.js";
-import { clip } from "../src/map/clip.js";
+import { clip, isCut, partsOf, thin } from "../src/map/clip.js";
 import config, { workerPolicy } from "../vite.config.js";
 
 const location = (name: string) => new URL("../" + name, import.meta.url);
@@ -92,4 +92,44 @@ test("the detailed coastline is cut at the edge of what is known", () => {
   assert.deepEqual(across[0], across.at(-1));
   const around = clip([[-5, -5], [15, -5], [15, 15], [-5, 15], [-5, -5]], box);
   assert.equal(new Set(around.map(String)).size, 4, "land all round fills the box");
+});
+
+test("a cut in the source is no shore, at any latitude, and a real straight shore is", () => {
+  // As they are in the kept cells: the farther north, the wider in longitude.
+  for (const [lon, lat] of [[22.99936, 38.2], [23.00064, 38.2], [6.0009, 59.2], [-9.00064, 38.6], [18.0011, 62.9]] as const) assert.ok(isCut([lon, lat], [lon, lat + 0.2]), `${lon} ${lat}`);
+  assert.ok(isCut([22.3, 38.0005], [22.7, 38.0005]));
+  assert.ok(isCut([22.3, -38.0005], [22.7, -38.0005]));
+  assert.ok(!isCut([22.3, 38.0011], [22.7, 38.0011]), "latitude does not widen");
+  assert.ok(!isCut([23.00064, 2.2], [23.00064, 2.4]), "nor longitude at the equator");
+  assert.ok(!isCut([103.64, 1.26], [103.61, 1.26]));
+  assert.ok(!isCut([23.0006, 38.2], [24.0006, 38.2]), "two cuts are not one");
+});
+
+test("cells beside each other are drawn whole, each outline once, and with no shore between them", () => {
+  const left = [[22.5, 38.2], [23.00064, 38.2], [23.00064, 38.6], [22.5, 38.6], [22.5, 38.2]] as const;
+  const right = [[22.99936, 38.2], [23.5, 38.2], [23.5, 38.6], [22.99936, 38.6], [22.99936, 38.2]] as const;
+  // Each cell of the source has every outline that touches it.
+  const [a, b] = [[22, 38, 23, 39], [23, 38, 24, 39]].map((area) => partsOf({ area: area as [number, number, number, number], rings: [left, right] }));
+  assert.deepEqual([a!.rings, b!.rings], [[left], [right]], "they overlap, so nothing shows between them");
+  for (const { shores } of [a!, b!]) for (const shore of shores) for (let i = 1; i < shore.length; i++) assert.ok(!(Math.abs(shore[i]![0] - 23) < 0.001 && Math.abs(shore[i - 1]![0] - 23) < 0.001));
+  assert.equal(a!.shores.flat().length, 5, "the rest of the outline is there");
+  const other = partsOf({ area: [22.6, 38.1, 22.8, 38.5], rings: [left] });
+  assert.deepEqual(other.rings[0]!.map(([x]) => x).sort().at(-1), 22.8, "another area is still cut at its edge");
+  assert.ok(other.shores.every((shore) => shore.every(([, y]) => y === 38.2)), "and that edge is no shore");
+});
+
+test("thinning only takes away what cannot be seen", () => {
+  const coast = Array.from({ length: 4000 }, (_, i) => [20 + i * 2e-5, 39 + Math.sin(i / 90) * 0.004] as const);
+  const drawn = thin(coast);
+  assert.ok(drawn.length < 1000 && drawn[0] === coast[0] && drawn.at(-1) === coast.at(-1));
+  const [east, north] = [111_320 * Math.cos((39 * Math.PI) / 180), 110_574];
+  for (const [x, y] of coast) assert.ok(drawn.some(([x1, y1], i) => {
+    const [x0, y0] = drawn[i - 1] ?? [x1, y1], dx = (x1 - x0) * east, dy = (y1 - y0) * north, px = (x - x0) * east, py = (y - y0) * north;
+    const part = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1)));
+    return Math.hypot(px - dx * part, py - dy * part) < 3;
+  }), `${x} ${y}`);
+  const islet = [[20, 39], [20.00001, 39], [20.00001, 39.00001], [20, 39.00001], [20, 39]] as const;
+  assert.deepEqual(thin(islet), islet, "the smallest islet stays");
+  const spit = [[20, 39], [20.001, 39], [20.002, 39], [20.001, 39.000001], [20, 39.000002], [20, 39.01], [20, 39]] as const;
+  assert.ok(thin(spit).some(([x]) => x === 20.002), "and so does the end of a spit");
 });
