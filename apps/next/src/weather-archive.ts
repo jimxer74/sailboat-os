@@ -38,8 +38,13 @@ async function ask(path: string, signal: AbortSignal, consentToken?: string, dem
       ...(consentToken ? { "X-Area-Consent": consentToken, "X-Noncommercial": "yes" } : {}) },
     body: demand ? JSON.stringify(demand) : undefined } : {};
   const answer = await fetch(archivePath + path, { signal, cache: "no-store", credentials: "omit", redirect: "error", ...consent });
-  if (!answer.ok && (path.startsWith("area/") || demand)) throw new ArchiveError(answer.status === 409
-    ? demand ? "Quote expired or replaced by another check. Check the route again." : "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
+  if (!answer.ok && demand && answer.status !== 403) throw new ArchiveError(answer.status === 409
+    ? consentToken ? "Quote expired or replaced. Check the route again." : "Route check busy or invalid. Check the route points and times."
+    : consentToken ? "Download not confirmed. Check saved forecasts before requesting again."
+    : demand.archive ? "Cannot read this saved forecast. Check local storage or choose another receipt."
+    : "Cannot check route weather. Check the local playback service on port 8080 or replay a saved forecast.");
+  if (!answer.ok && path.startsWith("area/")) throw new ArchiveError(answer.status === 409
+    ? "Quote changed or expired. Check the area again." : "Area weather unavailable. Check the local playback service or use Archived forecast.");
   if (answer.status === 404 && path.startsWith("current/"))
     throw new ArchiveError("This forecast or hour is no longer available. Check for a newer saved forecast.");
   if (answer.status === 403) throw new ArchiveError("Saved forecasts can only be opened on the computer itself");

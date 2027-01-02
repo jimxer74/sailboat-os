@@ -53,7 +53,7 @@ export function routeWeather(load: Load, service: Playback = playback) {
     }
     const hit = await cached(d.archive ?? undefined);
     if (hit) return hit;
-    if (d.archive) return { ...base, message:"No compatible archived cells near this route." };
+    if (d.archive) return { ...base, message:"This receipt has no compatible points near this route. Choose another receipt or check the route forecast." };
     if (d.first < first || d.last > last || d.first < now) return { ...base, message:"Choose future hours inside the five-day forecast." };
     const request = { points:d.points, currents:false, ensemble:false, window:true };
     signal.throwIfAborted();
@@ -64,11 +64,18 @@ export function routeWeather(load: Load, service: Playback = playback) {
     signal.throwIfAborted();
     const { covered } = coverage;
     const clock = Date.now();
-    if (coverage.unavailable || coverage.hit || cost.units !== units || cost.replay || cost.ensemble || cost.omitted ||
-        !budget || budget.units !== units || budget.binding.length || !Number.isSafeInteger(budget.admissibleAt) ||
-        budget.admissibleAt === null || budget.admissibleAt > clock || (budget.providerUntil !== null && budget.providerUntil > clock) ||
-        !Number.isSafeInteger(assessed) || Math.abs(assessed - clock) > 60000 || clock >= until || d.first <= clock)
-      return { ...base, covered, message:"No download. Check cache, shared allowance, clock or provider backoff." };
+    const stop = (message:string) => ({...base,covered,message:"No download. " + message});
+    if (coverage.unavailable) return stop("Local weather storage unavailable. Check playback on this computer.");
+    if (coverage.hit) return stop("The shared cache has a match but no verified route receipt. Try replaying a saved forecast.");
+    if (cost.units !== units || cost.replay || cost.ensemble || cost.omitted)
+      return stop("This request is outside the supported two-product batch. Try a shorter route.");
+    if (!Number.isSafeInteger(assessed) || Math.abs(assessed - clock) > 60000 || clock >= until || d.first <= clock)
+      return stop("The quote clock or departure changed. Check the route again.");
+    if (budget && budget.providerUntil !== null && budget.providerUntil > clock)
+      return stop("Provider requests are paused. Replay a saved forecast or check later.");
+    if (!budget || budget.units !== units || budget.binding.length || !Number.isSafeInteger(budget.admissibleAt) ||
+        budget.admissibleAt === null || budget.admissibleAt > clock)
+      return stop("Shared weather allowance unavailable. Try fewer points or replay a saved forecast.");
     if (token === undefined) {
       const consent = randomUUID();
       pending = { key, token:consent, until, covered, first };

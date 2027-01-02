@@ -32,7 +32,7 @@ export function corridorOf(frame: Frame, revision: string, ways: readonly Path[]
     for (const p of places.slice(1)) {
       const b = frame.project(p), length = distanceM(a,b);
       const n = Math.ceil(length / 8000);
-      if (!Number.isFinite(n) || !n || ids.length + n > 12) throw RangeError("Route exceeds twelve weather spans");
+      if (!Number.isFinite(n) || !n || ids.length + n > 12) throw RangeError("This path needs more than 12 weather spans of up to 8 km. Try a shorter leg.");
       let from = a;
       for (let i=1; i<=n; i++) {
         const to: Place = i === n ? b : [a[0]+(b[0]-a[0])*i/n,a[1]+(b[1]-a[1])*i/n];
@@ -50,7 +50,7 @@ export function corridorOf(frame: Frame, revision: string, ways: readonly Path[]
     return { id, edges:ids };
   });
   const points = samples.map(p => point(frame.geographic(p).map(v => Number(v.toFixed(5))) as [number,number]));
-  if (points.length > 16) throw RangeError("More than 16 weather locations needed");
+  if (points.length > 16) throw RangeError("This route needs more than 16 forecast points. Try a shorter leg.");
   return { frame,revision,points,longest,edges,paths,origin,destination };
 }
 type Corridor = ReturnType<typeof corridorOf>;
@@ -97,11 +97,22 @@ export type WaterCheck = (a: Position, b: Position) => boolean;
 function support({ frame }: Corridor, edge: Edge, pairs: Pair[], water: WaterCheck) {
   const ends = [edge.from,edge.to];
   const distance = (p: Point) => Math.max(...ends.map(e => distanceM(e,frame.project(position(p)))));
-  const ranked = pairs.map(pair => ({ pair, score:Math.max(distance(pair.wind.returned)/12000,
-    distance(pair.waves.returned)/24000, distance(pair.requested)/12000) })).filter(x => x.score <= 1).sort((a,b) => a.score-b.score);
+  const ranked = pairs.map(pair => {
+    const wind = distance(pair.wind.returned), wave = distance(pair.waves.returned), request = distance(pair.requested);
+    return { pair, wind, wave, request, score:Math.max(wind/12000, wave/24000, request/12000) };
+  }).sort((a,b) => a.score-b.score);
   const mid: Place = [(edge.from[0]+edge.to[0])/2,(edge.from[1]+edge.to[1])/2];
-  return ranked.find(({ pair }) => [pair.wind.returned,pair.waves.returned,pair.requested].every(p =>
-    [edge.from,mid,edge.to].every(q => water(frame.geographic(q),position(p)))))?.pair;
+  const matched = ranked.find(({ pair, score }) => score <= 1 && [pair.wind.returned,pair.waves.returned,pair.requested].every(p =>
+    [edge.from,mid,edge.to].every(q => water(frame.geographic(q),position(p)))));
+  if (matched) return { pair:matched.pair, reason:null, distanceGap:false };
+  const best = ranked[0];
+  const km = (m:number) => (Math.ceil(m/100)/10) + " km";
+  const reason = !best ? "No corresponding wind and wave points" : best.score <= 1 ?
+    "A water connection to the forecast points could not be verified" :
+    [best.wind > 12000 && "Wind point " + km(best.wind) + " away (maximum 12 km)",
+     best.wave > 24000 && "Wave point " + km(best.wave) + " away (maximum 24 km)",
+     best.request > 12000 && "Requested point " + km(best.request) + " away (maximum 12 km)"].filter(Boolean).join(", ");
+  return { pair:null, reason, distanceGap:!!best && best.score > 1 };
 }
 
 export function estimate(route: Corridor, cohort: Cohort, now: number, constraints: Constraints,
@@ -113,12 +124,47 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
   const asOf = historical ? retrieved : now;
   const demand = demandForRoute(route,asOf,constraints,historical ? id : null);
   const used = new Map<string,Pair>();
-  const field = route.edges.flatMap(edge => {
-    const pair = support(route,edge,cohort.pairs,water);
-    if (!pair) return [];
-    used.set(edge.id,pair);
-    return intervals(pair,edge.id);
-  });
+  const gaps: string[] = [];
+  // A single cell need not cover both ends if two water-connected cells
+  // overlap ON the track. Never substitute one cell across an unsupported gap.
+  // Keep the original request, path, time checks and twelve-span engine cap.
+  const edges: Edge[] = [];
+  const paths = route.paths.map(path => ({...path,edges:[...path.edges]}));
+  for (const edge of route.edges) {
+    const { pair,reason,distanceGap } = support(route,edge,cohort.pairs,water);
+    if (pair) {
+      edges.push(edge);
+      used.set(edge.id,pair);
+      continue;
+    }
+    const owner = paths.find(p=>p.edges.includes(edge.id))!;
+    if (owner.edges.length < 12 && distanceGap) {
+      // Prefer balanced cuts. Split once, only when BOTH pieces pass independently.
+      for (const part of [4,3,5,2,6,1,7]) {
+        const mid: Place = [edge.from[0]+(edge.to[0]-edge.from[0])*part/8,
+          edge.from[1]+(edge.to[1]-edge.from[1])*part/8];
+        const left = {...edge,to:mid}, right = {...edge,id:edge.id+"b",from:mid};
+        const a = support(route,left,cohort.pairs,water).pair;
+        if (!a) continue;
+        const b = support(route,right,cohort.pairs,water).pair;
+        if (!b || a === b) continue;
+        owner.edges.splice(owner.edges.indexOf(edge.id),1,left.id,right.id);
+        edges.push(left,right);
+        used.set(left.id,a);
+        used.set(right.id,b);
+        break;
+      }
+    }
+    if (!used.has(edge.id)) {
+      edges.push(edge);
+      const path = route.paths.find(p => p.edges.includes(edge.id))!;
+      const index = route.paths.indexOf(path);
+      const [lon,lat] = route.frame.geographic(edge.to);
+      gaps.push((index ? "Detour " + index : "Fixed route") + ", span " + (path.edges.indexOf(edge.id)+1) +
+        " ending at " + lat.toFixed(3) + ", " + lon.toFixed(3) + ". " + reason + ".");
+    }
+  }
+  const field = [...used].flatMap(([id,pair]) => intervals(pair,id));
   const starts = new Set(route.paths.map(path => path.edges[0]!));
   const times = [...new Set(field.filter(row => starts.has(row.segmentId)).map(row => row.from))].sort((a,b) => a-b);
   const search = estimateSchedule(asOf,{ revision:sha256, receivedAt:retrieved,expiresAt,
@@ -127,7 +173,7 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
   const model = { revision:"provisional-B-D-motor6-v1", current:{ speedKn:0,towardDeg:0 },
     propulsion:{ kind:"sail-only" as const }, polar:null };
   const criteria = { ...criteriaInput, revision:"experimental-limits" };
-  const { origin,destination,edges,paths } = route;
+  const { origin,destination } = route;
   const identity = JSON.stringify([route.revision,edges,paths,criteria,model.revision,id,sha256,retrieved,historical,constraints]);
   const revision = "points-"+sha256;
   const samples = !search.departures.length ? [] : estimatePaths({
@@ -137,5 +183,5 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
     corridor:{ kind:"checked-geography",revision,origin,destination,edges,paths },
   }).map(s => ({ ...s, id:JSON.stringify([identity,s.pathId,s.departure,s.strategy]), reserves:null }));
   return { samples,search,model,criteria,used,field,cohort,asOf,routeRevision:identity,
-    missing:edges.length-used.size, routeEligible:false as const };
+    gaps, missing:gaps.length, splits:edges.length-route.edges.length, routeEligible:false as const };
 }

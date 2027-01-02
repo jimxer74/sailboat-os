@@ -1564,6 +1564,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("weather-menu").hidden = !can || mapState !== "moving";
     toggle.setAttribute("aria-pressed", String(!!saved));
     get("explore-archive").hidden = !saved;
+    get("route-weather-switch").hidden = !saved || !forecast || stops.length < 2;
     get("archive-layer").hidden = !saved || !savedEntry();
     get("explore-map").dataset.old = String(!!saved?.view && saved.view.validAt !== saved.at);
     if (!saved) return;
@@ -1923,6 +1924,8 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("explore-state").textContent = [said, keptTrouble].filter(Boolean).join(" · ");
     renderTimeline(evidence, view, all, times, found?.state === "working");
     get("explore-no-weather").hidden = practising() || !shown || !!found?.routes?.actual;
+    if (forecast) get("explore-no-weather").textContent = saved ? "Point inspector · switch to route weather below" :
+      forecast.credit() ? "Forecast points only · see coverage below" : "Check route forecast below the map";
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
@@ -3324,6 +3327,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("explore-map").addEventListener("pointerdown", () => { stopPlaying(); stopLooking(); });
   const sailStrip = timeStrip(get("sail-strip"), get("sail-track"), { pick: leaveAt, touched: stopLooking });
   get("sail-play").addEventListener("click", () => (looking === undefined ? startLooking() : stopLooking()));
+  get("route-weather-switch").addEventListener("click", () => {
+    closeSaved();
+    setFull(false);
+    render();
+    get("route-forecast").querySelector("button")?.focus();
+  });
   get("explore-archive-toggle").addEventListener("click", () => {
     if (!saved) return openSaved();
     closeSaved();
@@ -3447,7 +3456,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   get("map-out").addEventListener("click", () => planMap?.zoom(-1));
   get("map-fit").addEventListener("click", () => {
     const from = fan.length ? sailFrom(evidenceOf(run)) : null;
-    planMap?.fit(from ? [from, ...fan.map(({ bearing, nm }) => placeTowards(from, bearing, nm))] : stops.length ? [...stops, ...drawnLines.places] : inPractice(planMap.camera().centre) ? [[ionian.area[0], ionian.area[1]], [ionian.area[2], ionian.area[3]]] : [planMap.camera().centre]);
+    planMap?.fit(from ? [from, ...fan.map(({ bearing, nm }) => placeTowards(from, bearing, nm))] : stops.length ? [...stops, ...drawnLines.places, ...(forecast?.marks().map(m=>m.place) ?? [])] : inPractice(planMap.camera().centre) ? [[ionian.area[0], ionian.area[1]], [ionian.area[2], ionian.area[3]]] : [planMap.camera().centre]);
   });
   get("map-yacht").addEventListener("click", () => {
     const fix = currentPosition(evidenceOf(run), RULES.readingStaleMs);

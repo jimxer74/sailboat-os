@@ -21,7 +21,7 @@ export const basisOf = (c: Cohort) => (c.historical ? "Retrospective" : "Actual 
 
 function details(result: Estimate) {
   const { cohort:c, used, field, missing } = result;
-  const cells = [...new Set(used.values())];
+  const cells = c.pairs;
   const point = (p: {latitude:number;longitude:number}) => p.latitude + ", " + p.longitude;
   const w = result.criteria;
   return [source, basisOf(c), "Freshness cutoff " + stamp(c.expiresAt),
@@ -31,7 +31,9 @@ function details(result: Estimate) {
     "Models unconfirmed. Issue, native grid, cadence and provider interpolation unknown. Hourly UTC. Wind in kn and wave height in m. Directions assumed from true north. Hourly endpoint averages on spans up to 8 km.",
     "Same water, maximum wind offset 12 km and wave offset 24 km. No bridging missing hours.",
     missing + " unsupported spans · " + field.length + " span-hours · " + cells.length + " point pairs",
-    ...cells.map(p => "Requested " + point(p.requested) + " → wind " + point(p.wind.returned) + " · waves " + point(p.waves.returned) +
+    result.splits + " spans divided where two verified sample ranges overlap.",
+    ...result.gaps,
+    ...cells.map(p => (Array.from(used.values()).includes(p) ? "Used. " : "Point only. ") + "Requested " + point(p.requested) + " → wind " + point(p.wind.returned) + " · waves " + point(p.waves.returned) +
       " · runs " + (p.wind.run ?? "unknown") + " / " + (p.waves.run ?? "unknown") +
       " · " + stamp(p.valid[0]!) + " to " + stamp(p.valid.at(-1)!)),
     "Acquisition " + c.id + " · SHA-256 " + c.sha256];
@@ -68,7 +70,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
   let deadline = Infinity;
   type Mark = { id: string; place: [number,number]; element: HTMLElement };
   let marks: Mark[] = [];
-  function layers(view: Estimate, first: number) {
+  function layers(c: Cohort, first: number) {
     const group = add("div","",extra);
     const layer = add("select","",group);
     layer.setAttribute("aria-label","Forecast markers");
@@ -76,11 +78,11 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       add("option",label,layer).value = key;
     const valid = add("select","",group);
     valid.setAttribute("aria-label","Valid forecast hour");
-    const cells = [...new Set(view.used.values())];
-    const hours = [...new Set(cells.flatMap(p => p.valid))].filter(t => t >= Math.floor(first/hour)*hour).sort((a,b)=>a-b);
+    const cells = c.pairs;
+    const hours = [...new Set(cells.flatMap(p => p.valid))].filter(t => c.historical || t >= first).sort((a,b)=>a-b);
     for (const t of hours) add("option",stamp(t),valid).value = String(t);
     layer.querySelector("option")!.selected = true;
-    const initial = valid.querySelector("option");
+    const initial = [...valid.options].find(o => Number(o.value) >= first) ?? valid.querySelector("option");
     if (initial) initial.selected = true;
     const describe = add("p","",extra);
     function draw() {
@@ -157,7 +159,11 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
         if (result.token && !saved && !consent) showQuote(demand,result);
         return;
       }
-      const water = await prepared.water(signal);
+      let coastMissing = false;
+      const water = await prepared.water(signal).catch(() => {
+        coastMissing = true;
+        return () => false;
+      });
       signal.throwIfAborted();
       const c = result.cohort;
       const now = Date.now();
@@ -166,22 +172,30 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       const view = estimate(route,c,now,constraints,prepared.criteria,water);
       const complete = view.samples.filter(s => s.estimate);
       const first = view.search.departures[0];
-      const failures = [...new Set(view.samples.flatMap(s => s.failure ? [writeProblem(s.failure.reason)] : []))];
+      const failures = [...new Set(view.samples.flatMap(s => s.failure && s.failure.reason !== "forecast-gap" ?
+        [writeProblem(s.failure.reason)] : []))];
+      const motor = complete.some(s => s.strategy === "bare");
+      const why = coastMissing ? "Coastline data are incomplete around the forecast points. Check local map coverage." :
+        view.gaps.length ? view.gaps[0] + " Shorten the route or check a forecast for the whole route." :
+        !first || view.samples.some(s => s.failure?.reason === "forecast-gap") ?
+          "Hourly coverage is incomplete for these times. Try an earlier departure within the forecast." :
+          "No strategy could finish at these times. Try another departure.";
       status.textContent = basisOf(c) + " · " + result.units + " units · " +
         (complete.length ? new Set(complete.map(s=>s.departure)).size + " departures with estimates. Receipt times are UTC." :
-          "No passage estimate. " + (view.missing ? "Missing water or cell coverage." : "Check the selected hours and fields.")) +
-        (failures.length ? " Some options are unavailable. " + failures.join(". ") + "." : "");
+          "No passage estimate. " + why) +
+        (complete.length && view.missing ? " Some paths lack coverage. See Forecast evidence." : "") +
+        (failures.length && (!view.missing || complete.length) ? " Some options are unavailable. " + failures.join(". ") + "." : "") +
+        (motor && failures.length ? " Motoring is still available." : "");
       add("p",assumptions,extra);
-      if (complete.length && first !== undefined) layers(view,first);
+      active = c;
+      add("p","Forecast points only at the locations shown. Use Show the whole route to include them on the map.",extra);
+      layers(c,first ?? (c.historical ? demand.first : Math.ceil(now/hour)*hour));
       const info = add("details","",extra);
       add("summary","Forecast evidence",info);
       for (const text of details(view)) add("p",text,info);
       add("p","https://open-meteo.com/ · https://creativecommons.org/licenses/by/4.0/ · averaged and projected here",info);
       if (!c.historical) alarm(Math.min(c.expiresAt,first ?? Infinity),"Forecast or departure expired. Check again.");
-      if (complete.length) {
-        active = c;
-        answer = prepared.project(view);
-      }
+      if (complete.length) answer = prepared.project(view);
       changed();
     } catch (error) {
       if (!signal.aborted) finish(error instanceof Error ? error.message : "Route forecast unavailable");
