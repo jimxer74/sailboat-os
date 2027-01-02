@@ -24,6 +24,7 @@ export function corridorOf(frame: Frame, revision: string, ways: readonly Path[]
   if (!distanceM(origin,destination)) throw RangeError("Choose distinct endpoints");
   const samples = [origin,destination];
   let longest = 0;
+  let fixedCount = 0;
   const paths = ways.map(({ id,places }) => {
     const ids: string[] = [];
     let metres = 0;
@@ -47,11 +48,12 @@ export function corridorOf(frame: Frame, revision: string, ways: readonly Path[]
     }
     if (distanceM(a,destination)) throw RangeError("Inconsistent destination");
     longest = Math.max(longest,metres/1852);
+    if (!fixedCount) fixedCount = samples.length;
     return { id, edges:ids };
   });
   const points = samples.map(p => point(frame.geographic(p).map(v => Number(v.toFixed(5))) as [number,number]));
   if (points.length > 16) throw RangeError("This route needs more than 16 forecast points. Try a shorter leg.");
-  return { frame,revision,points,longest,edges,paths,origin,destination };
+  return { frame,revision,points,fixedCount,longest,edges,paths,origin,destination };
 }
 type Corridor = ReturnType<typeof corridorOf>;
 
@@ -94,7 +96,7 @@ function intervals(pair: Pair, segmentId: string): Conditions[] {
 }
 
 export type WaterCheck = (a: Position, b: Position) => boolean;
-function support({ frame }: Corridor, edge: Edge, pairs: Pair[], water: WaterCheck) {
+function support({ frame }: Corridor, edge: Edge, pairs: Pair[], water: WaterCheck, usable: Map<Pair,number>) {
   const ends = [edge.from,edge.to];
   const distance = (p: Point) => Math.max(...ends.map(e => distanceM(e,frame.project(position(p)))));
   const ranked = pairs.map(pair => {
@@ -102,7 +104,7 @@ function support({ frame }: Corridor, edge: Edge, pairs: Pair[], water: WaterChe
     return { pair, wind, wave, request, score:Math.max(wind/12000, wave/24000, request/12000) };
   }).sort((a,b) => a.score-b.score);
   const mid: Place = [(edge.from[0]+edge.to[0])/2,(edge.from[1]+edge.to[1])/2];
-  const matched = ranked.find(({ pair, score }) => score <= 1 && [pair.wind.returned,pair.waves.returned,pair.requested].every(p =>
+  const matched = [...ranked].sort((a,b)=>usable.get(b.pair)!-usable.get(a.pair)!).find(({ pair, score }) => score <= 1 && [pair.wind.returned,pair.waves.returned,pair.requested].every(p =>
     [edge.from,mid,edge.to].every(q => water(frame.geographic(q),position(p)))));
   if (matched) return { pair:matched.pair, reason:null, distanceGap:false };
   const best = ranked[0];
@@ -123,6 +125,9 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
     throw RangeError("Forecast not current or invalid");
   const asOf = historical ? retrieved : now;
   const demand = demandForRoute(route,asOf,constraints,historical ? id : null);
+  // Prefer complete hourly evidence among spatially eligible cells only.
+  const usable = new Map(cohort.pairs.map(pair => [pair, intervals(pair,"")
+    .filter(t=>t.from>=demand.first && t.until<=demand.last).length]));
   const used = new Map<string,Pair>();
   const gaps: string[] = [];
   // A single cell need not cover both ends if two water-connected cells
@@ -131,7 +136,7 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
   const edges: Edge[] = [];
   const paths = route.paths.map(path => ({...path,edges:[...path.edges]}));
   for (const edge of route.edges) {
-    const { pair,reason,distanceGap } = support(route,edge,cohort.pairs,water);
+    const { pair,reason,distanceGap } = support(route,edge,cohort.pairs,water,usable);
     if (pair) {
       edges.push(edge);
       used.set(edge.id,pair);
@@ -144,9 +149,9 @@ export function estimate(route: Corridor, cohort: Cohort, now: number, constrain
         const mid: Place = [edge.from[0]+(edge.to[0]-edge.from[0])*part/8,
           edge.from[1]+(edge.to[1]-edge.from[1])*part/8];
         const left = {...edge,to:mid}, right = {...edge,id:edge.id+"b",from:mid};
-        const a = support(route,left,cohort.pairs,water).pair;
+        const a = support(route,left,cohort.pairs,water,usable).pair;
         if (!a) continue;
-        const b = support(route,right,cohort.pairs,water).pair;
+        const b = support(route,right,cohort.pairs,water,usable).pair;
         if (!b || a === b) continue;
         owner.edges.splice(owner.edges.indexOf(edge.id),1,left.id,right.id);
         edges.push(left,right);

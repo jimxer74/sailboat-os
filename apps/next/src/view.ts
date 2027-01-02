@@ -8,7 +8,7 @@ import { clock, dated, day, compass, duration, exactly, position, readLocal, str
 import { movePoint, parsePoints, POINTS, readPoint, togglePoint } from "./header.js";
 import { waveColour, WAVE_STOPS, windColour, WIND_STOPS } from "./ramp.js";
 import { drawAnchor, drawScene } from "./scene.js";
-import { loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay, loadGoals, loadRoute, saveGoals, saveRoute } from "./preferences.js";
+import { loadValidity, saveValidity, WEATHER_KEY, loadEnergy, loadHeader, parseEnergy, saveEnergy, saveHeader, type EnergyDisplay, loadGoals, loadRoute, saveGoals, saveRoute } from "./preferences.js";
 import type { Performance } from "./energy-inputs/charging-performance.js";
 import { viewPower, type PowerView, solarProblem, viewSolar } from "./power.js";
 import { MAX_ENGINE_HOURS, type FuelOutlook, type Remaining } from "./fuel.js";
@@ -171,7 +171,22 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
   const forecast = archive?.passage && forecastPanel<Timed>(get("route-forecast"),archive,() => {
     clearForecastSelection();
     render();
-  },render);
+  },render,() => openSaved());
+  const validity = get("weather-validity") as HTMLSelectElement;
+  function refreshValidity() {
+    const hours = loadValidity();
+    validity.querySelectorAll("option").forEach(option => { option.selected = option.value === String(hours); });
+    forecast?.setValidity(hours);
+  }
+  refreshValidity();
+  validity.onchange = () => {
+    const hours = Number(validity.value);
+    get("weather-storage").textContent = saveValidity(hours) ? "" : "This change applies only until reload.";
+    forecast?.setValidity(hours);
+  };
+  validity.ownerDocument.defaultView?.addEventListener("storage", event => {
+    if (!event.key || event.key === WEATHER_KEY) refreshValidity();
+  });
   const timed = rememberTiming(() => {
     // A departure stays chosen only while the same one is still worked out.
     const found = applied && timed.read(timedInput(evidenceOf(run)));
@@ -1925,7 +1940,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     renderTimeline(evidence, view, all, times, found?.state === "working");
     get("explore-no-weather").hidden = practising() || !shown || !!found?.routes?.actual;
     if (forecast) get("explore-no-weather").textContent = saved ? "Point inspector · switch to route weather below" :
-      forecast.credit() ? "Forecast points only · see coverage below" : "Check route forecast below the map";
+      forecast.credit() ? "Forecast points only · see coverage below" : "Plan with weather below the map";
     get("explore-point").hidden = selected === null;
     if (selected !== null) {
       get("explore-point-name").textContent = `${selected + 1}`;
@@ -2505,7 +2520,7 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     const draft = normal && stops.length > 1 ? applied : null;
     const estimate = forecast?.read(draft ? JSON.stringify([current,stops,draft.marginM,draft.criteria,timeTexts,evidence.utcOffsetMinutes,landRevision()]) : "",
       readTimes(timeTexts,evidence.utcOffsetMinutes).constraints,
-      draft ? signal => prepareRoute(stops,draft.marginM,draft.criteria,signal) : null);
+      draft ? signal => prepareRoute(stops,draft.marginM,draft.criteria,signal) : null,planView);
     if (!estimate && routes?.actual) clearForecastSelection();
     const tried = estimate ?? (kind === "explore" && applied && stops.length > 1 ? timed.read(timedInput(evidence)) : null);
     if (estimate?.routes) evidence = { ...evidence,now:estimate.routes.asOf };
@@ -3334,6 +3349,12 @@ export function mount(doc: Document, supplied: Scenario[], link: Link<Report, Co
     get("route-forecast").querySelector("button")?.focus();
   });
   get("explore-archive-toggle").addEventListener("click", () => {
+    if (!saved && forecast && !get("route-forecast").hidden) {
+      if (mapFull) setFull(false);
+      get("route-forecast").querySelector("button")?.focus();
+      get("route-forecast").scrollIntoView?.({block:"center"});
+      return;
+    }
     if (!saved) return openSaved();
     closeSaved();
     render();
