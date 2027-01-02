@@ -103,6 +103,8 @@ test("view changes detect newer local evidence without replacing examined option
   await wait();
   assert.equal(read("map"),now);
   assert.equal(probes,1);
+  assert.ok(!host.textContent!.includes(c.sha256.slice(0,10)));
+  assert.ok(badge.querySelector("details details")!.textContent!.includes(c.sha256));
   time+=60000;
   rows.push({...c,retrieved:time,expiresAt:time+6*hour,assessedAt:time,sha256:"1".repeat(64)});
   assert.equal(read("compare"),now);

@@ -18,7 +18,7 @@ const stamp = (at: number) => new Date(at).toISOString().slice(0,16).replace("T"
 export const assumptions = "Experimental · provisional yacht speeds, motor 6 kn. Assumes zero current. No tidal, clearance or safety assessment. Gust and period are diagnostic only. Limits remain unknown.";
 export const source = "Open-Meteo · DWD ICON Global + GWAM requested · CC BY 4.0";
 export const basisOf = (c: Cohort) => (c.historical ? "Retrospective" : "Actual forecast") +
-  " · received " + stamp(c.retrieved) + " · issue unknown · " + c.sha256.slice(0,10);
+  " · received " + stamp(c.retrieved) + " · issue unknown";
 
 function details(result: Estimate) {
   const { cohort:c, used, field, missing } = result;
@@ -50,7 +50,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
     parent.append(node);
     return node;
   };
-  const intro = add("p","Experimental · next 13 hourly departures, or set times on the endpoints. Assumes zero current. Reuses one saved batch for up to six hours.");
+  const intro = add("p","Experimental · next 13 hourly departures, or set times on the endpoints. Assumes zero current. Uses the retrieval age limit in Weather settings.");
   intro.className = "note";
   const controls = add("div","");
   const check = add("button","Plan with weather",controls);
@@ -248,6 +248,8 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       const resolve = (rows:Cohort[]) => resolveLocal(route,rows,Date.now(),hours,constraints,prepared.criteria,water);
       const local = saved ? null : await probe();
       signal.throwIfAborted();
+      if (local?.nearby?.some(c=>c.assessedAt>Date.now()))
+        return finish("Clock changed during weather lookup. Check the clock and plan again.");
       let view = resolve(local?.nearby ?? []);
       let quote:Quote|null = null;
       const request = {...demand,validityHours:hours};
@@ -295,7 +297,7 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
             "No passage estimate. " + why) +
           (complete.length && view.missing ? " Some paths lack coverage. See weather details." : "") +
           (failures.length && (!view.missing || complete.length) ? " Some options are unavailable. " + failures.join(". ") + "." : "") +
-          (motor && failures.length ? " Motoring is still available." : "");
+          (motor && failures.length ? " The provisional 6 kn motor estimate is still shown." : "");
         add("p",assumptions,extra);
         active = c;
         add("p","Forecast points only at the locations shown. Use Show the whole route to include them on the map.",extra);
@@ -322,7 +324,14 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
             finally { checking = false; }
           };
         }
-      } else status.textContent = "";
+      } else {
+        status.textContent = "";
+        if (!stale) {
+          badge.hidden = false;
+          summary.textContent = note || "Weather unavailable";
+          add("p","No current estimates. Check endpoint times or use Historical replay for older evidence.",evidence);
+        }
+      }
       if (note) status.textContent += " "+note;
       if (quote?.token && !saved && !consent) showQuote(request,quote);
       tick();
