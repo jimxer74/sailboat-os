@@ -1,4 +1,5 @@
 import { paintSpot } from "../weather-spot.js";
+import { writeProblem } from "../routes.js";
 import type { ArchiveReader, ArchiveEntry, Layer } from "../weather-archive.js";
 import type { Constraints } from "../passage-timing/schedule.js";
 import { demandForRoute, estimate, type corridorOf, type WaterCheck } from "./estimate.js";
@@ -165,11 +166,11 @@ export function forecastPanel<T>(host: HTMLElement, archive: ArchiveReader, chan
       const view = estimate(route,c,now,constraints,prepared.criteria,water);
       const complete = view.samples.filter(s => s.estimate);
       const first = view.search.departures[0];
-      const failures = [...new Set(view.samples.flatMap(s => s.failure?.reason ?? []))];
+      const failures = [...new Set(view.samples.flatMap(s => s.failure ? [writeProblem(s.failure.reason)] : []))];
       status.textContent = basisOf(c) + " · " + result.units + " units · " +
-        (complete.length ? new Set(complete.map(s=>s.departure)).size + " departures with estimates · receipt times UTC" :
+        (complete.length ? new Set(complete.map(s=>s.departure)).size + " departures with estimates. Receipt times are UTC." :
           "No passage estimate. " + (view.missing ? "Missing water or cell coverage." : "Check the selected hours and fields.")) +
-        (failures.length ? " Some options unavailable (" + failures.join(", ") + ")." : "");
+        (failures.length ? " Some options are unavailable. " + failures.join(". ") + "." : "");
       add("p",assumptions,extra);
       if (complete.length && first !== undefined) layers(view,first);
       const info = add("details","",extra);
